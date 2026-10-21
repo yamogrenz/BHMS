@@ -1,0 +1,13 @@
+<div class="responsive-filters" [class.filters-expanded]="expanded()">
+  <div class="filter-mobile-bar">
+    <span>Filter by:</span>
+    <button #trigger class="filter-summary" type="button" aria-haspopup="dialog" [attr.aria-controls]="panelId" [attr.aria-label]="title + ': ' + summary" [attr.aria-expanded]="expanded()" (click)="open()"><span>{{ summary }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
+    @if (searchable) { <button class="filter-search-button" type="button" [attr.aria-label]="'Search in ' + title" (click)="open(true)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button> }
+  </div>
+  @if (expanded()) { <button class="filter-panel-backdrop" type="button" tabindex="-1" aria-label="Close filters" (click)="close()"></button> }
+  <section #panel class="filter-panel" [id]="panelId" [attr.role]="expanded() ? 'dialog' : null" [attr.aria-modal]="expanded() ? 'true' : null" [attr.aria-label]="title">
+    <div class="filter-panel-header"><h2>{{ title }}</h2><button class="filter-reset" type="button" (click)="resetRequested.emit()">Reset</button><button class="filter-close" type="button" aria-label="Close filters" (click)="close()">×</button></div>
+    <div class="filter-panel-content"><ng-content /></div>
+    <button class="filter-show-results" type="button" (click)="close()">Show results</button>
+  </section>
+</div>

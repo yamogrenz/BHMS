@@ -1,0 +1,129 @@
+@if (view === 'choice') {
+  <div class="login-heading">
+    <p class="eyebrow">JOIN BHMS</p>
+    <h2>How will you use BHMS?</h2>
+    <p>Choose your account type to get the right signup form.</p>
+  </div>
+  <div class="role-options">
+    <button type="button" class="role-option" (click)="chooseRole('tenant')">
+      <span class="role-icon">⌂</span
+      ><span><strong>Tenant</strong><small>Find and book a boarding room.</small></span
+      ><b>→</b></button
+    ><button type="button" class="role-option" (click)="chooseRole('owner')">
+      <span class="role-icon owner">▤</span
+      ><span
+        ><strong>Property owner</strong><small>List and manage your boarding house.</small></span
+      ><b>→</b>
+    </button>
+  </div>
+  <p class="switch-copy">
+    Already registered?
+    <button type="button" class="link-button" (click)="openLogin()">Sign in</button>
+  </p>
+} @else {
+  <div class="login-heading">
+    <p class="eyebrow">{{ isOwner ? 'OWNER ONBOARDING' : 'TENANT ACCOUNT' }}</p>
+    <h2>{{ isOwner ? 'Create your owner account' : 'Create your tenant account' }}</h2>
+    <p>
+      {{
+        isOwner
+          ? 'Submit your identity documents first. Property details and rooms are set up after admin approval.'
+          : 'Join the Kalibo boarding house workspace.'
+      }}
+    </p>
+  </div>
+  @if (isOwner) {
+    <div class="stepper">
+      <span [class.current]="step() === 1">1</span><i></i
+      ><span [class.current]="step() === 2">2</span>
+    </div>
+  }
+  <form (ngSubmit)="isOwner && step() === 1 ? next() : submit()" #ngForm="ngForm">
+    @if (!isOwner || step() === 1) {
+      <label
+        >Full name<input
+          name="fullName"
+          [(ngModel)]="form.fullName"
+          required
+          placeholder="Juan Dela Cruz" /></label
+      ><label
+        >Email<input
+          type="email"
+          name="email"
+          [(ngModel)]="form.email"
+          required
+          placeholder="you@example.com" /></label
+      ><label
+        >Verified mobile number<input
+          name="phoneNumber"
+          [(ngModel)]="form.phoneNumber"
+          required
+          placeholder="09XX XXX XXXX" /></label
+      ><label
+        >Password<span class="password-field"><input
+          [type]="showPassword ? 'text' : 'password'"
+          name="password"
+          [(ngModel)]="form.password"
+          minlength="8"
+          required
+          placeholder="password123" /><button
+        type="button"
+        class="password-toggle"
+        [class.visible]="showPassword"
+        (click)="showPassword = !showPassword"
+        [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
+      >
+        {{ showPassword ? '◉̸' : '◉' }}
+      </button>
+      </span></label>
+    }
+    @if (isOwner && step() === 2) {
+      <div class="step-copy">
+        <strong>Identity & business verification</strong
+        ><span>Owners remain on hold until an administrator approves these documents.</span>
+      </div>
+      <label
+        >Government-issued ID<input
+          type="file"
+          accept="image/*"
+          name="governmentId"
+          (change)="onGovernmentIdSelected($event)"
+          required
+        /><small>{{ governmentIdImage ? 'ID ready to submit' : 'Required' }}</small></label
+      ><label
+        >Business permits, barangay clearance, or ownership proof<input
+          type="file"
+          accept="image/*"
+          name="businessDocuments"
+          multiple
+          (change)="onBusinessDocumentsSelected($event)"
+          required
+        /><small>{{ businessDocuments.length }} document photo(s) selected</small></label
+      >
+    }
+    @if (errorMessage) {
+      <p class="form-message">{{ errorMessage }}</p>
+    }
+    @if (isOwner && step() === 2) {
+      <button type="button" class="secondary-button" (click)="previous()">Back</button>
+    }
+    <button class="primary wide" [disabled]="ngForm.invalid || loading">
+      {{
+        isOwner
+          ? step() === 1
+            ? 'Continue to verification'
+            : loading
+              ? 'Submitting for review…'
+              : 'Submit for admin review'
+          : loading
+            ? 'Creating account…'
+            : 'Create tenant account'
+      }}
+    </button>
+  </form>
+  <p class="back-choice">
+    <button type="button" class="link-button" (click)="backToRoleChoice()">
+      ← Choose a different account type
+    </button>
+  </p>
+}

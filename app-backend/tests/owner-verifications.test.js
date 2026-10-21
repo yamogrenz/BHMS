@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const { test,before,after,beforeEach } = require('node:test');
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const oldSecret = process.env.JWT_SECRET;
+process.env.JWT_SECRET = 'owner-review-test-secret';
+let rows,queries,released,writeFails,staged;
+const query = async (sql,values = []) => {
+  queries.push({ sql,values });
+  if (sql === 'BEGIN') staged = null;
+  if (sql.startsWith('SELECT')) return { rows:rows.filter(row => values[0].includes(row.id)) };
+  if (sql.startsWith('UPDATE')) { if (writeFails) throw new Error('Database unavailable'); staged = rows.map(row => values[1].includes(row.id) ? { ...row,owner_verification_status:values[0] } : row); return { rows:staged.filter(row => values[1].includes(row.id)) }; }
+  if (sql === 'COMMIT' && staged) rows = staged;
+  if (sql === 'ROLLBACK') staged = null;
+  return { rows:[] };
+};
+require.cache[require.resolve('../routes/helpers')] = { id:require.resolve('../routes/helpers'),filename:require.resolve('../routes/helpers'),loaded:true,exports:{ db:{ connect:async () => ({ query,release:() => released++ }) } } };
+let server,origin;
+before(async () => { const app = express(); app.use(express.json()); app.use('/reviews',require('../routes/users/owner-verifications.routes')); server = await new Promise(resolve => { const s = app.listen(0,'127.0.0.1',() => resolve(s)); }); origin = `http://127.0.0.1:${server.address().port}/reviews`; });
+beforeEach(() => { queries = []; released = 0; writeFails = false; staged = null; rows = [{ id:2,full_name:'Owner A',email:'a@example.com',role:'owner',is_active:true,owner_verification_status:'pending' },{ id:3,full_name:'Owner B',email:'b@example.com',role:'owner',is_active:false,owner_verification_status:'approved' },{ id:4,role:'tenant',is_active:true,owner_verification_status:'pending' }]; });
+after(async () => { await new Promise(resolve => server.close(resolve)); oldSecret === undefined ? delete process.env.JWT_SECRET : process.env.JWT_SECRET = oldSecret; });
+const request = (body = { owners:[{ id:2,expectedStatus:'pending' }],verificationStatus:'approved' },role = 'admin') => fetch(origin,{ method:'POST',headers:{ 'Content-Type':'application/json',...(role ? { Authorization:`Bearer ${jwt.sign({ sub:1,role },process.env.JWT_SECRET)}` } : {}) },body:JSON.stringify(body) });
+test('requires authentication and administrator privileges before touching the database',async () => { assert.equal((await request(undefined,null)).status,401); for (const role of ['owner','tenant','guest']) assert.equal((await request(undefined,role)).status,403); assert.equal(queries.length,0); });
+test('approves an owner and preserves account activation and role',async () => { const result = await request(); assert.equal(result.status,200); assert.equal((await result.json())[0].owner_verification_status,'approved'); assert.equal(rows[0].is_active,true); assert.equal(rows[0].role,'owner'); assert.match(queries.find(q => q.sql.startsWith('SELECT')).sql,/FOR UPDATE/); assert.equal(queries.at(-1).sql,'COMMIT'); assert.equal(released,1); });
+test('allows rejecting a previously approved owner without deactivating them',async () => { const result = await request({ owners:[{ id:3,expectedStatus:'approved' }],verificationStatus:'rejected' }); assert.equal(result.status,200); assert.equal(rows[1].owner_verification_status,'rejected'); assert.equal(rows[1].is_active,false); assert.equal(rows[0].owner_verification_status,'pending'); });
+test('supports reviewing legacy owners with the not_required default',async () => { rows[0].owner_verification_status = 'not_required'; assert.equal((await request({ owners:[{ id:2,expectedStatus:'not_required' }],verificationStatus:'approved' })).status,200); assert.equal(rows[0].owner_verification_status,'approved'); });
+test('commits selected owner reviews together without updating unselected users',async () => { const result = await request({ owners:[{ id:2,expectedStatus:'pending' },{ id:3,expectedStatus:'approved' }],verificationStatus:'rejected' }); assert.equal(result.status,200); assert.equal((await result.json()).length,2); assert.deepEqual(rows.slice(0,2).map(row => row.owner_verification_status),['rejected','rejected']); assert.equal(rows[2].owner_verification_status,'pending'); assert.equal(queries.filter(q => q.sql.startsWith('UPDATE')).length,1); });
+test('rejects empty, oversized, duplicate, malformed and unsupported decisions',async () => { const valid = { id:2,expectedStatus:'pending' }; for (const body of [{ owners:[],verificationStatus:'approved' },{ owners:[valid,valid],verificationStatus:'approved' },{ owners:[{ ...valid,id:'2' }],verificationStatus:'approved' },{ owners:[{ ...valid,id:-1 }],verificationStatus:'approved' },{ owners:[{ ...valid,expectedStatus:'invalid' }],verificationStatus:'approved' },{ owners:[valid],verificationStatus:'pending' },{ owners:Array.from({ length:101 },(_,i) => ({ ...valid,id:i+1 })),verificationStatus:'approved' }]) assert.equal((await request(body)).status,400); assert.equal(queries.length,0); });
+test('missing or non-owner targets roll back the entire selection',async () => { for (const id of [4,99]) { const result = await request({ owners:[{ id:2,expectedStatus:'pending' },{ id,expectedStatus:'pending' }],verificationStatus:'approved' }); assert.equal(result.status,400); assert.equal(rows[0].owner_verification_status,'pending'); } assert(!queries.some(q => q.sql.startsWith('UPDATE'))); });
+test('stale verification decisions return conflict without overwriting a newer review',async () => { const result = await request({ owners:[{ id:2,expectedStatus:'pending' },{ id:3,expectedStatus:'pending' }],verificationStatus:'approved' }); assert.equal(result.status,409); assert.equal(rows[0].owner_verification_status,'pending'); assert(!queries.some(q => q.sql.startsWith('UPDATE'))); assert.equal(queries.at(-1).sql,'ROLLBACK'); });
+test('write failures roll back without claiming successful approval',async () => { writeFails = true; const result = await request(); assert.equal(result.status,503); assert.equal(rows[0].owner_verification_status,'pending'); assert.equal(queries.at(-1).sql,'ROLLBACK'); assert.equal(released,1); });

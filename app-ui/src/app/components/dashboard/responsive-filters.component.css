@@ -1,0 +1,21 @@
+:host { display: block; min-width: 0; }
+.responsive-filters, .filter-panel, .filter-panel-content { min-width: 0; }
+.filter-mobile-bar, .filter-panel-header, .filter-show-results, .filter-panel-backdrop { display: none; }
+@media (max-width: 700px) {
+  .filter-mobile-bar { display: flex; align-items: center; gap: .45rem; min-height: 52px; padding: .45rem .55rem; border-radius: 9px; background: #dcefeb; color: #214640; }
+  .filter-mobile-bar > span { flex-shrink: 0; font-size: .78rem; }
+  .filter-summary { display: flex; align-items: center; justify-content: space-between; flex: 1; gap: .4rem; min-width: 0; min-height: 40px; padding: .5rem .55rem; border: 1px solid #b8d5cd; border-radius: 7px; background: #fff; color: #233b37; font: inherit; font-size: .82rem; cursor: pointer; }
+  .filter-summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filter-summary svg { flex: 0 0 18px; height: 18px; }
+  .filter-search-button { display: grid; place-items: center; flex: 0 0 36px; min-height: 40px; padding: .35rem; border: 0; border-radius: 7px; background: transparent; color: #235c53; cursor: pointer; }
+  .filter-search-button svg { width: 21px; height: 21px; }
+  .filter-panel { display: none; }
+  .filters-expanded .filter-panel { display: block; position: fixed; z-index: 61; left: .75rem; right: .75rem; bottom: .75rem; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; padding: 1rem; border: 1px solid #d7e5df; border-radius: 16px; background: #fff; color: #213b36; box-shadow: 0 18px 60px #0f38394d; }
+  .filter-panel-backdrop { display: block; position: fixed; z-index: 60; inset: 0; border: 0; background: #102f3780; }
+  .filter-panel-header { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+  .filter-panel-header h2 { flex: 1; margin: 0; font-size: 1.1rem; }
+  .filter-panel-header button { min-height: 40px; border: 0; border-radius: 7px; background: #edf5f2; color: #176c60; font: inherit; cursor: pointer; }
+  .filter-reset { padding: .4rem .7rem; font-size: .8rem !important; }
+  .filter-close { min-width: 40px; font-size: 1.4rem !important; }
+  .filter-show-results { display: block; width: 100%; min-height: 44px; margin-top: 1rem; padding: .6rem; border: 0; border-radius: 8px; background: #116d67; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+}

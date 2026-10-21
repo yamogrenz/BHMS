@@ -1,0 +1,60 @@
+<div class="dashboard-toolbar" aria-label="Dashboard shortcuts">
+  @if (openPanel()) { <button class="toolbar-backdrop" type="button" tabindex="-1" aria-label="Close dashboard menu" (click)="close()"></button> }
+  <div class="toolbar-buttons">
+    <button class="toolbar-circle" type="button" aria-label="Open apps and shortcuts" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'apps'" [class.is-active]="openPanel() === 'apps'" (click)="toggle('apps')">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="5" height="5" rx="1.5"/><rect x="9.5" y="3" width="5" height="5" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.5"/><rect x="3" y="9.5" width="5" height="5" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.5"/><rect x="16" y="9.5" width="5" height="5" rx="1.5"/><rect x="3" y="16" width="5" height="5" rx="1.5"/><rect x="9.5" y="16" width="5" height="5" rx="1.5"/><rect x="16" y="16" width="5" height="5" rx="1.5"/></g></svg>
+    </button>
+    <button class="toolbar-circle" type="button" aria-label="Open messages" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'messages'" [class.is-active]="openPanel() === 'messages'" (click)="toggle('messages')">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8 16l-1 4 4.5-1.5A10 10 0 1 0 12 2Z"/><path d="m6.5 14 4-4 3 2.5 4-3.5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      @if (messaging.unreadCount()) { <span class="toolbar-message-count">{{ messaging.unreadCount() > 99 ? '99+' : messaging.unreadCount() }}</span> }
+    </button>
+    <button class="toolbar-circle" type="button" [attr.aria-label]="'Open notifications, ' + unreadCount() + ' unread'" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'notifications'" [class.is-active]="openPanel() === 'notifications'" (click)="toggle('notifications')">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a2 2 0 0 0-2 2v.3A6 6 0 0 0 6 10v4l-2 3v1h16v-1l-2-3v-4a6 6 0 0 0-4-5.7V4a2 2 0 0 0-2-2Zm-3 18a3 3 0 0 0 6 0H9Z"/></svg>
+      @if (unreadCount()) { <span class="toolbar-message-count" aria-hidden="true">{{ unreadCount() > 99 ? '99+' : unreadCount() }}</span> }
+    </button>
+    <button class="toolbar-circle toolbar-profile" type="button" aria-label="Open account menu" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'profile'" [class.is-active]="openPanel() === 'profile'" (click)="toggle('profile')">
+      @if (profilePhoto(); as photo) { <img [src]="photo" [alt]="user.full_name" (error)="photoFailed = true" /> } @else { <span class="toolbar-initial">{{ user.full_name.slice(0, 1) | uppercase }}</span> }
+      <span class="toolbar-profile-chevron" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </button>
+  </div>
+  @if (openPanel()) {
+    <section id="dashboard-toolbar-panel" class="toolbar-panel" [attr.aria-label]="openPanel() | titlecase">
+      @switch (openPanel()) {
+        @case ('apps') {
+          <h2>Apps &amp; shortcuts</h2>
+          <nav class="toolbar-app-grid" aria-label="Dashboard pages">
+            @for (shortcut of shortcuts; track shortcut.id) { <button type="button" (click)="openTab(shortcut.id)"><span aria-hidden="true">{{ shortcut.icon }}</span>{{ shortcut.label }}</button> }
+            @if (user.role === 'tenant') { <button type="button" (click)="browse()"><span aria-hidden="true">⌂</span>Browse rooms</button> }
+          </nav>
+        }
+        @case ('messages') {
+          <h2>Messages</h2>
+          @if (messaging.inboxError()) { <p class="toolbar-empty">{{ messaging.inboxError() }}</p> }
+          @for (chat of messaging.conversations().slice(0, 5); track chat.id) {
+            <button class="toolbar-chat-preview" type="button" (click)="openConversation(chat.id)"><span><strong>{{ chat.contact_name }}</strong><small>{{ chat.last_message || 'Start the conversation' }}</small></span>@if (chat.unread_count) { <b>{{ chat.unread_count }}</b> }</button>
+          } @empty { <p class="toolbar-empty">No conversations yet. Start a message from your inbox.</p> }
+          <button class="toolbar-account-action" type="button" (click)="openTab('messages')">Open messages</button>
+        }
+        @case ('notifications') {
+          <h2>Notifications</h2>
+          <div class="toolbar-alert-list">
+            @for (alert of alerts; track alert.id) {
+              <article [class.has-destination]="alert.target || alert.tab">
+                @if (alert.target || alert.tab) {
+                  <button class="toolbar-alert-record" type="button" (click)="openAlert(alert)"><p>{{ alert.message }}</p><time>{{ alert.createdAt | date:'MMM d, h:mm a' }}</time><span>{{ alert.target ? 'View details' : 'Open tab' }} →</span></button>
+                } @else {
+                  <p>{{ alert.message }}</p><time>{{ alert.createdAt | date:'MMM d, h:mm a' }}</time>
+                }
+              </article>
+            } @empty { <p class="toolbar-empty">No new notifications yet.</p> }
+          </div>
+        }
+        @case ('profile') {
+          <h2>{{ user.full_name }}</h2><p class="toolbar-email">{{ user.email }}</p><span class="toolbar-role">{{ user.role | titlecase }}</span>
+          <button class="toolbar-account-action" type="button" (click)="openTab('overview')">Dashboard overview</button>
+          <button class="toolbar-account-action toolbar-signout" type="button" (click)="logout()">Sign out</button>
+        }
+      }
+    </section>
+  }
+</div>

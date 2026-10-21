@@ -1,0 +1,33 @@
+/* You can add global styles to this file, and also import other style files */
+@import './responsive.css';
+@import './filters.css';
+@import './booking-cards.css';
+@import './owner-bookings-desktop.css';
+@import './owner-records.css';
+@import './owner-room-details.css';
+@import './property-editor.css';
+@import './lease-records.css';
+@import './users-records.css';
+@import './account-details.css';
+@import './admin-dashboard.css';
+@import './admin-properties.css';
+@import './admin-overview.css';
+
+button,
+[role='button'],
+input[type='button'],
+input[type='submit'],
+input[type='reset'],
+a[href],
+.clickable,
+.clickable-row {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+

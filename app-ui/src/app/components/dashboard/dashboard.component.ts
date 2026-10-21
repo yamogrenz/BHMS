@@ -1,0 +1,2234 @@
+import { CommonModule, CurrencyPipe, DatePipe, TitleCasePipe } from '@angular/common';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+  Component,
+  EventEmitter,
+  ElementRef,
+  HostListener,
+  Input,
+  OnChanges,
+  OnDestroy,
+  OnInit,
+  Output,
+  SimpleChanges,
+  ViewEncapsulation,
+  ViewChild,
+  inject,
+  computed,
+  signal,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
+import { User } from '../../models';
+import { DashboardAlert, DashboardToolbarComponent } from '../dashboard-toolbar/dashboard-toolbar.component';
+import { MessagesComponent } from '../messages/messages.component';
+import { MessagingService } from '../../services/messaging.service';
+import { ScrollableTableDirective } from './scrollable-table.directive';
+import { ResponsiveFiltersComponent } from './responsive-filters.component';
+import { RentPaymentRequest, RoomPaymentsComponent } from '../room-payments/room-payments.component';
+import { AdminOverviewComponent, OverviewDestination } from './admin-overview.component';
+import { OverviewSource, OverviewSources } from './admin-overview.data';
+import { RoomCapacityComponent } from './room-capacity.component';
+import { RoomInventoryFiltersComponent } from './room-inventory-filters.component';
+import { defaultRoomInventoryFilters, filterRoomInventory, RoomInventoryFilters } from './room-inventory-filters';
+
+interface UserDeletionAccount extends User {
+  linkedRecords:string[];
+  linkedRecordCounts?:Record<string,number>;
+}
+
+interface Booking {
+  id: number;
+  tenant_id?: number;
+  booking_reference: string;
+  room_number: string;
+  boarding_house_name: string;
+  move_in_date: string;
+  move_out_date?: string;
+  monthly_rate: number;
+  status: string;
+  tenant_name?: string;
+  tenant_email?: string;
+  tenant_phone?: string;
+  number_of_occupants?: number;
+  length_of_stay_months?: number;
+  primary_purpose?: string;
+  notes?: string;
+  house_rules_accepted?: boolean;
+  created_at?: string;
+}
+interface Property {
+  id: number;
+  name: string;
+  description?: string;
+  address_line?: string;
+  barangay: string;
+  municipality: string;
+  province: string;
+  status: string;
+  owner_name?: string;
+  owner_email?: string;
+  owner_phone_number?: string;
+  room_count?: number | string;
+  available_room_count?: number | string;
+  pending_booking_count?: number | string;
+  created_at?: string;
+  permit_images?: string[];
+  contact_number?: string;
+  email?: string;
+  rules?: string;
+  latitude?: number;
+  longitude?: number;
+}
+type AdminPropertyActionKind = 'approve' | 'reject' | 'activate' | 'deactivate' | 'delete';
+interface AdminPropertyDeletionCheck { property:Property;canDelete:boolean;linkedRecordCounts:Record<string,number|string>; }
+interface Room {
+  id: number;
+  boarding_house_id?: number;
+  room_number: string;
+  boarding_house_name?: string;
+  monthly_rate: number;
+  capacity: number;
+  available_slots?: number;
+  leased_occupants?: number;
+  status: string;
+  description?: string;
+  room_type?: string;
+  image_urls?: string[];
+  property_amenities?: string[];
+}
+interface Payment {
+  payment_provider?: string;
+  gateway_livemode?: boolean | null;
+  id: number;
+  booking_id?: number | string;
+  amount: number;
+  payment_for: string;
+  payment_method?: string;
+  payment_status: string;
+  created_at: string;
+  paid_at?: string;
+  room_number?: string;
+  boarding_house_name?: string;
+  tenant_name?: string;
+  tenant_email?: string;
+  submitted_by_role?: 'tenant' | 'owner' | 'admin' | null;
+  rent_month?: string; reference_number?: string; booking_reference?: string;
+  gcash_account_name?: string; gcash_number?: string; review_note?: string; reviewed_at?: string;
+}
+interface RentReminder {
+  id: string; reminder_key: string; booking_id: number; lease_id: number; rent_month: string; due_date: string;
+  room_number: string; boarding_house_name: string; booking_reference?: string; amount: number; remaining_amount: number;
+  days_until_due: number; status:'unpaid' | 'pending' | 'partial'; can_pay:boolean; message:string;
+  payment_id:number | null; payment_provider:string | null; has_unallocated_payments:boolean;
+}
+interface Lease {
+  id: number; booking_id?: number; tenant_id?: number; room_id?: number;
+  room_number: string; boarding_house_name: string; room_type?: string;
+  start_date: string; end_date?: string | null; monthly_rate: number; status: string;
+  tenant_name?: string; tenant_email?: string; tenant_phone?: string;
+  booking_reference?: string; booking_status?: string; created_at?: string;
+  address_line?: string; barangay?: string; municipality?: string; province?: string;
+  capacity?: number; number_of_occupants?: number; length_of_stay_months?: number;
+  primary_purpose?: string; house_rules_accepted?: boolean; deposit_amount?: number;
+  notes?: string; property_rules?: string;
+}
+interface VisitRequest { id:number; tenant_id?:number; room_number:string; room_type?:string; boarding_house_id?:number; boarding_house_name:string; tenant_name?:string; tenant_email?:string; owner_name?:string; owner_email?:string; status:string; created_at:string; preferred_visit_date?:string; preferred_visit_time?:string; message?:string; }
+
+@Component({
+  selector: 'app-dashboard',
+  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent],
+  templateUrl: './dashboard.component.html',
+  styleUrls: ['../../app.css', './visit-requests.css', './dashboard-header.css'],
+  styles: [
+    `
+      .browse-portal {
+        margin: 0 1rem 1rem;
+        width: calc(100% - 2rem);
+        border: 0;
+        border-radius: 9px;
+        padding: 0.7rem 0.8rem;
+        background: #e1f4ef;
+        color: #176b65;
+        font-weight: 800;
+        font-size: 0.78rem;
+        cursor: pointer;
+      }
+      .browse-portal:hover {
+        background: #ccebe3;
+      }
+      app-dashboard > .confirmed-bookings { display: none !important; }
+      :host > .confirmed-bookings { display: none; }
+      .clickable{cursor:pointer;color:#176b65}.clickable:hover{text-decoration:underline}.details-overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:#102f37aa;padding:1rem}.details-modal{position:relative;width:min(560px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:2rem;box-shadow:0 25px 80px #0004}.details-modal h2{margin:.4rem 0 1rem}.details-modal p{color:#647278;line-height:1.6}.modal-close{position:absolute;right:1rem;top:.7rem;border:0;background:none;font-size:1.5rem}.photo-strip{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}.photo-strip img{width:110px;height:80px;object-fit:cover;border-radius:8px}
+    `,
+    `.account-review{width:min(760px,100%)}.document-thumbnail{cursor:zoom-in}.document-lightbox{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:2rem;background:#071d22e0}.document-lightbox img{max-width:min(1100px,96vw);max-height:90vh;object-fit:contain;border-radius:10px;box-shadow:0 20px 70px #000}.document-close{position:fixed;top:1rem;right:1.25rem;z-index:51;color:#fff;font-size:2rem}`,
+    `.property-editor{width:min(680px,100%);padding:1.75rem}.property-editor h2{margin-bottom:.35rem}.property-edit-form{display:grid;gap:.9rem;margin-top:1.3rem}.property-edit-form label{display:grid;gap:.4rem;color:#19323a;font-size:.8rem;font-weight:800}.property-edit-form input,.property-edit-form textarea{width:100%;box-sizing:border-box;border:1px solid #d6e1e0;border-radius:9px;padding:.7rem .8rem;color:#183039;font:inherit;background:#fff}.property-edit-form textarea{resize:vertical;min-height:84px}.modal-field-grid{display:grid;grid-template-columns:1fr 1fr;gap:.9rem}.modal-actions{display:flex;justify-content:flex-end;gap:.7rem;margin-top:.35rem}.modal-actions .primary{width:auto;padding:.7rem 1.15rem}@media(max-width:540px){.property-editor{padding:1.35rem}.modal-field-grid{grid-template-columns:1fr}.modal-actions{flex-direction:column-reverse}.modal-actions .primary,.modal-actions .mini{width:100%}}`,
+    `.save-confirmation{border:1px solid #b9e4da;border-radius:10px;padding:.9rem 1rem;background:#effaf6;color:#153d38}.save-confirmation p{margin:0 0 .75rem;color:#24534d}.save-confirmation-actions{display:flex;justify-content:flex-end;gap:.65rem}.property-success-toast{position:fixed;right:1.25rem;bottom:1.25rem;z-index:60;display:flex;align-items:flex-start;gap:.8rem;width:min(390px,calc(100vw - 2.5rem));padding:1rem;background:#163e3b;color:#fff;border-radius:12px;box-shadow:0 16px 44px #0004}.property-success-toast strong{display:block;margin-bottom:.15rem}.property-success-toast p{margin:0;color:#d5f0e9;font-size:.84rem}.property-success-toast button{margin-left:auto;border:0;background:transparent;color:#fff;font-size:1.4rem;line-height:1}@media(max-width:540px){.save-confirmation-actions{flex-direction:column-reverse}.save-confirmation-actions .mini,.save-confirmation-actions .primary{width:100%}}`,
+    `.property-editor-stack{display:flex;flex-direction:column;gap:.8rem;width:min(680px,100%);max-height:90vh;overflow:auto}.property-editor-stack .property-editor{width:100%;max-height:none;box-sizing:border-box}.save-confirmation-card{width:100%;box-sizing:border-box;border:1px solid #9ed7c8;border-radius:12px;padding:1rem 1.1rem;background:#fff;box-shadow:0 15px 40px #001d1a55;color:#153d38}.save-confirmation-card p{margin:0 0 .85rem;color:#24534d}.save-confirmation-card strong{color:#113c36}`,
+    `.property-editor .save-confirmation-card{position:absolute;top:50%;left:50%;z-index:5;width:min(500px,calc(100% - 2.5rem));transform:translate(-50%,-50%);border:1px solid #70cdb9;border-radius:14px;padding:1.2rem;background:#fff;box-shadow:0 20px 60px #001f1a66}`,
+    `.add-room-button{width:auto;padding:.65rem 1rem}.add-room-card{position:relative;animation:card-in .18s ease-out}.add-room-card textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:82px;border:1px solid #d6e1e0;border-radius:8px;padding:.65rem .7rem;font:inherit}.add-room-card input[type=file]{padding:.6rem;background:#f8fbfa}.add-room-card small{color:#718086;font-weight:600}@keyframes card-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}`,
+    `.add-room-card .room-photo-picker{position:relative;display:grid;place-items:center;min-height:48px;border:1px dashed #6dbbab;border-radius:9px;background:#f4fbf8;color:#176b65;font-size:.82rem;font-weight:800}.add-room-card .room-photo-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.room-photo-previews{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:.15rem}.room-photo-previews img{width:74px;height:64px;object-fit:cover;border:1px solid #cfe4de;border-radius:8px;background:#eef5f3}`,
+    `.dashboard-add-button{width:auto;padding:.65rem 1rem}.on-demand-form-card{position:relative;animation:card-in .18s ease-out}.on-demand-form-card .modal-close{background:#eef4f3;border-radius:7px;font-size:1.2rem;line-height:1.2}.creation-modal{width:min(580px,100%);padding:1.75rem;animation:card-in .18s ease-out}.creation-modal.form-card form{margin-top:1.25rem}.creation-modal .modal-close{background:#eef4f3;border-radius:7px;font-size:1.2rem;line-height:1.2}.creation-modal textarea{width:100%;box-sizing:border-box}`,
+    `.property-creation-modal{width:min(860px,100%);padding:2.25rem}.property-creation-modal h3{margin:0 0 .35rem;font-size:1.45rem}.property-creation-modal>p{margin:0;color:#4e5f64;font-size:.93rem}.property-creation-form{display:grid;gap:1rem;margin-top:1.3rem}.property-creation-form label{display:grid;gap:.4rem;color:#172f35;font-size:.84rem;font-weight:800}.property-creation-form input,.property-creation-form select{width:100%;box-sizing:border-box;min-height:48px;border:1px solid #ccd9d8;border-radius:10px;padding:.7rem .85rem;background:#fff;color:#1a3036;font:inherit}.property-creation-form input:focus,.property-creation-form select:focus{outline:3px solid #c5e8e2;border-color:#167a72}.property-creation-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.contact-number-field{display:flex;gap:.65rem;align-items:center}.country-code{display:grid;place-items:center;min-height:48px;padding:0 .85rem;border:1px solid #ccd9d8;border-radius:10px;background:#f0f5f4;color:#29454a;font-weight:800}.permit-dropzone{position:relative;grid-template-columns:auto 1fr;align-items:center;min-height:92px;padding:1rem;border:2px dashed #3c817a!important;border-radius:12px;background:#edf8f6;color:#153d38;cursor:pointer}.permit-dropzone input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.permit-file-icon{display:grid;place-items:center;width:42px;height:50px;border-radius:8px;background:#fff;color:#17786f;font-size:1.55rem}.permit-dropzone strong{font-size:.88rem}.permit-dropzone em{color:#117269;font-style:normal}.permit-dropzone small{color:#61777a;font-size:.74rem;font-weight:600}.permit-preview-strip{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:-.35rem}.permit-preview-strip img{width:68px;height:56px;object-fit:cover;border:1px solid #c7e1dc;border-radius:7px;background:#edf5f3}.permit-count{margin-top:-.6rem;color:#345c59;font-size:.78rem;font-weight:700}.property-submit{width:100%;margin-top:.25rem;padding:.85rem 1rem;font-size:1rem}@media(max-width:600px){.property-creation-modal{padding:1.5rem}.property-creation-grid{grid-template-columns:1fr}.contact-number-field{gap:.45rem}.permit-dropzone{min-height:80px}}`,
+    `.owner-room-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem}.owner-room-card{overflow:hidden;border:1px solid #d8e4e2;border-radius:13px;background:#fff;box-shadow:0 7px 18px #153d3c12;cursor:pointer}.owner-room-image{position:relative;display:grid;height:150px;min-height:150px;max-height:150px;overflow:hidden;place-items:center;background:linear-gradient(145deg,#dcefeb,#b8ded7);color:#1b716a}.owner-room-image img{position:absolute;inset:0;display:block;width:100%!important;height:100%!important;max-height:100%!important;object-fit:cover!important;object-position:center}.owner-room-image>span:not(.room-status){font-size:2rem}.owner-room-image small{position:absolute;bottom:1rem;font-size:.72rem;font-weight:800}.room-status{position:absolute;right:.65rem;bottom:.6rem;background:#fff!important;box-shadow:0 2px 7px #0002;text-transform:capitalize}.owner-room-body{padding:.8rem}.room-property{margin:0;color:#66827f;font-size:.68rem;font-weight:800;letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.owner-room-card h4{margin:.3rem 0;font-size:.98rem;letter-spacing:-.02em}.room-description{display:-webkit-box;min-height:2.6rem;margin:0;color:#57676d;font-size:.74rem;line-height:1.35;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}.room-stat-row{display:grid;grid-template-columns:.7fr 1.3fr;gap:.5rem;margin:.75rem 0}.room-stat-row span{display:grid;gap:.15rem}.room-stat-row small{color:#78878c;font-size:.64rem}.room-stat-row strong{font-size:.8rem;color:#192b31;white-space:nowrap}.room-card-actions{display:grid;grid-template-columns:1fr 1fr;gap:.45rem}.room-card-actions .mini{margin:0;padding:.48rem .35rem;text-align:center}.room-edit{background:#e6f3f1;color:#165a54}.owner-room-empty{grid-column:1/-1;padding:2.5rem 1rem;border:1px dashed #c9dcda;border-radius:12px;text-align:center;color:#576a70}.owner-room-empty p{margin:.4rem 0 0;font-size:.82rem}@media(max-width:600px){.owner-room-grid{grid-template-columns:1fr 1fr;gap:.7rem}.owner-room-image{height:110px;min-height:110px;max-height:110px}.owner-room-body{padding:.65rem}.room-stat-row{grid-template-columns:1fr}.room-card-actions{grid-template-columns:1fr}.owner-room-card h4{font-size:.88rem}}@media(max-width:390px){.owner-room-grid{grid-template-columns:1fr}.owner-room-image{height:150px;min-height:150px;max-height:150px}}`,
+    `.room-status[data-status=occupied]{color:#805600;background:#fff0c8!important}.room-status[data-status=maintenance]{color:#8b3734;background:#fde2df!important}`,
+    `.room-photo-editor{display:grid;gap:.7rem;padding:.85rem;border:1px solid #d6e6e2;border-radius:10px;background:#f8fcfb}.room-photo-editor>div:first-child{display:grid;gap:.18rem}.room-photo-editor strong{color:#19353b;font-size:.82rem}.room-photo-editor small{color:#738187;font-size:.74rem}.editable-photo-grid{display:flex;flex-wrap:wrap;gap:.6rem}.editable-photo-grid figure{position:relative;width:88px;height:72px;margin:0;overflow:hidden;border:1px solid #cfe2dd;border-radius:8px;background:#e6f2ef}.editable-photo-grid img{width:100%;height:100%;object-fit:cover}.editable-photo-grid .new-photo{border-color:#5eb9a8}.remove-photo{position:absolute;top:.25rem;right:.25rem;width:23px;height:23px;padding:0;border:0;border-radius:50%;background:#fff;color:#9d3734;font-size:1.1rem;line-height:1;box-shadow:0 1px 5px #0004}.edit-room-photo-picker{position:relative;display:grid!important;place-items:center;min-height:42px;border:1px dashed #5eb9a8!important;border-radius:8px;color:#176b65!important;background:#eff9f6;font-size:.78rem!important;font-weight:800!important;cursor:pointer}.edit-room-photo-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}`,
+    `.delete-room-confirmation{width:min(460px,100%);padding:1.8rem}.delete-room-confirmation h2{margin:.25rem 0 .65rem}.delete-room-confirmation .modal-actions{margin-top:1.35rem}.delete-room-confirmation .reject{background:#c24c45;color:#fff;border:0}`,
+    `.room-details-modal{width:min(650px,100%)}.room-detail-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem;margin:1rem 0}.room-detail-stats span{display:grid;gap:.2rem;padding:.7rem;border-radius:9px;background:#f3f8f7}.room-detail-stats small{color:#6d7c81;font-size:.7rem}.room-detail-stats strong{color:#17353a;font-size:.8rem}.room-gallery{position:relative;display:grid;place-items:center;min-height:260px;margin:1rem 0;border-radius:12px;overflow:hidden;background:#e3efec}.room-gallery>img{display:block;width:100%;height:min(390px,50vh);object-fit:contain;background:#102f37}.room-gallery-empty{color:#58716e;font-size:.85rem}.gallery-arrow{position:absolute;top:50%;width:38px;height:38px;transform:translateY(-50%);border:0;border-radius:50%;background:#ffffffe8;color:#174b47;font-size:2rem;line-height:1;box-shadow:0 3px 12px #0003}.gallery-arrow:hover{background:#fff}.gallery-arrow.previous{left:.75rem}.gallery-arrow.next{right:.75rem}.gallery-counter{position:absolute;right:.75rem;bottom:.7rem;padding:.25rem .5rem;border-radius:999px;background:#102f37d9;color:#fff;font-size:.72rem;font-weight:800}.room-detail-actions{display:flex;gap:.65rem;justify-content:flex-end;margin-top:1rem}.room-detail-actions .mini{padding:.65rem 1rem}@media(max-width:540px){.room-details-modal{padding:1.35rem}.room-detail-stats{grid-template-columns:1fr}.room-gallery{min-height:200px}.room-detail-actions{display:grid;grid-template-columns:1fr 1fr}.room-detail-actions .mini{width:100%}}`,
+    `.property-gallery{position:relative;display:grid;place-items:center;min-height:260px;margin:1rem 0;overflow:hidden;border-radius:12px;background:#e3efec}.property-gallery>img{display:block;width:100%;height:min(390px,50vh);object-fit:contain;background:#102f37}.property-gallery-empty{color:#58716e;font-size:.85rem}@media(max-width:540px){.property-gallery{min-height:200px}}`,
+    `.user-filters{display:flex;gap:.8rem;flex-wrap:wrap;margin:0 0 1.2rem}.user-filters label{display:grid;gap:.3rem;color:#647278;font-size:.72rem;font-weight:800}.user-filters select{min-width:150px;padding:.55rem .65rem;border:1px solid #d9e4e1;border-radius:7px;background:#fff;color:#24363c}`,
+    `.permit-preview-strip figure{position:relative;width:68px;height:56px;margin:0}.permit-preview-strip img{display:block}.remove-permit-photo{position:absolute;top:-.35rem;right:-.35rem;display:grid;width:22px;height:22px;place-items:center;padding:0;border:0;border-radius:50%;background:#fff;color:#a33d39;font-size:1rem;line-height:1;box-shadow:0 1px 5px #0004}.remove-permit-photo:hover{background:#fbe2df}.property-creation-form textarea{width:100%;box-sizing:border-box;min-height:92px;resize:vertical;border:1px solid #ccd9d8;border-radius:10px;padding:.7rem .85rem;font:inherit}.property-rules{margin:1rem 0;padding:.9rem 1rem;border-left:3px solid #25847a;border-radius:8px;background:#f1f8f6}.property-rules h3{margin:0 0 .35rem;font-size:.9rem}.property-rules p{margin:0;white-space:pre-line}`,
+    `.owner-bookings-card,.owner-leases-card{padding:1.7rem}.booking-filter-bar,.lease-filter-bar{display:grid;grid-template-columns:1.45fr 1fr 1fr .8fr .8fr;gap:.8rem;margin:1.2rem 0 1.35rem;padding:1rem;border:1px solid #d9e5e2;border-radius:12px;background:#f8fbfa}.booking-filter-bar label,.lease-filter-bar label{display:grid;gap:.35rem;color:#52676b;font-size:.72rem;font-weight:800}.booking-filter-bar input,.booking-filter-bar select,.lease-filter-bar input,.lease-filter-bar select{width:100%;box-sizing:border-box;min-height:42px;border:1px solid #cbdad7;border-radius:8px;padding:.55rem .65rem;background:#fff;color:#1c3439;font:inherit}.owner-bookings-table small,.owner-leases-table small{display:block;margin-top:.18rem;color:#687d80;font-size:.72rem}.owner-bookings-table .tenant-name,.owner-leases-table .tenant-name{color:#176b65}.owner-bookings-table td,.owner-leases-table td{vertical-align:middle}.owner-bookings-table .mini{margin:.1rem .25rem .1rem 0}.booking-record{cursor:pointer}.booking-record:hover td{background:#edf7f5}.booking-details-modal{width:min(720px,100%)}.booking-detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.7rem;margin:1.1rem 0}.booking-detail-grid span{display:grid;gap:.22rem;padding:.75rem;border-radius:9px;background:#f3f8f7}.booking-detail-grid small{color:#6d7c81;font-size:.7rem}.booking-detail-grid strong{color:#17353a;font-size:.9rem}.booking-detail-grid em{color:#63797a;font-size:.75rem;font-style:normal}.booking-notes{padding:.85rem 1rem;border-radius:9px;background:#f8fbfa}.booking-notes p{margin:.4rem 0 0;white-space:pre-line}.booking-detail-actions{display:flex;justify-content:flex-end;gap:.6rem;margin-top:1rem}.booking-detail-actions .mini{padding:.65rem .9rem}@media(max-width:1000px){.booking-filter-bar,.lease-filter-bar{grid-template-columns:repeat(3,1fr)}}@media(max-width:650px){.owner-bookings-card,.owner-leases-card{padding:1rem}.booking-filter-bar,.lease-filter-bar{grid-template-columns:1fr}.owner-bookings-table,.owner-leases-table{font-size:.8rem}.owner-bookings-table th,.owner-bookings-table td,.owner-leases-table th,.owner-leases-table td{padding:.6rem .45rem}.booking-detail-grid{grid-template-columns:1fr}.booking-detail-actions{display:grid;grid-template-columns:1fr 1fr}}`,
+    `.delete-booking-confirmation{width:min(470px,100%);padding:1.8rem}.delete-booking-confirmation h2{margin:.25rem 0 .65rem}.delete-booking-confirmation p{color:#5e7074;line-height:1.55}.delete-booking-confirmation .modal-actions{margin-top:1.35rem}.delete-booking-confirmation .reject{border:0;background:#c24c45;color:#fff}`,
+    `.selection-column{width:38px;text-align:center}.selection-column input{width:16px;height:16px;accent-color:#177a72;cursor:pointer}.booking-menu-column{width:1%;white-space:nowrap}.booking-action-menu{position:relative;display:flex;align-items:center;gap:.25rem}.booking-menu-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid #d4e1df;border-radius:8px;background:#fff;color:#31575a;font-size:1.25rem;line-height:1;cursor:pointer}.booking-menu-toggle:hover{background:#edf6f4}.booking-menu-popover{position:absolute;z-index:6;top:calc(100% + .35rem);right:0;min-width:126px;padding:.3rem;border:1px solid #d7e3e0;border-radius:9px;background:#fff;box-shadow:0 10px 24px #163a3726}.booking-menu-popover button{width:100%;border:0;border-radius:6px;padding:.55rem .65rem;background:transparent;color:#a83d39;text-align:left;font:inherit;font-size:.78rem;font-weight:800;cursor:pointer}.booking-menu-popover button:hover{background:#fce9e7}.bulk-booking-delete{width:auto;margin-left:auto;white-space:nowrap}@media(max-width:650px){.bulk-booking-delete{width:100%;margin-top:.6rem}.owner-bookings-card .card-heading{display:block}.booking-action-menu{gap:.15rem}.booking-menu-toggle{width:29px;height:29px}}`,
+    `.payment-records-card{padding:1.7rem}.payment-summary-and-filters{display:grid;grid-template-columns:minmax(360px,1.1fr) minmax(460px,1.7fr);gap:1rem;margin:1.1rem 0 1.35rem}.payment-summary,.payment-filter-bar{display:grid;align-items:stretch;border:1px solid #d8e4e2;border-radius:12px;background:#fbfdfd}.payment-summary{grid-template-columns:repeat(3,1fr);padding:.7rem}.payment-summary>div{display:grid;grid-template-columns:auto 1fr;column-gap:.55rem;align-content:center;padding:.25rem .65rem;border-right:1px solid #e0e9e7}.payment-summary>div:last-child{border-right:0}.payment-summary p{margin:0;color:#53666a;font-size:.73rem;font-weight:800}.payment-summary p small{display:block;margin-top:.18rem;color:#7a888c;font-weight:600}.payment-summary strong{grid-column:2;color:#172f35;font-size:1rem}.payment-summary-icon{display:grid;grid-row:span 2;place-items:center;width:29px;height:29px;border-radius:50%;font-weight:900}.payment-summary-icon.received{background:#dff4e9;color:#177863}.payment-summary-icon.pending{background:#e0f0fa;color:#2774a0}.payment-summary-icon.overdue{background:#fce5e2;color:#ba4541}.payment-filter-bar{grid-template-columns:repeat(4,1fr);gap:.7rem;padding:.8rem}.payment-filter-bar label{display:grid;gap:.35rem;color:#52676b;font-size:.72rem;font-weight:800}.payment-filter-bar input,.payment-filter-bar select{width:100%;min-height:40px;box-sizing:border-box;border:1px solid #cad9d6;border-radius:8px;padding:.5rem .6rem;background:#fff;color:#1d353a;font:inherit}.payment-records-table td{vertical-align:middle}.payment-records-table td small{display:block;margin-top:.17rem;color:#6d7e82;font-size:.71rem}.payment-records-table td:first-child strong{color:#176b65}@media(max-width:1120px){.payment-summary-and-filters{grid-template-columns:1fr}.payment-filter-bar{grid-template-columns:repeat(4,1fr)}}@media(max-width:700px){.payment-records-card{padding:1rem}.payment-summary{grid-template-columns:1fr}.payment-summary>div{border-right:0;border-bottom:1px solid #e0e9e7}.payment-summary>div:last-child{border-bottom:0}.payment-filter-bar{grid-template-columns:1fr 1fr}.payment-records-table{font-size:.8rem}.payment-records-table th,.payment-records-table td{padding:.6rem .45rem}}@media(max-width:420px){.payment-filter-bar{grid-template-columns:1fr}}`,
+    `.visit-requests-card{padding:1.7rem}.visit-filter-bar{display:grid;grid-template-columns:minmax(240px,1.5fr) minmax(170px,.65fr);gap:.8rem;max-width:680px;margin:1.1rem 0 1.3rem;padding:1rem;border:1px solid #d9e5e2;border-radius:12px;background:#f8fbfa}.visit-filter-bar label{display:grid;gap:.35rem;color:#52676b;font-size:.72rem;font-weight:800}.visit-filter-bar input,.visit-filter-bar select{width:100%;min-height:42px;box-sizing:border-box;border:1px solid #cbdad7;border-radius:8px;padding:.55rem .65rem;background:#fff;color:#1c3439;font:inherit}.visit-requests-table td{vertical-align:middle}.visit-requests-table td small{display:block;margin-top:.18rem;color:#687d80;font-size:.72rem}.visit-requests-table td:first-child strong{color:#176b65}.visit-request-record{cursor:pointer}.visit-request-record:hover td,.visit-request-record:focus td{background:#edf7f5}.visit-request-record:focus{outline:2px solid #7ccbc0;outline-offset:-2px}.visit-details-modal{width:min(650px,100%)}@media(max-width:650px){.visit-requests-card{padding:1rem}.visit-filter-bar{grid-template-columns:1fr}.visit-requests-table{font-size:.8rem}.visit-requests-table th,.visit-requests-table td{padding:.6rem .45rem}}`,
+  ],
+  encapsulation: ViewEncapsulation.None,
+})
+export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
+  readonly defaultRoomFilters = defaultRoomInventoryFilters;
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly messaging = inject(MessagingService);
+  private readonly api = 'http://localhost:5000/api';
+  @Input({ required: true }) user!: User;
+  @Input() token = '';
+  @Output() readonly logoutRequested = new EventEmitter<void>();
+  @Output() readonly browseRequested = new EventEmitter<void>();
+  readonly page = signal('overview');
+  readonly ownerPropertyView = signal<'grid' | 'list'>('grid');
+  readonly ownerRoomView = signal<'grid' | 'list'>('grid');
+  readonly mobileNavigationOpen = signal(false);
+  @ViewChild('navigationToggle') private navigationToggle?: ElementRef<HTMLButtonElement>;
+  readonly loading = signal(false);
+  readonly adminOverviewSources = signal<OverviewSources>({ users:'loading',properties:'loading' });
+  readonly adminOverviewRefreshing = signal(false);
+  readonly adminOverviewUpdatedAt = signal<string | null>(null);
+  readonly adminOverviewNow = signal(new Date());
+  private adminOverviewVersion = 0;
+  private adminOverviewRequest = 0;
+  private adminOverviewApplied: Record<OverviewSource,number> = { users:0,properties:0 };
+  readonly notice = signal('');
+  readonly dashboardAlerts = signal<DashboardAlert[]>([]);
+  private alertId = 0;
+  readonly bookings = signal<Booking[]>([]);
+  bookingSearchQuery = '';
+  bookingStatusFilter = 'all';
+  bookingPropertyFilter = 'all';
+  bookingDateFilter = 'upcoming';
+  bookingStartDate = '';
+  bookingEndDate = '';
+  readonly properties = signal<Property[]>([]);
+  readonly rooms = signal<Room[]>([]);
+  readonly ownerRoomFilters = signal<RoomInventoryFilters>(defaultRoomInventoryFilters());
+  readonly filteredOwnerRooms = computed(() => filterRoomInventory(this.rooms(), this.ownerRoomFilters()));
+  readonly propertyMenuId = signal<number | null>(null);
+  readonly payments = signal<Payment[]>([]);
+  readonly selectedPayment = signal<Payment | null>(null);
+  readonly rentReminders = signal<RentReminder[]>([]);
+  readonly rentReminderError = signal('');
+  readonly requestedRentPayment = signal<RentPaymentRequest | null>(null);
+  private rentPaymentRequestId = 0;
+  private rentReminderLoadVersion = 0;
+  private seenRentReminderKeys = new Set<string>();
+  readonly visitRequests = signal<VisitRequest[]>([]);
+  visitSearchQuery = '';
+  visitStatusFilter = 'all';
+  visitPropertyFilter = 'all';
+  readonly selectedVisitIds = signal<Set<number>>(new Set());
+  readonly updatingVisits = signal(false);
+  readonly deletingVisits = signal(false);
+  readonly visitPendingDeleteIds = signal<number[]>([]);
+  readonly visitDeleteError = signal('');
+  private readonly deletedVisitIds = new Set<number>();
+  paymentMonth = '';
+  paymentMethodFilter = 'all';
+  paymentPropertyFilter = 'all';
+  paymentRoomFilter = 'all';
+  readonly users = signal<User[]>([]);
+  private readonly seenUserIds = signal<ReadonlySet<string> | null>(null);
+  private userNotificationsAccount = '';
+  private hasUserDirectorySnapshot = false;
+  private markUsersSeenOnLoad = false;
+  readonly selectedUserIds = signal<number[]>([]);
+  readonly pendingUserDeletion = signal<User[] | null>(null);
+  readonly deletingUsers = signal(false);
+  readonly checkingUserDeletion = signal(false);
+  readonly userDeletionChecked = signal(false);
+  readonly userDeletionBlocked = signal(false);
+  readonly deactivatingUserId = signal<number | null>(null);
+  readonly userDeactivationNotice = signal('');
+  readonly userDeletionError = signal('');
+  readonly blockedUserDeletions = signal<UserDeletionAccount[]>([]);
+  userDeleteAcknowledged = false;
+  readonly userActions = signal<{ accounts:User[];kind:'review'|'more';top:number;left:number } | null>(null);
+  readonly ownerReview = signal<{ accounts:User[];status:'approved'|'rejected' } | null>(null);
+  readonly reviewingOwners = signal(false);
+  readonly ownerReviewError = signal('');
+  private userActionTrigger?: HTMLElement;
+  private userActionTimer?: ReturnType<typeof setTimeout>;
+  private ownerReviewVersion = 0;
+  userSearchQuery = '';
+  userRoleFilter = 'all';
+  userVerificationFilter = 'all';
+  userAccountFilter = 'all';
+  adminPropertySearchQuery = '';
+  adminPropertyStatusFilter = 'all';
+  adminPropertyBarangayFilter = 'all';
+  readonly leases = signal<Lease[]>([]);
+  readonly selectedLease = signal<Lease | null>(null);
+  readonly paymentLease = signal<Lease | null>(null);
+  readonly confirmingLeaseEnd = signal(false);
+  readonly endingLease = signal(false);
+  readonly leaseActionError = signal('');
+  leaseEndDateInput = '';
+  private leaseDetailsTrigger?: HTMLElement;
+  private leaseUiTimer?: ReturnType<typeof setTimeout>;
+  private leaseMutationVersion = 0;
+  leaseSearchQuery = '';
+  leaseStatusFilter = 'all';
+  leasePropertyFilter = 'all';
+  leaseStartDate = '';
+  leaseEndDate = '';
+  readonly showConfirmed = signal(false);
+  readonly selectedProperty = signal<Property | null>(null);
+  readonly adminPropertyMenu = signal<{ property:Property;top:number;left:number } | null>(null);
+  readonly adminPropertyAction = signal<{ property:Property;kind:AdminPropertyActionKind } | null>(null);
+  readonly adminPropertyDeleteCheck = signal<AdminPropertyDeletionCheck | null>(null);
+  readonly checkingAdminProperty = signal(false);
+  readonly savingAdminProperty = signal(false);
+  readonly adminPropertyError = signal('');
+  readonly failedAdminPropertyImages = signal<ReadonlySet<string>>(new Set());
+  adminPropertyDeleteAcknowledged = false;
+  private adminPropertyMutationVersion = 0;
+  private adminPropertyTimer?: ReturnType<typeof setTimeout>;
+  private adminPropertyMenuTrigger?: HTMLElement;
+  private adminPropertyDetailsTrigger?: HTMLElement;
+  private adminPropertyActionTrigger?: HTMLElement;
+  readonly propertyPhotoIndex = signal(0);
+  readonly selectedRoom = signal<Room | null>(null);
+  readonly selectedBooking = signal<Booking | null>(null);
+  readonly selectedVisitRequest = signal<VisitRequest | null>(null);
+  readonly bookingPendingDelete = signal<Booking[]>([]);
+  readonly selectedBookingIds = signal<Set<number>>(new Set());
+  readonly bookingMenuId = signal<number | null>(null);
+  readonly desktopBookingMenuPosition = signal<{ left: number; top: number } | null>(null);
+  readonly roomPhotoIndex = signal(0);
+  readonly selectedAccount = signal<User | null>(null);
+  readonly selectedDocument = signal<string | null>(null);
+  readonly selectedDocumentLabel = signal('Verification document');
+  readonly documentPreviewFailed = signal(false);
+  readonly failedAccountImages = signal<ReadonlySet<string>>(new Set());
+  private accountDetailsTrigger?: HTMLElement;
+  private accountDocumentTrigger?: HTMLElement;
+  private accountDetailsTimer?: ReturnType<typeof setTimeout>;
+  readonly editingProperty = signal<Property | null>(null);
+  readonly editPropertyPhotos = signal<string[]>([]);
+  readonly propertyEditorError = signal('');
+  readonly readingPropertyPhotos = signal(false);
+  readonly savingProperty = signal(false);
+  private propertyPhotoReadVersion = 0;
+  private propertyEditorUiTimer?: ReturnType<typeof setTimeout>;
+  private propertyEditorTrigger?: HTMLElement;
+  readonly editingRoom = signal<Room | null>(null);
+  readonly roomPendingDelete = signal<Room | null>(null);
+  private ownerRoomDetailsTrigger?: HTMLElement;
+  private ownerRoomDetailsTimer?: ReturnType<typeof setTimeout>;
+  readonly propertyPendingDelete = signal<Property | null>(null);
+  readonly deletingProperty = signal(false);
+  readonly propertyDeleteError = signal('');
+  private ownerPropertyDeleteVersion = 0;
+  private ownerPropertyDeleteTrigger?: HTMLElement;
+  private ownerPropertyDeleteTimer?: ReturnType<typeof setTimeout>;
+  readonly confirmingRoomSave = signal(false);
+  readonly roomSuccessMessage = signal('');
+  private roomSuccessTimer?: ReturnType<typeof setTimeout>;
+  private refreshTimer?: ReturnType<typeof setInterval>;
+  private noticeTimer?: ReturnType<typeof setTimeout>;
+  private hasBookingSnapshot = false;
+  private bookingSnapshot = new Map<number, string>();
+  private hasVisitSnapshot = false;
+  private seenVisitIds = new Set<number>();
+  private hasPaymentSnapshot = false;
+  private seenPaymentIds = new Set<number>();
+  private seenPaymentStatuses = new Map<number, string>();
+  readonly confirmingPropertySave = signal(false);
+  readonly propertySuccessMessage = signal('');
+  private propertySuccessTimer?: ReturnType<typeof setTimeout>;
+  editPropertyForm = {
+    name: '',
+    description: '',
+    addressLine: '',
+    barangay: '',
+    municipality: 'Kalibo',
+    province: 'Aklan',
+    contactNumber: '',
+    email: '',
+    rules: '',
+  };
+  propertyForm = {
+    name: '',
+    description: '',
+    addressLine: '',
+    barangay: '',
+    municipality: 'Kalibo',
+    province: 'Aklan',
+    latitude: '',
+    longitude: '',
+    contactNumber: '',
+    email: '',
+    rules: '',
+  };
+  permitImages: string[] = [];
+  readonly showAddPropertyCard = signal(false);
+  roomPhotos: File[] = [];
+  roomPhotoPreviews: string[] = [];
+  editRoomPhotos: File[] = [];
+  editRoomPhotoPreviews: string[] = [];
+  removedRoomPhotoUrls: string[] = [];
+  readonly showAddRoomCard = signal(false);
+  readonly addingRoom = signal(false);
+  readonly roomCreationError = signal('');
+  private roomCreationVersion = 0;
+  roomForm = {
+    boardingHouseId: '',
+    roomNumber: '',
+    roomType: 'single',
+    description: '',
+    monthlyRate: '',
+    capacity: '1',
+  };
+  editRoomForm = {
+    roomNumber: '',
+    roomType: 'single',
+    description: '',
+    monthlyRate: '',
+    capacity: '1',
+    status: 'available',
+  };
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['token'] || changes['user']) {
+      this.ownerRoomFilters.set(defaultRoomInventoryFilters());
+      this.selectedRoom.set(null); if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
+      this.ownerPropertyDeleteVersion++; this.propertyPendingDelete.set(null); this.deletingProperty.set(false); this.propertyDeleteError.set('');
+      if (this.ownerPropertyDeleteTimer) clearTimeout(this.ownerPropertyDeleteTimer);
+      this.restoreOwnerRecordViews();
+      this.roomCreationVersion++; this.addingRoom.set(false); this.roomCreationError.set(''); this.showAddRoomCard.set(false);
+      this.adminOverviewVersion++; this.adminOverviewRequest = 0; this.adminOverviewApplied = { users:0,properties:0 }; this.adminOverviewSources.set({ users:'loading',properties:'loading' }); this.adminOverviewRefreshing.set(false); this.adminOverviewUpdatedAt.set(null);
+      this.adminPropertyMutationVersion++; this.adminPropertyMenu.set(null); this.adminPropertyAction.set(null); this.adminPropertyDeleteCheck.set(null); this.savingAdminProperty.set(false); this.checkingAdminProperty.set(false); this.adminPropertyError.set(''); this.adminPropertyDeleteAcknowledged = false; this.selectedProperty.set(null);
+      this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = 'all';
+      if (this.adminPropertyTimer) clearTimeout(this.adminPropertyTimer);
+      this.selectedAccount.set(null); this.selectedDocument.set(null); this.failedAccountImages.set(new Set()); this.documentPreviewFailed.set(false);
+      if (this.accountDetailsTimer) clearTimeout(this.accountDetailsTimer);
+      this.resetUserNotifications();
+      this.ownerReviewVersion++; this.selectedUserIds.set([]); this.userActions.set(null); this.ownerReview.set(null); this.reviewingOwners.set(false); this.ownerReviewError.set('');
+      this.pendingUserDeletion.set(null); this.deletingUsers.set(false); this.userDeletionError.set(''); this.blockedUserDeletions.set([]); this.userDeleteAcknowledged = false;
+      this.checkingUserDeletion.set(false); this.userDeletionChecked.set(false); this.userDeletionBlocked.set(false); this.deactivatingUserId.set(null); this.userDeactivationNotice.set('');
+      this.rentReminderLoadVersion++; this.seenRentReminderKeys.clear();
+      this.rentReminders.set([]); this.rentReminderError.set(''); this.requestedRentPayment.set(null);
+      this.selectedPayment.set(null);
+      this.leaseMutationVersion++;
+      this.selectedLease.set(null);
+      this.paymentLease.set(null);
+      this.endingLease.set(false);
+      this.confirmingLeaseEnd.set(false);
+      this.leaseActionError.set('');
+      this.hasBookingSnapshot = false;
+      this.bookingSnapshot.clear();
+      this.hasVisitSnapshot = false;
+      this.seenVisitIds.clear();
+      this.deletedVisitIds.clear();
+      this.visitPendingDeleteIds.set([]);
+      this.visitDeleteError.set('');
+      this.deletingVisits.set(false);
+      this.resetVisitSelection();
+      this.hasPaymentSnapshot = false;
+      this.seenPaymentIds.clear();
+      this.seenPaymentStatuses.clear();
+      this.dashboardAlerts.set([]);
+      this.closeNotice();
+    }
+    if (changes['token'] && this.token) this.load();
+  }
+
+  ngOnInit(): void {
+    this.route.queryParamMap.subscribe((params) => {
+      const tab = params.get('tab');
+      const allowedTabs = this.nav().map((item) => item.id);
+      this.page.set(tab && allowedTabs.includes(tab) ? tab : 'overview');
+      if (this.page() === 'users') this.markUsersAsSeen();
+      else this.markUsersSeenOnLoad = false;
+      if (this.page() !== 'leases') this.closeLeaseDetails();
+      if (this.page() !== 'payments') this.paymentLease.set(null);
+      if (this.page() !== 'payments') this.selectedPayment.set(null);
+      if (this.page() !== 'payments') this.requestedRentPayment.set(null);
+      this.mobileNavigationOpen.set(false);
+    });
+    this.startAutoRefresh();
+  }
+
+  ngOnDestroy(): void {
+    if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
+    this.ownerPropertyDeleteVersion++; if (this.ownerPropertyDeleteTimer) clearTimeout(this.ownerPropertyDeleteTimer);
+    this.roomCreationVersion++;
+    this.adminOverviewVersion++;
+    this.adminPropertyMutationVersion++; if (this.adminPropertyTimer) clearTimeout(this.adminPropertyTimer);
+    if (this.accountDetailsTimer) clearTimeout(this.accountDetailsTimer);
+    this.ownerReviewVersion++; if (this.userActionTimer) clearTimeout(this.userActionTimer);
+    this.rentReminderLoadVersion++;
+    this.leaseMutationVersion++;
+    if (this.leaseUiTimer) clearTimeout(this.leaseUiTimer);
+    this.propertyPhotoReadVersion++;
+    if (this.propertyEditorUiTimer) clearTimeout(this.propertyEditorUiTimer);
+    if (this.propertySuccessTimer) clearTimeout(this.propertySuccessTimer);
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+  }
+
+  private startAutoRefresh(): void {
+    this.refreshTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && this.token) this.load();
+    }, 5_000);
+  }
+
+  go(page: string): void {
+    if (this.user.role === 'admin' && !this.nav().some(item => item.id === page)) page = 'overview';
+    if (page === 'users') this.markUsersAsSeen();
+    else this.markUsersSeenOnLoad = false;
+    if (page !== 'payments') this.requestedRentPayment.set(null);
+    if (page !== 'payments') this.selectedPayment.set(null);
+    if (page !== 'leases') this.closeLeaseDetails();
+    if (page !== 'payments') this.paymentLease.set(null);
+    this.mobileNavigationOpen.set(false);
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: page === 'overview' ? {} : { tab: page },
+      queryParamsHandling: page === 'overview' ? '' : 'merge',
+    });
+  }
+  closeMobileNavigation(): void {
+    this.mobileNavigationOpen.set(false);
+    this.navigationToggle?.nativeElement.focus();
+  }
+  @HostListener('document:keydown.escape')
+  onNavigationEscape(): void {
+    if (this.propertyPendingDelete()) { this.cancelPropertyDelete(); return; }
+    if (this.selectedDocument()) { this.closeDocument(); return; }
+    if (this.user.role === 'owner' && this.selectedRoom()) { this.closeDetails(); return; }
+    if (this.adminPropertyAction()) { this.cancelAdminPropertyAction(); return; }
+    if (this.adminPropertyMenu()) { this.closeAdminPropertyMenu(true); return; }
+    if (this.user.role === 'admin' && this.selectedProperty()) { this.closeDetails(); return; }
+    if (this.selectedAccount()) { this.closeAccountDetails(); return; }
+    if (this.pendingUserDeletion()) { this.cancelUserDeletion(); return; }
+    if (this.ownerReview()) { this.cancelOwnerReview(); return; }
+    if (this.userActions()) { this.closeUserActions(true); return; }
+    if (this.selectedLease()) {
+      if (this.confirmingLeaseEnd()) this.cancelLeaseEnd();
+      else this.closeLeaseDetails();
+      return;
+    }
+    if (this.editingProperty()) { this.closePropertyEditor(); return; }
+    if (this.mobileNavigationOpen()) this.closeMobileNavigation();
+    const menuId = this.bookingMenuId();
+    if (menuId !== null) {
+      const desktop = this.desktopBookingMenuPosition() !== null;
+      this.bookingMenuId.set(null);
+      this.desktopBookingMenuPosition.set(null);
+      const toggle = document.getElementById(`${desktop ? 'booking-table-actions' : 'booking-card-actions'}-${menuId}`);
+      if (toggle?.getClientRects().length) toggle.focus();
+    }
+  }
+  @HostListener('document:keydown', ['$event'])
+  trapPropertyEditorFocus(event: KeyboardEvent): void {
+    if (event.key !== 'Tab' || !this.editingProperty()) return;
+    const card = document.querySelector('.property-edit-card');
+    const controls = [...(card?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)') ?? [])].filter(control => control.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (!first || !last) return;
+    if (!card?.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first.focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  }
+  @HostListener('document:click')
+  closeBookingMenuOnOutsideClick(): void { this.bookingMenuId.set(null); this.desktopBookingMenuPosition.set(null); this.closeUserActions(); this.closeAdminPropertyMenu(); }
+  @HostListener('window:resize')
+  onViewportResize(): void {
+    this.closeDesktopBookingMenu();
+    this.closeAdminPropertyMenu();
+    this.closeUserActions();
+    if (this.mobileNavigationOpen() && window.matchMedia('(min-width: 851px)').matches) {
+      this.mobileNavigationOpen.set(false);
+    }
+  }
+  nav(): { id: string; label: string; icon: string }[] {
+    const base = [{ id: 'overview', label: 'Overview', icon: '▦' }];
+    if (this.user.role === 'tenant')
+      return [
+        ...base,
+        { id: 'messages', label: 'Messages', icon: '✉' },
+        { id: 'visits', label: 'My visit requests', icon: '◷' },
+        { id: 'bookings', label: 'My bookings', icon: '◷' },
+        { id: 'payments', label: 'Payments', icon: '₱' }, { id: 'leases', label: 'Leases', icon: '▣' },
+      ];
+    if (this.user.role === 'guest') return base;
+    if (this.user.role === 'owner')
+      return [
+        ...base,
+        { id: 'messages', label: 'Messages', icon: '✉' },
+        { id: 'visits', label: 'Visit requests', icon: '◷' },
+        { id: 'properties', label: 'Properties', icon: '⌂' },
+        { id: 'rooms', label: 'Rooms', icon: '▤' },
+        { id: 'bookings', label: 'Bookings', icon: '◷' },
+        { id: 'payments', label: 'Payments', icon: '₱' }, { id: 'leases', label: 'Leases', icon: '▣' },
+      ];
+    return [
+      ...base,
+      { id: 'users', label: 'Users', icon: '♙' },
+      { id: 'properties', label: 'Properties', icon: '⌂' },
+    ];
+  }
+  count(kind: 'pending' | 'active' | 'available'): number {
+    return kind === 'available'
+      ? this.rooms().filter((room) => room.status === 'available').length
+      : this.bookings().filter((booking) =>
+          kind === 'pending'
+            ? booking.status === 'pending'
+            : ['confirmed', 'checked_in'].includes(booking.status),
+        ).length;
+  }
+  pendingBookings(): Booking[] { return this.bookings().filter((booking) => !['confirmed', 'checked_in'].includes(booking.status)); }
+  filterSummary(kind: 'visits' | 'bookings' | 'leases' | 'payments' | 'users' | 'properties'): string {
+    const label = (value: string) => value === 'all' ? 'All' : value.replaceAll('_', ' ');
+    let parts: string[];
+    let query = '';
+    if (kind === 'visits') {
+      const property = this.visitFilterProperties().find((item) => Number(item.id) === Number(this.visitPropertyFilter));
+      parts = [`Property: ${property?.name || 'All'}`, `Status: ${label(this.visitStatusFilter)}`];
+      query = this.visitSearchQuery;
+    } else if (kind === 'bookings' || kind === 'leases') {
+      const isBooking = kind === 'bookings';
+      parts = [`Property: ${label(isBooking ? this.bookingPropertyFilter : this.leasePropertyFilter)}`, `Status: ${label(isBooking ? this.bookingStatusFilter : this.leaseStatusFilter)}`];
+      query = isBooking ? this.bookingSearchQuery : this.leaseSearchQuery;
+      const start = isBooking ? this.bookingStartDate : this.leaseStartDate;
+      const end = isBooking ? this.bookingEndDate : this.leaseEndDate;
+      if (isBooking) parts.push(`Move-in: ${this.bookingDateFilter === 'custom' ? `${start || 'Any'} to ${end || 'Any'}` : this.bookingDateFilterLabel()}`);
+      else if (start || end) parts.push(`Dates: ${start || 'Any'} to ${end || 'Any'}`);
+    } else if (kind === 'payments') {
+      parts = [`Property: ${label(this.paymentPropertyFilter)}`, `Method: ${label(this.paymentMethodFilter)}`, `Room: ${label(this.paymentRoomFilter)}`];
+      if (this.paymentLease()) parts.unshift(`Lease #${this.paymentLease()!.id}`);
+      if (this.paymentMonth) parts.push(`Month: ${this.paymentMonth}`);
+    } else if (kind === 'properties') {
+      const status = ({ all:'All',pending:'Pending review',approved:'Active',suspended:'Inactive' } as Record<string,string>)[this.adminPropertyStatusFilter] || this.adminPropertyStatusFilter;
+      const barangay = this.adminPropertyBarangays().find(item => item.value === this.adminPropertyBarangayFilter)?.label || 'All';
+      parts = [`Status: ${status}`, `Barangay: ${barangay}`];
+      query = this.adminPropertySearchQuery;
+    } else {
+      parts = [`Role: ${label(this.userRoleFilter)}`, `Verification: ${label(this.userVerificationFilter)}`, `Account: ${label(this.userAccountFilter)}`];
+      query = this.userSearchQuery;
+    }
+    if (query.trim()) parts.push(`Search: ${query.trim()}`);
+    return parts.join(' / ');
+  }
+  resetFilters(kind: 'visits' | 'bookings' | 'leases' | 'payments' | 'users' | 'properties'): void {
+    if (kind === 'visits') { this.visitPropertyFilter = this.visitStatusFilter = 'all'; this.visitSearchQuery = ''; this.resetVisitSelection(); }
+    if (kind === 'bookings') { this.bookingPropertyFilter = this.bookingStatusFilter = 'all'; this.bookingDateFilter = 'upcoming'; this.bookingSearchQuery = this.bookingStartDate = this.bookingEndDate = ''; }
+    if (kind === 'leases') { this.leasePropertyFilter = this.leaseStatusFilter = 'all'; this.leaseSearchQuery = this.leaseStartDate = this.leaseEndDate = ''; }
+    if (kind === 'payments') { this.paymentPropertyFilter = this.paymentMethodFilter = this.paymentRoomFilter = 'all'; this.paymentMonth = ''; this.paymentLease.set(null); }
+    if (kind === 'users') { this.userRoleFilter = this.userVerificationFilter = this.userAccountFilter = 'all'; this.userSearchQuery = ''; this.onUserFiltersChanged(); }
+    if (kind === 'properties') { this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = 'all'; this.onAdminPropertyFiltersChanged(); }
+  }
+  filteredOwnerBookings(): Booking[] {
+    const query = this.bookingSearchQuery.trim().toLowerCase();
+    const { start, end } = this.bookingDateRange();
+    return this.bookings().filter((booking) => {
+      const text = `${booking.booking_reference} ${booking.tenant_name ?? ''} ${booking.tenant_email ?? ''} ${booking.tenant_phone ?? ''} ${booking.boarding_house_name} ${booking.room_number}`.toLowerCase();
+      const matchesQuery = !query || text.includes(query);
+      const matchesStatus = this.bookingStatusFilter === 'all' || booking.status === this.bookingStatusFilter;
+      const matchesProperty = this.bookingPropertyFilter === 'all' || booking.boarding_house_name === this.bookingPropertyFilter;
+      const bookingDate = booking.move_in_date?.slice(0, 10);
+      return matchesQuery && matchesStatus && matchesProperty && (!start || bookingDate >= start) && (!end || bookingDate <= end);
+    });
+  }
+  bookingDateFilterLabel(): string {
+    return ({ upcoming: 'All Upcoming Move-ins', this_week: 'Moving In: This Week', next_week: 'Moving In: Next Week', this_month: 'Moving In: This Month', next_month: 'Moving In: Next Month', all: 'All Move-ins', custom: 'Custom Range' } as Record<string, string>)[this.bookingDateFilter] || 'All Upcoming Move-ins';
+  }
+  bookingDateRange(today = new Date()): { start: string; end: string } {
+    // Use local calendar dates, not UTC, so midnight and month boundaries stay correct.
+    const format = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const year = today.getFullYear(), month = today.getMonth(), day = today.getDate();
+    if (this.bookingDateFilter === 'custom') return { start: this.bookingStartDate, end: this.bookingEndDate };
+    if (this.bookingDateFilter === 'all') return { start: '', end: '' };
+    if (this.bookingDateFilter === 'this_week' || this.bookingDateFilter === 'next_week') {
+      const monday = day - (today.getDay() + 6) % 7 + (this.bookingDateFilter === 'next_week' ? 7 : 0);
+      return { start: format(new Date(year, month, monday)), end: format(new Date(year, month, monday + 6)) };
+    }
+    if (this.bookingDateFilter === 'this_month' || this.bookingDateFilter === 'next_month') {
+      const targetMonth = month + (this.bookingDateFilter === 'next_month' ? 1 : 0);
+      return { start: format(new Date(year, targetMonth, 1)), end: format(new Date(year, targetMonth + 1, 0)) };
+    }
+    return { start: format(today), end: '' };
+  }
+  bookingCustomRangeInvalid(): boolean {
+    return this.bookingDateFilter === 'custom' && !!this.bookingStartDate && !!this.bookingEndDate && this.bookingStartDate > this.bookingEndDate;
+  }
+  filteredOwnerLeases(): Lease[] {
+    const query = this.leaseSearchQuery.trim().toLowerCase();
+    return this.leases().filter((lease) => {
+      const text = `${lease.tenant_name ?? ''} ${lease.tenant_email ?? ''} ${lease.tenant_phone ?? ''} ${lease.booking_reference ?? ''} ${lease.id} ${lease.boarding_house_name} ${lease.room_number}`.toLowerCase();
+      return (!query || text.includes(query)) && (this.leaseStatusFilter === 'all' || lease.status === this.leaseStatusFilter) && (this.leasePropertyFilter === 'all' || lease.boarding_house_name === this.leasePropertyFilter) && (!this.leaseStartDate || lease.start_date.slice(0, 10) >= this.leaseStartDate) && (!this.leaseEndDate || lease.start_date.slice(0, 10) <= this.leaseEndDate);
+    });
+  }
+  filteredVisitRequests(): VisitRequest[] {
+    const query = this.visitSearchQuery.trim().toLowerCase();
+    return this.visitRequests().filter((visit) => {
+      const text = `${visit.tenant_name ?? ''} ${visit.tenant_email ?? ''} ${visit.owner_name ?? ''} ${visit.owner_email ?? ''} ${visit.boarding_house_name} ${visit.room_number}`.toLowerCase();
+      return (!query || text.includes(query)) &&
+        (this.visitStatusFilter === 'all' || visit.status === this.visitStatusFilter) &&
+        (this.visitPropertyFilter === 'all' || String(visit.boarding_house_id) === this.visitPropertyFilter);
+    });
+  }
+  visitStatusCount(status: string): number {
+    return this.visitRequests().filter((visit) => visit.status === status).length;
+  }
+  visitFilterProperties(): { id: number; name: string }[] {
+    if (this.user.role === 'owner') return this.properties().map((property) => ({ id: property.id, name: property.name }));
+    const properties = new Map<number, { id: number; name: string }>();
+    for (const visit of this.visitRequests()) {
+      const id = Number(visit.boarding_house_id);
+      if (id > 0) properties.set(id, { id, name: visit.boarding_house_name });
+    }
+    return [...properties.values()];
+  }
+  visitDateTime(visit: VisitRequest): string {
+    return visit.preferred_visit_date && visit.preferred_visit_time
+      ? `${visit.preferred_visit_date.slice(0, 10)}T${visit.preferred_visit_time}`
+      : visit.created_at;
+  }
+  visitInitials(visit: VisitRequest): string {
+    return (visit.tenant_name || 'Tenant').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }
+  selectableVisits(): VisitRequest[] { return this.filteredVisitRequests(); }
+  selectedPendingVisitIds(): number[] { return this.visitRequests().filter((visit) => visit.status === 'pending' && this.selectedVisitIds().has(visit.id)).map((visit) => visit.id); }
+  resetVisitSelection(): void { this.selectedVisitIds.set(new Set()); }
+  toggleVisitSelection(id: number): void {
+    if (this.updatingVisits() || this.deletingVisits() || !this.visitRequests().some((visit) => visit.id === id)) return;
+    const selected = new Set(this.selectedVisitIds());
+    if (!selected.has(id) && selected.size >= 100) return;
+    selected.has(id) ? selected.delete(id) : selected.add(id);
+    this.selectedVisitIds.set(selected);
+  }
+  allVisibleVisitsSelected(): boolean {
+    const visits = this.selectableVisits();
+    return visits.length > 0 && visits.every((visit) => this.selectedVisitIds().has(visit.id));
+  }
+  someVisibleVisitsSelected(): boolean {
+    return this.selectableVisits().some((visit) => this.selectedVisitIds().has(visit.id)) && !this.allVisibleVisitsSelected();
+  }
+  toggleAllVisitSelections(): void {
+    if (this.updatingVisits() || this.deletingVisits()) return;
+    this.selectedVisitIds.set(this.allVisibleVisitsSelected() ? new Set() : new Set(this.selectableVisits().slice(0, 100).map((visit) => visit.id)));
+  }
+  updateVisitStatus(ids: number[], status: 'approved' | 'declined'): void {
+    if (this.user.role !== 'owner' && this.user.role !== 'admin') return;
+    if (!ids.length || this.updatingVisits() || this.deletingVisits()) return;
+    this.updatingVisits.set(true);
+    this.http.patch<VisitRequest[]>(`${this.api}/visits/status`, { ids, status }, { headers: this.headers() }).subscribe({
+      next: (updated) => {
+        const changed = new Map(updated.map((visit) => [Number(visit.id), visit.status]));
+        this.visitRequests.update((visits) => visits.map((visit) => changed.has(visit.id) ? { ...visit, status: changed.get(visit.id)! } : visit));
+        this.selectedVisitRequest.update((visit) => visit && changed.has(visit.id) ? { ...visit, status: changed.get(visit.id)! } : visit);
+        this.resetVisitSelection();
+        this.updatingVisits.set(false);
+        this.showNotice(`${updated.length} visit request${updated.length === 1 ? '' : 's'} ${status}.`, true, 'visits');
+        this.load();
+      },
+      error: (error) => {
+        this.updatingVisits.set(false);
+        this.fail(error.error?.message ?? 'Could not update visit requests.');
+        this.load();
+      },
+    });
+  }
+  approveSelectedVisits(): void { this.updateVisitStatus(this.selectedPendingVisitIds(), 'approved'); }
+  requestSelectedVisitsDelete(): void {
+    if (this.updatingVisits() || this.deletingVisits() || this.user.role !== 'owner') return;
+    const ids = this.visitRequests().filter((visit) => this.selectedVisitIds().has(visit.id)).map((visit) => visit.id);
+    if (!ids.length) return;
+    this.visitDeleteError.set('');
+    this.visitPendingDeleteIds.set(ids);
+  }
+  cancelVisitDelete(): void {
+    if (this.deletingVisits()) return;
+    this.visitPendingDeleteIds.set([]);
+    this.visitDeleteError.set('');
+  }
+  confirmVisitDelete(): void {
+    const ids = this.visitPendingDeleteIds();
+    if (!ids.length || this.deletingVisits() || this.updatingVisits() || this.user.role !== 'owner') return;
+    const sessionToken = this.token;
+    this.deletingVisits.set(true);
+    this.visitDeleteError.set('');
+    this.http.delete<{ id: number | string }[]>(`${this.api}/visits/bulk`, { headers: this.headers(), body: { ids } }).subscribe({
+      next: (deleted) => {
+        if (this.token !== sessionToken) return;
+        const removed = new Set(deleted.map((visit) => Number(visit.id)));
+        for (const id of removed) this.deletedVisitIds.add(id);
+        this.visitRequests.update((visits) => visits.filter((visit) => !removed.has(visit.id)));
+        this.selectedVisitRequest.update((visit) => visit && removed.has(visit.id) ? null : visit);
+        this.resetVisitSelection();
+        this.visitPendingDeleteIds.set([]);
+        this.deletingVisits.set(false);
+        this.showNotice(`${removed.size} visit request${removed.size === 1 ? '' : 's'} deleted.`, false, 'visits');
+        this.load();
+      },
+      error: (error) => {
+        if (this.token !== sessionToken) return;
+        this.deletingVisits.set(false);
+        this.visitDeleteError.set(error.error?.message ?? 'Could not delete visit requests. Please try again.');
+      },
+    });
+  }
+  viewVisitRequest(visit: VisitRequest): void { this.selectedVisitRequest.set(visit); }
+  messageTenant(tenantId: number | undefined): void {
+    if (!tenantId) return;
+    this.messaging.startConversation(Number(tenantId)).subscribe({
+      next: (id) => {
+        this.selectedVisitRequest.set(null);
+        this.selectedBooking.set(null);
+        this.router.navigate(['/dashboard'], { queryParams: { tab: 'messages', conversation: id } });
+      },
+      error: (error) => this.fail(error.error?.message ?? 'Could not start a conversation.'),
+    });
+  }
+  closeVisitRequestDetails(): void { this.selectedVisitRequest.set(null); }
+  filteredPayments(): Payment[] {
+    return this.payments().filter((payment) => {
+      const createdMonth = payment.created_at?.slice(0, 7);
+      return (
+        (!this.paymentLease() || Number(payment.booking_id) === Number(this.paymentLease()!.booking_id)) &&
+        (!this.paymentMonth || createdMonth === this.paymentMonth) &&
+        (this.paymentMethodFilter === 'all' || payment.payment_method === this.paymentMethodFilter) &&
+        (this.paymentPropertyFilter === 'all' || payment.boarding_house_name === this.paymentPropertyFilter) &&
+        (this.paymentRoomFilter === 'all' || payment.room_number === this.paymentRoomFilter)
+      );
+    });
+  }
+  paymentTotal(status: 'paid' | 'pending' | 'failed'): number {
+    return this.filteredPayments()
+      .filter((payment) => payment.payment_status === status && payment.gateway_livemode !== false)
+      .reduce((total, payment) => total + Number(payment.amount || 0), 0);
+  }
+  paymentRooms(): string[] {
+    return [...new Set(this.payments().map((payment) => payment.room_number).filter((room): room is string => !!room))];
+  }
+  viewPayment(payment: Payment, event?: Event): void {
+    if (event?.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+    this.selectedPayment.set(payment);
+  }
+  onPaymentSaved(message: string): void { this.selectedPayment.set(null); this.requestedRentPayment.set(null); this.showNotice(message, false, 'payments'); this.load(); }
+  approveRentPayment(reminder: RentReminder,navigate = true): void {
+    if (this.user.role !== 'tenant' || !reminder.can_pay || this.rentReminderError()) return;
+    this.selectedPayment.set(null); if (navigate && this.page() !== 'payments') this.go('payments');
+    this.requestedRentPayment.set({ requestId:++this.rentPaymentRequestId,bookingId:reminder.booking_id,rentMonth:reminder.rent_month });
+  }
+  viewRentSubmission(reminder: RentReminder): void {
+    if (this.user.role !== 'tenant' || !reminder.payment_id) return;
+    const payment = this.payments().find(record => record.id === reminder.payment_id);
+    this.requestedRentPayment.set(null);
+    this.viewPayment(payment || { id:reminder.payment_id,booking_id:reminder.booking_id,amount:reminder.amount,payment_for:'rent',payment_status:'pending',created_at:'' });
+  }
+  paymentStatusLabel(payment: Payment): string {
+    if (payment.payment_provider) {
+      const label = payment.payment_status === 'pending' ? 'Awaiting GCash' : payment.payment_status === 'failed' ? 'Checkout expired' : payment.payment_status.charAt(0).toUpperCase() + payment.payment_status.slice(1);
+      return payment.gateway_livemode === false ? `TEST · ${label}` : label;
+    }
+    if (payment.rent_month && payment.submitted_by_role === 'tenant') {
+      if (payment.payment_status === 'pending') return 'Pending verification';
+      if (payment.payment_status === 'failed') return 'Declined';
+    }
+    return payment.payment_status.charAt(0).toUpperCase() + payment.payment_status.slice(1);
+  }
+  viewBooking(booking: Booking): void { this.selectedBooking.set(booking); }
+  viewLease(lease: Lease, event?: Event): void {
+    if (this.user.role !== 'owner' || this.endingLease()) return;
+    this.leaseDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.selectedLease.set(lease);
+    this.confirmingLeaseEnd.set(false);
+    this.leaseActionError.set('');
+    this.focusLeaseControl('.lease-details-close');
+  }
+  onLeaseKeydown(event: KeyboardEvent, lease: Lease): void {
+    if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    this.viewLease(lease, event);
+  }
+  closeLeaseDetails(): void {
+    if (this.endingLease()) return;
+    if (this.leaseUiTimer) clearTimeout(this.leaseUiTimer);
+    this.selectedLease.set(null);
+    this.confirmingLeaseEnd.set(false);
+    this.leaseActionError.set('');
+    if (this.leaseDetailsTrigger?.isConnected) this.leaseDetailsTrigger.focus();
+    this.leaseDetailsTrigger = undefined;
+  }
+  private focusLeaseControl(selector: string): void {
+    if (this.leaseUiTimer) clearTimeout(this.leaseUiTimer);
+    this.leaseUiTimer = setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 0);
+  }
+  @HostListener('document:keydown', ['$event'])
+  trapLeaseFocus(event: KeyboardEvent): void {
+    if (event.key !== 'Tab' || !this.selectedLease()) return;
+    const card = document.querySelector('.lease-details-modal');
+    const controls = [...(card?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]') ?? [])].filter(control => control.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (!first || !last) { event.preventDefault(); (card as HTMLElement | null)?.focus(); return; }
+    if (!card?.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first.focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  }
+  leasePayments(lease: Lease): Payment[] {
+    return lease.booking_id ? this.payments().filter(payment => Number(payment.booking_id) === Number(lease.booking_id)) : [];
+  }
+  leasePaymentTotal(lease: Lease, status: string): number {
+    return this.leasePayments(lease).filter(payment => payment.payment_status === status && payment.gateway_livemode !== false).reduce((sum, payment) => sum + Number(payment.amount), 0);
+  }
+  viewLeasePayments(lease: Lease): void {
+    if (!lease.booking_id || this.endingLease()) return;
+    this.resetFilters('payments');
+    this.paymentLease.set(lease);
+    this.go('payments');
+  }
+  leaseToday(): string { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()); }
+  canEndLease(lease: Lease): boolean {
+    return this.user.role === 'owner' && lease.status === 'active' && lease.start_date.slice(0, 10) <= this.leaseToday();
+  }
+  requestLeaseEnd(): void {
+    const lease = this.selectedLease();
+    if (!lease || !this.canEndLease(lease) || this.endingLease()) return;
+    this.leaseEndDateInput = this.leaseToday();
+    this.leaseActionError.set('');
+    this.confirmingLeaseEnd.set(true);
+    this.focusLeaseControl('.lease-end-cancel');
+  }
+  cancelLeaseEnd(): void {
+    if (this.endingLease()) return;
+    this.confirmingLeaseEnd.set(false);
+    this.leaseActionError.set('');
+    this.focusLeaseControl('.lease-end-trigger');
+  }
+  confirmLeaseEnd(): void {
+    const lease = this.selectedLease();
+    if (!lease || !this.confirmingLeaseEnd() || !this.canEndLease(lease) || this.endingLease()) return;
+    const date = this.leaseEndDateInput;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date < lease.start_date.slice(0, 10) || date > this.leaseToday()) {
+      this.leaseActionError.set('Choose an end date between the lease start date and today.');
+      return;
+    }
+    const sessionToken = this.token;
+    const actionVersion = ++this.leaseMutationVersion;
+    this.endingLease.set(true);
+    this.focusLeaseControl('.lease-details-modal');
+    this.leaseActionError.set('');
+    this.http.post<Lease>(`${this.api}/leases/${lease.id}/end`, { endDate: date }, { headers: this.headers() }).subscribe({
+      next: updated => {
+        if (this.token !== sessionToken || this.leaseMutationVersion !== actionVersion) return;
+        this.leaseMutationVersion++;
+        this.endingLease.set(false);
+        this.confirmingLeaseEnd.set(false);
+        const current = { ...lease, ...updated };
+        this.leases.update(leases => leases.map(record => record.id === lease.id ? current : record));
+        this.selectedLease.set(current);
+        this.bookings.update(bookings => bookings.map(booking => Number(booking.id) === Number(lease.booking_id) ? { ...booking, status: 'completed' } : booking));
+        this.showNotice('Lease ended. The linked booking was completed; payment history was kept.', false, 'leases');
+        this.focusLeaseControl('.lease-details-close');
+        this.load();
+      },
+      error: error => {
+        if (this.token !== sessionToken || this.leaseMutationVersion !== actionVersion) return;
+        this.leaseMutationVersion++;
+        this.endingLease.set(false);
+        this.leaseActionError.set(error.error?.message ?? 'Could not end the lease. Please try again.');
+        if (error.status === 409 || error.status === 404) this.load();
+      },
+    });
+  }
+  openDashboardAlert(alert: DashboardAlert): void {
+    const tab = alert.target ? ({ booking: 'bookings', visit: 'visits', payment: 'payments',rent_due:'payments' }[alert.target.type]) : alert.tab;
+    if (!tab || !this.nav().some((item) => item.id === tab)) return;
+    this.selectedBooking.set(null);
+    this.selectedVisitRequest.set(null);
+    this.closeDetails();
+    if (tab === 'bookings') {
+      this.bookingSearchQuery = '';
+      this.bookingStatusFilter = 'all';
+      this.bookingPropertyFilter = 'all';
+      this.bookingDateFilter = 'all';
+      this.bookingStartDate = '';
+      this.bookingEndDate = '';
+    } else if (tab === 'visits') {
+      this.visitSearchQuery = '';
+      this.visitStatusFilter = 'all';
+      this.visitPropertyFilter = 'all';
+    } else if (tab === 'payments') {
+      this.resetFilters('payments');
+    }
+    this.go(tab);
+    if (!alert.target) return;
+    if (alert.target.type === 'rent_due') {
+      const { recordId,rentMonth } = alert.target;
+      const reminder = this.rentReminders().find(record => record.booking_id === recordId && record.rent_month === rentMonth);
+      if (reminder?.can_pay) this.approveRentPayment(reminder,false);
+      else if (reminder?.payment_id) this.viewRentSubmission(reminder);
+      else this.showNotice('This reminder is no longer active. Review your current payment history.',false,'payments');
+      return;
+    }
+    const { type, recordId } = alert.target;
+    if (type === 'booking') {
+      const booking = this.bookings().find((record) => record.id === recordId);
+      if (booking) this.viewBooking(booking);
+    } else if (type === 'visit') {
+      const visit = this.visitRequests().find((record) => record.id === recordId);
+      if (visit) this.viewVisitRequest(visit);
+    } else if (type === 'payment') {
+      const payment = this.payments().find(record => record.id === recordId);
+      if (payment) this.viewPayment(payment);
+    }
+  }
+  closeBookingDetails(): void { this.selectedBooking.set(null); }
+  confirmedBookings(): Booking[] { return this.bookings().filter((booking) => ['confirmed', 'checked_in'].includes(booking.status)); }
+  toggleBookingSelection(id: number): void {
+    const selected = new Set(this.selectedBookingIds());
+    selected.has(id) ? selected.delete(id) : selected.add(id);
+    this.selectedBookingIds.set(selected);
+  }
+  toggleAllBookingSelections(): void {
+    const visibleIds = this.filteredOwnerBookings().map((booking) => booking.id);
+    const selected = new Set(this.selectedBookingIds());
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+    visibleIds.forEach((id) => allVisibleSelected ? selected.delete(id) : selected.add(id));
+    this.selectedBookingIds.set(selected);
+  }
+  areAllVisibleBookingsSelected(): boolean {
+    const visibleIds = this.filteredOwnerBookings().map((booking) => booking.id);
+    return visibleIds.length > 0 && visibleIds.every((id) => this.selectedBookingIds().has(id));
+  }
+  selectedBookings(): Booking[] { return this.bookings().filter((booking) => this.selectedBookingIds().has(booking.id)); }
+  areSomeVisibleBookingsSelected(): boolean {
+    const visible = this.filteredOwnerBookings();
+    const selectedCount = visible.filter((booking) => this.selectedBookingIds().has(booking.id)).length;
+    return selectedCount > 0 && selectedCount < visible.length;
+  }
+  async copyBookingReference(booking: Booking): Promise<void> {
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(booking.booking_reference);
+      this.showNotice('Booking reference copied.', false);
+    } catch {
+      this.showNotice('Could not copy the reference. Open booking details to select and copy it.', false);
+    }
+  }
+  toggleBookingMenu(id: number, event?: MouseEvent): void {
+    this.desktopBookingMenuPosition.set(null);
+    this.bookingMenuId.update((openId) => openId === id ? null : id);
+    if (this.bookingMenuId() !== null && event?.currentTarget instanceof HTMLElement && window.innerWidth > 850) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const width = 176, height = 86, gap = 6;
+      this.desktopBookingMenuPosition.set({
+        left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+        top: Math.max(8, rect.bottom + gap + height <= window.innerHeight - 8 ? rect.bottom + gap : rect.top - height - gap),
+      });
+    }
+  }
+  closeDesktopBookingMenu(): void {
+    if (this.desktopBookingMenuPosition()) { this.bookingMenuId.set(null); this.desktopBookingMenuPosition.set(null); }
+  }
+  requestBookingDelete(booking: Booking): void { this.bookingPendingDelete.set([booking]); this.bookingMenuId.set(null); }
+  requestSelectedBookingsDelete(): void { const selected = this.selectedBookings(); if (selected.length) this.bookingPendingDelete.set(selected); }
+  cancelBookingDelete(): void { this.bookingPendingDelete.set([]); }
+  confirmBookingDelete(): void {
+    const bookings = this.bookingPendingDelete();
+    if (!bookings.length) return;
+    forkJoin(bookings.map((booking) => this.http.delete(`${this.api}/bookings/${booking.id}`, { headers: this.headers() }))).subscribe({
+      next: () => {
+        this.bookingPendingDelete.set([]);
+        this.selectedBookingIds.set(new Set());
+        this.selectedBooking.set(null);
+        this.showNotice(`${bookings.length} booking${bookings.length === 1 ? '' : 's'} deleted. Related lease and payment records were removed.`, true, 'bookings');
+        this.load();
+      },
+      error: (error) => this.fail(error.error?.message ?? 'Could not delete booking.'),
+    });
+  }
+  filteredUsers(): User[] {
+    const searchQuery = this.userSearchQuery.trim().toLocaleLowerCase();
+    return this.users().filter((account) => {
+      const searchMatches =
+        !searchQuery ||
+        (account.full_name || '').toLocaleLowerCase().includes(searchQuery) ||
+        (account.email || '').toLocaleLowerCase().includes(searchQuery);
+      const roleMatches = this.userRoleFilter === 'all' || account.role === this.userRoleFilter;
+      const verificationMatches =
+        this.userVerificationFilter === 'all' ||
+        account.owner_verification_status === this.userVerificationFilter;
+      const accountMatches =
+        this.userAccountFilter === 'all' ||
+        (this.userAccountFilter === 'active' ? account.is_active : !account.is_active);
+
+      return searchMatches && roleMatches && verificationMatches && accountMatches;
+    });
+  }
+
+  pendingOwnerVerificationCount(): number {
+    return this.users().filter(
+      (account) => account.role === 'owner' && account.owner_verification_status === 'pending',
+    ).length;
+  }
+
+  private userIdValue(id:unknown): string | null {
+    const value = String(id); return /^[1-9]\d{0,18}$/.test(value) ? value : null;
+  }
+  private resetUserNotifications(): void {
+    this.seenUserIds.set(null); this.userNotificationsAccount = ''; this.hasUserDirectorySnapshot = false; this.markUsersSeenOnLoad = false;
+    this.restoreUserNotifications();
+  }
+  private restoreUserNotifications(): void {
+    if (this.user.role !== 'admin' || !this.token) return;
+    const key = `bhms:admin:${this.user.id}:users-seen-ids`;
+    if (key === this.userNotificationsAccount) return;
+    this.userNotificationsAccount = key; this.seenUserIds.set(null); this.hasUserDirectorySnapshot = false;
+    try { const stored:unknown = JSON.parse(localStorage.getItem(key) ?? 'null'); if (Array.isArray(stored) && stored.every(id => typeof id === 'string' && this.userIdValue(id) !== null)) this.seenUserIds.set(new Set(stored)); } catch { /* Keep the badge usable when browser storage is unavailable. */ }
+  }
+  newUserCount(): number {
+    const seen = this.seenUserIds();
+    if (this.user.role !== 'admin' || !this.token || seen === null) return 0;
+    return this.users().filter(account => { const id = this.userIdValue(account.id); return id !== null && id !== String(this.user.id) && !seen.has(id); }).length;
+  }
+  markUsersAsSeen(): void {
+    this.restoreUserNotifications();
+    if (this.user.role !== 'admin' || !this.token) return;
+    if (!this.hasUserDirectorySnapshot) { this.markUsersSeenOnLoad = true; return; }
+    const seen = new Set(this.seenUserIds() ?? []); for (const account of this.users()) { const id = this.userIdValue(account.id); if (id !== null) seen.add(id); }
+    this.seenUserIds.set(seen); this.markUsersSeenOnLoad = false;
+    try { localStorage.setItem(this.userNotificationsAccount,JSON.stringify([...seen])); } catch { /* The count still works for the current session. */ }
+  }
+
+  clearUserSearch(): void { this.userSearchQuery = ''; this.onUserFiltersChanged(); }
+
+  onUserFiltersChanged(): void {
+    this.selectedUserIds.set([]); this.closeUserActions();
+    const records = document.querySelector<HTMLElement>('.users-records'); if (records) records.scrollTop = 0;
+  }
+  selectableUsers(): User[] { return this.filteredUsers().filter(account => Number(account.id) !== Number(this.user.id)); }
+  selectedUsers(): User[] { return this.filteredUsers().filter(account => this.isUserSelected(account)); }
+  canReviewOwner(account:User): boolean { return account.role === 'owner' && account.owner_verification_status === 'pending'; }
+  selectedReviewOwners(): User[] { return this.selectedUsers().filter(account => this.canReviewOwner(account)); }
+  isUserSelected(account:User): boolean { return this.selectedUserIds().includes(Number(account.id)); }
+  isOwnUser(account:User): boolean { return Number(account.id) === Number(this.user.id); }
+  allUsersSelected(): boolean { const accounts = this.selectableUsers().slice(0,100); return !!accounts.length && accounts.every(account => this.isUserSelected(account)); }
+  someUsersSelected(): boolean { return !this.allUsersSelected() && this.selectableUsers().some(account => this.isUserSelected(account)); }
+  userSelectionDisabled(account:User): boolean { return Number(account.id) === Number(this.user.id) || (this.selectedUserIds().length >= 100 && !this.isUserSelected(account)); }
+  toggleUserSelection(account?: User): void {
+    if (this.user.role !== 'admin' || this.reviewingOwners() || this.deletingUsers()) return;
+    this.closeUserActions();
+    if (!account) { this.selectedUserIds.set(this.allUsersSelected() ? [] : this.selectableUsers().slice(0,100).map(user => Number(user.id))); return; }
+    if (this.userSelectionDisabled(account) && !this.isUserSelected(account)) return;
+    const id = Number(account.id); this.selectedUserIds.update(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids,id]);
+  }
+  openUserActions(event:Event,account?:User,kind:'review'|'more' = 'review'): void {
+    event.stopPropagation();
+    if (this.user.role !== 'admin' || this.reviewingOwners() || this.deletingUsers() || !(event.currentTarget instanceof HTMLElement)) return;
+    if (this.userActionTrigger === event.currentTarget && this.userActions()) { this.closeUserActions(true); return; }
+    const accounts = account ? [account] : this.selectedReviewOwners();
+    if (!accounts.length || (kind === 'review' && accounts.some(owner => !this.canReviewOwner(owner)))) return;
+    this.userActionTrigger = event.currentTarget; const rect = this.userActionTrigger.getBoundingClientRect();
+    const menuHeight = 100;
+    this.userActions.set({ accounts,kind,left:Math.max(8,Math.min(rect.right-190,window.innerWidth-198)),top:Math.max(8,rect.bottom+menuHeight+8 <= window.innerHeight ? rect.bottom+5 : rect.top-menuHeight-5) });
+    if (this.userActionTimer) clearTimeout(this.userActionTimer);
+    this.userActionTimer = setTimeout(() => document.querySelector<HTMLButtonElement>('#user-action-menu button:not(:disabled)')?.focus(),0);
+  }
+  closeUserActions(restoreFocus = false): void {
+    this.userActions.set(null); if (this.userActionTimer) clearTimeout(this.userActionTimer);
+    if (restoreFocus && this.userActionTrigger?.isConnected) this.userActionTrigger.focus();
+  }
+  onUserMenuKeydown(event:KeyboardEvent): void {
+    if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+    event.preventDefault(); const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('#user-action-menu button:not(:disabled)'));
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length-1 : (current+(event.key === 'ArrowDown' ? 1 : buttons.length-1))%buttons.length]?.focus();
+  }
+  reviewActionDisabled(status:'approved'|'rejected'): boolean { return this.userActions()?.accounts.every(account => account.owner_verification_status === status) ?? true; }
+  @HostListener('document:keydown',['$event'])
+  trapOwnerReviewFocus(event:KeyboardEvent): void {
+    if (event.key !== 'Tab' || (!this.ownerReview() && !this.pendingUserDeletion())) return;
+    const modal = document.querySelector<HTMLElement>(this.pendingUserDeletion() ? '.user-delete-confirmation' : '.owner-review-confirmation');
+    const buttons = Array.from(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled)') || []);
+    const first = buttons[0],last = buttons.at(-1);
+    if (!first) { event.preventDefault(); modal?.focus(); }
+    else if (!buttons.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+  }
+  requestOwnerReview(status:'approved'|'rejected',accounts = this.userActions()?.accounts || []): void {
+    if (this.user.role !== 'admin' || this.reviewingOwners() || this.deletingUsers()) return;
+    const changed = accounts.filter(account => this.canReviewOwner(account));
+    this.closeUserActions(); if (!changed.length) return;
+    if (this.selectedAccount()) this.userActionTrigger = this.accountDetailsTrigger;
+    this.closeAccountDetails(); this.ownerReviewError.set(''); this.ownerReview.set({ accounts:changed.map(account => ({ ...account })),status });
+    if (this.userActionTimer) clearTimeout(this.userActionTimer);
+    this.userActionTimer = setTimeout(() => document.querySelector<HTMLButtonElement>('.owner-review-cancel')?.focus(),0);
+  }
+  cancelOwnerReview(): void { if (this.reviewingOwners()) return; this.ownerReview.set(null); this.ownerReviewError.set(''); if (this.userActionTimer) clearTimeout(this.userActionTimer); this.userActionTimer = setTimeout(() => { if (this.userActionTrigger?.isConnected) this.userActionTrigger.focus(); },0); }
+  confirmOwnerReview(): void {
+    const review = this.ownerReview(); if (this.user.role !== 'admin' || !review || this.reviewingOwners()) return;
+    const version = ++this.ownerReviewVersion; this.reviewingOwners.set(true); this.ownerReviewError.set('');
+    this.http.post<User[]>(`${this.api}/users/owner-verifications`,{ verificationStatus:review.status,owners:review.accounts.map(account => ({ id:Number(account.id),expectedStatus:account.owner_verification_status })) },{ headers:this.headers() }).subscribe({
+      next: updated => { if (version !== this.ownerReviewVersion) return; this.ownerReviewVersion++; this.reviewingOwners.set(false); this.users.update(accounts => accounts.map(account => ({ ...account,...updated.find(row => Number(row.id) === Number(account.id)) }))); this.selectedUserIds.set([]); this.ownerReview.set(null); if (this.userActionTrigger?.isConnected) this.userActionTrigger.focus(); this.showNotice(`${updated.length} owner account(s) ${review.status}. Account activation is unchanged.`,false,'users'); },
+      error: error => { if (version !== this.ownerReviewVersion) return; this.reviewingOwners.set(false); this.ownerReviewError.set(error.error?.message ?? 'Could not complete the review. Refresh accounts before retrying.'); },
+    });
+  }
+  requestUserDeletion(accounts = this.userActions()?.accounts || [],event?:Event): void {
+    event?.stopPropagation();
+    if (this.user.role !== 'admin' || this.deletingUsers() || this.deactivatingUserId() !== null || this.reviewingOwners() || !accounts.length || accounts.length > 100 || accounts.some(account => Number(account.id) === Number(this.user.id))) return;
+    if (event?.currentTarget instanceof HTMLElement) this.userActionTrigger = event.currentTarget;
+    this.closeUserActions(); this.closeAccountDetails(); this.ownerReview.set(null); this.userDeletionError.set(''); this.blockedUserDeletions.set([]); this.userDeleteAcknowledged = false;
+    this.pendingUserDeletion.set(accounts.map(account => ({ ...account })));
+    this.userDeletionChecked.set(false); this.userDeletionBlocked.set(false); this.userDeactivationNotice.set(''); this.checkingUserDeletion.set(true);
+    const version = ++this.ownerReviewVersion;
+    this.http.get<{ accounts:UserDeletionAccount[];canDelete:boolean }>(`${this.api}/users/deletion-check`,{ headers:this.headers(),params:{ ids:accounts.map(account => Number(account.id)).join(',') } }).subscribe({
+      next: result => {
+        if (version !== this.ownerReviewVersion) return;
+        this.checkingUserDeletion.set(false); this.userDeletionChecked.set(true); this.pendingUserDeletion.set(result.accounts);
+        this.blockedUserDeletions.set(result.accounts.filter(account => account.linkedRecords.length)); this.userDeletionBlocked.set(!result.canDelete);
+        this.focusUserDeletionMessage();
+      },
+      error: error => { if (version !== this.ownerReviewVersion) return; this.checkingUserDeletion.set(false); this.userDeletionError.set(error.error?.message ?? 'Could not check this account. Refresh and try again.'); this.focusUserDeletionMessage(); },
+    });
+    this.userActionTimer = setTimeout(() => document.querySelector<HTMLButtonElement>('.user-delete-cancel')?.focus(),0);
+  }
+  private focusUserDeletionMessage(): void {
+    if (this.userActionTimer) clearTimeout(this.userActionTimer);
+    this.userActionTimer = setTimeout(() => {
+      const modal = document.querySelector<HTMLElement>('.user-delete-confirmation'); if (modal) modal.scrollTop = 0;
+      (modal?.querySelector<HTMLElement>('.user-delete-warning,.user-delete-error-banner') || modal?.querySelector<HTMLElement>('.user-delete-cancel'))?.focus({ preventScroll:true });
+    },0);
+  }
+  cancelUserDeletion(): void {
+    if (this.deletingUsers() || this.deactivatingUserId() !== null) return;
+    this.ownerReviewVersion++; this.pendingUserDeletion.set(null); this.checkingUserDeletion.set(false); this.userDeletionChecked.set(false); this.userDeletionBlocked.set(false);
+    this.userDeleteAcknowledged = false; this.userDeletionError.set(''); this.blockedUserDeletions.set([]); this.userDeactivationNotice.set('');
+    if (this.userActionTimer) clearTimeout(this.userActionTimer);
+    this.userActionTimer = setTimeout(() => { if (this.userActionTrigger?.isConnected) this.userActionTrigger.focus(); },0);
+  }
+  deactivateBlockedUser(account:UserDeletionAccount): void {
+    const target = this.blockedUserDeletions().find(user => Number(user.id) === Number(account.id));
+    if (this.user.role !== 'admin' || !this.userDeletionBlocked() || !target || target.is_active === false || this.isOwnUser(target) || this.deletingUsers() || this.deactivatingUserId() !== null) return;
+    const version = ++this.ownerReviewVersion; this.deactivatingUserId.set(Number(target.id)); this.userDeletionError.set(''); this.userDeactivationNotice.set('');
+    this.http.put<User>(`${this.api}/users/${target.id}`,{ isActive:false },{ headers:this.headers() }).subscribe({
+      next: updated => {
+        if (version !== this.ownerReviewVersion) return;
+        this.ownerReviewVersion++; this.deactivatingUserId.set(null);
+        const update = (user:User) => Number(user.id) === Number(target.id) ? { ...user,...updated } : user;
+        this.users.update(users => users.map(update)); this.pendingUserDeletion.update(users => users?.map(update) ?? null);
+        this.blockedUserDeletions.update(users => users.map(user => ({ ...user,...update(user) })));
+        this.userDeactivationNotice.set(`${target.full_name || target.email} has been deactivated. The account and its linked records were preserved.`);
+        this.focusUserDeletionMessage();
+      },
+      error: error => { if (version !== this.ownerReviewVersion) return; this.deactivatingUserId.set(null); this.userDeletionError.set(error.error?.message ?? 'Could not deactivate this account. Please try again.'); this.focusUserDeletionMessage(); },
+    });
+  }
+  confirmUserDeletion(): void {
+    const accounts = this.pendingUserDeletion();
+    if (this.user.role !== 'admin' || !accounts?.length || !this.userDeletionChecked() || this.checkingUserDeletion() || this.userDeletionBlocked() || !this.userDeleteAcknowledged || this.deletingUsers() || this.deactivatingUserId() !== null || accounts.some(account => Number(account.id) === Number(this.user.id))) return;
+    const version = ++this.ownerReviewVersion; this.deletingUsers.set(true); this.userDeletionError.set(''); this.blockedUserDeletions.set([]);
+    this.http.post<{ deletedIds:(number|string)[] }>(`${this.api}/users/bulk-delete`,{ userIds:accounts.map(account => Number(account.id)),confirmDeletion:true },{ headers:this.headers() }).subscribe({
+      next: result => { if (version !== this.ownerReviewVersion) return; this.ownerReviewVersion++; const deleted = new Set(result.deletedIds.map(Number)); this.users.update(users => users.filter(user => !deleted.has(Number(user.id)))); this.selectedUserIds.set([]); this.deletingUsers.set(false); this.pendingUserDeletion.set(null); this.userDeleteAcknowledged = false; this.showNotice(`${deleted.size} account(s) permanently deleted.`,false,'users'); this.userActionTimer = setTimeout(() => document.querySelector<HTMLElement>('.users-records')?.focus(),0); },
+      error: error => {
+        if (version !== this.ownerReviewVersion) return;
+        this.deletingUsers.set(false); this.userDeleteAcknowledged = false; this.userDeletionError.set(error.error?.message ?? 'Could not confirm deletion. Refresh the list before trying again.');
+        const blocked = Array.isArray(error.error?.blockedUsers) ? error.error.blockedUsers : [];
+        if (blocked.length || error.error?.code === 'USER_HAS_LINKED_RECORDS') {
+          this.userDeletionBlocked.set(true);
+          this.blockedUserDeletions.set(blocked.length ? blocked.map((item:UserDeletionAccount) => ({ ...accounts.find(user => Number(user.id) === Number(item.id)),...item })) : accounts.map(account => ({ ...account,linkedRecords:[] })));
+        }
+        this.focusUserDeletionMessage();
+      },
+    });
+  }
+  load(): void {
+    const overviewVersion = this.adminOverviewVersion;
+    const overviewRequest = ++this.adminOverviewRequest;
+    const overviewSources = new Set<string>(['users','properties']);
+    const pendingOverview = new Set(overviewSources);
+    const isAdminOverview = this.user.role === 'admin';
+    const acceptsOverviewSource = (key:string) => overviewVersion === this.adminOverviewVersion && overviewRequest >= this.adminOverviewApplied[key as OverviewSource];
+    let overviewComplete = true;
+    if (isAdminOverview) { this.adminOverviewRefreshing.set(true); this.adminOverviewNow.set(new Date()); }
+    const finishOverviewSource = (key:string,result:'ready'|'error'|'skipped') => {
+      if (!isAdminOverview || !overviewSources.has(key) || !acceptsOverviewSource(key)) return;
+      if (result !== 'skipped') { this.adminOverviewApplied[key as OverviewSource] = overviewRequest; this.adminOverviewSources.update(sources => ({ ...sources,[key as OverviewSource]:result })); }
+      if (result !== 'ready') overviewComplete = false;
+      pendingOverview.delete(key);
+      if (!pendingOverview.size) { if (overviewRequest === this.adminOverviewRequest) this.adminOverviewRefreshing.set(false); this.adminOverviewNow.set(new Date()); if (overviewComplete) this.adminOverviewUpdatedAt.set(new Date().toISOString()); }
+    };
+    const adminPropertyVersion = this.adminPropertyMutationVersion;
+    const ownerPropertyDeleteVersion = this.ownerPropertyDeleteVersion;
+    const ownerVersion = this.ownerReviewVersion;
+    const reminderVersion = ++this.rentReminderLoadVersion;
+    const sessionToken = this.token;
+    const leaseVersion = this.leaseMutationVersion;
+    this.loading.set(true);
+    const paths: Record<string, string> = {
+      bookings: this.user.role === 'admin' ? '' : '/bookings',
+      visits: this.user.role === 'owner' || this.user.role === 'tenant' ? '/visits' : '',
+      payments: this.user.role === 'admin' ? '' : '/payments',
+      rentReminders: this.user.role === 'tenant' ? '/payments/reminders' : '',
+      leases: this.user.role === 'admin' ? '' : '/leases',
+      properties:
+        this.user.role === 'owner'
+          ? '/boarding-houses/mine'
+          : this.user.role === 'admin'
+            ? '/boarding-houses/manage'
+            : '',
+      rooms: this.user.role === 'owner' ? '/rooms/mine' : '',
+      users: this.user.role === 'admin' ? '/users' : '',
+    };
+    const requests = Object.entries(paths)
+      .filter(([, path]) => path)
+      .map(([key, path]) =>
+        this.http
+          .get<unknown[]>(`${this.api}${path}`, { headers: this.headers() })
+          .subscribe({
+            next: (data) => {
+              if (this.token !== sessionToken || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return;
+              const accepted = (key !== 'properties' || (adminPropertyVersion === this.adminPropertyMutationVersion && !this.savingAdminProperty())) && (key !== 'users' || (ownerVersion === this.ownerReviewVersion && !this.reviewingOwners() && !this.deletingUsers() && this.deactivatingUserId() === null)) && (key !== 'rentReminders' || reminderVersion === this.rentReminderLoadVersion) && (!['leases', 'bookings', 'rooms'].includes(key) || (leaseVersion === this.leaseMutationVersion && !this.endingLease()));
+              if (accepted && (!['properties','rooms'].includes(key) || (ownerPropertyDeleteVersion === this.ownerPropertyDeleteVersion && !this.deletingProperty()))) this.setData(key, data);
+              finishOverviewSource(key,accepted ? 'ready' : 'skipped');
+            },
+            error: (error) => { if (this.token !== sessionToken || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return; finishOverviewSource(key,'error'); if (isAdminOverview && overviewSources.has(key) && this.page() === 'overview') return; if (key === 'rentReminders') { if (reminderVersion === this.rentReminderLoadVersion) { this.rentReminders.set([]); this.rentReminderError.set(error.error?.message ?? 'Could not load upcoming rent reminders.'); } } else this.fail(error.error?.message ?? 'Could not load dashboard data.'); },
+          }),
+      );
+    if (!requests.length) this.loading.set(false);
+    else setTimeout(() => this.loading.set(false), 350);
+  }
+  onAdminOverviewNavigate(destination:OverviewDestination): void {
+    if (this.user.role !== 'admin') return;
+    if (destination === 'users' || destination === 'pendingOwners') { this.resetFilters('users'); if (destination === 'pendingOwners') { this.userRoleFilter = 'owner'; this.userVerificationFilter = 'pending'; this.onUserFiltersChanged(); } this.go('users'); }
+    else this.go(destination);
+  }
+  onPermitPhotosSelected(event: Event): void {
+    const files = Array.from((event.target as HTMLInputElement).files ?? []);
+    if (
+      files.length < 1 ||
+      files.length > 5 ||
+      files.some((file) => !file.type.startsWith('image/') || file.size > 5 * 1024 * 1024)
+    ) {
+      this.fail('Choose 1–5 image files, each smaller than 5 MB.');
+      return;
+    }
+    Promise.all(
+      files.map(
+        (file) =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          }),
+      ),
+    )
+      .then((images) => {
+        this.permitImages = images;
+      })
+      .catch(() => this.fail('Could not read permit photos.'));
+  }
+  removePermitPhoto(index: number): void {
+    this.permitImages = this.permitImages.filter((_, imageIndex) => imageIndex !== index);
+  }
+  addProperty(): void {
+    if (!this.permitImages.length) {
+      this.fail('Add at least one business permit photo first.');
+      return;
+    }
+    this.http
+      .post(
+        `${this.api}/boarding-houses`,
+        { ...this.propertyForm, permitImages: this.permitImages },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => {
+          this.showNotice('Property submitted. It will remain hidden until an admin approves it.', true, 'properties');
+          this.propertyForm = {
+            name: '',
+            description: '',
+            addressLine: '',
+            barangay: '',
+            municipality: 'Kalibo',
+            province: 'Aklan',
+            latitude: '',
+            longitude: '',
+            contactNumber: '',
+            email: '',
+            rules: '',
+          };
+          this.permitImages = [];
+          this.showAddPropertyCard.set(false);
+          this.load();
+        },
+        error: (error) => this.fail(error.error?.message ?? 'Could not add property.'),
+      });
+  }
+  propertyStatus(property: Property, status: 'approved' | 'suspended'): void {
+    if (this.user.role === 'admin') { this.requestAdminPropertyAction(property,status === 'approved' ? (property.status === 'pending' ? 'approve' : 'activate') : 'reject'); return; }
+    this.http
+      .put(`${this.api}/boarding-houses/${property.id}`, { status }, { headers: this.headers() })
+      .subscribe({
+        next: () => {
+          this.showNotice(`Property ${status}.`, true, 'properties');
+          this.load();
+        },
+        error: (error) => this.fail(error.error?.message ?? 'Could not update property approval.'),
+      });
+  }
+  private restoreOwnerRecordViews(): void {
+    for (const section of ['properties','rooms'] as const) {
+      let view:'grid' | 'list' = 'grid';
+      if (this.user.role === 'owner') { try { if (localStorage.getItem(`bhms:owner:${this.user.id}:${section}:view`) === 'list') view = 'list'; } catch { /* Layout controls still work without storage. */ } }
+      (section === 'properties' ? this.ownerPropertyView : this.ownerRoomView).set(view);
+    }
+  }
+  setOwnerRecordView(section:'properties' | 'rooms',view:'grid' | 'list'): void {
+    if (this.user.role !== 'owner' || !['grid','list'].includes(view)) return;
+    (section === 'properties' ? this.ownerPropertyView : this.ownerRoomView).set(view);
+    try { localStorage.setItem(`bhms:owner:${this.user.id}:${section}:view`,view); } catch { /* Keep the current-session choice if storage is blocked. */ }
+    const records = document.querySelector<HTMLElement>(section === 'properties' ? '.owner-inventory-card .property-card-grid' : '.owner-room-grid');
+    if (records) records.scrollTop = 0;
+  }
+  openAddRoom(): void { this.roomCreationError.set(''); this.showAddRoomCard.set(true); }
+  setOwnerRoomFilters(filters: RoomInventoryFilters): void {
+    this.ownerRoomFilters.set(filters);
+    const records = document.querySelector<HTMLElement>('.owner-room-grid');
+    if (records) records.scrollTop = 0;
+  }
+  closeAddRoom(): void { if (!this.addingRoom()) this.showAddRoomCard.set(false); }
+  duplicateRoomNumber(): boolean {
+    const number = this.roomForm.roomNumber.trim();
+    return !!number && this.rooms().some(room => Number(room.boarding_house_id) === Number(this.roomForm.boardingHouseId) && room.room_number.trim() === number);
+  }
+  addRoom(): void {
+    if (this.addingRoom() || this.user.role !== 'owner') return;
+    this.roomCreationError.set('');
+    if (!this.properties().some(property => Number(property.id) === Number(this.roomForm.boardingHouseId) && property.status === 'approved')) { this.roomCreationError.set('Select an approved property for this room.'); return; }
+    if (!this.roomForm.roomNumber.trim() || this.roomForm.roomNumber.trim().length > 50) { this.roomCreationError.set('Enter a room number between 1 and 50 characters.'); return; }
+    if (this.duplicateRoomNumber()) { this.roomCreationError.set('This property already has that room number. Choose another number or edit the existing room.'); return; }
+    if (this.roomForm.monthlyRate === '' || !Number.isFinite(+this.roomForm.monthlyRate) || +this.roomForm.monthlyRate < 0 || !Number.isSafeInteger(+this.roomForm.capacity) || +this.roomForm.capacity < 1) { this.roomCreationError.set('Enter a valid monthly rate and a whole-number capacity of at least 1.'); return; }
+    const version = ++this.roomCreationVersion;
+    this.addingRoom.set(true);
+    const body = {
+      boardingHouseId: +this.roomForm.boardingHouseId,
+      roomNumber: this.roomForm.roomNumber.trim(),
+      roomType: this.roomForm.roomType,
+      description: this.roomForm.description,
+      monthlyRate: +this.roomForm.monthlyRate,
+      capacity: +this.roomForm.capacity,
+    };
+    this.http.post(`${this.api}/rooms`, body, { headers: this.headers() }).subscribe({
+      next: (room: unknown) => {
+        if (version !== this.roomCreationVersion) return;
+        this.addingRoom.set(false);
+        const createdRoom = room as Room;
+        this.rooms.update(rooms => [createdRoom, ...rooms.filter(item => item.id !== createdRoom.id)]);
+        this.uploadRoomPhotos(createdRoom.id);
+        this.showNotice('Room added.', true, 'rooms');
+        this.roomForm = {
+          boardingHouseId: '',
+          roomNumber: '',
+          roomType: 'single',
+          description: '',
+          monthlyRate: '',
+          capacity: '1',
+        };
+        this.roomPhotos = [];
+        this.roomPhotoPreviews = [];
+        this.showAddRoomCard.set(false);
+        this.load();
+      },
+      error: (error) => {
+        if (version !== this.roomCreationVersion) return;
+        this.addingRoom.set(false);
+        this.roomCreationError.set(error.status === 409 && error.error?.code === 'DUPLICATE_ROOM_NUMBER' || /rooms_boarding_house_id_room_number_key/.test(error.error?.message || '')
+          ? 'This property already has that room number. Choose another number or edit the existing room.'
+          : error.status >= 500 ? 'Could not add the room. Please try again.' : error.error?.message || 'Could not add the room. Please try again.');
+      },
+    });
+  }
+
+  onRoomPhotosSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const photos = Array.from(input.files ?? []);
+    if (photos.length > 5 || photos.some((photo) => !photo.type.startsWith('image/'))) {
+      this.roomPhotos = [];
+      this.roomPhotoPreviews = [];
+      input.value = '';
+      this.fail('Choose up to 5 image files for this room.');
+      return;
+    }
+    this.roomPhotos = photos;
+    this.roomPhotoPreviews = photos.map((photo) => URL.createObjectURL(photo));
+  }
+
+  private uploadRoomPhotos(roomId: number): void {
+    this.roomPhotos.forEach((photo, index) => {
+      const formData = new FormData();
+      formData.append('imageType', 'room');
+      formData.append('roomId', String(roomId));
+      formData.append('altText', `Room ${this.roomForm.roomNumber}`);
+      formData.append('isPrimary', String(index === 0));
+      formData.append('image', photo);
+      this.http.post(`${this.api}/images`, formData, { headers: this.headers() }).subscribe({
+        error: () => this.fail('Room created, but one or more room photos could not be uploaded.'),
+      });
+    });
+  }
+
+  onEditRoomPhotosSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const photos = Array.from(input.files ?? []);
+    if (photos.some((photo) => !photo.type.startsWith('image/'))) {
+      input.value = '';
+      this.fail('Choose image files for this room.');
+      return;
+    }
+    this.editRoomPhotos = [...this.editRoomPhotos, ...photos];
+    this.editRoomPhotoPreviews = [...this.editRoomPhotoPreviews, ...photos.map((photo) => URL.createObjectURL(photo))];
+    input.value = '';
+  }
+
+  editorRoomPhotos(room: Room): { fileUrl: string; displayUrl: string }[] {
+    return (room.image_urls ?? [])
+      .filter((fileUrl) => !this.removedRoomPhotoUrls.includes(fileUrl))
+      .map((fileUrl) => ({ fileUrl, displayUrl: this.toImageUrl(fileUrl) }));
+  }
+
+  removeExistingRoomPhoto(fileUrl: string): void {
+    this.removedRoomPhotoUrls = [...this.removedRoomPhotoUrls, fileUrl];
+  }
+
+  removeNewRoomPhoto(index: number): void {
+    URL.revokeObjectURL(this.editRoomPhotoPreviews[index]);
+    this.editRoomPhotos = this.editRoomPhotos.filter((_, photoIndex) => photoIndex !== index);
+    this.editRoomPhotoPreviews = this.editRoomPhotoPreviews.filter((_, photoIndex) => photoIndex !== index);
+  }
+  updateProperty(property: Property): void {
+    if (this.savingProperty()) return;
+    this.propertyEditorTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.propertyPhotoReadVersion++;
+    this.readingPropertyPhotos.set(false);
+    this.propertyEditorError.set('');
+    this.confirmingPropertySave.set(false);
+    this.editPropertyPhotos.set([...(property.permit_images ?? [])]);
+    this.editPropertyForm = {
+      name: property.name,
+      description: property.description ?? '',
+      addressLine: property.address_line ?? '',
+      barangay: property.barangay,
+      municipality: property.municipality ?? 'Kalibo',
+      province: property.province ?? 'Aklan',
+      contactNumber: property.contact_number ?? '',
+      email: property.email ?? '',
+      rules: property.rules ?? '',
+    };
+    this.editingProperty.set(property);
+    this.queuePropertyEditorFocus('input[name="editPropertyName"]');
+  }
+
+  closePropertyEditor(): void {
+    if (this.savingProperty()) return;
+    this.propertyPhotoReadVersion++;
+    this.readingPropertyPhotos.set(false);
+    this.editPropertyPhotos.set([]);
+    this.propertyEditorError.set('');
+    this.confirmingPropertySave.set(false);
+    this.editingProperty.set(null);
+    if (this.propertyEditorUiTimer) clearTimeout(this.propertyEditorUiTimer);
+    this.propertyEditorTrigger?.focus();
+  }
+
+  requestPropertySave(): void {
+    if (this.savingProperty() || this.readingPropertyPhotos()) return;
+    this.propertyEditorError.set('');
+    if (!this.editPropertyForm.name.trim() || !this.editPropertyForm.addressLine.trim() || !this.editPropertyForm.barangay.trim()) {
+      this.propertyEditorError.set('Property name, address, and barangay are required.');
+      return;
+    }
+    if (this.propertyPhotosChanged() && !this.editPropertyPhotos().length) {
+      this.propertyEditorError.set('Keep at least one property / permit photo before saving.');
+      return;
+    }
+    if (!this.confirmingPropertySave()) {
+      this.confirmingPropertySave.set(true);
+      this.queuePropertyEditorFocus('.save-confirmation-card button');
+    }
+  }
+
+  private queuePropertyEditorFocus(selector: string): void {
+    if (this.propertyEditorUiTimer) clearTimeout(this.propertyEditorUiTimer);
+    this.propertyEditorUiTimer = setTimeout(() => {
+      const control = document.querySelector<HTMLElement>(`.property-edit-card ${selector}`);
+      control?.scrollIntoView?.({ block: selector.includes('save-confirmation') ? 'center' : 'nearest' });
+      control?.focus();
+    });
+  }
+
+  propertyPhotosChanged(): boolean {
+    return JSON.stringify(this.editPropertyPhotos()) !== JSON.stringify(this.editingProperty()?.permit_images ?? []);
+  }
+  removeEditPropertyPhoto(index: number): void {
+    if (this.savingProperty() || this.readingPropertyPhotos()) return;
+    this.editPropertyPhotos.update(photos => photos.filter((_, photoIndex) => photoIndex !== index));
+    this.propertyEditorError.set('');
+    this.confirmingPropertySave.set(false);
+  }
+  async onEditPropertyPhotosSelected(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length || !this.editingProperty() || this.savingProperty() || this.readingPropertyPhotos()) return;
+    this.propertyEditorError.set('');
+    if (files.length + this.editPropertyPhotos().length > 5 || files.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+      this.propertyEditorError.set('Choose JPG, PNG, or WebP photos, up to 5 MB each and 5 photos total.');
+      return;
+    }
+    const version = ++this.propertyPhotoReadVersion;
+    this.readingPropertyPhotos.set(true);
+    this.confirmingPropertySave.set(false);
+    try {
+      const photos = await Promise.all(files.map(file => new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Could not read photo'));
+        reader.onabort = () => reject(new Error('Photo read cancelled'));
+        reader.readAsDataURL(file);
+      })));
+      if (version === this.propertyPhotoReadVersion) this.editPropertyPhotos.update(current => [...current, ...photos]);
+    } catch {
+      if (version === this.propertyPhotoReadVersion) this.propertyEditorError.set('Could not read the selected photos. Please try again.');
+    } finally {
+      if (version === this.propertyPhotoReadVersion) this.readingPropertyPhotos.set(false);
+    }
+  }
+
+  cancelPropertySave(): void {
+    this.confirmingPropertySave.set(false);
+  }
+
+  savePropertyChanges(): void {
+    const property = this.editingProperty();
+    if (!property || this.savingProperty() || this.readingPropertyPhotos()) return;
+    this.requestPropertySave();
+    if (this.propertyEditorError()) return;
+    this.savingProperty.set(true);
+    this.http.put<Property>(
+      `${this.api}/boarding-houses/${property.id}`,
+      {
+        ...this.editPropertyForm,
+        name: this.editPropertyForm.name.trim(),
+        addressLine: this.editPropertyForm.addressLine.trim(),
+        barangay: this.editPropertyForm.barangay.trim(),
+        ...(this.propertyPhotosChanged() ? { permitImages: [...this.editPropertyPhotos()] } : {}),
+      },
+      { headers: this.headers() },
+    ).subscribe({
+      next: (updated) => {
+        this.savingProperty.set(false);
+        this.properties.update(properties => properties.map(item => item.id === property.id ? updated : item));
+        if (this.selectedProperty()?.id === property.id) { this.selectedProperty.set(updated); this.propertyPhotoIndex.set(0); }
+        this.showPropertySuccess('Property changes saved successfully.');
+        this.closePropertyEditor();
+        this.load();
+      },
+      error: (error) => { this.savingProperty.set(false); this.confirmingPropertySave.set(false); this.propertyEditorError.set(error.error?.message ?? 'Could not update property. Your changes have been kept so you can retry.'); },
+    });
+  }
+
+  closePropertySuccess(): void {
+    if (this.propertySuccessTimer) clearTimeout(this.propertySuccessTimer);
+    this.propertySuccessMessage.set('');
+  }
+
+  private showPropertySuccess(message: string): void {
+    if (this.propertySuccessTimer) clearTimeout(this.propertySuccessTimer);
+    this.propertySuccessMessage.set(message);
+    this.propertySuccessTimer = setTimeout(() => this.propertySuccessMessage.set(''), 5_000);
+  }
+  deleteProperty(property:Property,event?:Event): void {
+    if (this.user.role === 'admin') { this.requestAdminPropertyAction(property,'delete',event); return; }
+    if (this.user.role !== 'owner' || this.deletingProperty() || !Number.isSafeInteger(Number(property.id)) || Number(property.id) <= 0) return;
+    this.ownerPropertyDeleteTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.closeDetails(); this.propertyDeleteError.set(''); this.propertyPendingDelete.set({ ...property });
+    this.focusPropertyDeleteControl('.delete-property-cancel');
+  }
+  cancelPropertyDelete(): void {
+    if (this.deletingProperty()) return;
+    this.propertyPendingDelete.set(null); this.propertyDeleteError.set(''); this.restorePropertyDeleteFocus();
+  }
+  confirmPropertyDelete(): void {
+    const property = this.propertyPendingDelete();
+    if (!property || this.user.role !== 'owner' || this.deletingProperty()) return;
+    const version = ++this.ownerPropertyDeleteVersion; this.deletingProperty.set(true); this.propertyDeleteError.set('');
+    this.http.delete(`${this.api}/boarding-houses/${property.id}`,{ headers:this.headers() }).subscribe({
+      next: () => {
+        if (version !== this.ownerPropertyDeleteVersion) return;
+        this.ownerPropertyDeleteVersion++; this.deletingProperty.set(false); this.propertyPendingDelete.set(null);
+        this.properties.update(properties => properties.filter(item => String(item.id) !== String(property.id)));
+        this.rooms.update(rooms => rooms.filter(room => String(room.boarding_house_id) !== String(property.id)));
+        this.showNotice(`Property ${property.name} was deleted.`,false,'properties'); this.restorePropertyDeleteFocus(); this.load();
+      },
+      error: error => {
+        if (version !== this.ownerPropertyDeleteVersion) return;
+        this.deletingProperty.set(false);
+        const message = String(error.error?.message || '');
+        this.propertyDeleteError.set(/foreign key|violates.*constraint|still referenced/i.test(message) ? 'This property is linked to existing records and cannot be deleted. Those records must be preserved.' : error.status >= 500 ? 'Could not delete this property. Please try again.' : message || 'Could not delete this property. Please try again.');
+        this.focusPropertyDeleteControl('.delete-property-error');
+      },
+    });
+  }
+  private focusPropertyDeleteControl(selector:string): void {
+    if (this.ownerPropertyDeleteTimer) clearTimeout(this.ownerPropertyDeleteTimer);
+    this.ownerPropertyDeleteTimer = setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(),0);
+  }
+  private restorePropertyDeleteFocus(): void {
+    if (this.ownerPropertyDeleteTimer) clearTimeout(this.ownerPropertyDeleteTimer);
+    this.ownerPropertyDeleteTimer = setTimeout(() => { if (this.ownerPropertyDeleteTrigger?.isConnected) this.ownerPropertyDeleteTrigger.focus(); else document.querySelector<HTMLElement>('.owner-inventory-card .property-card-grid')?.focus(); },0);
+  }
+  @HostListener('document:keydown',['$event'])
+  trapPropertyDeleteFocus(event:KeyboardEvent): void {
+    if (event.key !== 'Tab' || !this.propertyPendingDelete()) return;
+    const modal = document.querySelector<HTMLElement>('.delete-property-confirmation');
+    const buttons = [...(modal?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])];
+    const first = buttons[0],last = buttons.at(-1);
+    if (!first) { event.preventDefault(); modal?.focus(); }
+    else if (!buttons.includes(document.activeElement as HTMLButtonElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
+  propertyImageSrc(property: Property): string | null {
+    const image = property.permit_images?.[0];
+    return image ? (image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`) : null;
+  }
+  propertyRoomCount(property: Property): number { return this.rooms().filter((room) => Number(room.boarding_house_id) === Number(property.id)).length; }
+  propertyAvailableRoomCount(property: Property): number { return this.rooms().filter((room) => Number(room.boarding_house_id) === Number(property.id) && room.status === 'available').length; }
+  propertyPendingBookingCount(property: Property): number {
+    const roomIds = new Set(this.rooms().filter((room) => Number(room.boarding_house_id) === Number(property.id)).map((room) => room.id));
+    return this.bookings().filter((booking) => roomIds.has((booking as Booking & { room_id?: number }).room_id ?? -1) && booking.status === 'pending').length;
+  }
+  togglePropertyMenu(property: Property): void { this.propertyMenuId.update((id) => id === property.id ? null : property.id); }
+  managePropertyRooms(property: Property): void {
+    if (this.user.role !== 'owner') return;
+    this.propertyMenuId.set(null);
+    this.setOwnerRoomFilters({ ...defaultRoomInventoryFilters(), property: String(property.id) });
+    this.go('rooms');
+  }
+  viewProperty(property:Property,event?:Event): void {
+    this.selectedRoom.set(null); this.propertyPhotoIndex.set(0); this.selectedProperty.set(property);
+    if (this.user.role === 'admin') { this.adminPropertyDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined; this.closeAdminPropertyMenu(); this.focusAdminPropertyControl('.admin-property-details-close'); }
+  }
+  adminPropertyBarangays(): { value:string;label:string }[] {
+    const locations = new Map<string,string>();
+    for (const property of this.properties()) {
+      const name = property.barangay?.trim();
+      if (name && !locations.has(name.toLocaleLowerCase())) locations.set(name.toLocaleLowerCase(),name);
+    }
+    // Keep a selected location available if a background refresh removes its last record.
+    if (this.adminPropertyBarangayFilter !== 'all' && !locations.has(this.adminPropertyBarangayFilter)) locations.set(this.adminPropertyBarangayFilter,this.adminPropertyBarangayFilter);
+    return Array.from(locations,([value,label]) => ({ value,label })).sort((a,b) => a.label.localeCompare(b.label));
+  }
+  filteredAdminProperties(): Property[] {
+    const query = this.adminPropertySearchQuery.trim().toLocaleLowerCase();
+    return this.properties().filter(property =>
+      (this.adminPropertyStatusFilter === 'all' || property.status === this.adminPropertyStatusFilter) &&
+      (this.adminPropertyBarangayFilter === 'all' || property.barangay?.trim().toLocaleLowerCase() === this.adminPropertyBarangayFilter) &&
+      (!query || [property.name,property.owner_name,property.owner_email,property.email,property.contact_number,this.adminPropertyLocation(property)].some(value => value?.toLocaleLowerCase().includes(query)))
+    );
+  }
+  onAdminPropertyFiltersChanged(): void {
+    this.closeAdminPropertyMenu();
+    const records = document.querySelector<HTMLElement>('.admin-properties-grid');
+    if (records) records.scrollTop = 0;
+  }
+  clearAdminPropertySearch(): void {
+    this.adminPropertySearchQuery = ''; this.onAdminPropertyFiltersChanged();
+    document.getElementById('admin-properties-search')?.focus();
+  }
+  adminPropertyStatusLabel(property:Property): string { return property.status === 'approved' ? 'Active' : property.status === 'suspended' ? 'Inactive' : property.status === 'pending' ? 'Pending review' : property.status; }
+  adminPropertyLocation(property:Property): string { return [property.address_line,property.barangay,property.municipality,property.province].filter(Boolean).join(', '); }
+  markAdminPropertyImageFailed(url:string): void { this.failedAdminPropertyImages.update(urls => new Set([...urls,url])); }
+  openAdminPropertyMenu(event:Event,property:Property): void {
+    event.stopPropagation(); if (this.user.role !== 'admin' || this.savingAdminProperty() || !(event.currentTarget instanceof HTMLElement)) return;
+    if (this.adminPropertyMenu()?.property.id === property.id) { this.closeAdminPropertyMenu(true); return; }
+    this.adminPropertyMenuTrigger = event.currentTarget; const rect = event.currentTarget.getBoundingClientRect();
+    this.adminPropertyMenu.set({ property,left:Math.max(8,Math.min(rect.right-200,window.innerWidth-208)),top:Math.max(8,rect.bottom+110 < window.innerHeight ? rect.bottom+5 : rect.top-105) });
+    this.focusAdminPropertyControl('.admin-property-menu button');
+  }
+  closeAdminPropertyMenu(restore = false): void { this.adminPropertyMenu.set(null); if (restore) this.focusAdminPropertyTrigger(this.adminPropertyMenuTrigger); }
+  onAdminPropertyMenuKeydown(event: KeyboardEvent): void {
+    if (!['ArrowDown','ArrowUp','Home','End','Tab'].includes(event.key)) return;
+    if (event.key === 'Tab') { this.closeAdminPropertyMenu(true); return; }
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.admin-property-menu button'));
+    if (!buttons.length) return;
+    event.preventDefault();
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length].focus();
+  }
+  private focusAdminPropertyControl(selector:string): void { if (this.adminPropertyTimer) clearTimeout(this.adminPropertyTimer); this.adminPropertyTimer = setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(),0); }
+  private focusAdminPropertyTrigger(trigger?:HTMLElement): void { if (this.adminPropertyTimer) clearTimeout(this.adminPropertyTimer); this.adminPropertyTimer = setTimeout(() => { if (trigger?.isConnected) trigger.focus(); else document.querySelector<HTMLElement>('.admin-properties-grid')?.focus(); },0); }
+  requestAdminPropertyAction(property:Property,kind:AdminPropertyActionKind,event?:Event): void {
+    event?.stopPropagation();
+    if (this.user.role !== 'admin' || this.savingAdminProperty() || !Number.isSafeInteger(Number(property.id)) || Number(property.id) <= 0) return;
+    if ((['approve','reject'].includes(kind) && property.status !== 'pending') || (kind === 'activate' && property.status !== 'suspended') || (kind === 'deactivate' && property.status === 'suspended')) return;
+    this.adminPropertyActionTrigger = this.selectedProperty() ? this.adminPropertyDetailsTrigger : this.adminPropertyMenu() ? this.adminPropertyMenuTrigger : event?.currentTarget instanceof HTMLElement ? event.currentTarget : this.adminPropertyActionTrigger;
+    this.closeAdminPropertyMenu(); this.selectedProperty.set(null); this.selectedRoom.set(null); this.adminPropertyError.set(''); this.adminPropertyDeleteCheck.set(null); this.adminPropertyDeleteAcknowledged = false;
+    this.adminPropertyAction.set({ property:{ ...property },kind }); this.checkingAdminProperty.set(kind === 'delete');
+    const version = ++this.adminPropertyMutationVersion;
+    this.focusAdminPropertyControl('.admin-property-action-cancel');
+    if (kind !== 'delete') return;
+    this.http.get<AdminPropertyDeletionCheck>(`${this.api}/boarding-houses/manage/${property.id}/deletion-check`,{ headers:this.headers() }).subscribe({
+      next: check => { if (version !== this.adminPropertyMutationVersion) return; this.checkingAdminProperty.set(false); this.adminPropertyDeleteCheck.set(check); this.adminPropertyAction.set({ property:{ ...property,...check.property },kind }); this.focusAdminPropertyControl(check.canDelete ? '.admin-property-action-cancel' : '.admin-property-blocked'); },
+      error: error => { if (version !== this.adminPropertyMutationVersion) return; this.checkingAdminProperty.set(false); this.adminPropertyError.set(error.error?.message ?? 'Could not check linked records. No property was changed.'); },
+    });
+  }
+  cancelAdminPropertyAction(): void {
+    if (this.savingAdminProperty()) return; this.adminPropertyMutationVersion++; this.adminPropertyAction.set(null); this.checkingAdminProperty.set(false); this.adminPropertyDeleteCheck.set(null); this.adminPropertyDeleteAcknowledged = false; this.adminPropertyError.set(''); this.focusAdminPropertyTrigger(this.adminPropertyActionTrigger);
+  }
+  adminPropertyActionTitle(kind:AdminPropertyActionKind): string { return ({ approve:'Approve property?',reject:'Reject property listing?',activate:'Activate property?',deactivate:'Deactivate property?',delete:'Permanently delete property?' })[kind]; }
+  adminPropertyActionLabel(kind:AdminPropertyActionKind): string { return ({ approve:'Approve property',reject:'Reject listing',activate:'Activate property',deactivate:'Deactivate property',delete:'Permanently delete' })[kind]; }
+  adminPropertyLinkedRecords(): { label:string;count:number }[] { return Object.entries(this.adminPropertyDeleteCheck()?.linkedRecordCounts || {}).filter(([,count]) => Number(count) > 0).map(([label,count]) => ({ label,count:Number(count) })); }
+  confirmAdminPropertyAction(): void {
+    const action = this.adminPropertyAction(); if (this.user.role !== 'admin' || !action || this.savingAdminProperty() || this.checkingAdminProperty()) return;
+    if (action.kind === 'delete' && (!this.adminPropertyDeleteCheck()?.canDelete || !this.adminPropertyDeleteAcknowledged)) return;
+    const version = ++this.adminPropertyMutationVersion; this.savingAdminProperty.set(true); this.adminPropertyError.set('');
+    const request = action.kind === 'delete'
+      ? this.http.delete<Property>(`${this.api}/boarding-houses/manage/${action.property.id}`,{ headers:this.headers(),body:{ confirmDeletion:true,expectedStatus:action.property.status } })
+      : this.http.post<Property>(`${this.api}/boarding-houses/manage/${action.property.id}/status`,{ status:['approve','activate'].includes(action.kind) ? 'approved' : 'suspended',expectedStatus:action.property.status,confirmChange:true },{ headers:this.headers() });
+    request.subscribe({
+      next: updated => {
+        if (version !== this.adminPropertyMutationVersion) return; this.adminPropertyMutationVersion++; this.savingAdminProperty.set(false);
+        this.properties.update(properties => action.kind === 'delete' ? properties.filter(property => String(property.id) !== String(action.property.id)) : properties.map(property => String(property.id) === String(action.property.id) ? { ...property,...updated } : property));
+        this.adminPropertyAction.set(null); this.adminPropertyDeleteCheck.set(null); this.adminPropertyDeleteAcknowledged = false;
+        const result = ({ approve:'approved',reject:'rejected and made inactive',activate:'activated',deactivate:'deactivated',delete:'permanently deleted' })[action.kind];
+        this.showNotice(`Property ${result}.${action.kind === 'deactivate' ? ' Existing leases and payments are preserved.' : ''}`,false,'properties'); this.focusAdminPropertyTrigger(this.adminPropertyActionTrigger);
+      },
+      error: error => {
+        if (version !== this.adminPropertyMutationVersion) return; this.savingAdminProperty.set(false); this.adminPropertyDeleteAcknowledged = false; this.adminPropertyError.set(error.error?.message ?? 'Could not confirm the property change. Refresh before retrying.');
+        if (error.error?.code === 'PROPERTY_HAS_LINKED_RECORDS') { this.adminPropertyDeleteCheck.set({ property:action.property,canDelete:false,linkedRecordCounts:error.error.linkedRecordCounts || {} }); this.focusAdminPropertyControl('.admin-property-blocked'); }
+      },
+    });
+  }
+  @HostListener('document:keydown',['$event'])
+  trapAdminPropertyFocus(event:KeyboardEvent): void {
+    if (event.key !== 'Tab' || this.selectedDocument() || this.adminPropertyMenu() || this.user.role !== 'admin' || (!this.adminPropertyAction() && !this.selectedProperty())) return;
+    const modal = document.querySelector<HTMLElement>(this.adminPropertyAction() ? '.admin-property-action-dialog' : '.admin-property-details');
+    const controls = [...(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),a[href],[tabindex="0"]') || [])].filter(control => control.getClientRects().length);
+    const first = controls[0],last = controls.at(-1);
+    if (!first) { event.preventDefault(); modal?.focus(); } else if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); } else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+  }
+  propertyImageUrls(property: Property): string[] {
+    return (property.permit_images ?? []).filter(image => typeof image === 'string' && !!image.trim()).map((image) => image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`);
+  }
+  previousPropertyPhoto(property: Property): void {
+    const images = this.propertyImageUrls(property);
+    if (images.length) this.propertyPhotoIndex.update((index) => (index - 1 + images.length) % images.length);
+  }
+  nextPropertyPhoto(property: Property): void {
+    const images = this.propertyImageUrls(property);
+    if (images.length) this.propertyPhotoIndex.update((index) => (index + 1) % images.length);
+  }
+  viewRoom(room: Room,event?:Event): void {
+    this.ownerRoomDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.selectedProperty.set(null);
+    this.roomPhotoIndex.set(0);
+    this.selectedRoom.set(room);
+    if (this.user.role === 'owner') this.focusRoomDetailsControl('.owner-room-details > .modal-close');
+  }
+  roomImageSrc(room: Room): string | null {
+    return this.roomImageUrls(room)[0] ?? null;
+  }
+  roomImageUrls(room: Room): string[] {
+    return (room.image_urls ?? []).map((imageUrl) => this.toImageUrl(imageUrl));
+  }
+  toImageUrl(imageUrl: string): string {
+    return imageUrl.startsWith('http') || imageUrl.startsWith('data:') ? imageUrl : `http://localhost:5000${imageUrl}`;
+  }
+  previousRoomPhoto(room: Room): void {
+    const photos = this.roomImageUrls(room);
+    if (!photos.length) return;
+    this.roomPhotoIndex.update((index) => (index - 1 + photos.length) % photos.length);
+  }
+  nextRoomPhoto(room: Room): void {
+    const photos = this.roomImageUrls(room);
+    if (!photos.length) return;
+    this.roomPhotoIndex.update((index) => (index + 1) % photos.length);
+  }
+  editSelectedRoom(room: Room): void {
+    this.closeDetails(false);
+    this.updateRoom(room);
+    this.focusRoomDetailsControl('.room-editor .modal-close');
+  }
+  deleteSelectedRoom(room: Room): void {
+    this.closeDetails(false);
+    this.requestRoomDelete(room);
+    this.focusRoomDetailsControl('.delete-room-confirmation .modal-close');
+  }
+  roomTypeLabel(room: Room): string {
+    return (room.room_type || 'standard').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+  closeDetails(restoreFocus = true): void {
+    const restore = restoreFocus && this.user.role === 'admin' && !!this.selectedProperty();
+    const restoreRoom = restoreFocus && this.user.role === 'owner' && !!this.selectedRoom();
+    if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
+    if (restore) { this.selectedDocument.set(null); this.closeAdminPropertyMenu(); }
+    this.selectedProperty.set(null); this.selectedRoom.set(null); this.propertyPhotoIndex.set(0); this.roomPhotoIndex.set(0);
+    if (restore) this.focusAdminPropertyTrigger(this.adminPropertyDetailsTrigger);
+    if (restoreRoom) this.ownerRoomDetailsTimer = setTimeout(() => { if (this.ownerRoomDetailsTrigger?.isConnected) this.ownerRoomDetailsTrigger.focus(); },0);
+  }
+  private focusRoomDetailsControl(selector:string): void {
+    if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
+    this.ownerRoomDetailsTimer = setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(),0);
+  }
+  @HostListener('document:keydown',['$event'])
+  trapOwnerRoomDetailsFocus(event:KeyboardEvent): void {
+    if (event.key !== 'Tab' || this.user.role !== 'owner' || !this.selectedRoom()) return;
+    const controls = [...document.querySelectorAll<HTMLElement>('.owner-room-details button:not(:disabled),.owner-room-details [tabindex="0"]')].filter(control => control.getClientRects().length);
+    const first = controls[0],last = controls.at(-1);
+    if (!first) return;
+    if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+  }
+  viewAccount(account:User,event?:Event): void {
+    if (this.user.role !== 'admin') return;
+    this.accountDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.closeUserActions(); this.failedAccountImages.set(new Set()); this.documentPreviewFailed.set(false); this.selectedDocument.set(null); this.selectedAccount.set(account);
+    this.focusAccountControl('.account-details-close');
+  }
+  closeAccountDetails(): void {
+    this.selectedAccount.set(null); this.selectedDocument.set(null); this.documentPreviewFailed.set(false);
+    if (this.accountDetailsTimer) clearTimeout(this.accountDetailsTimer);
+    this.accountDetailsTimer = setTimeout(() => { if (!this.ownerReview() && !this.pendingUserDeletion() && this.accountDetailsTrigger?.isConnected) this.accountDetailsTrigger.focus(); },0);
+  }
+  accountBusinessDocuments(account:User): string[] { return [...new Set([...(account.business_documents || []),account.permit_image].filter((url):url is string => typeof url === 'string' && !!url.trim()))]; }
+  accountDocumentCount(account:User): number { return (account.government_id_image ? 1 : 0)+this.accountBusinessDocuments(account).length; }
+  accountInitials(account:User): string { const words = account.full_name?.trim().split(/\s+/).filter(Boolean) || []; return (words.length > 1 ? words[0][0]+words.at(-1)![0] : (words[0] || account.email || '?').slice(0,2)).toUpperCase(); }
+  accountRegistrationDate(account:User): string | null { return account.created_at && Number.isFinite(Date.parse(account.created_at)) ? account.created_at : null; }
+  accountVerificationLabel(account:User): string { return account.owner_verification_status?.replace(/_/g,' ') || 'Not provided'; }
+  markAccountImageFailed(url:string): void { this.failedAccountImages.update(urls => new Set([...urls,url])); }
+  openDocument(imageUrl:string,label = 'Verification document',event?:Event): void {
+    if ((!this.selectedAccount() && !this.selectedProperty()) || this.user.role !== 'admin' || !imageUrl) return;
+    this.accountDocumentTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.documentPreviewFailed.set(false); this.selectedDocumentLabel.set(label); this.selectedDocument.set(imageUrl); this.focusAccountControl('.account-document-viewer .document-close');
+  }
+  closeDocument(): void {
+    this.selectedDocument.set(null); this.documentPreviewFailed.set(false);
+    if (this.accountDetailsTimer) clearTimeout(this.accountDetailsTimer);
+    this.accountDetailsTimer = setTimeout(() => { if (this.accountDocumentTrigger?.isConnected) this.accountDocumentTrigger.focus(); },0);
+  }
+  private focusAccountControl(selector:string): void {
+    if (this.accountDetailsTimer) clearTimeout(this.accountDetailsTimer);
+    this.accountDetailsTimer = setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(),0);
+  }
+  @HostListener('document:keydown',['$event'])
+  trapAccountDetailsFocus(event:KeyboardEvent): void {
+    if (event.key !== 'Tab' || (!this.selectedAccount() && !this.selectedDocument())) return;
+    const modal = document.querySelector<HTMLElement>(this.selectedDocument() ? '.account-document-viewer-card' : '.account-review');
+    const controls = [...(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],[tabindex="0"]') || [])].filter(control => control.getClientRects().length);
+    const first = controls[0],last = controls.at(-1);
+    if (!first) { event.preventDefault(); modal?.focus(); }
+    else if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+  }
+  updateRoom(room: Room): void {
+    this.editRoomForm = {
+      roomNumber: room.room_number,
+      roomType: room.room_type || 'single',
+      description: room.description || '',
+      monthlyRate: String(room.monthly_rate),
+      capacity: String(room.capacity),
+      status: room.status || 'available',
+    };
+    this.editRoomPhotos = [];
+    this.editRoomPhotoPreviews = [];
+    this.removedRoomPhotoUrls = [];
+    this.editingRoom.set(room);
+  }
+
+  closeRoomEditor(): void {
+    this.confirmingRoomSave.set(false);
+    this.editRoomPhotoPreviews.forEach((preview) => URL.revokeObjectURL(preview));
+    this.editRoomPhotos = [];
+    this.editRoomPhotoPreviews = [];
+    this.removedRoomPhotoUrls = [];
+    this.editingRoom.set(null);
+  }
+
+  requestRoomSave(): void {
+    if (!this.editRoomForm.roomNumber.trim() || !this.editRoomForm.monthlyRate || !this.editRoomForm.capacity) {
+      this.fail('Room number, monthly rate, and capacity are required.');
+      return;
+    }
+    this.confirmingRoomSave.set(true);
+  }
+
+  cancelRoomSave(): void {
+    this.confirmingRoomSave.set(false);
+  }
+
+  saveRoomChanges(): void {
+    const room = this.editingRoom();
+    if (!room) return;
+    this.http.put(
+      `${this.api}/rooms/${room.id}`,
+      {
+        roomNumber: this.editRoomForm.roomNumber.trim(),
+        roomType: this.editRoomForm.roomType,
+        description: this.editRoomForm.description,
+        monthlyRate: +this.editRoomForm.monthlyRate,
+        capacity: +this.editRoomForm.capacity,
+        status: this.editRoomForm.status,
+      },
+      { headers: this.headers() },
+    ).subscribe({
+      next: () => this.syncEditedRoomPhotos(room),
+      error: (error) => this.fail(error.error?.message ?? 'Could not update room.'),
+    });
+  }
+
+  private syncEditedRoomPhotos(room: Room): void {
+    const requests = [
+      ...this.removedRoomPhotoUrls.map((fileUrl) =>
+        this.http.delete(`${this.api}/images/room/${room.id}`, { headers: this.headers(), body: { fileUrl } }),
+      ),
+      ...this.editRoomPhotos.map((photo, index) => {
+        const formData = new FormData();
+        formData.append('imageType', 'room');
+        formData.append('roomId', String(room.id));
+        formData.append('altText', `Room ${this.editRoomForm.roomNumber}`);
+        formData.append('isPrimary', String(index === 0 && this.editorRoomPhotos(room).length === 0));
+        formData.append('image', photo);
+        return this.http.post(`${this.api}/images`, formData, { headers: this.headers() });
+      }),
+    ];
+    const finish = () => {
+      this.showRoomSuccess('Room changes and photos saved successfully.');
+      this.closeRoomEditor();
+      this.load();
+    };
+    if (!requests.length) {
+      finish();
+      return;
+    }
+    forkJoin(requests).subscribe({
+      next: finish,
+      error: (error) => this.fail(error.error?.message ?? 'Room details were saved, but photo changes could not be completed.'),
+    });
+  }
+
+  closeRoomSuccess(): void {
+    if (this.roomSuccessTimer) clearTimeout(this.roomSuccessTimer);
+    this.roomSuccessMessage.set('');
+  }
+
+  private showRoomSuccess(message: string): void {
+    if (this.roomSuccessTimer) clearTimeout(this.roomSuccessTimer);
+    this.roomSuccessMessage.set(message);
+    this.roomSuccessTimer = setTimeout(() => this.roomSuccessMessage.set(''), 5_000);
+  }
+  requestRoomDelete(room: Room): void {
+    this.roomPendingDelete.set(room);
+  }
+  cancelRoomDelete(): void {
+    this.roomPendingDelete.set(null);
+  }
+  confirmRoomDelete(): void {
+    const room = this.roomPendingDelete();
+    if (!room) return;
+    this.http.delete(`${this.api}/rooms/${room.id}`, { headers: this.headers() }).subscribe({
+      next: () => {
+        this.roomPendingDelete.set(null);
+        this.showRoomSuccess(`Room ${room.room_number} was deleted.`);
+        this.load();
+      },
+      error: (error) => this.fail(error.error?.message ?? 'Could not delete room.'),
+    });
+  }
+  bookingStatus(booking: Booking, status: string): void {
+    this.http
+      .put(`${this.api}/bookings/${booking.id}`, { status }, { headers: this.headers() })
+      .subscribe({
+        next: () => this.load(),
+        error: (error) => this.fail(error.error?.message ?? 'Could not update booking.'),
+      });
+  }
+  toggleUser(user: User): void {
+    this.http
+      .put(
+        `${this.api}/users/${user.id}`,
+        { isActive: !user.is_active },
+        { headers: this.headers() },
+      )
+      .subscribe({
+        next: () => this.load(),
+        error: (error) => this.fail(error.error?.message ?? 'Could not update user.'),
+      });
+  }
+  verifyOwner(user: User, status: 'approved' | 'rejected'): void {
+    this.requestOwnerReview(status,[user]);
+  }
+  private headers(): HttpHeaders {
+    return new HttpHeaders({ Authorization: `Bearer ${this.token}` });
+  }
+  private setData(key: string, data: unknown[]): void {
+    if (key === 'rentReminders' && this.user.role === 'tenant') {
+      const reminders = (data as RentReminder[]).map(record => ({ ...record,booking_id:Number(record.booking_id),payment_id:record.payment_id ? Number(record.payment_id) : null }));
+      this.rentReminderError.set(''); this.rentReminders.set(reminders);
+      this.notifyRentReminders(reminders);
+    }
+    if (key === 'bookings') {
+      const bookings = (data as Booking[]).map((booking) => ({ ...booking, id: Number(booking.id) }));
+      this.notifyBookingChanges(bookings);
+      this.bookings.set(bookings);
+    }
+    if (key === 'payments') {
+      const payments = (data as Payment[]).map((payment) => ({ ...payment, id: Number(payment.id) }));
+      this.notifyPaymentChanges(payments);
+      this.payments.set(payments);
+    }
+    if (key === 'visits') {
+      const visits = (data as VisitRequest[]).map((visit) => ({ ...visit, id: Number(visit.id) })).filter((visit) => !this.deletedVisitIds.has(visit.id));
+      this.notifyVisitChanges(visits);
+      this.visitRequests.set(visits);
+      const available = new Set(visits.map((visit) => visit.id));
+      this.selectedVisitIds.update((ids) => new Set([...ids].filter((id) => available.has(id))));
+      this.selectedVisitRequest.update((selected) => selected ? visits.find((visit) => visit.id === selected.id) ?? null : null);
+    }
+    if (key === 'leases') {
+      const leases = (data as Lease[]).map(lease => ({ ...lease, id: Number(lease.id) }));
+      this.leases.set(leases);
+      this.selectedLease.update(selected => selected ? leases.find(lease => lease.id === selected.id) ?? null : null);
+      if (this.selectedLease()?.status !== 'active') this.confirmingLeaseEnd.set(false);
+    }
+    if (key === 'properties') {
+      this.properties.set(data as Property[]);
+      if (this.user.role === 'admin' && this.selectedProperty()) { const latest = this.properties().find(property => String(property.id) === String(this.selectedProperty()!.id)); if (latest) { this.selectedProperty.set(latest); if (this.propertyPhotoIndex() >= this.propertyImageUrls(latest).length) this.propertyPhotoIndex.set(0); } else this.closeDetails(); }
+    }
+    if (key === 'rooms') {
+      const rooms = data as Room[];
+      this.rooms.set(rooms);
+      const selected = this.selectedRoom();
+      if (selected) {
+        const updated = rooms.find((room) => String(room.id) === String(selected.id));
+        if (updated) {
+          this.selectedRoom.set(updated);
+          this.roomPhotoIndex.set(Math.min(this.roomPhotoIndex(), Math.max(this.roomImageUrls(updated).length - 1, 0)));
+        } else this.closeDetails();
+      }
+    }
+    if (key === 'users') {
+      this.restoreUserNotifications();
+      this.users.set(data as User[]);
+      const selected = this.selectedAccount();
+      if (selected) { const latest = this.users().find(account => String(account.id) === String(selected.id)); if (latest) this.selectedAccount.set(latest); else this.closeAccountDetails(); }
+      this.hasUserDirectorySnapshot = true;
+      if (this.seenUserIds() === null || (this.markUsersSeenOnLoad && this.page() === 'users')) this.markUsersAsSeen();
+      this.markUsersSeenOnLoad = false;
+      const available = new Set(this.selectableUsers().map(account => Number(account.id)));
+      this.selectedUserIds.update(ids => ids.filter(id => available.has(id)));
+    }
+  }
+
+  private notifyBookingChanges(bookings: Booking[]): void {
+    const nextSnapshot = new Map(bookings.map((booking) => [booking.id, booking.status]));
+    if (!this.hasBookingSnapshot) {
+      this.hasBookingSnapshot = true;
+      this.bookingSnapshot = nextSnapshot;
+      return;
+    }
+
+    const newBookings = bookings.filter((booking) => !this.bookingSnapshot.has(booking.id));
+    const changedBookings = bookings.filter(
+      (booking) => this.bookingSnapshot.has(booking.id) && this.bookingSnapshot.get(booking.id) !== booking.status,
+    );
+    for (const [id, status] of nextSnapshot) this.bookingSnapshot.set(id, status);
+
+    if (newBookings.length) {
+      const label = newBookings.length === 1 ? 'New booking received.' : `${newBookings.length} new bookings received.`;
+      if (this.user.role === 'owner') {
+        for (const booking of newBookings) {
+          this.addAlert(`New booking from ${booking.tenant_name || 'a tenant'} — Room ${booking.room_number} · ${booking.boarding_house_name}`, { type: 'booking', recordId: booking.id });
+        }
+      }
+      this.showNotice(label, this.user.role !== 'owner', 'bookings');
+    } else if (changedBookings.length && this.user.role !== 'owner') {
+      const label = changedBookings.length === 1 ? 'A booking status was updated.' : `${changedBookings.length} booking statuses were updated.`;
+      this.showNotice(label, true, 'bookings');
+    }
+  }
+  private notifyVisitChanges(visits: VisitRequest[]): void {
+    const newVisits = this.hasVisitSnapshot ? visits.filter((visit) => !this.seenVisitIds.has(visit.id)) : [];
+    this.hasVisitSnapshot = true;
+    for (const visit of visits) this.seenVisitIds.add(visit.id);
+    if (this.user.role !== 'owner' || !newVisits.length) return;
+    for (const visit of newVisits) {
+      this.addAlert(`New visit request from ${visit.tenant_name || 'a tenant'} — Room ${visit.room_number} · ${visit.boarding_house_name}`, { type: 'visit', recordId: visit.id });
+    }
+    this.showNotice(newVisits.length === 1 ? 'New visit request received.' : `${newVisits.length} new visit requests received.`, false);
+  }
+  private notifyPaymentChanges(payments: Payment[]): void {
+    const newPayments = this.hasPaymentSnapshot
+      ? payments.filter((payment) => !this.seenPaymentIds.has(payment.id) && payment.submitted_by_role === 'tenant' && payment.gateway_livemode !== false)
+      : [];
+    const verifiedPayments = this.hasPaymentSnapshot ? payments.filter(payment => payment.payment_provider && payment.gateway_livemode !== false && payment.submitted_by_role === 'tenant' && payment.payment_status === 'paid' && this.seenPaymentStatuses.get(payment.id) === 'pending') : [];
+    this.hasPaymentSnapshot = true;
+    for (const payment of payments) { this.seenPaymentIds.add(payment.id); this.seenPaymentStatuses.set(payment.id,payment.payment_status); }
+    if (this.user.role !== 'owner' || (!newPayments.length && !verifiedPayments.length)) return;
+    for (const payment of [...newPayments, ...verifiedPayments]) {
+      const amount = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(payment.amount));
+      const action = payment.payment_provider ? payment.payment_status === 'paid' ? 'GCash payment verified from' : 'GCash checkout started by' : 'New payment from';
+      this.addAlert(`${action} ${payment.tenant_name || 'a tenant'} — ${amount} · Room ${payment.room_number || '—'} · ${payment.boarding_house_name || 'Property'}`, { type: 'payment', recordId: payment.id });
+    }
+    this.showNotice(verifiedPayments.length ? 'Tenant GCash payment automatically verified.' : newPayments.some(payment => payment.payment_provider && payment.payment_status === 'pending') ? 'Tenant GCash checkout started; awaiting payment.' : newPayments.length === 1 ? 'New tenant payment received.' : `${newPayments.length} new tenant payments received.`, false);
+  }
+  private notifyRentReminders(reminders: RentReminder[]): void {
+    const actionable = new Set(reminders.filter(reminder => reminder.can_pay).map(reminder => `${reminder.booking_id}:${reminder.rent_month}`));
+    this.dashboardAlerts.update(alerts => alerts.filter(alert => alert.target?.type !== 'rent_due' || actionable.has(`${alert.target.recordId}:${alert.target.rentMonth}`)));
+    for (const reminder of reminders) {
+      if (!reminder.can_pay || this.seenRentReminderKeys.has(reminder.reminder_key)) continue;
+      this.seenRentReminderKeys.add(reminder.reminder_key);
+      this.addAlert(reminder.message,{ type:'rent_due',recordId:reminder.booking_id,rentMonth:reminder.rent_month },'payments');
+    }
+  }
+  private addAlert(message: string, target?: DashboardAlert['target'], tab = this.page()): void {
+    if (this.user.role === 'owner' && !target) return;
+    const destination = target ? ({ booking: 'bookings', visit: 'visits', payment: 'payments',rent_due:'payments' }[target.type]) : tab;
+    this.dashboardAlerts.update((alerts) => [{ id: ++this.alertId, message, createdAt: new Date().toISOString(), target, tab: destination }, ...alerts].slice(0, 50));
+  }
+  showNotice(message: string, addToNotifications = true, tab = this.page()): void {
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.notice.set(message);
+    // Owner bells contain incoming tenant events, not local action confirmations or errors.
+    if (addToNotifications && this.user.role !== 'owner') this.addAlert(message, undefined, tab);
+    this.noticeTimer = setTimeout(() => this.notice.set(''), 5_000);
+  }
+
+  closeNotice(): void {
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.notice.set('');
+  }
+
+  private fail(message: string): void {
+    this.loading.set(false);
+    this.showNotice(message);
+  }
+}

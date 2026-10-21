@@ -1,0 +1,649 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, SimpleChange, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, NavigationEnd, Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { By } from '@angular/platform-browser';
+import { filter, firstValueFrom, take } from 'rxjs';
+import { DashboardComponent } from './dashboard.component';
+import { DashboardToolbarComponent } from '../dashboard-toolbar/dashboard-toolbar.component';
+import { MessagingService } from '../../services/messaging.service';
+
+describe('Dashboard request notifications', () => {
+  let dashboard: DashboardComponent;
+  let http: HttpTestingController;
+  const navigate = vi.fn();
+  const owner = { id: 1, role: 'owner' as const, full_name: 'Owner', email: 'owner@example.com' };
+  const booking = (id: number | string) => ({ id, status: 'pending', tenant_name: 'Alice Brown', room_number: '101', boarding_house_name: 'Cozy House' });
+  const visit = (id: number | string) => ({ ...booking(id), created_at: '2026-10-02T08:00:00Z' });
+  const payment = (id: number | string, role: string | null = 'tenant') => ({ id, amount: '1500', payment_for: 'rent', payment_method: 'gcash', payment_status: 'paid', submitted_by_role: role, tenant_name: 'Alice Brown', room_number: '101', boarding_house_name: 'Cozy House', created_at: '2026-10-02T08:00:00Z' });
+
+  function refresh(bookings: unknown[] = [], visits: unknown[] = [], payments: unknown[] = []): void {
+    dashboard.load();
+    for (const request of http.match(() => true)) {
+      request.flush(request.request.url.endsWith('/bookings') ? bookings : request.request.url.endsWith('/visits') ? visits : request.request.url.endsWith('/payments') ? payments : []);
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 9, 2, 12));
+    navigate.mockClear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: Router, useValue: { navigate } },
+        { provide: ActivatedRoute, useValue: {} },
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
+      ],
+    });
+    dashboard = TestBed.runInInjectionContext(() => new DashboardComponent());
+    dashboard.user = owner;
+    dashboard.token = 'owner-token';
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    dashboard.ngOnDestroy();
+    http.verify();
+    vi.useRealTimers();
+  });
+
+  it('does not treat the initial records as newly received requests', () => {
+    refresh([booking(1)], [visit(1)]);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+  });
+  it('excludes sandbox gateway records from rent totals and incoming owner alerts', () => {
+    refresh(); refresh([],[],[{ ...payment(1), payment_provider: 'paymongo', gateway_livemode: false }]);
+    expect(dashboard.paymentTotal('paid')).toBe(0); expect(dashboard.dashboardAlerts()).toEqual([]);
+    expect(dashboard.paymentStatusLabel(dashboard.payments()[0])).toBe('TEST · Paid');
+  });
+  it('notifies once when provider confirmation changes a pending checkout to paid', () => {
+    const record = { ...payment(1), payment_provider: 'paymongo', gateway_livemode: true, payment_status: 'pending' };
+    refresh([],[],[record]); refresh([],[],[{ ...record, payment_status:'paid' }]);
+    expect(dashboard.dashboardAlerts()).toHaveLength(1); expect(dashboard.dashboardAlerts()[0].message).toContain('GCash payment verified');
+    refresh([],[],[{ ...record, payment_status:'paid' }]); expect(dashboard.dashboardAlerts()).toHaveLength(1);
+  });
+  it('labels new pending checkout notifications as awaiting payment, not rent received', () => {
+    refresh(); refresh([],[],[{ ...payment(1), payment_provider:'paymongo', gateway_livemode:true, payment_status:'pending' }]);
+    expect(dashboard.dashboardAlerts()[0].message).toContain('checkout started'); expect(dashboard.notice()).toContain('awaiting payment');
+  });
+
+  it('defaults to upcoming move-ins, including today, and can show past records', () => {
+    dashboard.bookings.set(['2026-10-01', '2026-10-02', '2026-10-03'].map((move_in_date, i) => ({ ...booking(i + 1), id: i + 1, booking_reference: `BK-${i}`, move_in_date, monthly_rate: 1500 })));
+    expect(dashboard.bookingDateFilter).toBe('upcoming');
+    expect(dashboard.filteredOwnerBookings().map(record => record.id)).toEqual([2, 3]);
+    dashboard.bookingDateFilter = 'all';
+    expect(dashboard.filteredOwnerBookings()).toHaveLength(3);
+    dashboard.resetFilters('bookings');
+    expect(dashboard.bookingDateFilter).toBe('upcoming');
+  });
+
+  for (const [preset, start, end] of [
+    ['this_week', '2026-09-28', '2026-10-04'],
+    ['next_week', '2026-10-05', '2026-10-11'],
+    ['this_month', '2026-10-01', '2026-10-31'],
+    ['next_month', '2026-11-01', '2026-11-30'],
+  ]) {
+    it(`filters ${preset} using inclusive calendar boundaries`, () => {
+      dashboard.bookingDateFilter = preset;
+      expect(dashboard.bookingDateRange()).toEqual({ start, end });
+      dashboard.bookings.set(['2026-09-27', start, end, '2026-12-01'].map((move_in_date, i) => ({ ...booking(i + 1), id: i + 1, booking_reference: `BK-${i}`, move_in_date, monthly_rate: 1500 })));
+      expect(dashboard.filteredOwnerBookings().map(record => record.id)).toEqual([2, 3]);
+    });
+  }
+
+  it('handles Sunday, year rollover, leap months, and local midnight', () => {
+    dashboard.bookingDateFilter = 'this_week';
+    expect(dashboard.bookingDateRange(new Date(2026, 9, 4))).toEqual({ start: '2026-09-28', end: '2026-10-04' });
+    dashboard.bookingDateFilter = 'next_week';
+    expect(dashboard.bookingDateRange(new Date(2026, 11, 31))).toEqual({ start: '2027-01-04', end: '2027-01-10' });
+    dashboard.bookingDateFilter = 'next_month';
+    expect(dashboard.bookingDateRange(new Date(2026, 11, 31))).toEqual({ start: '2027-01-01', end: '2027-01-31' });
+    expect(dashboard.bookingDateRange(new Date(2028, 0, 31))).toEqual({ start: '2028-02-01', end: '2028-02-29' });
+    dashboard.bookingDateFilter = 'upcoming';
+    expect(dashboard.bookingDateRange(new Date(2026, 9, 2, 0, 1))).toEqual({ start: '2026-10-02', end: '' });
+  });
+
+  it('combines custom dates with search, status, and property, and reports inverted dates', () => {
+    dashboard.bookings.set([{ ...booking(1), id: 1, booking_reference: 'BK-1', move_in_date: '2026-10-14', monthly_rate: 1500, tenant_email: 'alice@example.com', tenant_phone: '09171234567' }]);
+    dashboard.bookingDateFilter = 'custom';
+    dashboard.bookingStartDate = '2026-10-14';
+    dashboard.bookingEndDate = '2026-10-14';
+    dashboard.bookingStatusFilter = 'pending';
+    dashboard.bookingPropertyFilter = 'Cozy House';
+    for (const query of ['alice@example.com', '09171234567', 'BK-1']) {
+      dashboard.bookingSearchQuery = query;
+      expect(dashboard.filteredOwnerBookings()).toHaveLength(1);
+    }
+    dashboard.bookingEndDate = '2026-10-13';
+    expect(dashboard.bookingCustomRangeInvalid()).toBe(true);
+    expect(dashboard.filteredOwnerBookings()).toHaveLength(0);
+    dashboard.bookingDateFilter = 'this_month';
+    expect(dashboard.bookingCustomRangeInvalid()).toBe(false);
+    expect(dashboard.filteredOwnerBookings()).toHaveLength(1);
+  });
+
+  it('selects completed visits for deletion but approves only selected pending requests', () => {
+    const records = [visit(1), { ...visit(2), status: 'approved' }, { ...visit(3), status: 'declined' }];
+    refresh([], records);
+    dashboard.toggleAllVisitSelections();
+    expect([...dashboard.selectedVisitIds()]).toEqual([1, 2, 3]);
+    expect(dashboard.selectedPendingVisitIds()).toEqual([1]);
+    dashboard.approveSelectedVisits();
+    const request = http.expectOne((request) => request.method === 'PATCH');
+    expect(request.request.body).toEqual({ ids: [1], status: 'approved' });
+    request.flush([{ ...visit(1), status: 'approved' }]);
+    for (const request of http.match(() => true)) request.flush(request.request.url.endsWith('/visits') ? records.map((record) => ({ ...record, status: record.id === 1 ? 'approved' : record.status })) : []);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+  });
+
+  it('requires confirmation, deletes selected visits only once, and clears removed details and selection', () => {
+    refresh([], [visit(1), { ...visit(2), status: 'declined' }, visit(3)]);
+    dashboard.toggleVisitSelection(1);
+    dashboard.toggleVisitSelection(2);
+    dashboard.requestSelectedVisitsDelete();
+    expect(dashboard.visitPendingDeleteIds()).toEqual([1, 2]);
+    expect(http.match(() => true)).toHaveLength(0);
+    dashboard.cancelVisitDelete();
+    expect(dashboard.visitPendingDeleteIds()).toEqual([]);
+    dashboard.viewVisitRequest(dashboard.visitRequests()[0]);
+    dashboard.requestSelectedVisitsDelete();
+    dashboard.confirmVisitDelete();
+    dashboard.confirmVisitDelete();
+    const requests = http.match((request) => request.method === 'DELETE');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].request.url).toContain('/visits/bulk');
+    expect(requests[0].request.body).toEqual({ ids: [1, 2] });
+    requests[0].flush([{ id: '1' }, { id: '2' }]);
+    // A stale poll must not put just-deleted records back on screen.
+    for (const request of http.match(() => true)) request.flush(request.request.url.endsWith('/visits') ? [visit(1), visit(2), visit(3)] : []);
+    expect(dashboard.visitRequests().map((visit) => visit.id)).toEqual([3]);
+    expect(dashboard.selectedVisitRequest()).toBeNull();
+    expect(dashboard.selectedVisitIds().size).toBe(0);
+    expect(dashboard.visitPendingDeleteIds()).toEqual([]);
+    expect(dashboard.deletingVisits()).toBe(false);
+    expect(dashboard.notice()).toBe('2 visit requests deleted.');
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+  });
+
+  it('keeps the visit confirmation and selection available after a deletion error', () => {
+    refresh([], [visit(1)]);
+    dashboard.toggleVisitSelection(1);
+    dashboard.requestSelectedVisitsDelete();
+    dashboard.confirmVisitDelete();
+    http.expectOne((request) => request.method === 'DELETE').flush({ message: 'Deletion failed.' }, { status: 500, statusText: 'Error' });
+    expect(dashboard.visitPendingDeleteIds()).toEqual([1]);
+    expect(dashboard.selectedVisitIds().has(1)).toBe(true);
+    expect(dashboard.visitRequests()).toHaveLength(1);
+    expect(dashboard.visitDeleteError()).toBe('Deletion failed.');
+    expect(dashboard.deletingVisits()).toBe(false);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+  });
+
+  it('does not send a visit deletion without selected records or for a tenant session', () => {
+    dashboard.requestSelectedVisitsDelete();
+    dashboard.confirmVisitDelete();
+    expect(http.match(() => true)).toHaveLength(0);
+    refresh([], [visit(1)]);
+    dashboard.toggleVisitSelection(1);
+    dashboard.user = { ...owner, role: 'tenant' };
+    dashboard.requestSelectedVisitsDelete();
+    dashboard.confirmVisitDelete();
+    expect(dashboard.visitPendingDeleteIds()).toEqual([]);
+    expect(http.match(() => true)).toHaveLength(0);
+  });
+
+  it('copies the full booking reference and reports clipboard failures without changing records', async () => {
+    const record = { ...booking(1), id: 1, booking_reference: 'BK-1790702371234567', move_in_date: '2026-10-14', monthly_rate: 1500 };
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      await dashboard.copyBookingReference(record);
+      expect(writeText).toHaveBeenCalledWith(record.booking_reference);
+      expect(dashboard.notice()).toBe('Booking reference copied.');
+      writeText.mockRejectedValueOnce(new Error('Permission denied'));
+      await dashboard.copyBookingReference(record);
+      expect(dashboard.notice()).toContain('Could not copy the reference.');
+      expect(dashboard.dashboardAlerts()).toEqual([]);
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('adds one actionable alert for each new booking and visit with the tenant and room', () => {
+    refresh();
+    refresh([booking(2)], [visit(3)]);
+    const alerts = dashboard.dashboardAlerts();
+    expect(alerts).toHaveLength(2);
+    expect(alerts.map((alert) => alert.target)).toEqual([{ type: 'visit', recordId: 3 }, { type: 'booking', recordId: 2 }]);
+    expect(alerts.every((alert) => alert.message.includes('Alice Brown') && alert.message.includes('101') && alert.message.includes('Cozy House'))).toBe(true);
+    dashboard.openDashboardAlert(alerts[0]);
+    expect(dashboard.selectedVisitRequest()?.id).toBe(3);
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'visits' } }));
+    dashboard.openDashboardAlert(alerts[1]);
+    expect(dashboard.selectedVisitRequest()).toBeNull();
+    expect(dashboard.selectedBooking()?.id).toBe(2);
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'bookings' } }));
+  });
+
+  it('does not duplicate alerts on repeated refreshes or different database ID types', () => {
+    refresh();
+    refresh([booking('2')], [visit('3')]);
+    refresh([booking(2)], [visit(3)]);
+    expect(dashboard.dashboardAlerts()).toHaveLength(2);
+    vi.advanceTimersByTime(5000);
+    expect(dashboard.notice()).toBe('');
+    expect(dashboard.dashboardAlerts()).toHaveLength(2);
+  });
+
+  it('does not re-notify when a previously seen record returns in a later response', () => {
+    refresh([booking(1)], [visit(1)]);
+    refresh();
+    refresh([booking(1)], [visit(1)]);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+  });
+
+  it('resets the feed for a different session and ignores the old session responses', () => {
+    refresh();
+    refresh([booking(2)], [visit(3)]);
+    dashboard.load();
+    const oldRequests = http.match(() => true);
+    dashboard.token = 'another-owner-token';
+    dashboard.ngOnChanges({ token: new SimpleChange('owner-token', dashboard.token, false) });
+    for (const request of oldRequests) request.flush([booking(999)]);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+    for (const request of http.match(() => true)) request.flush([]);
+    refresh([booking(4)], [visit(5)]);
+    expect(dashboard.dashboardAlerts()).toHaveLength(2);
+  });
+
+  it('does not send owner request alerts to tenants', () => {
+    dashboard.user = { ...owner, role: 'tenant' };
+    refresh();
+    refresh([booking(2)]);
+    expect(dashboard.dashboardAlerts().some((alert) => alert.target)).toBe(false);
+  });
+
+  it('links booking status updates to bookings regardless of the currently open tab', () => {
+    dashboard.user = { ...owner, role: 'tenant' };
+    dashboard.page.set('properties');
+    refresh([booking(1)]);
+    refresh([{ ...booking(1), status: 'confirmed' }]);
+    const alert = dashboard.dashboardAlerts()[0];
+    expect(alert.tab).toBe('bookings');
+    dashboard.openDashboardAlert(alert);
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'bookings' } }));
+  });
+
+  it('keeps a general notification linked to the tab where it originated', () => {
+    dashboard.user = { ...owner, role: 'tenant' };
+    dashboard.page.set('payments');
+    dashboard.showNotice('Payment updated.');
+    dashboard.page.set('rooms');
+    dashboard.openDashboardAlert(dashboard.dashboardAlerts()[0]);
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'payments' } }));
+  });
+
+  it('keeps owner action confirmations and errors out of the bell while showing transient messages', () => {
+    for (const [message, tab] of [['Booking deleted.', 'bookings'], ['Visit request approved.', 'visits'], ['Room added.', 'rooms'], ['Property saved.', 'properties'], ['Could not delete booking.', 'bookings'], ['Payment updated.', 'payments']]) {
+      dashboard.showNotice(message, true, tab);
+      expect(dashboard.notice()).toBe(message);
+      expect(dashboard.dashboardAlerts()).toEqual([]);
+    }
+    vi.advanceTimersByTime(5000);
+    expect(dashboard.notice()).toBe('');
+  });
+
+  it('does not turn owner booking status changes or record deletion into incoming alerts', () => {
+    refresh([booking(1)], [visit(1)], [payment(1)]);
+    refresh([{ ...booking(1), status: 'confirmed' }], [{ ...visit(1), status: 'approved' }], [{ ...payment(1), payment_status: 'refunded' }]);
+    refresh();
+    refresh([booking(1)], [visit(1)], [payment(1)]);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+  });
+
+  it('notifies once for new tenant payments, not initial, owner, admin, or unattributed payments', () => {
+    refresh([], [], [payment(1)]);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+    const records = [payment(1), payment('2'), payment(3, 'owner'), payment(4, 'admin'), payment(5, null)];
+    refresh([], [], records);
+    const alerts = dashboard.dashboardAlerts();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].target).toEqual({ type: 'payment', recordId: 2 });
+    expect(alerts[0].message).toContain('Alice Brown');
+    expect(alerts[0].message).toContain('1,500');
+    expect(alerts[0].message).toContain('Cozy House');
+    dashboard.paymentMonth = '2030-01';
+    dashboard.paymentMethodFilter = 'cash';
+    dashboard.paymentRoomFilter = '999';
+    dashboard.paymentPropertyFilter = 'Another House';
+    dashboard.openDashboardAlert(alerts[0]);
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'payments' } }));
+    expect(dashboard.filteredPayments()).toHaveLength(5);
+    refresh([], [], records.map((record) => ({ ...record, id: Number(record.id) })));
+    refresh();
+    refresh([], [], records);
+    expect(dashboard.dashboardAlerts()).toHaveLength(1);
+  });
+
+  it('preserves incoming tenant alerts when the owner deletes a booking', () => {
+    refresh();
+    refresh([booking(1)], [visit(1)], [payment(1)]);
+    const alerts = dashboard.dashboardAlerts();
+    const record = dashboard.bookings()[0];
+    dashboard.requestBookingDelete(record);
+    dashboard.confirmBookingDelete();
+    http.expectOne((request) => request.method === 'DELETE' && request.url.endsWith('/bookings/1')).flush(null, { status: 204, statusText: 'No Content' });
+    for (const request of http.match(() => true)) request.flush([]);
+    expect(dashboard.dashboardAlerts()).toEqual(alerts);
+    expect(dashboard.notice()).toContain('deleted');
+  });
+
+  it('resets payment snapshots with the session and never sends tenant payment alerts to tenants', () => {
+    refresh([], [], [payment(1)]);
+    dashboard.token = '';
+    dashboard.ngOnChanges({ token: new SimpleChange('owner-token', '', false) });
+    for (const request of http.match(() => true)) request.flush([]);
+    dashboard.token = 'another-owner-token';
+    refresh([], [], [payment(2)]);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+    dashboard.user = { ...owner, role: 'tenant' };
+    refresh([], [], [payment(2), payment(3)]);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+  });
+
+  it('clears filters so a new request is visible in its destination tab', () => {
+    refresh();
+    refresh([booking(2)], [visit(3)]);
+    dashboard.bookingSearchQuery = 'another tenant';
+    dashboard.bookingStatusFilter = 'rejected';
+    dashboard.bookingPropertyFilter = 'Another House';
+    dashboard.bookingStartDate = '2030-01-01';
+    dashboard.bookingDateFilter = 'custom';
+    dashboard.openDashboardAlert(dashboard.dashboardAlerts()[1]);
+    expect(dashboard.bookingDateFilter).toBe('all');
+    expect(dashboard.filteredOwnerBookings().map((record) => record.id)).toEqual([2]);
+    dashboard.visitStatusFilter = 'declined';
+    dashboard.visitSearchQuery = 'another tenant';
+    dashboard.openDashboardAlert(dashboard.dashboardAlerts()[0]);
+    expect(dashboard.visitStatusFilter).toBe('all');
+    expect(dashboard.visitSearchQuery).toBe('');
+  });
+
+  it('still opens the destination tab when the notified record has been deleted', () => {
+    refresh();
+    refresh([booking(2)]);
+    const alert = dashboard.dashboardAlerts()[0];
+    refresh();
+    dashboard.openDashboardAlert(alert);
+    expect(dashboard.selectedBooking()).toBeNull();
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'bookings' } }));
+  });
+
+  it('allows tenants to open their booking alerts but not owner-only tabs', () => {
+    dashboard.user = { ...owner, role: 'tenant' };
+    dashboard.showNotice('Booking updated.', true, 'bookings');
+    dashboard.openDashboardAlert(dashboard.dashboardAlerts()[0]);
+    expect(navigate).toHaveBeenCalledOnce();
+    dashboard.openDashboardAlert({ id: 2, message: 'Room updated.', createdAt: '', tab: 'rooms' });
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it('makes a tab-only notification clickable and closes the dropdown', () => {
+    const fixture = TestBed.createComponent(DashboardToolbarComponent);
+    fixture.componentRef.setInput('user', owner);
+    const alert = { id: 1, message: 'Booking status updated.', createdAt: '2026-10-02T08:00:00Z', tab: 'bookings' };
+    fixture.componentRef.setInput('alerts', [alert]);
+    fixture.componentInstance.toggle('notifications');
+    fixture.detectChanges();
+    const clicked = vi.fn();
+    fixture.componentInstance.alertRequested.subscribe(clicked);
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.toolbar-alert-record')!.click();
+    expect(clicked).toHaveBeenCalledWith(alert);
+    expect(fixture.componentInstance.openPanel()).toBeNull();
+  });
+
+  it('shows the bell unread count, clears it when opened, and opens a notification', () => {
+    const fixture = TestBed.createComponent(DashboardToolbarComponent);
+    fixture.componentRef.setInput('user', owner);
+    const alert = { id: 1, message: 'New booking from Alice Brown', createdAt: '2026-10-02T08:00:00Z', target: { type: 'booking' as const, recordId: 2 } };
+    fixture.componentRef.setInput('alerts', [alert]);
+    fixture.detectChanges();
+    const bell = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Open notifications, 1 unread"]')!;
+    expect(bell.textContent?.trim()).toBe('1');
+    bell.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.unreadCount()).toBe(0);
+    const openAlert = vi.fn();
+    fixture.componentInstance.alertRequested.subscribe(openAlert);
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.toolbar-alert-record')!.click();
+    expect(openAlert).toHaveBeenCalledWith(alert);
+    expect(fixture.componentInstance.openPanel()).toBeNull();
+    fixture.componentRef.setInput('alerts', [{ ...alert, id: 2 }, alert]);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.unreadCount()).toBe(1);
+  });
+});
+
+@Component({
+  imports: [DashboardComponent],
+  template: `<app-dashboard [user]="user" />`,
+})
+class NotificationTestPage {
+  readonly user = { id: 1, role: 'owner' as const, full_name: 'Owner', email: 'owner@example.com' };
+}
+
+@Component({ imports: [DashboardComponent], template: `<app-dashboard [user]="user" [token]="'tenant-token'" />` })
+class TenantVisitsTestPage {
+  readonly user = { id: 2, role: 'tenant' as const, full_name: 'Alice Brown', email: 'alice@example.com' };
+}
+
+describe('Tenant visit request dashboard', () => {
+  it('routes to My visit requests, fetches requests, and shows read-only details and owner responses', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'dashboard', component: TenantVisitsTestPage }]), provideHttpClient(), provideHttpClientTesting(),
+      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } }], });
+    const harness = await RouterTestingHarness.create('/dashboard?tab=visits');
+    const dashboard = harness.routeDebugElement!.query(By.directive(DashboardComponent)).componentInstance as DashboardComponent;
+    const http = TestBed.inject(HttpTestingController);
+    const record = { id: 10, tenant_id: 2, tenant_name: 'Alice Brown', tenant_email: 'alice@example.com', room_number: '101', room_type: 'double', boarding_house_id: 5, boarding_house_name: 'Cozy House', owner_name: 'Alex Owner', owner_email: 'alex@example.com', status: 'pending', created_at: '2026-10-02T08:00:00Z', preferred_visit_date: '2026-10-05', preferred_visit_time: '14:00', message: 'Can I see the room after work?' };
+    const requests = http.match(() => true);
+    expect(requests.some((request) => request.request.url.endsWith('/visits'))).toBe(true);
+    for (const request of requests) request.flush(request.request.url.endsWith('/visits') ? [record] : []);
+    harness.detectChanges();
+    const root = harness.routeNativeElement!;
+    expect(dashboard.page()).toBe('visits');
+    expect(root.querySelector('.dashboard-page-header h1')!.textContent).toContain('My visit requests');
+    expect([...root.querySelectorAll('.sidebar .nav-item')].some((item) => item.textContent?.includes('My visit requests'))).toBe(true);
+    expect(dashboard.visitFilterProperties()).toEqual([{ id: 5, name: 'Cozy House' }]);
+    expect(root.querySelector('.tenant-visits-table')!.textContent).toContain('Alex Owner');
+    expect(root.querySelector('.tenant-visit-mobile-list')!.textContent).toContain('Cozy House');
+    expect(root.querySelector('.visit-bulk-actions')).toBeNull();
+    expect(root.querySelector('.tenant-visits-card .card-heading')).toBeNull();
+    expect(root.querySelector('.tenant-visits-card .visit-record-controls')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.tenant-visits-table table .tenant-visit-view')!.click();
+    harness.detectChanges();
+    expect(root.querySelector('.visit-details-modal')!.textContent).toContain(record.message);
+    expect(root.querySelector('.visit-details-modal')!.textContent).toContain(record.owner_email);
+    expect(root.querySelector('.visit-details-modal')!.textContent).not.toContain('Approve visit');
+    expect(root.querySelector('.visit-details-modal')!.textContent).not.toContain('Decline visit');
+    dashboard.updateVisitStatus([record.id], 'approved');
+    expect(http.match(() => true)).toHaveLength(0);
+    dashboard.load();
+    for (const request of http.match(() => true)) request.flush(request.request.url.endsWith('/visits') ? [{ ...record, status: 'approved' }] : []);
+    harness.detectChanges();
+    expect(dashboard.selectedVisitRequest()?.status).toBe('approved');
+    expect(root.querySelector('.visit-details-modal')!.textContent).toContain('Approved');
+    dashboard.closeVisitRequestDetails();
+    dashboard.visitStatusFilter = 'pending';
+    harness.detectChanges();
+    expect(root.querySelector('.tenant-visits-table')!.textContent).toContain('No visit requests match these filters.');
+    dashboard.resetFilters('visits');
+    dashboard.visitSearchQuery = 'Alex Owner';
+    expect(dashboard.filteredVisitRequests()).toHaveLength(1);
+    dashboard.visitRequests.set([]);
+    harness.detectChanges();
+    expect(root.querySelector('.tenant-visits-table')!.textContent).toContain('You have not sent any visit requests yet.');
+    http.verify();
+  });
+});
+
+describe('Notification navigation through Angular Router', () => {
+  it('uses the remaining-height layout only on the four owner record tabs, including empty states', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'dashboard', component: NotificationTestPage }]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } }],
+    });
+    const harness = await RouterTestingHarness.create('/dashboard?tab=properties');
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match(() => true)) request.flush([]);
+    for (const [tab, records] of [['properties', '.property-card-grid'], ['rooms', '.owner-room-grid'], ['payments', '.payment-records-table'], ['leases', '.owner-leases-table']]) {
+      await harness.navigateByUrl(`/dashboard?tab=${tab}`);
+      harness.detectChanges();
+      const root = harness.routeNativeElement!;
+      expect(root.querySelector('.main-content')!.classList.contains('owner-records-page')).toBe(true);
+      expect(root.querySelector(records)).not.toBeNull();
+      expect(root.querySelector(records)!.textContent).toMatch(/No (properties|rooms|payment|leases)/);
+    }
+    await harness.navigateByUrl('/dashboard?tab=overview');
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('.main-content')!.classList.contains('owner-records-page')).toBe(false);
+    http.verify();
+  });
+
+  it('keeps mobile booking cards clickable, selectable, and deletion behind confirmation', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'dashboard', component: NotificationTestPage }]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } }],
+    });
+    const harness = await RouterTestingHarness.create('/dashboard?tab=bookings');
+    const dashboard = harness.routeDebugElement!.query(By.directive(DashboardComponent)).componentInstance as DashboardComponent;
+    const records = ['pending', 'confirmed'].map((status, i) => ({ id: i + 1, booking_reference: `BK-179070237-${i}`, tenant_name: 'Maria Santos', tenant_email: 'maria.santos@example.com', room_number: '101', boarding_house_name: 'Cozy House', move_in_date: '2026-10-14', monthly_rate: 1500, status }));
+    dashboard.bookingDateFilter = 'all';
+    dashboard.bookings.set(records);
+    harness.detectChanges();
+    const root = harness.routeNativeElement!;
+    expect(root.querySelectorAll('.owner-bookings-table th')).toHaveLength(7);
+    expect(root.querySelector('.main-content')!.classList.contains('owner-bookings-page')).toBe(true);
+    expect(root.querySelectorAll('.owner-bookings-table .booking-decision-actions')).toHaveLength(1);
+    expect(root.querySelector('.owner-bookings-table .booking-tenant-details')!.textContent).toContain('Maria Santos');
+    expect(root.querySelector('.booking-custom-range')).toBeNull();
+    const dateFilter = root.querySelector<HTMLSelectElement>('select[aria-describedby="booking-date-help"]')!;
+    expect([...dateFilter.options].map(option => option.value)).toEqual(['upcoming', 'this_week', 'next_week', 'this_month', 'next_month', 'all', 'custom']);
+    dateFilter.value = 'custom';
+    dateFilter.dispatchEvent(new Event('change', { bubbles: true }));
+    harness.detectChanges();
+    expect(root.querySelectorAll('.booking-custom-range input[type="date"]')).toHaveLength(2);
+    dateFilter.value = 'all';
+    dateFilter.dispatchEvent(new Event('change', { bubbles: true }));
+    harness.detectChanges();
+    expect(root.querySelector('.booking-custom-range')).toBeNull();
+    const cards = root.querySelectorAll<HTMLElement>('.booking-mobile-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].textContent).toContain('Maria Santos');
+    expect(cards[0].textContent).toContain('maria.santos@example.com');
+    expect(cards[0].textContent).toContain('Oct 14, 2026');
+    expect(cards[0].textContent).toContain('Cozy House');
+    cards[0].querySelector<HTMLInputElement>('input')!.click();
+    harness.detectChanges();
+    expect(dashboard.selectedBookingIds().has(1)).toBe(true);
+    expect(dashboard.areSomeVisibleBookingsSelected()).toBe(true);
+    expect(dashboard.selectedBooking()).toBeNull();
+    cards[0].querySelector<HTMLButtonElement>('.booking-menu-toggle')!.click();
+    harness.detectChanges();
+    expect(cards[0].querySelector('.booking-confirm-action')).not.toBeNull();
+    expect(dashboard.selectedBooking()).toBeNull();
+    cards[0].querySelector<HTMLButtonElement>('.booking-delete-action')!.click();
+    harness.detectChanges();
+    expect(dashboard.bookingPendingDelete()).toEqual([records[0]]);
+    expect(root.querySelector('.delete-booking-confirmation')).not.toBeNull();
+    expect(TestBed.inject(HttpTestingController).match(() => true)).toHaveLength(0);
+    dashboard.cancelBookingDelete();
+    cards[1].querySelector<HTMLButtonElement>('.booking-menu-toggle')!.click();
+    harness.detectChanges();
+    expect(cards[1].querySelector('.booking-confirm-action')).toBeNull();
+    cards[1].querySelector<HTMLButtonElement>('.booking-view-action')!.click();
+    harness.detectChanges();
+    expect(dashboard.selectedBooking()).toEqual(records[1]);
+    expect(dashboard.bookingMenuId()).toBeNull();
+    dashboard.closeBookingDetails();
+    dashboard.bookingStatusFilter = 'confirmed';
+    harness.detectChanges();
+    expect(root.querySelectorAll('.booking-mobile-card')).toHaveLength(1);
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('opens the mobile menu, restores focus on Escape, and closes after tab navigation', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'dashboard', component: NotificationTestPage }]),
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/dashboard?tab=properties');
+    const menu = harness.routeNativeElement!.querySelector<HTMLButtonElement>('.mobile-navigation-toggle')!;
+    menu.click();
+    harness.detectChanges();
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    expect(harness.routeNativeElement!.querySelector('.main-content')!.hasAttribute('inert')).toBe(true);
+    expect(harness.routeNativeElement!.querySelector('.sidebar-navigation.is-open')).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    harness.detectChanges();
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(harness.routeNativeElement!.querySelector('.main-content')!.hasAttribute('inert')).toBe(false);
+    expect(document.activeElement).toBe(menu);
+    menu.click();
+    harness.detectChanges();
+    const router = TestBed.inject(Router);
+    const navigated = firstValueFrom(router.events.pipe(filter((event) => event instanceof NavigationEnd), take(1)));
+    const bookingsTab = [...harness.routeNativeElement!.querySelectorAll<HTMLButtonElement>('.sidebar .nav-item')].find((button) => button.textContent?.includes('Bookings'))!;
+    bookingsTab.click();
+    await navigated;
+    harness.detectChanges();
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+    expect(bookingsTab.getAttribute('aria-current')).toBe('page');
+    expect(router.url).toBe('/dashboard?tab=bookings');
+  });
+
+  it.each(['bookings', 'visits', 'payments'])('opens the %s tab from a notification in another tab', async (tab) => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'dashboard', component: NotificationTestPage }]),
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/dashboard?tab=properties');
+    const dashboard = harness.routeDebugElement!.query(By.directive(DashboardComponent)).componentInstance as DashboardComponent;
+    expect(dashboard.page()).toBe('properties');
+    dashboard.token = 'owner-token';
+    dashboard.load();
+    for (const request of TestBed.inject(HttpTestingController).match(() => true)) request.flush([]);
+    dashboard.load();
+    for (const request of TestBed.inject(HttpTestingController).match(() => true)) {
+      request.flush(request.request.url.endsWith('/' + tab) ? [{ id: 1, status: 'pending', tenant_name: 'Alice Brown', room_number: '101', boarding_house_name: 'Cozy House', amount: 1500, submitted_by_role: 'tenant', payment_status: 'paid' }] : []);
+    }
+    harness.detectChanges();
+    const toolbar = harness.routeDebugElement!.query(By.directive(DashboardToolbarComponent)).componentInstance as DashboardToolbarComponent;
+    toolbar.toggle('notifications');
+    harness.detectChanges();
+    const router = TestBed.inject(Router);
+    const navigated = firstValueFrom(router.events.pipe(filter((event) => event instanceof NavigationEnd), take(1)));
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('.toolbar-alert-record')!.click();
+    await navigated;
+    harness.detectChanges();
+    expect(router.url).toBe(`/dashboard?tab=${tab}`);
+    expect(dashboard.page()).toBe(tab);
+    expect(toolbar.openPanel()).toBeNull();
+    if (tab === 'payments') {
+      TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/payments/1').flush({ id: 1, amount: 1500, payment_for: 'rent', payment_status: 'pending', created_at: '2026-10-02', tenant_name: 'Alice Brown' });
+      harness.detectChanges();
+      expect(harness.routeNativeElement!.querySelector('.payment-flow-modal')).not.toBeNull();
+    }
+    TestBed.inject(HttpTestingController).verify();
+  });
+});

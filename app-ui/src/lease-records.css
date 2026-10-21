@@ -1,0 +1,54 @@
+.lease-record { cursor: pointer; }
+.lease-record:hover td, .lease-record:focus-visible td { background: #edf7f5; }
+.lease-record:focus-visible { outline: 2px solid #16847d; outline-offset: -2px; }
+.owner-leases-table .lease-view-button { white-space: nowrap; }
+.owner-lease-mobile-cards { display: none; }
+body .lease-details-modal { display: flex; flex-direction: column; width: min(850px, 100%); padding: 0; overflow: hidden; }
+.lease-details-header, .lease-details-footer { flex: 0 0 auto; padding: 1.15rem 1.4rem; }
+.lease-details-header { position: relative; border-bottom: 1px solid #dce7e5; }
+.lease-details-header h2 { margin: .35rem 0; }
+.lease-details-header p { margin: .3rem 0; }
+.lease-details-header .badge { margin-left: .5rem; }
+.lease-details-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem 1.4rem; }
+.lease-details-body h3, .lease-end-confirmation h3 { font-size: .95rem; margin: .2rem 0 .65rem; }
+.lease-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: 0 0 1.2rem; }
+.lease-detail-grid > div { min-width: 0; padding: .75rem; border-radius: 9px; background: #f3f8f7; }
+.lease-detail-grid dt { font-size: .75rem; color: #647980; margin-bottom: .3rem; }
+.lease-detail-grid dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.lease-payment-summary { padding: 1rem; background: #edf7f5; border-radius: 10px; margin-bottom: 1rem; }
+.lease-payment-summary h3 small { font-weight: 400; color: #647980; }
+.lease-payment-summary > div { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+.lease-payment-summary strong { display: block; margin-top: .25rem; }
+.lease-notes { margin: 1rem 0; }
+.lease-notes p { margin: .3rem 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #526b72; }
+.lease-details-footer { border-top: 1px solid #dce7e5; background: #fff; max-height: 55dvh; overflow: auto; }
+.lease-detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.lease-detail-actions button { min-height: 40px; padding: .65rem .8rem; }
+.lease-end-confirmation > p { margin: .35rem 0 .7rem; color: #526b72; font-size: .85rem; }
+.lease-end-confirmation label { display: grid; gap: .3rem; margin-bottom: .8rem; font-size: .8rem; font-weight: 700; }
+.lease-end-confirmation input { width: 100%; box-sizing: border-box; padding: .65rem; border: 1px solid #c4d6d3; border-radius: 8px; font: inherit; }
+.lease-end-confirmation .lease-action-error { color: #b02d32; }
+.lease-hint { font-size: .85rem; color: #647980; }
+.lease-payment-context { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: .5rem; background: #edf7f5; padding: .6rem .8rem; margin-bottom: .6rem; border-radius: 8px; font-size: .85rem; }
+.lease-payment-context span { min-width: 0; overflow-wrap: anywhere; }
+.lease-payment-context small { display: block; }
+@media (max-width: 700px) {
+  .owner-leases-table .owner-lease-desktop-table { display: none; }
+  .owner-lease-mobile-cards { display: grid; gap: .8rem; padding: .2rem; }
+  .lease-mobile-card { border: 1px solid #d9e5e2; border-radius: 12px; background: #fff; overflow: hidden; box-shadow: 0 3px 10px #153d3410; }
+  .lease-mobile-card > header, .lease-mobile-card > footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem; }
+  .lease-mobile-card > div { padding: .75rem; border-block: 1px solid #e2ebe9; }
+  .lease-mobile-card p { margin: .5rem 0 0; }
+  .lease-mobile-card > footer { background: #f8fbfa; }
+  .lease-mobile-card :is(small, p) { overflow-wrap: anywhere; }
+  .lease-mobile-card > footer > span { font-size: .8rem; }
+  .lease-details-header, .lease-details-body, .lease-details-footer { padding: 1rem; }
+  .lease-detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .lease-payment-context { align-items: flex-start; }
+  .lease-payment-context button { flex: 0 0 auto; max-width: 100px; }
+}
+@media (max-height: 550px) {
+  .lease-details-header { padding-block: .65rem; }
+  .lease-details-header h2 { font-size: 1.2rem; }
+  .lease-details-footer { padding-block: .65rem; }
+}

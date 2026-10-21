@@ -1,0 +1,43 @@
+:host { display: block; }
+.dashboard-toolbar { position: relative; z-index: 22; }
+.toolbar-buttons { display: flex; align-items: center; gap: 8px; }
+.toolbar-circle { position: relative; z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: #e4e6eb; color: #14171c; cursor: pointer; transition: background .15s ease; }
+.toolbar-circle:hover { background: #d8dbdf; }
+.toolbar-circle.is-active { background: #d7eeeb; color: #166f68; }
+.toolbar-circle:focus-visible { outline: 2px solid #157a72; outline-offset: 3px; }
+.toolbar-circle > svg { width: 21px; height: 21px; }
+.toolbar-profile { background: #d7eae7; }
+.toolbar-profile img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.toolbar-initial { font: 800 18px system-ui, sans-serif; color: #166f68; }
+.toolbar-profile-chevron { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 15px; height: 15px; border: 2px solid #f5f7fa; border-radius: 50%; background: #e4e6eb; color: #14171c; }
+.toolbar-profile-chevron svg { width: 10px; height: 10px; }
+.toolbar-backdrop { position: fixed; inset: 0; z-index: 1; border: 0; padding: 0; background: transparent; cursor: default; }
+.toolbar-panel { position: absolute; z-index: 3; top: calc(100% + 12px); right: 0; width: min(330px, calc(100vw - 2rem)); max-height: min(440px, 70vh); overflow: auto; box-sizing: border-box; padding: 18px; border: 1px solid #e0e6e7; border-radius: 14px; background: #fff; color: #1c2f36; box-shadow: 0 12px 38px #183b3526; }
+.toolbar-panel h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 800; overflow-wrap: anywhere; }
+.toolbar-app-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.toolbar-app-grid button { display: grid; justify-items: center; gap: 6px; padding: 14px 7px; border: 0; border-radius: 10px; background: #f3f7f6; color: #294a49; font: inherit; font-size: .78rem; cursor: pointer; }
+.toolbar-app-grid button span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: #e0f0ec; font-size: 1.2rem; }
+.toolbar-app-grid button:hover { background: #e7f3f0; }
+.toolbar-empty { margin: 12px 0; color: #6b7b80; font-size: .85rem; line-height: 1.5; }
+.toolbar-alert-list article { padding: 12px 0; border-bottom: 1px solid #edf1f0; }
+.toolbar-alert-list article:last-child { border-bottom: 0; }
+.toolbar-alert-list article p { margin: 0 0 5px; color: #2b4248; font-size: .85rem; line-height: 1.4; }
+.toolbar-alert-list time { color: #73878b; font-size: .72rem; }
+.toolbar-alert-list article.has-destination { padding: 0; }
+.toolbar-alert-record { display: block; width: 100%; padding: 12px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.toolbar-alert-record:hover { background: #f0f8f6; }
+.toolbar-alert-record:focus-visible { outline: 2px solid #157a72; outline-offset: 2px; }
+.toolbar-alert-record span { display: block; margin-top: 7px; color: #166f68; font-size: .75rem; font-weight: 700; }
+.toolbar-email { margin: -5px 0 9px; color: #6b7d81; font-size: .8rem; overflow-wrap: anywhere; }
+.toolbar-role { display: inline-block; margin-bottom: 14px; padding: 4px 9px; border-radius: 12px; background: #e7f4f0; color: #227064; font-size: .75rem; }
+.toolbar-account-action { display: block; width: 100%; border: 0; border-radius: 8px; padding: 11px 9px; background: #f4f8f7; color: #264b46; text-align: left; font: inherit; font-size: .85rem; cursor: pointer; }
+.toolbar-account-action + .toolbar-account-action { margin-top: 7px; }
+.toolbar-account-action:hover { background: #e7f3f0; }
+.toolbar-signout { color: #a0443e; }
+.toolbar-message-count { position: absolute; right: -3px; top: -4px; min-width: 18px; height: 18px; border: 2px solid #f5f7fa; border-radius: 10px; padding: 0 3px; background: #cf4646; color: #fff; font: 700 10px/14px system-ui; }
+.toolbar-chat-preview { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 5px; padding: 10px 8px; border: 0; border-radius: 9px; background: #f6f9f8; color: #23413f; text-align: left; font: inherit; cursor: pointer; }
+.toolbar-chat-preview > span { display: grid; gap: 5px; min-width: 0; flex: 1; }
+.toolbar-chat-preview strong { font-size: .82rem; }
+.toolbar-chat-preview small { font-size: .75rem; color: #718482; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar-chat-preview b { border-radius: 10px; padding: 3px 6px; color: #fff; background: #14847a; font-size: .65rem; }
+@media (max-width: 420px) { .toolbar-circle { width: 36px; height: 36px; } .toolbar-buttons { gap: 6px; } }

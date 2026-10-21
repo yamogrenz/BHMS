@@ -1,0 +1,98 @@
+:host {
+  display: block;
+}
+.login-heading h2 {
+  font-size: 2rem;
+  letter-spacing: -0.05em;
+  margin: 0.6rem 0;
+}
+.login-heading > p:last-child {
+  color: #6d7782;
+  line-height: 1.6;
+}
+.mobile-mark {
+  display: none;
+}
+form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+label {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: #35414a;
+}
+input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d9dee3;
+  border-radius: 9px;
+  padding: 0.8rem 0.9rem;
+  outline: none;
+  color: #172027;
+}
+input:focus {
+  border-color: #23837c;
+  box-shadow: 0 0 0 3px #e4f5f2;
+}
+.primary {
+  background: #116d67;
+  color: #fff;
+  border: 0;
+  border-radius: 9px;
+  padding: 0.82rem 1rem;
+  font-weight: 800;
+}
+.primary:disabled {
+  opacity: 0.55;
+}
+.wide {
+  width: 100%;
+  margin-top: 0.35rem;
+}
+.form-message {
+  color: #9b3e32;
+  background: #fff2ef;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.switch-copy {
+  text-align: center;
+  margin-top: 1.25rem;
+  color: #6d7782;
+  font-size: 0.82rem;
+}
+.link-button {
+  border: 0;
+  background: none;
+  color: #116d67;
+  font-weight: 800;
+  padding: 0;
+}
+.help-text {
+  margin-top: 1rem;
+  color: #6d7782;
+  font-size: 0.78rem;
+  text-align: center;
+}
+.password-field { position: relative; display: block; width: 100%; box-sizing: border-box; }
+.password-field input { padding-right: 3rem; }
+.password-toggle { position: absolute; top: 50%; right: .65rem; transform: translateY(-50%); display: grid; place-items: center; width: 2rem; height: 2rem; border: 0; background: transparent; color: #176b65; padding: .25rem; }
+.password-toggle svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 850px) {
+  .mobile-mark {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    place-items: center;
+    background: #caeae4;
+    color: #17544f;
+    font-weight: 900;
+    margin-bottom: 2rem;
+  }
+}

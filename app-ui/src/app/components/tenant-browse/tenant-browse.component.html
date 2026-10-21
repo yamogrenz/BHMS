@@ -1,0 +1,72 @@
+<main class="tenant-browse">
+  <header><div><p class="eyebrow">TENANT DISCOVER</p><h1>Find a room that fits.</h1><span>Compare verified Kalibo properties.</span></div><button type="button" (click)="load()">Refresh</button></header>
+  <app-responsive-filters title="Room browsing filters" [summary]="'Restriction: ' + (restriction === 'all' ? 'All' : restriction) + (maxPrice ? ' / Max: PHP ' + maxPrice : '') + (query ? ' / Search: ' + query : '')" [searchable]="true" (resetRequested)="query = ''; maxPrice = ''; restriction = 'all'"><div class="filters"><label>Search<input type="search" placeholder="Search rooms or properties" [(ngModel)]="query" /></label><label>Monthly budget<input type="number" min="0" placeholder="Max PHP / month" [(ngModel)]="maxPrice" /></label><label>Restriction<select [(ngModel)]="restriction"><option value="all">All restrictions</option><option value="female">Female only</option><option value="male">Male only</option><option value="mixed">Mixed</option></select></label></div></app-responsive-filters>
+  @if (notice()) { <div class="notice">{{ notice() }}</div> }
+  <div class="inventory-heading"><h2>Room inventory</h2><p>{{ filtered().length }} available rooms matched to your filters.</p></div>
+  <section class="room-grid">@for (r of filtered(); track r.id) { <article class="room-card" (click)="openRoom(r)"><div class="photo">@if (imageSrc(r); as imageSrc) { <img [src]="imageSrc" [alt]="'Photo of room ' + r.room_number" /> } @else { <span>Home</span><small>No room photo</small> }<b>Available</b></div><div class="card-body"><small>{{ r.boarding_house_name || 'Verified property' }}</small><h3>{{ r.room_type | titlecase }} · Room {{ r.room_number }}</h3><p>{{ r.description || 'Comfortable room available for move-in.' }}</p><div class="room-stats"><span>Available slots:<app-room-capacity [room]="r" /></span><span>Monthly rate<strong>PHP {{ r.monthly_rate | number }}</strong></span></div><footer><button class="visit" type="button" (click)="$event.stopPropagation(); requestVisit(r)">Request visit</button><button class="book" type="button" (click)="$event.stopPropagation(); book(r)">Book room</button></footer></div></article> } @empty { <p>No rooms match your filters.</p> }</section>
+</main>
+
+@if (visitRoom(); as room) {
+  <div class="booking-overlay" (click)="cancelVisitRequest()">
+    <section class="booking-card visit-request-card" role="dialog" aria-modal="true" aria-labelledby="visit-request-title" (click)="$event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close visit request form" (click)="cancelVisitRequest()">×</button>
+      <p class="eyebrow">REQUEST A VISIT</p>
+      <h2 id="visit-request-title">{{ room.room_type | titlecase }} · Room {{ room.room_number }}</h2>
+      <p>Share your preferred viewing time and a note for the property owner.</p>
+      <form class="visit-request-form" (ngSubmit)="submitVisitRequest()">
+        <label>Preferred visit date<input type="date" name="preferredVisitDate" [(ngModel)]="preferredVisitDate" required /></label>
+        <label>Preferred visit time<input type="time" name="preferredVisitTime" [(ngModel)]="preferredVisitTime" required /></label>
+        <label>Message to owner <span>(optional)</span><textarea name="visitMessage" [(ngModel)]="visitMessage" rows="4" maxlength="1000" placeholder="Let the owner know your preferred schedule or any questions about the room."></textarea></label>
+        <div class="booking-actions"><button class="visit" type="button" (click)="cancelVisitRequest()">Cancel</button><button class="book" type="submit">Send visit request</button></div>
+      </form>
+    </section>
+  </div>
+}
+
+@if (bookingRoom(); as room) {
+  <div class="booking-overlay" (click)="cancelBooking()">
+    <section class="booking-card booking-request-card" (click)="$event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close booking form" (click)="cancelBooking()">×</button>
+      <p class="eyebrow">BOOK ROOM</p><h2>{{ room.room_type | titlecase }} · Room {{ room.room_number }}</h2><p>Provide your details to send a booking request.</p>
+      <form (ngSubmit)="submitBooking()">
+        <div class="booking-form-grid">
+          <section><h3>Leasing details</h3><label>Move-in date<input type="date" name="moveInDate" [(ngModel)]="moveInDate" required /></label><label>Lease duration<select name="leaseDurationType" [(ngModel)]="leaseDurationType"><option value="fixed">Fixed duration</option><option value="open_ended">Open ended</option></select></label>@if (leaseDurationType === 'fixed') { <label>Length of stay (months)<input type="number" name="lengthOfStay" [(ngModel)]="lengthOfStayMonths" min="1" step="1" inputmode="numeric" placeholder="Enter number of months" required /><small class="field-help">Use the arrows or type any number of months.</small></label> } @else { <p class="open-ended-note">Open ended lease — no move-out date will be set.</p> }<label>Special request message<textarea name="bookingNotes" [(ngModel)]="bookingNotes" rows="4" placeholder="Enter any special requests, dietary needs, or preferences here... (optional)"></textarea></label></section>
+          <section class="tenant-rules"><h3>Tenant &amp; rules</h3><label>Number of occupants<input type="number" name="occupants" [(ngModel)]="numberOfOccupants" (ngModelChange)="limitOccupants($event, room)" min="1" [max]="room.capacity" step="1" inputmode="numeric" required />@if (isAtOrOverCapacity(room)) { <small class="capacity-warning">Maximum capacity reached: {{ room.capacity }} {{ room.capacity === 1 ? 'person' : 'people' }}.</small> } @else { <small class="field-help">Maximum capacity: {{ room.capacity }} {{ room.capacity === 1 ? 'person' : 'people' }}.</small> }</label><div class="purpose-field"><strong>Primary purpose</strong><div><button type="button" [class.active]="primaryPurpose === 'student'" (click)="primaryPurpose = 'student'">Student</button><button type="button" [class.active]="primaryPurpose === 'working_professional'" (click)="primaryPurpose = 'working_professional'">Working professional</button><button type="button" [class.active]="primaryPurpose === 'other'" (click)="primaryPurpose = 'other'">Other</button></div></div><section class="rules-confirmation"><label class="terms-checkbox"><input type="checkbox" name="rulesAccepted" [(ngModel)]="houseRulesAccepted" required /><span>I read and agree to <button class="terms-link" type="button" (click)="openRulesModal()">boarding house rules and regulations</button></span></label></section></section>
+        </div>
+        <div class="booking-actions"><button class="visit" type="button" (click)="requestVisitFromBooking(room)">Request visit</button><button class="book" type="submit">Send booking request</button></div>
+      </form>
+    </section>
+  </div>
+}
+
+@if (showRulesModal && bookingRoom(); as room) {
+  <div class="rules-modal-overlay" (click)="closeRulesModal()">
+    <section class="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title" (click)="$event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close boarding house rules" (click)="closeRulesModal()">×</button>
+      <p class="eyebrow">BOARDING HOUSE RULES</p><h2 id="rules-title">{{ room.boarding_house_name || 'House rules' }}</h2>
+      <div class="rules-modal-content">{{ room.property_rules || 'Please coordinate with the owner for the boarding house rules before booking.' }}</div>
+      <div class="rules-modal-actions"><label class="terms-checkbox"><input type="checkbox" [checked]="houseRulesAccepted" (change)="houseRulesAccepted = !houseRulesAccepted" /><span>I read and agree to <em>boarding house rules and regulations</em></span></label><button class="visit" type="button" (click)="closeRulesModal()">Done</button></div>
+    </section>
+  </div>
+}
+
+@if (selected(); as room) {
+  <div class="room-details-overlay" (click)="closeRoom()">
+    <section class="room-details-card" (click)="$event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close room details" (click)="closeRoom()">×</button>
+      <p class="eyebrow">ROOM DETAILS</p><h2>{{ room.room_type | titlecase }} · Room {{ room.room_number }}</h2>
+      <p>{{ room.description || 'Comfortable room available for move-in.' }}</p>
+      @if (photos(room).length) {
+        <div class="detail-gallery"><img [src]="photos(room)[photoIndex()]" [alt]="'Room photo ' + (photoIndex() + 1)" />
+          @if (photos(room).length > 1) { <button class="gallery-arrow prev" type="button" (click)="previousPhoto(room)">Previous</button><button class="gallery-arrow next" type="button" (click)="nextPhoto(room)">Next</button><span>{{ photoIndex() + 1 }} / {{ photos(room).length }}</span> }
+        </div>
+      } @else { <div class="detail-gallery empty-gallery">No room photos uploaded.</div> }
+      <div class="detail-stats"><span>Property<strong>{{ room.boarding_house_name || 'Verified property' }}</strong></span><span>Available slots:<app-room-capacity [room]="room" /></span><span>Monthly rate<strong>PHP {{ room.monthly_rate | number }}</strong></span></div>
+      <div class="booking-actions">
+        <button class="visit" type="button" (click)="messageOwner(room)">Message owner</button>
+        <button class="visit" type="button" (click)="requestVisit(room); closeRoom()">Request visit</button>
+        <button class="book" type="button" (click)="book(room); closeRoom()">Book room</button>
+      </div>
+    </section>
+  </div>
+}

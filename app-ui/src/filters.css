@@ -1,0 +1,61 @@
+/* Shared compact filters: inline on desktop, a summary and filter sheet on mobile. */
+:is(.app-shell, .home-page, .tenant-browse) app-responsive-filters { min-width: 0; margin-bottom: .8rem; }
+:is(.app-shell, .home-page, .tenant-browse) app-responsive-filters .filter-panel-content :is(.visit-filter-bar, .booking-filter-bar, .lease-filter-bar, .payment-filter-bar, .user-filters, .room-filters, .filters) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); align-items: end; gap: .65rem; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+:is(.app-shell, .home-page, .tenant-browse) app-responsive-filters .filter-panel-content label { display: grid; min-width: 0; gap: .35rem; color: #4c6264; font-size: .75rem; font-weight: 500; }
+:is(.app-shell, .home-page, .tenant-browse) app-responsive-filters .filter-panel-content :is(input, select) { width: 100%; min-width: 0; min-height: 40px; margin: 0; padding: .55rem .7rem; border: 1px solid #cddbd7; border-radius: 8px; background: #fff; color: #253b37; font: inherit; font-size: .82rem; }
+.app-shell .visits-page .visit-record-controls { display: flex; align-items: end; flex: 0 0 auto; gap: 1rem; margin-bottom: .7rem; }
+.visit-record-controls .visit-bulk-actions { flex: 0 0 auto; margin: 0; }
+.app-shell .visit-record-controls app-responsive-filters { flex: 1; max-width: 760px; margin: 0 0 0 auto; }
+.app-shell .visit-record-controls .filter-panel-content .visit-filter-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
+.visit-mobile-list { display: none; }
+/* Tenant visits have no bulk actions, so their desktop filters use the full row. */
+@media (min-width: 701px) {
+  .app-shell .tenant-visits-card .visit-record-controls app-responsive-filters { width: 100%; max-width: none; margin: 0; flex: 1 1 100%; }
+  .app-shell .tenant-visits-card .visit-record-controls .filter-panel-content .visit-filter-bar { grid-template-columns: minmax(0, 1.45fr) repeat(2, minmax(0, 1fr)); }
+}
+.app-shell .payment-summary-and-filters { margin-block: .5rem .85rem; }
+.app-shell .payment-summary-and-filters app-responsive-filters { margin: 0; }
+@media (min-width: 1280px) {
+  .app-shell .payment-summary-and-filters { grid-template-columns: minmax(300px, .9fr) minmax(0, 1.3fr); align-items: end; }
+  .app-shell .payment-summary-and-filters .filter-panel-content .payment-filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  .app-shell .visits-page .visit-record-controls { flex-wrap: wrap; }
+  .app-shell .visit-record-controls app-responsive-filters { flex: 1 1 400px; }
+}
+@media (max-width: 700px) {
+  .app-shell .visit-record-controls .filter-panel-content .visit-filter-bar { grid-template-columns: minmax(0, 1fr); }
+  :is(.app-shell, .home-page, .tenant-browse) app-responsive-filters .filter-panel-content :is(.visit-filter-bar, .booking-filter-bar, .lease-filter-bar, .payment-filter-bar, .user-filters, .room-filters, .filters) { grid-template-columns: minmax(0, 1fr); gap: .85rem; }
+  :is(.app-shell, .home-page, .tenant-browse) app-responsive-filters .filter-panel-content :is(input, select) { min-height: 44px; font-size: 16px; }
+  .app-shell .visit-record-controls .filter-panel-content .visit-search { grid-column: auto; }
+  .app-shell .visits-page .visit-record-controls { flex-direction: column; align-items: stretch; gap: .5rem; }
+  .app-shell .visit-record-controls app-responsive-filters { order: -1; width: 100%; max-width: none; margin: 0; }
+  .visit-record-controls .visit-bulk-actions:not(.has-selection) { display: none; }
+  .visit-record-controls .visit-bulk-actions > strong { display: none; }
+  .app-shell .visits-page .visit-requests-table { border: 0; border-radius: 0; scrollbar-gutter: auto; background: #f7faf9; }
+  .visit-requests-table > table { display: none; }
+  .visit-mobile-list { display: grid; gap: .65rem; padding: 0 .1rem .3rem; }
+  .visit-mobile-selection { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .5rem .1rem; background: #f7faf9; color: #5c7470; font-size: .72rem; }
+  .visit-mobile-selection label { display: flex; align-items: center; gap: .45rem; min-height: 32px; }
+  .visit-mobile-selection input, .visit-mobile-card-heading input { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: #12818a; }
+  .visit-mobile-card { overflow: hidden; border: 1px solid #d5e0dd; border-radius: 10px; background: #fff; cursor: pointer; }
+  .visit-mobile-card.visit-is-selected { border-color: #63aaa0; background: #f0f9f6; }
+  .visit-mobile-card-heading { display: flex; align-items: center; gap: .45rem; padding: .5rem .55rem; border-bottom: 1px solid #e3ebe8; }
+  .visit-mobile-title { min-width: 0; flex: 1; padding: .15rem 0; border: 0; background: transparent; color: #223a35; text-align: left; font: inherit; font-size: .88rem; font-weight: 750; overflow-wrap: anywhere; }
+  .visit-mobile-card .badge { flex-shrink: 0; font-size: .68rem; }
+  .visit-mobile-card .badge[data-status='declined'] { background: #fad9dd; color: #953b47; }
+  .visit-mobile-body { display: grid; gap: .15rem; padding: .65rem; color: #2f4440; font-size: .82rem; }
+  .visit-mobile-body p { margin: 0; }
+  .visit-mobile-body > small { color: #778b85; font-size: .68rem; }
+  .visit-mobile-body > p:has(strong) { margin-top: .35rem; }
+  .visit-mobile-email { overflow-wrap: anywhere; }
+  .visit-mobile-card .visit-row-actions { display: grid; grid-template-columns: 1fr 1fr; padding: .5rem .65rem; border-top: 1px solid #e3ebe8; }
+  .visit-mobile-card .visit-row-actions button { min-height: 40px; font-size: .8rem; }
+  .app-shell .payment-summary-and-filters { display: flex; flex-direction: column; gap: .6rem; }
+  .app-shell .payment-summary-and-filters > * { width: 100%; }
+  .app-shell .payment-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .35rem; }
+  .app-shell .payment-summary > div { grid-template-columns: minmax(0, 1fr); padding: .3rem; border-bottom: 0; border-right: 1px solid #e0e9e7; }
+  .app-shell .payment-summary > div:last-child { border-right: 0; }
+  .app-shell .payment-summary-icon { display: none; }
+  .app-shell .payment-summary strong { grid-column: 1; font-size: .88rem; overflow-wrap: anywhere; }
+}

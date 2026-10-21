@@ -1,0 +1,60 @@
+<section class="messenger" [class.has-chat]="selectedId()" [class.composing]="composing()" aria-label="Messages">
+  <aside class="chat-inbox">
+    <div class="inbox-heading"><h2>Chats</h2><button type="button" class="new-chat" aria-label="Start a new conversation" title="New message" (click)="newMessage()">✎</button></div>
+    @if (composing()) {
+      <div class="new-message-heading"><strong>New message</strong><button type="button" (click)="composing.set(false)">Cancel</button></div>
+      <label class="chat-search"><span class="chat-sr-only">Search contacts</span><input type="search" placeholder="Search a name..." [(ngModel)]="contactQuery" (ngModelChange)="loadContacts()" /></label>
+      <p class="contact-help">{{ session.user()?.role === 'owner' ? 'Contact tenants who booked or requested a visit at your properties.' : 'Contact a boarding house owner to ask about a room.' }}</p>
+      @if (contactsError()) { <p class="chat-error" role="alert">{{ contactsError() }}</p> }
+      <div class="conversation-list">
+        @for (contact of contacts(); track contact.id) {
+          <button class="conversation-item" type="button" [disabled]="creatingChat()" (click)="startChat(contact)">
+            <span class="chat-avatar"><span>{{ initials(contact.full_name) }}</span>@if (photo(contact.profile_image); as src) { <img [src]="src" alt="" (error)="hideFailedPhoto($event)" /> }</span>
+            <span class="conversation-summary"><strong>{{ contact.full_name }}</strong><small>{{ contact.role === 'owner' ? 'Property owner' : 'Tenant' }}</small></span>
+          </button>
+        } @empty { <p class="chat-empty-small">No contacts found. {{ session.user()?.role === 'owner' ? 'Applicants and tenants will appear here.' : 'Try another name or check available properties.' }}</p> }
+      </div>
+    } @else {
+      <label class="chat-search"><span class="chat-sr-only">Search conversations</span><input type="search" placeholder="Search chats..." [(ngModel)]="query" /></label>
+      @if (chat.inboxError()) { <p class="chat-error" role="alert">{{ chat.inboxError() }} <button type="button" (click)="chat.refresh()">Retry</button></p> }
+      <div class="conversation-list">
+        @for (conversation of filteredChats(); track conversation.id) {
+          <button class="conversation-item" type="button" [class.active]="selectedId() === conversation.id" [class.unread]="conversation.unread_count" (click)="openChat(conversation.id)">
+            <span class="chat-avatar"><span>{{ initials(conversation.contact_name) }}</span>@if (photo(conversation.contact_photo); as src) { <img [src]="src" alt="" (error)="hideFailedPhoto($event)" /> }</span>
+            <span class="conversation-summary"><strong>{{ conversation.contact_name }}</strong><small>{{ conversation.last_sender_id === currentUserId() ? 'You: ' : '' }}{{ conversation.last_message || 'Start the conversation' }}</small></span>
+            <span class="conversation-meta"><time>{{ conversation.last_message_at || conversation.updated_at | date:'shortTime' }}</time>@if (conversation.unread_count) { <b>{{ conversation.unread_count }}</b> }</span>
+          </button>
+        } @empty { <div class="chat-empty-small">{{ query ? 'No matching conversations.' : 'No conversations yet. Start a new message to connect.' }}<button class="chat-start-link" type="button" (click)="newMessage()">New message</button></div> }
+      </div>
+    }
+  </aside>
+  <div class="chat-thread">
+    @if (selectedId()) {
+      <div class="chat-thread-heading">
+        <button class="chat-back" type="button" aria-label="Back to chats" (click)="backToInbox()">←</button>
+        <span class="chat-avatar"><span>{{ initials(activeChat()?.contact_name || 'Conversation') }}</span>@if (photo(activeChat()?.contact_photo); as src) { <img [src]="src" alt="" (error)="hideFailedPhoto($event)" /> }</span>
+        <div><h3>{{ activeChat()?.contact_name || 'Conversation' }}</h3><small>{{ activeChat()?.contact_role === 'owner' ? 'Property owner' : 'Tenant' }}</small></div>
+      </div>
+      <div class="message-scroll" #messageScroll (scroll)="onScroll()">
+        @if (hasOlder()) { <button class="load-older" type="button" [disabled]="loadingOlder()" (click)="loadOlder()">{{ loadingOlder() ? 'Loading...' : 'Load earlier messages' }}</button> }
+        @if (initialLoading()) { <p class="chat-empty-small">Loading conversation...</p> }
+        @for (message of messages(); track message.id; let index = $index; let last = $last) {
+          @if (dayBreak(index)) { <div class="chat-date-separator">{{ message.created_at | date:'mediumDate' }}</div> }
+          <div class="message-row" [class.own-message]="isOwn(message)">
+            <div class="message-content"><p class="message-bubble">{{ message.body }}</p><time [attr.title]="message.created_at | date:'medium'">{{ message.created_at | date:'shortTime' }}</time>
+              @if (last && isOwn(message)) { <span class="message-receipt">{{ (activeChat()?.recipient_last_read_id || 0) >= message.id ? 'Seen' : 'Sent' }}</span> }
+            </div>
+          </div>
+        } @empty { @if (!initialLoading()) { <p class="chat-empty-small">Say hello to start the conversation.</p> } }
+      </div>
+      @if (jumpVisible()) { <button class="jump-to-latest" type="button" (click)="scrollToBottom()">↓ New messages</button> }
+      @if (error()) { <div class="chat-error" role="alert">{{ error() }}<button type="button" (click)="error.set(''); fetchMessages()">Retry</button></div> }
+      <form class="message-composer" (ngSubmit)="send()">
+        <label class="composer-field"><span class="chat-sr-only">Write a message</span><textarea name="message" [(ngModel)]="draft" [disabled]="sending()" maxlength="5000" rows="2" placeholder="Write a message..." (keydown)="onComposerKey($event)"></textarea><small>Enter to send · Shift + Enter for a new line</small></label>
+        <button class="send-message" type="submit" [disabled]="sending() || !draft.trim()" [attr.aria-label]="sending() ? 'Sending message' : 'Send message'">{{ sending() ? '…' : '➤' }}</button>
+      </form>
+    } @else {
+      <div class="chat-welcome"><span aria-hidden="true">✉</span><h2>Your conversations</h2><p>Ask questions, arrange a visit, or discuss your stay with {{ session.user()?.role === 'owner' ? 'your tenants' : 'a property owner' }}.</p><button type="button" (click)="newMessage()">Start a conversation</button></div>
+    }
+  </div>
+</section>

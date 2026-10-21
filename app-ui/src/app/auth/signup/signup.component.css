@@ -1,0 +1,196 @@
+:host {
+  display: block;
+}
+.login-heading h2 {
+  font-size: 2rem;
+  letter-spacing: -0.05em;
+  margin: 0.6rem 0;
+}
+.login-heading > p:last-child {
+  color: #6d7782;
+  line-height: 1.6;
+}
+.mobile-mark {
+  display: none;
+}
+form {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1.7rem;
+}
+label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: #35414a;
+}
+label span {
+  color: #87939c;
+  font-weight: 500;
+  font-size: 0.72rem;
+}
+input,
+select,
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d9dee3;
+  border-radius: 9px;
+  padding: 0.75rem 0.9rem;
+  outline: none;
+  font: inherit;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 1.35rem;
+}
+.stepper span {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e8edef;
+  color: #78858c;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.stepper span.current {
+  background: #116d67;
+  color: #fff;
+}
+.stepper i {
+  height: 1px;
+  flex: 1;
+  background: #dbe3e3;
+}
+.step-copy {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+  color: #176d67;
+}
+.step-copy span {
+  font-size: 0.7rem;
+  color: #6d7782;
+  font-weight: 500;
+}
+.role-options {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+.role-option {
+  display: grid;
+  grid-template-columns: 42px 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: left;
+  border: 1px solid #dfe7e5;
+  background: #fff;
+  border-radius: 12px;
+  padding: 0.9rem;
+  transition: 0.2s;
+}
+.role-option:hover {
+  border-color: #2a8b83;
+  background: #f3fbf9;
+}
+.role-option strong,
+.role-option small {
+  display: block;
+}
+.role-option strong {
+  color: #22333a;
+  font-size: 0.9rem;
+}
+.role-option small {
+  color: #75838b;
+  font-size: 0.75rem;
+  margin-top: 0.22rem;
+}
+.role-option > b {
+  color: #14746d;
+  font-size: 1.2rem;
+}
+.role-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #e2f4ef;
+  color: #176b65;
+  font-weight: 900;
+}
+.role-icon.owner {
+  background: #eeeaff;
+  color: #6551a7;
+}
+.primary {
+  background: #116d67;
+  color: #fff;
+  border: 0;
+  border-radius: 9px;
+  padding: 0.82rem 1rem;
+  font-weight: 800;
+}
+.primary:disabled {
+  opacity: 0.55;
+}
+.wide {
+  width: 100%;
+  margin-top: 0.35rem;
+}
+.secondary-button {
+  border: 1px solid #d9e4e3;
+  border-radius: 9px;
+  background: #fff;
+  color: #176d67;
+  padding: 0.7rem;
+  font-weight: 800;
+}
+.form-message {
+  color: #9b3e32;
+  background: #fff2ef;
+  padding: 0.75rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.switch-copy,
+.back-choice {
+  text-align: center;
+  margin-top: 1.1rem;
+  color: #6d7782;
+  font-size: 0.82rem;
+}
+.link-button {
+  border: 0;
+  background: none;
+  color: #116d67;
+  font-weight: 800;
+  padding: 0;
+}
+.password-field { position: relative; display: block; width: 100%; box-sizing: border-box; }
+.password-field input { padding-right: 3rem; }
+.password-toggle { position: absolute; top: 50%; right: .65rem; transform: translateY(-50%); display: grid; place-items: center; width: 2rem; height: 2rem; border: 0; background: transparent; color: #176b65; font-size: 0; padding: .25rem; }
+.password-toggle::before { content: ''; width: 1.15rem; height: .72rem; border: 2px solid currentColor; border-radius: 100%; background: radial-gradient(circle, currentColor 0 .2rem, transparent .22rem); }
+.password-toggle::after { content: ''; position: absolute; width: 1.55rem; height: 2px; background: currentColor; border-radius: 2px; transform: rotate(-45deg); }
+.password-toggle::after { display: none; }
+.password-toggle.visible::after { display: block; }
+@media (max-width: 850px) {
+  .mobile-mark {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    place-items: center;
+    background: #caeae4;
+    color: #17544f;
+    font-weight: 900;
+    margin-bottom: 2rem;
+  }
+}

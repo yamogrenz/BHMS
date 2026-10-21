@@ -1,0 +1,27 @@
+.main-content .dashboard-page-header { flex-wrap: wrap; }
+.dashboard-page-header > app-dashboard-toolbar { margin-left: auto; flex: 0 0 auto; }
+
+/* A single compact shortcut header on every owner/tenant tab. Keep the page
+   name accessible without repeating the visible navigation and card titles. */
+.app-shell .main-content.member-dashboard { padding: .75rem; }
+.app-shell .member-dashboard > .member-dashboard-header {
+  position: sticky; top: 0; z-index: 22; display: flex; flex: 0 0 auto;
+  flex-wrap: nowrap; justify-content: flex-end; align-items: center;
+  min-height: 48px; gap: .5rem; margin: 0 0 .5rem; padding: 0 0 .4rem;
+  border-bottom: 1px solid #dce7e5; background: #f5f7fa;
+}
+.app-shell .member-dashboard-header .member-page-title {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.app-shell .member-dashboard-header .toolbar-circle { width: 40px; height: 40px; }
+/* Popovers remain reachable even on short landscape phones. */
+.app-shell .member-dashboard-header .toolbar-panel {
+  position: absolute; top: calc(100% + 8px); left: auto; right: 0;
+  width: min(330px,calc(100vw - 2rem)); max-height: min(440px,calc(100dvh - 100px));
+}
+@media (max-width: 850px) {
+  .app-shell .main-content.member-dashboard { padding: .5rem; }
+  .app-shell .member-dashboard > .member-dashboard-header { min-height: 44px; margin-bottom: .4rem; padding-bottom: .25rem; }
+  .app-shell .member-dashboard-header .toolbar-panel { max-height: min(440px,calc(100dvh - 140px)); }
+}

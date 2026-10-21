@@ -1,0 +1,31 @@
+import { Component, computed, input, output, signal } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { User } from '../../models';
+import { OverviewProperty, OverviewSources, buildAdminOverview } from './admin-overview.data';
+
+export type OverviewDestination = 'users' | 'properties' | 'pendingOwners';
+
+@Component({
+  selector: 'app-admin-overview',
+  imports: [DatePipe, DecimalPipe],
+  templateUrl: './admin-overview.component.html',
+})
+export class AdminOverviewComponent {
+  readonly users = input<readonly User[]>([]);
+  readonly properties = input<readonly OverviewProperty[]>([]);
+  readonly sources = input<OverviewSources>({ users: 'loading', properties: 'loading' });
+  readonly refreshing = input(false);
+  readonly updatedAt = input<string | null>(null);
+  readonly now = input(new Date());
+  readonly periodDays = signal(30);
+  readonly refreshRequested = output<void>();
+  readonly navigateRequested = output<OverviewDestination>();
+  readonly accountSelected = output<User>();
+  readonly propertySelected = output<OverviewProperty>();
+  readonly data = computed(() => buildAdminOverview(this.users(), this.properties(), [], this.now(), this.periodDays()));
+  readonly failures = computed(() => (['users', 'properties'] as const).filter(key => this.sources()[key] === 'error'));
+  readonly growthReady = computed(() => this.sources().users === 'ready' && this.sources().properties === 'ready');
+  setPeriod(value: string): void { const days = Number(value); if ([7, 30, 90].includes(days)) this.periodDays.set(days); }
+  propertyStatus(status: string): string { return ({ approved: 'Active', pending: 'Pending review', suspended: 'Inactive' } as Record<string, string>)[status] || status; }
+  monthDescription(point: { fullLabel: string; tenants: number; owners: number; properties: number }): string { return `${point.fullLabel}: ${point.tenants} new tenants, ${point.owners} new owners, ${point.properties} new properties`; }
+}

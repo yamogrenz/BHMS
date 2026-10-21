@@ -1,0 +1,55 @@
+/* Desktop-only polish. Keep the existing <=850px booking cards and filters intact. */
+@media (min-width: 851px) {
+  .app-shell .owner-bookings-page .owner-bookings-card { padding: .85rem; }
+  .app-shell .owner-bookings-page .owner-bookings-card > .card-heading { align-items: center; gap: .65rem; margin: 0 0 .7rem; padding: 0; }
+  .owner-bookings-page .owner-bookings-card .card-heading h3 { margin: 0 0 .2rem; font-size: 1rem; }
+  .owner-bookings-page .owner-bookings-card .card-heading p { margin: 0; color: #6a7f74; font-size: .75rem; line-height: 1.4; }
+  .owner-bookings-page .bulk-booking-delete { min-height: 34px; margin-block: 0; padding: .4rem .65rem; font-size: .72rem; }
+  .app-shell .owner-bookings-page .owner-bookings-card > app-responsive-filters { margin: 0 0 .65rem; padding: .65rem .7rem .5rem; border: 1px solid #d9e7df; border-radius: 9px; background: #f7faf8; }
+  .app-shell .owner-bookings-page .owner-bookings-card .filter-panel-content .booking-filter-bar { grid-template-columns: minmax(0,1.7fr) minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.3fr); gap: .6rem; }
+  .owner-bookings-page .booking-filter-label { position: static; display: block; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; white-space: normal; color: #526a5e; font-size: .7rem; font-weight: 600; line-height: 1.35; }
+  .app-shell .owner-bookings-page .owner-bookings-card .booking-filter-bar :is(input,select) { min-height: 38px; padding: .45rem .6rem; border-color: #cbdcd2; border-radius: 7px; background-color: #fff; font-size: .77rem; font-weight: 400; }
+  .app-shell .owner-bookings-page .owner-bookings-card .booking-search-filter input { padding-left: 2rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23738d7e' stroke-width='1.8'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: .6rem center; }
+  .app-shell .owner-bookings-page .owner-bookings-card .booking-custom-range { gap: .55rem; max-width: 480px; margin-top: .55rem; }
+  .owner-bookings-page .booking-custom-range label { font-size: .7rem; }
+  .app-shell .owner-bookings-page .booking-custom-range input { min-height: 36px; padding: .4rem .55rem; font-size: .76rem; }
+  .owner-bookings-page .booking-date-help { margin: .35rem 0 0; font-size: .65rem; line-height: 1.35; }
+  .app-shell .owner-bookings-page .owner-bookings-table { width: 100%; min-width: 0; border: 1px solid #dbe6df; border-radius: 9px; scrollbar-gutter: stable; }
+  .app-shell .owner-bookings-page .owner-bookings-table table { width: 100%; min-width: 0; table-layout: fixed; }
+  .app-shell .owner-bookings-page .owner-bookings-table :is(th,td) { min-width: 0; padding: .65rem .55rem; line-height: 1.45; overflow-wrap: anywhere; }
+  .app-shell .owner-bookings-page .owner-bookings-table th { background: #f1f6f3; color: #62786b; font-size: .65rem; font-weight: 650; letter-spacing: .035em; white-space: normal; }
+  .app-shell .owner-bookings-page .owner-bookings-table th:nth-child(1) { width: 4%; }
+  .app-shell .owner-bookings-page .owner-bookings-table th:nth-child(2) { width: 21%; }
+  .app-shell .owner-bookings-page .owner-bookings-table th:nth-child(3) { width: 20%; }
+  .app-shell .owner-bookings-page .owner-bookings-table th:nth-child(4) { width: 12%; }
+  .app-shell .owner-bookings-page .owner-bookings-table th:nth-child(5) { width: 11%; }
+  .app-shell .owner-bookings-page .owner-bookings-table th:nth-child(6) { width: 14%; }
+  .app-shell .owner-bookings-page .owner-bookings-table th:nth-child(7) { width: 18%; text-align: right; }
+  .app-shell .owner-bookings-page .owner-bookings-table td { color: #40584c; font-size: .78rem; }
+  .app-shell .owner-bookings-page .owner-bookings-table td:nth-child(5) { color: #264838; font-weight: 600; }
+  .app-shell .owner-bookings-page .owner-bookings-table small { margin-top: .2rem; color: #6e8276; font-size: .7rem; line-height: 1.4; }
+  .owner-bookings-page .booking-tenant-details { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+  .app-shell .owner-bookings-page .owner-bookings-table .selection-column { width: auto; padding-inline: .35rem; }
+  .app-shell .owner-bookings-page .owner-bookings-table input[type='checkbox'] { width: 16px; height: 16px; margin: 0; }
+  .app-shell .owner-bookings-page .owner-bookings-table .badge { max-width: 100%; padding: .3rem .5rem; font-size: .67rem; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+  .app-shell .owner-bookings-page .owner-bookings-table .booking-menu-column { width: auto; white-space: normal; }
+  .app-shell .owner-bookings-page .owner-bookings-table .booking-action-menu { justify-content: flex-end; gap: .3rem; min-width: 0; }
+  .owner-bookings-page .booking-decision-actions { flex: 0 1 84px; width: 84px; min-width: 0; gap: .25rem; }
+  .app-shell .owner-bookings-page .owner-bookings-table .booking-decision-actions .mini { min-width: 0; min-height: 30px; padding: .3rem .2rem; border-radius: 6px; font-size: .68rem; line-height: 1.25; }
+  .owner-bookings-page .booking-menu-toggle { flex: 0 0 30px; width: 30px; height: 32px; min-height: 32px; min-width: 0; border-radius: 7px; }
+  .owner-bookings-page .booking-no-action { display: none; }
+  .owner-bookings-table .booking-menu-popover { display: grid; gap: 2px; width: 176px; min-width: 0; padding: 4px; white-space: normal; }
+  .owner-bookings-table .booking-menu-popover.desktop-booking-menu { position: fixed; z-index: 25; right: auto; bottom: auto; }
+  .owner-bookings-table .booking-menu-popover button { display: block; min-width: 0; min-height: 36px; padding: .45rem .6rem; white-space: normal; font-size: .75rem; font-weight: 600; }
+  .owner-bookings-table .booking-menu-popover .booking-view-action:hover { background: #e6f1eb; }
+  .owner-bookings-table .booking-menu-popover button:focus-visible { outline-offset: -2px; }
+}
+@media (min-width: 851px) and (max-width: 1150px) {
+  .app-shell .owner-bookings-page .owner-bookings-table :is(th,td) { padding: .55rem .35rem; }
+  .app-shell .owner-bookings-page .owner-bookings-table td { font-size: .71rem; }
+  .app-shell .owner-bookings-page .owner-bookings-table th { font-size: .6rem; letter-spacing: .015em; }
+  .app-shell .owner-bookings-page .owner-bookings-table small { font-size: .65rem; }
+  .app-shell .owner-bookings-page .owner-bookings-table .badge { padding: .25rem .3rem; font-size: .6rem; }
+  .app-shell .owner-bookings-page .owner-bookings-table .booking-decision-actions .mini { font-size: .63rem; }
+  .app-shell .owner-bookings-page .owner-bookings-card .booking-filter-bar :is(input,select) { padding-right: .35rem; font-size: .71rem; }
+}

@@ -1,0 +1,167 @@
+/* Shared viewport, reflow, and touch behavior across routed pages. */
+html { min-height: 100%; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+*, *::before, *::after { box-sizing: border-box; }
+app-root { display: block; width: 100%; min-height: 100vh; min-height: 100dvh; }
+input, select, textarea { min-width: 0; max-width: 100%; font: inherit; }
+button, a { touch-action: manipulation; }
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid #23837c; outline-offset: 3px; }
+
+/* The shell owns the viewport; only its content and navigation scroll. */
+body .app-shell { width: 100%; height: 100vh; height: 100dvh; min-height: 0; grid-template-columns: 230px minmax(0, 1fr); overflow: hidden; }
+.app-shell .sidebar { min-height: 0; height: 100%; overflow-y: auto; padding: 1.25rem .9rem; }
+.sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.sidebar-navigation { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.mobile-navigation-toggle, .mobile-navigation-backdrop { display: none; }
+.app-shell .main-content { min-width: 0; min-height: 0; width: 100%; height: 100%; padding: clamp(1rem, 2.5vw, 2rem); overflow: auto; scrollbar-gutter: stable; }
+.app-shell .main-content .dashboard-page-header { gap: .75rem; padding-bottom: 1.5rem; }
+.dashboard-page-header > div { min-width: 0; }
+.app-shell .content-card, .app-shell .page-grid, .app-shell .metric-grid { min-width: 0; max-width: 100%; }
+.app-shell .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.app-shell .content-card { padding: clamp(1rem, 2vw, 1.5rem); }
+.app-shell .page-grid > * { min-width: 0; }
+.app-shell .property-card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+.app-shell .property-card-grid .property-row { grid-template-columns: 110px minmax(0, 1fr); }
+.app-shell .property-card-grid .property-icon { width: 110px; height: 120px; }
+.app-shell .property-card-grid .property-row > div:nth-child(2) { padding-right: 0; }
+.app-shell .property-card-grid .property-row .badge { position: static; grid-column: 2; justify-self: start; }
+.app-shell .property-card-actions { flex-wrap: wrap; }
+.app-shell .rooms-page .owner-room-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.app-shell .owner-room-card { min-width: 0; }
+.app-shell .owner-room-image { height: 170px; min-height: 170px; max-height: 170px; }
+.app-shell .owner-room-image small { left: .75rem; }
+.app-shell .owner-room-body h4, .app-shell .property-row strong, .app-shell .property-row p { overflow-wrap: anywhere; }
+.app-shell .room-stat-row strong { white-space: normal; overflow-wrap: anywhere; }
+.app-shell .booking-filter-bar, .app-shell .lease-filter-bar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
+.app-shell .booking-filter-bar label, .app-shell .lease-filter-bar label, .app-shell .payment-filter-bar label, .app-shell .visit-filter-bar label { min-width: 0; }
+.app-shell .payment-summary-and-filters { grid-template-columns: minmax(0, 1fr); }
+.app-shell .payment-filter-bar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.app-shell .visit-requests-card .visit-filter-bar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
+.app-shell .table-wrap { max-width: 100%; margin: 0; overflow: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.app-shell .table-wrap td { overflow-wrap: anywhere; }
+.app-shell .table-wrap.table-overflows::before { content: 'Scroll ↔ to see all columns'; display: block; position: sticky; left: 0; padding: .6rem .5rem; color: #526f72; background: #f3f8f7; font-size: .75rem; }
+.app-shell .notice { overflow-wrap: anywhere; }
+.app-shell .notice button { min-width: 36px; min-height: 36px; }
+
+/* Chat uses the remaining space rather than a fixed minimum page height. */
+.app-shell .main-content.messages-page { display: flex; flex-direction: column; overflow: hidden; }
+.app-shell .messages-page > header, .app-shell .messages-page > .notice { flex: 0 0 auto; }
+.app-shell .messages-page > app-messages { flex: 1; min-height: 0; }
+.app-shell .messages-page .messenger { height: 100%; min-height: 0; }
+.app-shell .chat-thread-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.app-shell .chat-inbox { min-width: 0; }
+
+/* Dialogs stay inside even a short/landscape viewport and scroll internally. */
+body :is(.details-overlay, .booking-overlay, .room-details-overlay, .public-room-overlay, .rules-modal-overlay) { padding: clamp(.5rem, 2vw, 1rem); overflow: auto; }
+body :is(.details-modal, .booking-modal, .booking-card, .room-details-card, .public-room-modal, .rules-modal) { min-width: 0; max-width: 100%; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; padding: clamp(1rem, 3vw, 2rem); overflow-wrap: anywhere; }
+body :is(.details-modal, .booking-modal, .booking-card, .room-details-card, .public-room-modal, .rules-modal) h2 { padding-right: 1.75rem; }
+body .modal-close { display: grid; place-items: center; min-width: 40px; min-height: 40px; top: .5rem; right: .5rem; }
+body .modal-actions, body .booking-detail-actions, body .room-detail-actions { flex-wrap: wrap; }
+body :is(.modal-field-grid, .property-creation-grid, .booking-detail-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body .booking-form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+body .terms-checkbox input { flex-shrink: 0; }
+body .contact-number-field .country-code { flex: 0 0 auto; white-space: nowrap; }
+body .room-detail-stats, body .public-detail-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Public browsing and authentication share the same small-screen constraints. */
+body .home-page .home-nav { height: auto; min-height: 76px; flex-wrap: wrap; gap: .75rem; padding-block: .9rem; }
+body .home-page .home-links { flex-wrap: wrap; gap: .5rem; }
+body .home-page .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+body .home-page .hero-actions { flex-wrap: wrap; }
+body .home-page .home-room-grid, body .tenant-browse .room-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+body .home-page .property-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+body .home-page .home-room-card, body .tenant-browse .room-card { min-width: 0; }
+body .home-page .home-room-body, body .tenant-browse .card-body { overflow-wrap: anywhere; }
+body .tenant-browse .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body .home-page .room-filters { display: flex; gap: .75rem; flex-wrap: wrap; }
+body .home-page .room-filters select { width: auto; flex: 1; min-width: min(100%, 160px); }
+body .login-shell { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+body .login-shell .login-card { min-width: 0; max-width: min(480px, 100%); }
+
+@media (max-width: 1100px) {
+  body .app-shell { grid-template-columns: 200px minmax(0, 1fr); }
+  .app-shell .page-grid { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .payment-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 850px) {
+  body .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app-shell .sidebar { position: relative; z-index: 25; height: auto; overflow: visible; padding: .6rem 1rem; }
+  .app-shell .sidebar .logo { padding: 0; font-size: 1rem; }
+  .mobile-navigation-toggle { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: .5rem .8rem; border: 1px solid #54797c; border-radius: 9px; background: #244a50; color: #fff; font: inherit; }
+  .mobile-navigation-toggle svg { width: 20px; height: 20px; }
+  .mobile-navigation-backdrop { display: block; position: fixed; inset: 0; z-index: 24; border: 0; background: #0b252966; }
+  .app-shell .sidebar-navigation { display: none; position: absolute; top: calc(100% + .4rem); left: .75rem; right: .75rem; max-height: calc(100vh - 85px); max-height: calc(100dvh - 85px); overflow: auto; padding: .9rem; border: 1px solid #416366; border-radius: 12px; background: #16343b; box-shadow: 0 12px 35px #0d2c3540; }
+  .app-shell .sidebar-navigation.is-open { display: flex; }
+  .app-shell .sidebar .nav-label, .app-shell .sidebar .sidebar-bottom { display: block; }
+  .app-shell .sidebar nav { display: grid; gap: .3rem; overflow: visible; margin: 0; padding: 0; }
+  .app-shell .sidebar .nav-item { width: 100%; min-height: 44px; padding: .7rem .8rem; font-size: .9rem; white-space: normal; }
+  .app-shell .sidebar-bottom { margin-top: 1rem; }
+  .app-shell .sidebar .logout { min-height: 44px; width: 100%; text-align: left; }
+  .app-shell .main-content { padding: 1rem; }
+  .app-shell .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body .login-shell { grid-template-columns: minmax(0, 1fr); }
+  body .login-shell .login-card { min-height: 100vh; min-height: 100dvh; }
+}
+
+@media (max-width: 700px) {
+  .app-shell .messages-page .messenger { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .payment-summary { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .visit-requests-card .visit-search { grid-column: auto; }
+  .app-shell .mini, .app-shell .booking-menu-toggle, .app-shell .visit-row-actions button { min-height: 40px; }
+  .app-shell .booking-menu-toggle { min-width: 40px; }
+  body .home-page .hero { grid-template-columns: minmax(0, 1fr); padding: 3rem 1.25rem; }
+  body .tenant-browse .filters { grid-template-columns: minmax(0, 1fr); }
+  body .tenant-browse .filters > * { width: 100%; }
+  body .booking-form-grid { grid-template-columns: minmax(0, 1fr); }
+  body .booking-form-grid section + section { padding: 1rem 0 0; border-left: 0; border-top: 1px solid #dbe5e3; }
+  body .rules-modal-actions { flex-direction: column; align-items: stretch; }
+  body .rules-modal-actions button { width: 100%; }
+  body :is(.room-detail-stats, .public-detail-stats, .detail-stats) { grid-template-columns: minmax(0, 1fr); }
+  body :is(.app-shell, .home-page, .tenant-browse, .login-shell, .booking-card, .details-modal, .rules-modal) :is(input:not([type='checkbox']):not([type='radio']), select, textarea) { font-size: 16px; }
+  body button:not(.text-button):not(.terms-link):not(.link-button) { min-height: 40px; }
+}
+
+@media (max-width: 480px) {
+  .app-shell .main-content { padding: .75rem; scrollbar-gutter: auto; }
+  .app-shell .main-content .dashboard-page-header { align-items: flex-start; padding-bottom: 1rem; }
+  .app-shell .main-content .dashboard-page-header h1 { font-size: 1.5rem; overflow-wrap: anywhere; }
+  .app-shell .dashboard-page-header > div { flex: 1 1 100%; }
+  .app-shell .dashboard-page-header > app-dashboard-toolbar { margin-left: auto; }
+  .app-shell .metric-grid { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .content-card { padding: .85rem; border-radius: 12px; }
+  .app-shell .property-card-grid .property-row { grid-template-columns: 72px minmax(0, 1fr); padding: .85rem; gap: .75rem; }
+  .app-shell .property-card-grid .property-icon { width: 72px; height: 88px; }
+  .app-shell .property-card-grid .property-row .badge { grid-column: 2; }
+  .app-shell .property-card-actions { grid-column: 1 / -1; }
+  .app-shell .property-card-actions .manage-rooms-button { flex: 1; }
+  .app-shell .booking-filter-bar, .app-shell .lease-filter-bar, .app-shell .visit-requests-card .visit-filter-bar, .app-shell .payment-filter-bar { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .room-stat-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+  .app-shell .room-card-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell .card-heading > .primary, .app-shell .card-heading > .dashboard-add-button { width: 100%; }
+  body :is(.modal-field-grid, .property-creation-grid, .booking-detail-grid, .form-columns) { grid-template-columns: minmax(0, 1fr); }
+  body .home-page .home-links { width: 100%; }
+  body .home-page .home-links > button { flex: 1; }
+  body .home-page .section { padding: 2rem 1rem; }
+  body .home-page .hero h1 { font-size: clamp(2.6rem, 12vw, 3.5rem); }
+  body .home-room-actions, body .tenant-browse .room-card footer { display: grid; grid-template-columns: 1fr; }
+  body .booking-actions, body .modal-actions, body .booking-detail-actions, body .room-detail-actions { display: flex; flex-direction: column; align-items: stretch; }
+  body .booking-actions button, body .modal-actions button { width: 100%; min-width: 0; }
+  body .dashboard-toolbar .toolbar-circle { width: 40px; height: 40px; }
+  body .dashboard-toolbar .toolbar-panel { position: fixed; top: 175px; top: min(175px, 30dvh); left: .75rem; right: .75rem; width: auto; max-height: calc(100dvh - 190px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+@media (max-height: 550px) {
+  .app-shell .main-content .dashboard-page-header { flex-wrap: nowrap; align-items: center; padding-bottom: .6rem; }
+  .app-shell .dashboard-page-header > div { flex: 1 1 0; }
+  .app-shell .dashboard-page-header .eyebrow { display: none; }
+  .app-shell .main-content .dashboard-page-header h1 { margin: 0; font-size: 1.25rem; }
+  .app-shell .chat-thread-heading, .app-shell .message-composer { padding: 8px 12px; }
+  .app-shell .chat-thread-heading .chat-avatar { flex-basis: 34px; height: 34px; }
+  .app-shell .composer-field textarea { min-height: 44px; max-height: 80px; }
+  .app-shell .composer-field small, .app-shell .chat-welcome > span { display: none; }
+}

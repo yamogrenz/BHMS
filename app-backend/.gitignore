@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.paymongo.example
+.private/
+node_modules/
+artifacts/
