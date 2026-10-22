@@ -22,7 +22,9 @@ const inventoryViewsOnly = process.argv.includes('--inventory-views-only');
 const capacityOnly = process.argv.includes('--capacity-only');
 const roomFiltersOnly = process.argv.includes('--room-filters-only');
 const bookingsOnly = process.argv.includes('--bookings-only');
+const visitDetailsOnly = process.argv.includes('--visit-details-only');
 let overviewMode = 'normal';
+let visitDetailsLong = false;
 const owner = { id: 1, full_name: 'Alex Property Owner', email: 'owner@example.com', role: 'owner' };
 const accountDocumentImage = index => 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1800" viewBox="0 0 1200 1800"><rect width="1200" height="1800" fill="#f4f8f5"/><rect x="80" y="90" width="1040" height="270" rx="25" fill="#176b65"/><text x="140" y="255" font-family="Arial" font-size="78" fill="white">${index ? 'BUSINESS DOCUMENT '+index : 'GOVERNMENT ID'}</text><rect x="100" y="470" width="1000" height="35" fill="#9db5aa"/><rect x="100" y="570" width="800" height="35" fill="#9db5aa"/><rect x="100" y="670" width="900" height="35" fill="#9db5aa"/><rect x="100" y="850" width="1000" height="750" rx="20" fill="#d9e8df"/></svg>`);
 const accounts = Array.from({ length:31 },(_,i) => ({ id:i+1,full_name:i === 0 ? 'Maria Santos' : i === 1 ? 'Alex Owner With A Longer Full Name For Mobile Layout' : `Registered User ${i+1}`,email:i === 0 ? 'maria.santos@example.com' : i === 1 ? 'alex.owner.with.a.long.email.address@example.com' : `user${i+1}@example.com`,role:['tenant','owner','admin'][i%3],is_active:i%4 !== 0,owner_verification_status:['pending','approved','rejected'][Math.floor(i/3)%3],phone_number:'09171234567',created_at:'2026-10-01T04:30:00Z',...(i%3 === 1 && i !== 7 ? { government_id_image:accountDocumentImage(0),business_documents:Array.from({ length:5 },(_,index) => accountDocumentImage(index+1)),permit_image:accountDocumentImage(1) } : {}),...(i === 1 ? { profile_image:accountDocumentImage(6) } : {}) }));
@@ -96,7 +98,7 @@ function response(url,request = {}) {
   if (endpoint.includes('/boarding-houses')) return roomFiltersOnly ? [{...property,name:'BHMS Main'},{...property,id:2,name:'ABL Sports Complex'}] : ownerRecords('properties', [property]);
   if (endpoint.includes('/rooms')) return roomFiltersOnly ? filterRoomFixtures : ownerRecords('rooms', capacityOnly ? rooms.map((room, index) => ({ ...room, capacity:5,leased_occupants:index === 0 ? 1 : index === 2 ? 0 : 5,available_slots:index === 0 ? 4 : index === 2 ? 5 : 0 })) : rooms);
   if (endpoint.includes('/bookings')) return bookings;
-  if (endpoint.includes('/visits')) return visits;
+  if (endpoint.includes('/visits')) return visitDetailsOnly && visitDetailsLong ? visits.map((visit,index)=>index ? visit : {...visit,tenant_name:'Maria Santos With A Longer Registered Full Name',tenant_email:'maria.santos.with.a.long.email.address.for.visit.requests@example.com',boarding_house_name:property.name+' With A Longer Property Name',room_number:'North Wing Premium Room 101',message:'Please share the full viewing information and the included amenities.\n'.repeat(40)+'Full message ends here.'}) : visits;
   if (endpoint.endsWith('/payments/reminders')) return [rentReminder];
   if (endpoint.endsWith('/payments/options')) return [{ booking_id: 1, booking_reference: bookings[0].booking_reference, room_number: '101', boarding_house_name: property.name, monthly_rate: 1500, start_month: '2026-10', gcash_account_name: owner.full_name, gcash_number: '09171234567', gateway_ready: gatewayMode, gateway_test_mode: gatewayMode }, { booking_id: 99, booking_reference: 'BK-reminder-layout', room_number: '109', boarding_house_name: property.name, monthly_rate: 1800, start_month: '2026-10', gateway_ready: true, gateway_test_mode: true }];
   if (endpoint.endsWith('/payments/settings')) return [{ id: 1, name: property.name, gcash_account_name: owner.full_name, gcash_number: '09171234567' }];
@@ -253,6 +255,35 @@ async function main() {
       overviewMode = 'normal';
       await evaluate(`localStorage.removeItem('bhms:admin:1:users-seen-ids')`);
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 850 });
+      if (visitDetailsOnly) {
+        for (const role of ['owner','tenant']) {
+          visitDetailsLong=false;
+          currentRole=role; currentTab='visits'; ownerRecordsMode='normal';
+          await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({...owner,role}))});`);
+          await send('Page.navigate',{url:origin+'/dashboard?tab=visits'}); await ready(role==='owner'?'.visit-tenant-link':'.tenant-visit-view');
+          await evaluate(`document.querySelector('${role==='owner'?(width<=700?'.visit-mobile-title':'.visit-tenant-link'):(width<=700?'.tenant-visit-mobile-list .tenant-visit-view':'.tenant-visits-table .tenant-visit-view')}').click()`);
+          await ready('.visit-details-modal');
+          await check(`${role} visit details ${width}x${height}`); checks++;
+          if ([1440,390,320].includes(width)) await screenshot(`${role}-visit-details-${process.argv.includes('--baseline')?'before':'after'}-${width}`);
+          if (!process.argv.includes('--baseline') && role==='owner' && width<=850) {
+            const compactLayout=await evaluate(`(() => {const modal=document.querySelector('.owner-visit-details'),body=modal.querySelector('.visit-detail-body'),footer=modal.querySelector('.visit-detail-footer');return {height:modal.clientHeight,scroll:modal.scrollHeight,rectHeight:modal.getBoundingClientRect().height,bottom:modal.getBoundingClientRect().bottom,footerBottom:footer.getBoundingClientRect().bottom,bodyHeight:body.clientHeight,buttons:[...footer.querySelectorAll('button')].map(el=>({height:el.getBoundingClientRect().height,minHeight:getComputedStyle(el).minHeight,transform:getComputedStyle(el).transform}))};})()`);
+            assert(compactLayout.scroll<=compactLayout.height+1&&compactLayout.rectHeight<=Math.min(720,height-16)+1&&compactLayout.footerBottom<=compactLayout.bottom+1&&compactLayout.bodyHeight>0&&compactLayout.buttons.every(button=>button.height>=44),'Mobile owner details must be compact, internally scrollable and keep touch actions visible: '+JSON.stringify(compactLayout));
+            const text=await evaluate(`document.querySelector('.owner-visit-details').textContent`);
+            for(const fact of ['Maria Santos','maria.santos@example.com',property.name,'101','Oct 5, 2026','2:00 PM','Pending','I would like to view this room.','Message tenant','Approve visit','Decline visit']) assert(text.includes(fact),'Visit details must retain '+fact);
+            visitDetailsLong=true; await send('Page.reload'); await ready('.visit-tenant-link');
+            await evaluate(`document.querySelector('${width<=700?'.visit-mobile-title':'.visit-tenant-link'}').click()`); await ready('.owner-visit-details');
+            const longLayout=await evaluate(`(() => {const modal=document.querySelector('.owner-visit-details'),body=modal.querySelector('.visit-detail-body'),footer=modal.querySelector('.visit-detail-footer');return {height:modal.clientHeight,scroll:modal.scrollHeight,bodyHeight:body.clientHeight,bodyScroll:body.scrollHeight,footerTop:footer.getBoundingClientRect().top,email:modal.querySelector('.visit-detail-email strong').textContent,message:modal.querySelector('.booking-notes p').textContent};})()`);
+            assert(longLayout.scroll<=longLayout.height+1&&longLayout.bodyScroll>longLayout.bodyHeight&&longLayout.email==='maria.santos.with.a.long.email.address.for.visit.requests@example.com'&&longLayout.message.endsWith('Full message ends here.'),'Long contact details and the full message must remain available without overflowing the dialog');
+            await evaluate(`document.querySelector('.owner-visit-details .visit-detail-body').scrollTop=10000`); await wait(60);
+            assert.equal(await evaluate(`document.querySelector('.owner-visit-details .visit-detail-footer').getBoundingClientRect().top`),longLayout.footerTop,'Scrolling long messages must not move the action buttons');
+            await check(`long owner visit details ${width}x${height}`); checks++;
+            if([390,320].includes(width)) await screenshot(`owner-visit-details-long-${width}`);
+            await evaluate(`document.querySelector('.owner-visit-details > .modal-close').click()`); await wait(60);
+            assert(await evaluate(`!document.querySelector('.visit-details-modal')`),'Close must dismiss the compact details card');
+          }
+        }
+        console.log(`PASS ${width}x${height}: owner and tenant visit details`); continue;
+      }
       if (roomFiltersOnly) {
         currentRole='owner'; currentTab='rooms'; ownerRecordsMode='normal';
         await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(owner))});`);

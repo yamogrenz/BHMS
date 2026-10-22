@@ -252,30 +252,39 @@
 }
 
 @if (selectedVisitRequest(); as visit) {
-  <div class="details-overlay" (click)="closeVisitRequestDetails()">
-    <section class="details-modal visit-details-modal" (click)="$event.stopPropagation()">
+  <div class="details-overlay visit-details-overlay" [class.owner-visit-details-overlay]="user.role === 'owner'" (click)="closeVisitRequestDetails()">
+    <section class="details-modal visit-details-modal" [class.owner-visit-details]="user.role === 'owner'" role="dialog" aria-modal="true" aria-labelledby="visit-details-title" (click)="$event.stopPropagation()">
       <button class="modal-close" type="button" aria-label="Close visit request details" (click)="closeVisitRequestDetails()">×</button>
+      <header class="visit-detail-header">
       <p class="eyebrow">VISIT REQUEST DETAILS</p>
-      <h2>{{ user.role === 'tenant' ? ('Room ' + visit.room_number) : (visit.tenant_name || 'Tenant visit request') }}</h2>
-      <p>{{ user.role === 'tenant' ? 'Your visit request sent to ' + visit.boarding_house_name + '.' : 'Review the tenant information and requested room before arranging a viewing.' }}</p>
+      <h2 id="visit-details-title">{{ user.role === 'tenant' ? ('Room ' + visit.room_number) : (visit.tenant_name || 'Tenant visit request') }}</h2>
+      <p class="visit-detail-intro">{{ user.role === 'tenant' ? 'Your visit request sent to ' + visit.boarding_house_name + '.' : 'Review the tenant information and requested room before arranging a viewing.' }}</p>
+      </header>
+      <div class="visit-detail-body" [attr.role]="user.role === 'owner' ? 'region' : null" [attr.aria-label]="user.role === 'owner' ? 'Visit request information' : null" [attr.tabindex]="user.role === 'owner' ? 0 : null">
       <div class="booking-detail-grid">
-        <span><small>Tenant name</small><strong>{{ visit.tenant_name || 'Not available' }}</strong></span>
-        <span><small>Email address</small><strong class="booking-email">{{ visit.tenant_email || 'Not available' }}</strong></span>
-        <span><small>Property</small><strong>{{ visit.boarding_house_name }}</strong></span>
+        <span class="visit-detail-tenant"><small>Tenant name</small><strong>{{ visit.tenant_name || 'Not available' }}</strong></span>
+        <span class="visit-detail-email"><small>Email address</small><strong class="booking-email">{{ visit.tenant_email || 'Not available' }}</strong></span>
+        <span class="visit-detail-property"><small>Property</small><strong>{{ visit.boarding_house_name }}</strong></span>
         @if (user.role === 'tenant') { <span><small>Owner</small><strong>{{ visit.owner_name || 'Property owner' }}</strong><em>{{ visit.owner_email }}</em></span> }
-        <span><small>Room</small><strong>{{ visit.room_type | titlecase }} · Room {{ visit.room_number }}</strong></span>
-        <span><small>Preferred visit date</small><strong>{{ visit.preferred_visit_date ? (visit.preferred_visit_date | date:'mediumDate') : 'Not specified' }}</strong></span>
-        <span><small>Preferred visit time</small><strong>{{ visit.preferred_visit_time || 'Not specified' }}</strong></span>
-        <span><small>Request received</small><strong>{{ visit.created_at | date:'medium' }}</strong></span>
-        <span><small>Status</small><strong><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></strong></span>
+        <span class="visit-detail-room"><small>Room</small><strong>{{ visit.room_type | titlecase }} · Room {{ visit.room_number }}</strong></span>
+        <span class="visit-detail-date"><small>Preferred visit date</small><strong>{{ visit.preferred_visit_date ? (visit.preferred_visit_date | date:'mediumDate') : 'Not specified' }}</strong></span>
+        <!-- Use a local date anchor to format the stored time without a timezone shift. -->
+        <span class="visit-detail-time"><small>Preferred visit time</small><strong>{{ visit.preferred_visit_time ? (('2000-01-01T' + visit.preferred_visit_time) | date:'h:mm a') : 'Not specified' }}</strong></span>
+        <span class="visit-detail-received"><small>Request received</small><strong>{{ visit.created_at | date:'medium' }}</strong></span>
+        <span class="visit-detail-status"><small>Status</small><strong><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></strong></span>
       </div>
       <section class="booking-notes"><strong>Message to owner</strong><p>{{ visit.message || 'No additional message was provided.' }}</p></section>
-      @if (user.role === 'owner' && visit.tenant_id) { <div class="booking-detail-actions"><button class="mini approve" type="button" (click)="messageTenant(visit.tenant_id)">Message tenant</button></div> }
-      @if (user.role === 'owner' && visit.status === 'pending') {
-        <div class="booking-detail-actions">
+      </div>
+      @if (user.role === 'owner' && (visit.tenant_id || visit.status === 'pending')) {
+      <footer class="visit-detail-footer">
+      @if (visit.tenant_id) { <div class="booking-detail-actions visit-detail-message-actions"><button class="mini approve" type="button" (click)="messageTenant(visit.tenant_id)">Message tenant</button></div> }
+      @if (visit.status === 'pending') {
+        <div class="booking-detail-actions visit-detail-decision-actions">
           <button class="mini approve" type="button" [disabled]="updatingVisits()" (click)="updateVisitStatus([visit.id], 'approved')">Approve visit</button>
           <button class="mini reject" type="button" [disabled]="updatingVisits()" (click)="updateVisitStatus([visit.id], 'declined')">Decline visit</button>
         </div>
+      }
+      </footer>
       }
     </section>
   </div>
