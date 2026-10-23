@@ -1,0 +1,28 @@
+<div class="lease-edit-overlay" (click)="cancel()">
+  <section class="details-modal lease-editor-modal" role="dialog" aria-modal="true" aria-labelledby="lease-edit-title" tabindex="-1" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()" (keydown)="onKey($event)">
+    <header><div><p>LEASE #{{ lease().id }}</p><h2 id="lease-edit-title">{{ confirming() ? 'Confirm lease changes' : 'Edit lease' }}</h2></div><button type="button" class="mini lease-edit-close" aria-label="Close lease editor" [disabled]="saving()" (click)="cancel()">×</button></header>
+    <div class="lease-edit-body">
+      @if (ready()) {
+        <div class="lease-edit-identity"><strong>{{ original.tenant_name || 'Tenant' }}</strong><small>{{ original.boarding_house_name }} · {{ original.room_number }}</small></div>
+        @if (error()) { <p class="lease-edit-error" role="alert">{{ error() }}</p> }
+        @if (confirming()) {
+          <p class="lease-edit-explainer">Save these changes to the lease and its linked booking? Existing payment receipts will not be changed or charged. Rent edits update the lease fee and current-month balance.</p>
+          <div class="lease-change-list">@for (change of changes(); track change.label) { <section><h3>{{ change.label }}</h3><div><p><small>Current</small>{{ change.before }}</p><p><small>New</small><strong>{{ change.after }}</strong></p></div></section> }</div>
+        } @else {
+          <p class="lease-edit-explainer">Tenant, room and original start date stay fixed. @if (original.status === 'ended') { This lease is ended; its actual end date is protected. Use Reactivate to resume it. }</p>
+          <div class="lease-edit-fields">
+            <label>Monthly rent (PHP)<input name="leaseMonthlyRate" type="number" [(ngModel)]="form.monthlyRate" min="0" step="0.01" max="9999999999.99" /></label>
+            <label>Security deposit (PHP)<input name="leaseDeposit" type="number" [(ngModel)]="form.depositAmount" min="0" step="0.01" max="9999999999.99" /></label>
+            <label>Occupants<input name="leaseOccupants" type="number" [(ngModel)]="form.occupants" min="1" [max]="original.capacity ?? null" step="1" /><small>Room capacity: {{ original.capacity || 'Not recorded' }}</small></label>
+            <label>End date (optional)<input name="leaseEndDate" type="date" [(ngModel)]="form.endDate" [disabled]="original.status === 'ended'" /><small>Blank means open ended. Use End lease to finish an active tenancy.</small></label>
+            <label class="wide">Notes<textarea name="leaseNotes" [(ngModel)]="form.notes" rows="3" maxlength="3000"></textarea></label>
+          </div>
+        }
+      } @else { <p role="status">Loading lease editor...</p> }
+    </div>
+    <footer class="lease-detail-actions">
+      @if (confirming()) { <button class="mini lease-edit-back" type="button" [disabled]="saving()" (click)="back()">Back to editing</button><button class="mini approve lease-edit-save" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Saving...' : 'Yes, save changes' }}</button> }
+      @else { <button class="mini" type="button" (click)="cancel()">Cancel</button><button class="mini approve lease-edit-review" type="button" [disabled]="!ready()" (click)="review()">Review changes</button> }
+    </footer>
+  </section>
+</div>

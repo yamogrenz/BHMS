@@ -15,6 +15,7 @@ describe('Owner visit request details', () => {
       { provide: MessagingService, useValue: { unreadCount: signal(0),conversations: signal([]),inboxError: signal('') } },
     ] });
   });
+  beforeEach(async () => { await TestBed.compileComponents(); });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); });
   const create = () => {
     const fixture = TestBed.createComponent(DashboardComponent); fixture.componentRef.setInput('user',{ id:1,role:'owner',full_name:'Owner',email:'owner@example.com' }); fixture.detectChanges();

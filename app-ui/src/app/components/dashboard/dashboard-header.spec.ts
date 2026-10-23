@@ -19,6 +19,7 @@ describe('Compact owner and tenant dashboard header', () => {
       { provide:MessagingService, useValue:{ unreadCount:signal(2), conversations:signal([]), inboxError:signal(''), refresh:vi.fn() } },
     ] });
   });
+  beforeEach(async () => { await TestBed.compileComponents(); });
   afterEach(() => TestBed.inject(HttpTestingController).verify());
   for (const role of ['owner','tenant'] as const) {
     it(`keeps a single header and working shortcuts on every ${role} tab`, () => {

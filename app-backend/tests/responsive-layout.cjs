@@ -23,6 +23,10 @@ const capacityOnly = process.argv.includes('--capacity-only');
 const roomFiltersOnly = process.argv.includes('--room-filters-only');
 const bookingsOnly = process.argv.includes('--bookings-only');
 const visitDetailsOnly = process.argv.includes('--visit-details-only');
+const leasesOnly = process.argv.includes('--leases-only');
+const tenantBookingsOnly = process.argv.includes('--tenant-bookings-only');
+let tenantPreviewUrl = '', tenantCancellations = [];
+let leaseWrites = [], addedLeases = [], leaseDeletes = [], leaseEnds = [], leaseReactivations = [], leaseEdits = [], leaseOverrides = new Map(), deletedLeaseIds = new Set();
 let overviewMode = 'normal';
 let visitDetailsLong = false;
 const owner = { id: 1, full_name: 'Alex Property Owner', email: 'owner@example.com', role: 'owner' };
@@ -47,7 +51,7 @@ const upcomingMoveIn = new Date(Date.now() + 86400000).toISOString().slice(0,10)
 const bookings = Array.from({ length: 12 }, (_, i) => ({ ...rooms[i % rooms.length], id: i + 1, tenant_id: 2, tenant_name: 'Maria Santos', tenant_email: 'maria.santos@example.com', booking_reference: `BK-1790702371234567-${101 + i}`, move_in_date: upcomingMoveIn, status: ['pending', 'confirmed', 'rejected'][i % 3], number_of_occupants: 1, length_of_stay_months: 6, primary_purpose: 'student', created_at: '2026-10-02T08:00:00Z' }));
 const visits = bookings.map((booking, i) => ({ ...booking, owner_name: owner.full_name, owner_email: owner.email, status: ['pending', 'approved', 'declined'][i % 3], preferred_visit_date: '2026-10-05', preferred_visit_time: '14:00', message: 'I would like to view this room.' }));
 const payments = bookings.map((booking, i) => ({ ...booking, booking_id: booking.id, amount: 1500, payment_for: 'rent', payment_method: 'gcash', payment_status: i === 0 ? 'pending' : 'paid', submitted_by_role: 'tenant', rent_month: '2026-10', reference_number: '1234567890123', gcash_account_name: owner.full_name, gcash_number: '09171234567' }));
-const leases = bookings.map((booking) => ({ ...booking, booking_id: booking.id, room_id: 1, booking_status: 'confirmed', status: 'active', start_date: '2026-10-01', end_date: null, address_line: property.address_line, barangay: property.barangay, municipality: property.municipality, province: property.province, tenant_phone: '09171234567', deposit_amount: 1500, house_rules_accepted: true, property_rules: property.rules, notes: 'Please provide a desk.' }));
+const leases = bookings.map((booking, index) => ({ ...booking, edit_version: 'a'.repeat(32), booking_id: booking.id, room_id: index % rooms.length + 1, booking_status: 'confirmed', status: 'active', start_date: '2026-10-01', end_date: null, address_line: property.address_line, barangay: property.barangay, municipality: property.municipality, province: property.province, tenant_phone: '09171234567', deposit_amount: 1500, house_rules_accepted: true, property_rules: property.rules, notes: 'Please provide a desk.', due_day: 1, billing_month: '2026-10', current_due_date: '2026-10-01', current_payment_status: ['paid','unpaid','overdue','pending'][index % 4] }));
 const reminderDate = manilaToday(new Date(Date.now() + 3 * 86400000));
 const rentReminder = { id: `99:${reminderDate.slice(0,7)}`, reminder_key: `99:${reminderDate}:180000:soon`, booking_id: 99, lease_id: 99, booking_reference: 'BK-reminder-layout', boarding_house_name: property.name, room_number: '109', rent_month: reminderDate.slice(0,7), due_date: reminderDate, days_until_due: 3, amount: 1800, remaining_amount: 1800, status: 'unpaid', can_pay: true, payment_id: null, payment_provider: null, has_unallocated_payments: false, message: `${property.name}: your monthly room fee is due in 3 days. Review and approve your GCash payment.` };
 let currentRole = 'owner';
@@ -85,7 +89,7 @@ function response(url,request = {}) {
     const id = Number(endpoint.split('/').at(-1)); mockInactiveUserIds.add(id); userAccountWrites.push({ id,body:JSON.parse(request.postData) });
     return { ...accounts.find(account => account.id === id),is_active:false };
   }
-  if (endpoint.endsWith('/messages/conversations')) return [{ id: 1, contact_id: 2, contact_name: currentRole === 'owner' ? 'Maria Santos' : owner.full_name, contact_role: currentRole === 'owner' ? 'tenant' : 'owner', last_message: 'Hello! Can I arrange a visit?', unread_count: 0, updated_at: '2026-10-02T08:00:00Z', recipient_last_read_id: 1 }];
+  if (endpoint.endsWith('/messages/conversations')) return request.method === 'POST' ? {id:1} : [{ id: 1, contact_id: 2, contact_name: currentRole === 'owner' ? 'Maria Santos' : owner.full_name, contact_role: currentRole === 'owner' ? 'tenant' : 'owner', last_message: 'Hello! Can I arrange a visit?', unread_count: 0, updated_at: '2026-10-02T08:00:00Z', recipient_last_read_id: 1 }];
   if (endpoint.endsWith('/messages/conversations/1/messages')) return [{ id: 1, sender_id: 2, body: 'Hello! Can I arrange a visit?', created_at: '2026-10-02T08:00:00Z', client_message_id: 'layout-message' }];
   if (endpoint.includes('/messages/')) return [];
   if (endpoint.endsWith('/boarding-houses/manage')) return adminPropertyRecords;
@@ -97,7 +101,10 @@ function response(url,request = {}) {
   }
   if (endpoint.includes('/boarding-houses')) return roomFiltersOnly ? [{...property,name:'BHMS Main'},{...property,id:2,name:'ABL Sports Complex'}] : ownerRecords('properties', [property]);
   if (endpoint.includes('/rooms')) return roomFiltersOnly ? filterRoomFixtures : ownerRecords('rooms', capacityOnly ? rooms.map((room, index) => ({ ...room, capacity:5,leased_occupants:index === 0 ? 1 : index === 2 ? 0 : 5,available_slots:index === 0 ? 4 : index === 2 ? 5 : 0 })) : rooms);
-  if (endpoint.includes('/bookings')) return bookings;
+  if (tenantBookingsOnly && /\/bookings\/\d+\/cancel$/.test(endpoint) && request.method === 'POST') {
+    const id=Number(endpoint.split('/').at(-2));tenantCancellations.push({id,body:JSON.parse(request.postData)});return {...bookings[0],id,status:'cancelled'};
+  }
+  if (endpoint.includes('/bookings')) return tenantBookingsOnly ? ownerRecordsMode === 'empty' ? [] : Array.from({length:24},(_,i)=>({...bookings[i%bookings.length],id:i+1,owner_id:1,boarding_house_name:i===1?'prop_owner2':i===2?'Greenview Residences With A Longer Registered Building Name':property.name,room_thumbnail:i===0?tenantPreviewUrl:null,room_type:'bedspace',status:tenantCancellations.some(record=>record.id===i+1)?'cancelled':['pending','confirmed','completed','checked_in','rejected','cancelled'][i%6],length_of_stay_months:6,deposit_amount:500,notes:'Please provide a desk and confirm the included amenities.\n'.repeat(i===1?30:1)})) : bookings;
   if (endpoint.includes('/visits')) return visitDetailsOnly && visitDetailsLong ? visits.map((visit,index)=>index ? visit : {...visit,tenant_name:'Maria Santos With A Longer Registered Full Name',tenant_email:'maria.santos.with.a.long.email.address.for.visit.requests@example.com',boarding_house_name:property.name+' With A Longer Property Name',room_number:'North Wing Premium Room 101',message:'Please share the full viewing information and the included amenities.\n'.repeat(40)+'Full message ends here.'}) : visits;
   if (endpoint.endsWith('/payments/reminders')) return [rentReminder];
   if (endpoint.endsWith('/payments/options')) return [{ booking_id: 1, booking_reference: bookings[0].booking_reference, room_number: '101', boarding_house_name: property.name, monthly_rate: 1500, start_month: '2026-10', gcash_account_name: owner.full_name, gcash_number: '09171234567', gateway_ready: gatewayMode, gateway_test_mode: gatewayMode }, { booking_id: 99, booking_reference: 'BK-reminder-layout', room_number: '109', boarding_house_name: property.name, monthly_rate: 1800, start_month: '2026-10', gateway_ready: true, gateway_test_mode: true }];
@@ -105,7 +112,32 @@ function response(url,request = {}) {
   if (endpoint.endsWith('/payments/merchant-connection')) return { ownerId:1,connected:true,saved:true,source:'owner',mode:'test',verifiedAt:'2026-10-13T12:00:00Z',webhookUrl:'https://test.example/api/payments/webhooks/paymongo/1',canConfigure:true,liveAllowed:false };
   if (/\/payments\/\d+$/.test(endpoint)) return { ...payments[0], proof_image: property.permit_images[0] };
   if (endpoint.includes('/payments')) return ownerRecords('payments', payments);
-  if (endpoint.includes('/leases')) return ownerRecords('leases', leases);
+  if (endpoint.endsWith('/leases') && request.method === 'POST') {
+    const body = JSON.parse(request.postData); leaseWrites.push(body);
+    const record = { ...leases[0], id: 90, tenant_email: body.tenantEmail, booking_reference: 'LS-MOCK', start_date: body.startDate, monthly_rate: body.monthlyRate };
+    addedLeases.push(record); return record;
+  }
+  if (/\/leases\/\d+\/end$/.test(endpoint) && request.method === 'POST') {
+    const id = Number(endpoint.split('/').at(-2));
+    leaseEnds.push({ id, body: JSON.parse(request.postData) });
+    const record = { ...(leaseOverrides.get(id) || leases[0]), id, status: 'ended', booking_status: 'completed', end_date: JSON.parse(request.postData).endDate };
+    leaseOverrides.set(id, record); return record;
+  }
+  if (/\/leases\/\d+\/reactivate$/.test(endpoint) && request.method === 'POST') {
+    const id = Number(endpoint.split('/').at(-2)), body = JSON.parse(request.postData);
+    leaseReactivations.push({ id, body });
+    const record = { ...(leaseOverrides.get(id) || leases[0]), id, status: 'active', booking_status: 'confirmed', end_date: body.endDate };
+    leaseOverrides.set(id, record); return record;
+  }
+  if (/\/leases\/\d+$/.test(endpoint) && request.method === 'PUT') {
+    const id = Number(endpoint.split('/').at(-1)), body = JSON.parse(request.postData); leaseEdits.push({ id, body });
+    const record = { ...(leaseOverrides.get(id) || addedLeases.find(record => record.id === id) || leases.find(record => record.id === id)), monthly_rate: body.monthlyRate, deposit_amount: body.depositAmount, number_of_occupants: body.numberOfOccupants, end_date: body.endDate, notes: body.notes, edit_version: 'b'.repeat(32) };
+    leaseOverrides.set(id, record); return record;
+  }
+  if (/\/leases\/\d+$/.test(endpoint) && request.method === 'DELETE') {
+    const id = Number(endpoint.split('/').at(-1)); leaseDeletes.push({ id, body: JSON.parse(request.postData) }); deletedLeaseIds.add(id); return { deletedId: id };
+  }
+  if (endpoint.includes('/leases')) return ownerRecords('leases', [...addedLeases, ...leases]).map(record => leaseOverrides.get(record.id) || record).filter(record => !deletedLeaseIds.has(record.id));
   return [];
 }
 
@@ -113,6 +145,7 @@ async function main() {
   assert(fs.existsSync(path.join(assets, 'index.html')), 'Build app-ui first.');
   fs.mkdirSync(artifacts, { recursive: true });
   const server = http.createServer((req, res) => {
+    if(new URL(req.url,'http://localhost').pathname==='/tenant-preview.svg') {res.writeHead(200,{'Content-Type':'image/svg+xml'});res.end('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#efe6d5"/><path d="M0 112h160v48H0" fill="#c7b49a"/><rect x="94" y="18" width="50" height="60" rx="3" fill="#b6d9dc" stroke="#fff" stroke-width="5"/><rect x="15" y="79" width="110" height="42" rx="6" fill="#658e80"/><rect x="20" y="84" width="35" height="19" rx="5" fill="#fff"/><path d="M15 122v15m110-15v15" stroke="#725e4b" stroke-width="6"/></svg>');return;}
     const requested = path.resolve(assets, '.' + new URL(req.url, 'http://localhost').pathname);
     const file = requested.startsWith(assets + path.sep) && fs.existsSync(requested) && fs.statSync(requested).isFile() ? requested : path.join(assets, 'index.html');
     const type = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.ico': 'image/x-icon' }[path.extname(file)] || 'application/octet-stream';
@@ -121,6 +154,7 @@ async function main() {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
+  tenantPreviewUrl=origin+'/tenant-preview.svg';
   const portProbe = http.createServer();
   await new Promise((resolve) => portProbe.listen(0, '127.0.0.1', resolve));
   const debugPort = portProbe.address().port;
@@ -155,7 +189,10 @@ async function main() {
         const { requestId, request } = data.params;
         const overviewFailure = currentRole === 'admin' && currentTab === 'overview' && overviewMode === 'error' && new URL(request.url).pathname.endsWith('/users');
         const roomConflict = request.method === 'POST' && new URL(request.url).pathname.endsWith('/rooms') && JSON.parse(request.postData || '{}').roomNumber === 'SERVER-DUPLICATE';
-        send('Fetch.fulfillRequest', { requestId, responseCode: roomConflict ? 409 : overviewFailure ? 503 : 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Access-Control-Allow-Methods', value: '*' }], body: Buffer.from(JSON.stringify(request.method === 'OPTIONS' ? {} : roomConflict ? { code:'DUPLICATE_ROOM_NUMBER',message:'This property already has a room with that room number.' } : overviewFailure ? { message:'Mock user data temporarily unavailable.' } : response(request.url,request))).toString('base64') }).catch((error) => errors.push(error.message));
+        send('Fetch.fulfillRequest', { requestId, responseCode: roomConflict ? 409 : overviewFailure ? 503 : 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Access-Control-Allow-Methods', value: '*' }], body: Buffer.from(JSON.stringify(request.method === 'OPTIONS' ? {} : roomConflict ? { code:'DUPLICATE_ROOM_NUMBER',message:'This property already has a room with that room number.' } : overviewFailure ? { message:'Mock user data temporarily unavailable.' } : response(request.url,request))).toString('base64') }).catch((error) => {
+          // Navigation can cancel a paused mock request before it is fulfilled.
+          if (error.message !== 'Invalid InterceptionId.') errors.push(error.message);
+        });
       } else if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails.exception?.description || data.params.exceptionDetails.text);
     });
     await send('Page.enable');
@@ -180,11 +217,20 @@ async function main() {
       const result = await send('Page.captureScreenshot', { format: 'png' });
       fs.writeFileSync(path.join(artifacts, name + '.png'), Buffer.from(result.data, 'base64'));
     };
+    const checkLeaseFeedback = async (selector, color) => {
+      const root = (await send('DOM.getDocument')).root.nodeId;
+      const { nodeId } = await send('DOM.querySelector', { nodeId: root, selector });
+      for (const pseudo of ['hover','active']) {
+        await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [pseudo] }); await wait(180);
+        assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundColor`), color, selector+' must have '+pseudo+' background feedback');
+      }
+      await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }); await wait(180);
+    };
     const check = async (label) => {
       const layout = await evaluate(`(() => {
         const main = document.querySelector('.main-content');
         const shell = document.querySelector('.app-shell');
-        const dialogs = [...document.querySelectorAll('.details-modal,.booking-card,.rules-modal,.public-room-modal,.filter-panel[role="dialog"],.user-action-menu,.admin-property-menu,.toolbar-panel')];
+        const dialogs = [...document.querySelectorAll('.details-modal,.booking-card,.rules-modal,.public-room-modal,.filter-panel[role="dialog"],.user-action-menu,.admin-property-menu,.toolbar-panel,.lease-editor')];
         return { width: innerWidth, height: innerHeight, documentWidth: document.documentElement.scrollWidth, documentHeight: document.documentElement.scrollHeight,
           mainWidth: main?.clientWidth, mainHeight:main?.clientHeight, mainScrollHeight:main?.scrollHeight, mainOverflow:getComputedStyle(main || document.body).overflow, mainScrollWidth: main?.scrollWidth, shellHeight: shell?.getBoundingClientRect().height,
           outer:[document.body,document.querySelector('app-root'),document.querySelector('app-dashboard-page'),document.querySelector('app-dashboard'),shell,main].filter(Boolean).map(el => ({name:el.tagName,top:el.getBoundingClientRect().top,height:el.getBoundingClientRect().height,scroll:el.scrollHeight,overflow:getComputedStyle(el).overflow})),
@@ -250,11 +296,160 @@ async function main() {
     const shortLaptopSizes = [[1366,625],[1280,600],[1536,695],[1024,600],[1366,560]];
     const screenSizes = process.argv.includes('--phones-only') ? [[390,844],[320,568]] : process.argv.includes('--phone-landscape-only') ? [[844,390]] : process.argv.includes('--small-phone-only') ? [[320,568]] : process.argv.includes('--short-laptops') ? shortLaptopSizes : process.argv.includes('--laptop-only') ? [[1024,768]] : [[844,390],[1920,1080],[1440,900],[1024,768],[850,700],[768,1024],[390,844],[320,568],...(overviewOnly ? shortLaptopSizes : [])];
     for (const [width, height] of screenSizes) {
+      tenantCancellations=[];
+      leaseWrites = []; addedLeases = []; leaseDeletes = []; leaseEnds = []; leaseReactivations = []; leaseEdits = []; leaseOverrides = new Map(); deletedLeaseIds = new Set();
       mockInactiveUserIds.clear(); userAccountWrites = []; userDeletionBlockedMode = false; extraMockUsers = [];
       adminPropertyRecords = adminProperties.map(record => ({ ...record })); propertyWrites = [];
       overviewMode = 'normal';
       await evaluate(`localStorage.removeItem('bhms:admin:1:users-seen-ids')`);
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 850 });
+      if(tenantBookingsOnly){
+        currentRole='tenant';currentTab='bookings';ownerRecordsMode='normal';
+        await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({...owner,id:2,role:'tenant',full_name:'Maria Santos'}))});`);
+        await send('Page.navigate',{url:origin+'/dashboard?tab=bookings'});await ready('.tenant-booking-row');
+        await check(`tenant booking list ${width}x${height}`);checks++;
+        assert.equal(await evaluate(`document.querySelectorAll('.tenant-booking-row').length`),24,'Tenant history must include accepted and completed bookings');
+        const tenantRegion=await evaluate(`(() => {const region=document.querySelector('.tenant-booking-records'),img=document.querySelector('.tenant-booking-thumbnail img');return {height:region.clientHeight,scroll:region.scrollHeight,bottom:region.getBoundingClientRect().bottom,width:region.clientWidth,scrollWidth:region.scrollWidth,photoLoaded:img.complete&&img.naturalWidth>0};})()`);
+        assert(tenantRegion.height>80&&tenantRegion.scroll>tenantRegion.height&&tenantRegion.bottom<=height&&tenantRegion.scrollWidth<=tenantRegion.width+1&&tenantRegion.photoLoaded,'Tenant records must scroll internally and show the room preview without horizontal overflow: '+JSON.stringify(tenantRegion));
+        assert(await evaluate(`document.querySelectorAll('.tenant-booking-actions .tenant-danger').length===4&&document.querySelectorAll('.tenant-booking-actions .tenant-message').length===20`),'Only pending requests should have Cancel, while accepted/history records allow messaging');
+        assert(await evaluate(`(() => {const row=document.querySelector('.tenant-booking-row'),title=row.querySelector('.tenant-property-link').getBoundingClientRect(),ref=row.querySelector('.tenant-booking-reference').getBoundingClientRect();return title.top<ref.top&&getComputedStyle(row.querySelector('.tenant-booking-rate')).textAlign==='right';})()`),'Property identity should be primary and rent should remain right aligned');
+        if([1440,390,320,844].includes(width))await screenshot(`tenant-bookings-${width}`);
+        await evaluate(`document.querySelector('.tenant-booking-filters select').value='completed';document.querySelector('.tenant-booking-filters select').dispatchEvent(new Event('change',{bubbles:true}));`);await wait(80);
+        assert.equal(await evaluate(`document.querySelectorAll('.tenant-booking-row').length`),4);
+        await evaluate(`document.querySelector('.tenant-booking-filters select').value='all';document.querySelector('.tenant-booking-filters select').dispatchEvent(new Event('change',{bubbles:true}));`);await wait(80);
+        await evaluate(`document.querySelectorAll('.tenant-booking-actions .tenant-action')[2].click()`);await ready('.tenant-booking-dialog');
+        await check(`tenant booking details ${width}x${height}`);checks++;
+        assert(await evaluate(`(() => {const dialog=document.querySelector('.tenant-booking-dialog'),body=dialog.querySelector('.tenant-booking-dialog-body'),footer=dialog.querySelector('footer').getBoundingClientRect();return dialog.scrollHeight<=dialog.clientHeight+1&&body.clientHeight>0&&footer.bottom<=innerHeight&&body.textContent.includes('Please provide a desk')&&document.activeElement.classList.contains('tenant-booking-close');})()`),'Full booking details must keep notes, focus and visible actions within a compact dialog');
+        await evaluate(`document.querySelector('.tenant-view-lease').click()`);await wait(80);
+        await check(`tenant lease details ${width}x${height}`);checks++;
+        assert(await evaluate(`document.querySelector('.tenant-booking-dialog').textContent.includes('LEASE DETAILS')&&document.querySelector('.tenant-booking-dialog').textContent.includes('Current property rules')`),'Tenants must see the actual linked lease details');
+        if([1440,390,320].includes(width))await screenshot(`tenant-booking-lease-details-${width}`);
+        await evaluate(`document.querySelector('.tenant-booking-close').click();document.querySelector('.tenant-booking-actions .tenant-danger').click()`);await ready('.tenant-cancel-confirm');
+        await check(`tenant cancellation confirmation ${width}x${height}`);checks++;
+        assert.equal(tenantCancellations.length,0);assert(await evaluate(`document.activeElement.classList.contains('tenant-cancel-keep')`),'Cancellation must focus the safe option');
+        if([1440,390,320].includes(width))await screenshot(`tenant-booking-cancel-${width}`);
+        await evaluate(`document.querySelector('.tenant-cancel-keep').click()`);await wait(80);assert.equal(tenantCancellations.length,0);
+        await evaluate(`document.querySelector('.tenant-booking-dialog footer .tenant-danger').click()`);await ready('.tenant-cancel-confirm');
+        await evaluate(`document.querySelector('.tenant-cancel-confirm').click()`);await ready('app-tenant-bookings:not(:has(.tenant-booking-dialog))');
+        assert.deepEqual(tenantCancellations,[{id:1,body:{confirmCancellation:true}}]);assert.equal(await evaluate(`document.querySelector('.tenant-booking-row .tenant-status').textContent`),'Cancelled');assert.equal(await evaluate(`document.querySelectorAll('.tenant-booking-row').length`),24,'Cancellation must retain the historical record');
+        await evaluate(`document.querySelector('.tenant-booking-actions .tenant-message').click()`);await ready('.messenger');
+        assert(await evaluate(`location.search.includes('conversation=1')`),'Message owner must open the real conversation');
+        ownerRecordsMode='empty';await send('Page.navigate',{url:origin+'/dashboard?tab=bookings'});await ready('.tenant-booking-empty');await check(`tenant empty bookings ${width}x${height}`);checks++;
+        assert(await evaluate(`document.querySelector('.tenant-booking-records').clientHeight>80`),'Empty booking records must still fill the remaining card area');
+        console.log(`Passed tenant booking layout, filters, details, linked lease, cancellation and messaging: ${width}x${height}`);continue;
+      }
+      if (leasesOnly) {
+        currentRole = 'owner'; currentTab = 'leases'; ownerRecordsMode = 'many';
+        await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(owner))});`);
+        await send('Page.navigate', { url: origin + '/dashboard?tab=leases' }); await ready('.owner-leases-table .lease-record');
+        await check(`owner leases ${width}x${height}`); checks++;
+        assert(await evaluate(`document.querySelectorAll('.lease-filter-bar > label').length===4&&!document.querySelector('.lease-filter-bar input[type="date"]')`),'Lease filters must replace both date inputs with one room selector');
+        if(width<=700){await evaluate(`document.querySelector('app-owner-leases .filter-summary').click()`);await ready('.filter-panel[role="dialog"]');}
+        await evaluate(`(() => {const field=document.querySelector('[name="lease-room-filter"]');field.value='id:2';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);
+        assert(await evaluate(`(() => {const rows=[...document.querySelectorAll('.owner-lease-desktop-table tbody .lease-record')];return rows.length>0&&rows.length<60&&rows.every(row=>row.children[1].querySelector('strong').textContent==='Room 102');})()`),'Room selection must filter records by the actual room ID');
+        await evaluate(`(() => {const field=document.querySelector('[name="lease-room-filter"]');field.value='all';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);await wait(80);
+        if(width<=700){await evaluate(`document.querySelector('app-owner-leases .filter-show-results').click()`);await wait(80);}
+        assert(await evaluate(`(() => {const title=document.querySelector('app-owner-leases .card-heading > div').getBoundingClientRect(),button=document.querySelector('app-owner-leases .dashboard-add-button').getBoundingClientRect();return button.left>=title.right && button.top<=title.bottom;})()`), 'Add lease must stay at the top right beside the title, including mobile');
+        if (width===844) await screenshot('owner-leases-landscape');
+        const leaseLayout = await evaluate(`(() => { const list=document.querySelector('.owner-leases-table'),r=list.getBoundingClientRect(),button=document.querySelector('app-owner-leases .dashboard-add-button').getBoundingClientRect(); return {height:list.clientHeight,scroll:list.scrollHeight,width:list.clientWidth,scrollWidth:list.scrollWidth,bottom:r.bottom,buttonTop:button.top,buttonBottom:button.bottom}; })()`);
+        assert(leaseLayout.height>80 && leaseLayout.scroll>leaseLayout.height && leaseLayout.bottom<=height+1 && leaseLayout.buttonTop>=0 && leaseLayout.buttonBottom<=height && (width<=850 || leaseLayout.scrollWidth<=leaseLayout.width+1), 'Lease records must scroll internally with no desktop horizontal overflow and keep Add lease visible: '+JSON.stringify(leaseLayout));
+        assert(await evaluate(`(() => { const row=document.querySelector('tbody .lease-record'); return row.children[1].querySelector('strong').textContent==='Room 101' && getComputedStyle(row.children[3]).textAlign==='right'; })()`), 'Room-first hierarchy and numeric alignment must be preserved');
+        if(width>850) assert(await evaluate(`(() => {const table=document.querySelector('.owner-lease-desktop-table'),headers=table.querySelectorAll('th'),rows=[...table.querySelectorAll('tbody .lease-record')];return rows.every(row=>{const rate=row.querySelector('.lease-amount'),due=row.querySelector('.lease-due'),a=rate.querySelector('strong').getBoundingClientRect(),b=due.querySelector('strong').getBoundingClientRect();return Math.abs(a.top-b.top)<1&&Math.abs(a.height-b.height)<1&&b.left-a.right>=24&&getComputedStyle(rate).paddingRight===getComputedStyle(headers[3]).paddingRight&&getComputedStyle(due).paddingLeft===getComputedStyle(headers[4]).paddingLeft;});})()`),'Desktop rent and payment schedule must align their primary values, preserve header alignment, and have a clear column gutter');
+        if ([1440,390,320].includes(width)) await screenshot(`owner-leases-${width}`);
+        await evaluate(`document.querySelector('app-owner-leases .dashboard-add-button').click()`); await ready('.lease-editor');
+        await check(`add lease ${width}x${height}`); checks++;
+        assert(await evaluate(`(() => {const editor=document.querySelector('.lease-editor'),body=editor.querySelector('.lease-editor-body'),footer=editor.querySelector('footer').getBoundingClientRect();return editor.scrollHeight<=editor.clientHeight+1&&body.clientHeight>0&&footer.bottom<=innerHeight&&document.activeElement.id==='lease-tenant-email';})()`), 'Editor must focus tenant email and keep its footer in view while fields scroll internally');
+        if ([1440,390,320].includes(width)) await screenshot(`owner-add-lease-${width}`);
+        await evaluate(`(() => { const values={tenantEmail:'maria.santos@example.com',roomId:'1',startDate:'2026-10-10',monthlyRate:'1500',depositAmount:'0',occupants:'1'};for(const [name,value] of Object.entries(values)){const field=document.querySelector('.lease-editor [name="'+name+'"]');field.value=value;field.dispatchEvent(new Event(field.tagName==='SELECT'?'change':'input',{bubbles:true}));}document.querySelector('.lease-agreement input').click();document.querySelector('.lease-editor').requestSubmit(); })()`);
+        await ready('.lease-success'); assert.equal(leaseWrites.length, 1); assert.equal(leaseWrites[0].termsConfirmed, true);
+        assert.equal(await evaluate(`Boolean(document.querySelector('.lease-editor'))`), false);
+        await evaluate(`(() => {const button=[...document.querySelectorAll('.lease-view-button')].find(el=>el.getClientRects().length);button.click();})()`); await ready('.lease-details-modal');
+        await check(`lease details ${width}x${height}`); checks++;
+        assert(await evaluate(`(() => {const card=document.querySelector('.lease-details-modal'),body=card.querySelector('.lease-details-body'),footer=card.querySelector('.lease-details-footer').getBoundingClientRect();return card.clientWidth<=760&&card.scrollHeight<=card.clientHeight+1&&body.clientHeight>0&&body.scrollWidth<=body.clientWidth+1&&footer.bottom<=innerHeight&&document.activeElement.classList.contains('lease-details-close');})()`), 'Details must be compact, focusable and internally scrollable with a visible footer');
+        const detailText = await evaluate(`document.querySelector('.lease-details-modal').textContent`);
+        for (const text of ['Maria Santos','Estancia','09171234567','Open ended','No smoking.','Please provide a desk.','Received','Pending']) assert(detailText.includes(text), 'Lease details must retain '+text);
+        if ([1440,390,320].includes(width)) await screenshot(`owner-lease-details-compact-${width}`);
+        assert.equal(await evaluate(`Boolean(document.querySelector('.lease-delete-trigger'))`), false, 'Active leases cannot be deleted');
+        await checkLeaseFeedback('.lease-edit-trigger','rgb(213, 229, 221)');
+        await checkLeaseFeedback('.lease-payments-trigger','rgb(186, 221, 201)');
+        await evaluate(`document.querySelector('.lease-edit-trigger').click()`); await ready('.lease-editor-modal [name="leaseMonthlyRate"]');
+        await check(`edit lease ${width}x${height}`); checks++;
+        assert(await evaluate(`innerWidth>700||[...document.querySelectorAll('.lease-editor-modal button')].every(button=>button.getBoundingClientRect().height>=44)`),'Mobile edit actions must remain comfortably tappable');
+        assert(await evaluate(`(() => {const modal=document.querySelector('.lease-editor-modal'),body=modal.querySelector('.lease-edit-body'),footer=modal.querySelector('footer').getBoundingClientRect();return document.querySelector('.lease-details-modal').inert&&modal.scrollHeight<=modal.clientHeight+1&&body.clientHeight>0&&footer.bottom<=innerHeight&&document.activeElement.name==='leaseMonthlyRate';})()`),'Lease edit fields must scroll internally and keep actions in view with inert background details');
+        await evaluate(`(() => {const field=document.querySelector('[name="leaseMonthlyRate"]');field.value='1800';field.dispatchEvent(new Event('input',{bubbles:true}));})()`); await wait(50);
+        if([1440,390,320].includes(width))await screenshot(`owner-edit-lease-${width}`);
+        await evaluate(`document.querySelector('.lease-edit-review').click()`); await ready('.lease-edit-save');
+        await check(`edit lease confirmation ${width}x${height}`); checks++;
+        assert.equal(leaseEdits.length,0,'Reviewing changes must not save the lease');
+        assert(await evaluate(`document.querySelector('.lease-change-list').textContent.includes('1,800.00')&&document.querySelector('.lease-change-list').textContent.includes('1,500.00')`),'Confirmation must display the old and new rent');
+        if([1440,390,320].includes(width))await screenshot(`owner-edit-lease-confirmation-${width}`);
+        await checkLeaseFeedback('.lease-edit-back','rgb(213, 229, 221)');
+        await checkLeaseFeedback('.lease-edit-save','rgb(186, 221, 201)');
+        await evaluate(`document.querySelector('.lease-edit-back').click()`); await ready('.lease-edit-review'); assert.equal(leaseEdits.length,0);
+        await evaluate(`document.querySelector('.lease-edit-review').click()`); await ready('.lease-edit-save');
+        await evaluate(`document.querySelector('.lease-edit-save').click()`); await ready('.lease-details-modal:not([inert])');
+        assert.equal(leaseEdits.length,1); assert.deepEqual(leaseEdits[0].body,{confirmEdit:true,expectedVersion:'a'.repeat(32),monthlyRate:1800,depositAmount:1500,numberOfOccupants:1,endDate:null,notes:'Please provide a desk.'});
+        assert(await evaluate(`document.querySelector('.lease-key-metrics').textContent.includes('1,800.00')&&!document.querySelector('.lease-editor-modal')`),'Saved edits must update the details and close the editor');
+        await evaluate(`document.querySelector('.lease-end-trigger').click()`); await ready('.lease-end-confirmation');
+        assert.equal(leaseEnds.length,0,'Opening End lease must not change the lease');
+        assert(await evaluate(`document.querySelector('.lease-end-confirmation').textContent.includes('Are you sure you want to end this lease?')`),'End lease must display a clear confirmation message');
+        await check(`end lease confirmation ${width}x${height}`); checks++;
+        if([1440,390,320].includes(width))await screenshot(`owner-lease-end-confirmation-${width}`);
+        await evaluate(`document.querySelector('.lease-end-cancel').click()`);await wait(80);assert.equal(leaseEnds.length,0);
+        await evaluate(`document.querySelector('.lease-end-trigger').click()`);await ready('.lease-end-confirmation');
+        await evaluate(`document.querySelector('.lease-end-confirmation .reject').click()`); await ready('.lease-delete-trigger');
+        await evaluate(`document.querySelector('.lease-reactivate-trigger').click()`);await ready('.lease-reactivate-confirmation');
+        await check(`reactivate lease confirmation ${width}x${height}`);checks++;
+        assert.equal(leaseReactivations.length,0);
+        assert(await evaluate(`(() => {const button=document.querySelector('.lease-reactivate-cancel'),r=button.getBoundingClientRect();return document.activeElement===button&&r.top>=0&&r.bottom<=innerHeight;})()`),'Reactivation confirmation must keep cancellation visible and focused');
+        if([1440,390,320].includes(width))await screenshot(`owner-lease-reactivate-confirmation-${width}`);
+        await evaluate(`document.querySelector('.lease-reactivate-cancel').click()`);await wait(80);assert.equal(leaseReactivations.length,0);
+        await evaluate(`document.querySelector('.lease-reactivate-trigger').click()`);await ready('.lease-reactivate-confirmation');
+        await evaluate(`(() => {const input=document.querySelector('.lease-reactivate-confirmation input');input.value='2099-01-01';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.lease-reactivate-confirm').click();})()`);await ready('.lease-end-trigger');
+        assert.equal(leaseReactivations.length,1);assert.deepEqual(leaseReactivations[0].body,{confirmReactivation:true,endDate:'2099-01-01'});
+        assert.equal(await evaluate(`Boolean(document.querySelector('.lease-delete-trigger'))`),false,'Reactivated leases must no longer offer deletion');
+        await evaluate(`document.querySelector('.lease-end-trigger').click()`);await ready('.lease-end-confirmation');
+        await evaluate(`document.querySelector('.lease-end-confirmation .reject').click()`);await ready('.lease-delete-trigger');
+        const endedActions = await evaluate(`(() => {const footer=document.querySelector('.lease-normal-actions'),remove=footer.querySelector('.lease-delete-trigger'),a=footer.getBoundingClientRect(),b=remove.getBoundingClientRect();return {width:innerWidth,left:a.left,right:a.right,deleteLeft:b.left,deleteRight:b.right,height:b.height,buttons:[...footer.querySelectorAll('button')].map(el=>({text:el.textContent.trim(),left:el.getBoundingClientRect().left,top:el.getBoundingClientRect().top,right:el.getBoundingClientRect().right,flex:getComputedStyle(el).flex}))};})()`);
+        if ([390,320].includes(width)) await screenshot(`owner-ended-lease-full-width-delete-${width}`);
+        assert(!endedActions.buttons.some(button=>button.text==='Close')&&(width>700||(Math.abs(endedActions.left-endedActions.deleteLeft)<1&&Math.abs(endedActions.right-endedActions.deleteRight)<1&&endedActions.height>=44)),'Mobile Delete must fill the final row with no unused space on its right: '+JSON.stringify(endedActions));
+        await checkLeaseFeedback('.lease-delete-trigger','rgb(172, 51, 65)');
+        if([390,320].includes(width))await screenshot(`owner-ended-lease-full-width-delete-${width}`);
+        await evaluate(`document.querySelector('.lease-details-close').click()`);
+        if(width>850){
+          assert(await evaluate(`(() => {const action=document.querySelector('.owner-lease-desktop-table .lease-delete-button').parentElement,buttons=[...action.querySelectorAll('button')],a=buttons[0].getBoundingClientRect(),b=buttons[1].getBoundingClientRect(),cell=action.closest('td').getBoundingClientRect();return Math.abs(a.top-b.top)<1&&a.height===b.height&&a.right<=b.left&&b.right<=cell.right&&buttons.every(button=>button.hasAttribute('aria-label')&&button.querySelector('svg'));})()`),'Desktop actions must be aligned, evenly sized, labelled and contained in one row');
+          assert(await evaluate(`(() => {const badge=document.querySelector('.owner-lease-desktop-table [data-state="overdue"]'),style=getComputedStyle(badge);return badge.clientHeight<=parseFloat(style.lineHeight)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom)+1;})()`),'Short payment badges must not split words across lines on compact desktops');
+          if([1440,1920,1024].includes(width))await screenshot(`owner-lease-desktop-actions-${width}`);
+        }
+        await evaluate(`(() => {const button=[...document.querySelectorAll('.lease-delete-button')].find(el=>el.getClientRects().length);button.click();})()`); await ready('.lease-delete-confirmation');
+        await check(`delete ended lease confirmation ${width}x${height}`); checks++;
+        await checkLeaseFeedback('.lease-delete-confirm','rgb(172, 51, 65)');
+        await checkLeaseFeedback('.lease-delete-cancel','rgb(213, 229, 221)');
+        assert.equal(leaseDeletes.length,0,'Opening confirmation must never delete a lease');
+        assert(await evaluate(`(() => {const button=document.querySelector('.lease-delete-cancel'),r=button.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.activeElement===button;})()`),'The safe cancel action must remain visible and receive focus');
+        if ([1440,390,320].includes(width)) await screenshot(`owner-lease-delete-confirmation-${width}`);
+        await send('Input.dispatchKeyEvent',{ type:'keyDown',key:'Escape',code:'Escape' }); await wait(80);
+        assert(await evaluate(`Boolean(document.querySelector('.lease-details-modal'))&&!document.querySelector('.lease-delete-confirmation')`),'Escape must cancel deletion while retaining lease details');
+        await evaluate(`document.querySelector('.lease-delete-trigger').click()`); await ready('.lease-delete-confirmation');
+        await evaluate(`document.querySelector('.lease-delete-confirm').click()`); await ready('app-dashboard:not(:has(.lease-details-modal)) .owner-leases-table');
+        assert.equal(leaseDeletes.length,1); assert.deepEqual(leaseDeletes[0].body,{confirmDeletion:true});
+        assert.equal(await evaluate(`Boolean(document.querySelector('.lease-details-modal'))`),false);
+        assert.equal(await evaluate(`document.querySelectorAll('.lease-delete-button').length`),0);
+        assert.equal(await evaluate(`document.querySelector('.notice').textContent.includes('payment history were kept')`),true);
+        // Long names, references and written content must never escape the card.
+        ownerRecordsMode = 'normal';
+        leaseOverrides.set(2,{...leases[1],tenant_name:'Maria Santos With A Longer Registered Full Name',tenant_email:'maria.santos.with.a.long.registered.email.address@example.com',room_number:'North Wing Premium Room 102',booking_reference:'BK-1790702371234567-LONG-REFERENCE',notes:'Full tenancy notes and special requests.\n'.repeat(40)+'Full notes end here.',property_rules:'Please follow the property rules and quiet hours.\n'.repeat(30)+'Full rules end here.'});
+        await send('Page.navigate',{url:origin+'/dashboard?tab=leases'}); await ready('.owner-leases-table .lease-record');
+        await evaluate(`(() => {const row=[...document.querySelectorAll('.lease-record')].find(el=>el.getClientRects().length&&el.getAttribute('aria-label').startsWith('View lease 2 for'));row.click();})()`); await ready('.lease-details-modal');
+        await check(`long lease details ${width}x${height}`); checks++;
+        assert(await evaluate(`(() => {const card=document.querySelector('.lease-details-modal'),body=card.querySelector('.lease-details-body');return card.scrollHeight<=card.clientHeight+1&&body.scrollHeight>body.clientHeight&&body.scrollWidth<=body.clientWidth+1&&body.textContent.includes('Full notes end here.')&&body.textContent.includes('Full rules end here.');})()`),'Full written content must remain available in the internally scrolling details body');
+        await evaluate(`document.querySelector('.lease-details-close').click()`);
+        ownerRecordsMode = 'empty'; await send('Page.navigate', { url: origin + '/dashboard?tab=leases' }); await ready('.owner-leases-table .empty');
+        await check(`empty leases ${width}x${height}`); checks++;
+        assert(await evaluate(`document.querySelector('.owner-leases-table').clientHeight>80`), 'Empty lease card must keep the remaining-height record area');
+        console.log(`Passed lease list, creation, compact details, ended-only deletion and empty state: ${width}x${height}`);
+        continue;
+      }
       if (visitDetailsOnly) {
         for (const role of ['owner','tenant']) {
           visitDetailsLong=false;

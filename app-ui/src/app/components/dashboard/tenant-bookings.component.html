@@ -1,0 +1,55 @@
+<section class="tenant-bookings-card" aria-labelledby="tenant-bookings-title" [attr.inert]="selected() ? '' : null">
+  <header class="tenant-bookings-heading"><div><h2 id="tenant-bookings-title">My bookings</h2><p>Your requests, move-in plans and tenancy details.</p></div><span class="tenant-booking-count">{{ filtered().length }} / {{ records().length }}</span></header>
+  @if (success()) { <p class="tenant-booking-success" role="status">{{ success() }}</p> }
+  <div class="tenant-booking-filters">
+    <label>Search bookings<input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Property, room or reference…" /></label>
+    <label>Status<select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">All bookings</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="rejected">Declined</option></select></label>
+  </div>
+  <div class="tenant-booking-records" tabindex="0" role="region" aria-label="Your bookings. Scroll for more records.">
+    <div class="tenant-booking-table-heading" aria-hidden="true"><span>Property / room</span><span>Move-in / duration</span><span class="tenant-rate">Monthly rate</span><span>Status</span><span>Actions</span></div>
+    <div class="tenant-booking-list" role="list">
+      @for (record of filtered(); track record.id) {
+        <article class="tenant-booking-row" role="listitem">
+          <div class="tenant-booking-property">
+            <div class="tenant-booking-thumbnail">@if (thumbnail(record); as photo) { <img [src]="photo" alt="" loading="lazy" (error)="imageFailed(record)" /> } @else { <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 11 9-8 9 8M5 9v12h14V9M9 21v-7h6v7"/></svg> }</div>
+            <div><button type="button" class="tenant-property-link" (click)="open(record,$event)">{{ propertyName(record) }}</button><p>{{ roomName(record) }} @if (record.room_type) { <span>· {{ record.room_type | titlecase }}</span> }</p><small class="tenant-booking-reference" [title]="record.booking_reference">Ref: {{ record.booking_reference }}</small></div>
+          </div>
+          <div class="tenant-booking-timeline"><span class="tenant-field-label">Move-in date</span><strong>{{ record.move_in_date | date:'MMM d, y' }}</strong><small>{{ duration(record) }}</small></div>
+          <div class="tenant-booking-rate tenant-rate"><span class="tenant-field-label">Monthly rent</span><strong>{{ record.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong><small>/ month</small></div>
+          <div class="tenant-booking-state"><span class="tenant-status" [attr.data-status]="record.status">{{ record.status === 'rejected' ? 'Declined' : (record.status.replaceAll('_',' ') | titlecase) }}</span></div>
+          <div class="tenant-booking-actions"><button type="button" class="tenant-action" (click)="open(record,$event)">View details</button>@if (record.status === 'pending') { <button type="button" class="tenant-action tenant-danger" (click)="open(record,$event,true)">Cancel request</button> } @else if (record.owner_id) { <button type="button" class="tenant-action tenant-message" (click)="message(record)">Message owner</button> }</div>
+        </article>
+      } @empty {
+        <div class="tenant-booking-empty"><strong>{{ records().length ? 'No matching bookings' : 'No bookings yet' }}</strong><p>{{ records().length ? 'Try another search or status.' : 'Find a room you like and send a booking request.' }}</p>@if (records().length) { <button type="button" class="tenant-action" (click)="search.set('');status.set('all')">Clear filters</button> } @else { <button type="button" class="tenant-action" (click)="browseRequested.emit()">Browse rooms</button> }</div>
+      }
+    </div>
+  </div>
+</section>
+@if (selected(); as record) {
+  <div class="tenant-booking-overlay" (click)="close()">
+    <section class="tenant-booking-dialog" role="dialog" aria-modal="true" aria-labelledby="tenant-booking-detail-title" [attr.aria-busy]="saving()" tabindex="-1" (keydown)="onKey($event)" (click)="$event.stopPropagation()">
+      <header><div><p>{{ confirming() ? 'CANCEL REQUEST' : leaseMode() ? 'LEASE DETAILS' : 'BOOKING DETAILS' }}</p><h2 id="tenant-booking-detail-title">{{ propertyName(record) }}</h2><small>{{ roomName(record) }} · {{ record.room_type || 'Room' | titlecase }}</small></div><button type="button" class="tenant-action tenant-booking-close" aria-label="Close booking details" [disabled]="saving()" (click)="close()">×</button></header>
+      <div class="tenant-booking-dialog-body">
+        <span class="tenant-status" [attr.data-status]="record.status">{{ record.status === 'rejected' ? 'Declined' : (record.status.replaceAll('_',' ') | titlecase) }}</span>
+        <p class="tenant-detail-reference">Reference: {{ record.booking_reference }}</p>
+        @if (confirming()) {
+          <div class="tenant-cancel-warning"><h3>Cancel this booking request?</h3><p>The owner will no longer be able to approve this pending request. Your booking history will be kept. You can submit a new request later, subject to availability.</p></div>
+        }
+        @if (error()) { <p class="tenant-booking-error" role="alert">{{ error() }}</p> }
+        @if (leaseMode() && selectedLease(); as lease) {
+          <p class="tenant-lease-summary">Lease #{{ lease.id }} · {{ lease.status | titlecase }}</p>
+          <dl class="tenant-detail-facts"><div><dt>Start date</dt><dd>{{ lease.start_date | date:'mediumDate' }}</dd></div><div><dt>End date</dt><dd>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</dd></div><div><dt>Monthly rent</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div><div><dt>Security deposit</dt><dd>{{ lease.deposit_amount != null ? (lease.deposit_amount | currency:'PHP':'symbol-narrow':'1.2-2') : 'Not recorded' }}</dd></div><div><dt>Occupants</dt><dd>{{ lease.number_of_occupants ?? 'Not recorded' }}</dd></div><div><dt>Rent due day</dt><dd>{{ lease.due_day ? 'Day ' + lease.due_day + ' monthly' : 'Not recorded' }}</dd></div></dl>
+          <section class="tenant-detail-notes"><h3>Agreement notes</h3><p>{{ lease.notes || 'No additional agreement notes recorded.' }}</p></section><section class="tenant-detail-notes"><h3>Current property rules</h3><p>{{ lease.property_rules || 'Contact the owner for property rules.' }}</p></section>
+        } @else {
+          <dl class="tenant-detail-facts"><div><dt>Move-in date</dt><dd>{{ record.move_in_date | date:'mediumDate' }}</dd></div><div><dt>Lease duration</dt><dd>{{ duration(record) }}</dd></div><div><dt>Move-out date</dt><dd>{{ record.move_out_date ? (record.move_out_date | date:'mediumDate') : 'Open ended' }}</dd></div><div><dt>Monthly rent</dt><dd>{{ record.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div><div><dt>Occupants</dt><dd>{{ record.number_of_occupants ?? 'Not recorded' }}</dd></div><div><dt>Security deposit</dt><dd>{{ record.deposit_amount != null ? (record.deposit_amount | currency:'PHP':'symbol-narrow':'1.2-2') : 'Not recorded' }}</dd></div><div><dt>Purpose</dt><dd>{{ record.primary_purpose ? (record.primary_purpose.replaceAll('_',' ') | titlecase) : 'Not recorded' }}</dd></div><div><dt>Submitted</dt><dd>{{ record.created_at ? (record.created_at | date:'mediumDate') : 'Not recorded' }}</dd></div></dl>
+          <section class="tenant-detail-notes"><h3>Special requests / notes</h3><p>{{ record.notes || 'No special requests.' }}</p></section>
+        }
+      </div>
+      <footer>@if (confirming()) { <button type="button" class="tenant-action tenant-cancel-keep" [disabled]="saving()" (click)="keep()">Keep request</button><button type="button" class="tenant-action tenant-danger tenant-cancel-confirm" [disabled]="saving() || record.status !== 'pending'" (click)="confirmCancel()">{{ saving() ? 'Cancelling…' : 'Yes, cancel request' }}</button> } @else {
+        @if (leaseMode()) { <button type="button" class="tenant-action" (click)="leaseMode.set(false)">Booking details</button> } @else if (selectedLease()) { <button type="button" class="tenant-action tenant-view-lease" (click)="showLease()">View lease details</button> }
+        @if (record.owner_id) { <button type="button" class="tenant-action tenant-message" (click)="message(record)">Message owner</button> }
+        @if (record.status === 'pending') { <button type="button" class="tenant-action tenant-danger" (click)="requestCancel()">Cancel request</button> }
+      }</footer>
+    </section>
+  </div>
+}

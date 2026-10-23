@@ -16,6 +16,7 @@ describe('Desktop booking actions', () => {
     ] });
   });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  beforeEach(async () => { await TestBed.compileComponents(); });
   const create = (top=400,right=1400) => {
     const fixture=TestBed.createComponent(DashboardComponent); fixture.componentRef.setInput('user',{id:1,role:'owner',full_name:'Owner',email:'owner@example.com'});
     const dashboard=fixture.componentInstance; dashboard.bookingDateFilter='all';

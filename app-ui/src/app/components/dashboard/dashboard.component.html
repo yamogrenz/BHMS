@@ -1,62 +1,87 @@
 @if (selectedLease(); as lease) {
   <div class="details-overlay lease-details-overlay" (click)="closeLeaseDetails()">
-    <section class="details-modal lease-details-modal" role="dialog" aria-modal="true" aria-labelledby="lease-details-title" tabindex="-1" [attr.aria-busy]="endingLease()" (click)="$event.stopPropagation()">
+    <section class="details-modal lease-details-modal" role="dialog" aria-modal="true" aria-labelledby="lease-details-title" tabindex="-1" [attr.inert]="editingLease() ? '' : null" [attr.aria-hidden]="editingLease() ? 'true' : null" [attr.aria-busy]="leaseBusy()" (click)="$event.stopPropagation()">
       <header class="lease-details-header">
-        <button class="modal-close lease-details-close" type="button" aria-label="Close lease details" [disabled]="endingLease()" (click)="closeLeaseDetails()">&times;</button>
-        <p class="eyebrow">LEASE #{{ lease.id }}</p><h2 id="lease-details-title">{{ lease.tenant_name || 'Tenant' }}</h2>
-        <p>{{ lease.boarding_house_name }} &middot; {{ lease.room_number }} <span class="badge" [attr.data-status]="lease.status">{{ lease.status | titlecase }}</span></p>
+        <button class="modal-close lease-details-close" type="button" aria-label="Close lease details" [disabled]="leaseBusy()" (click)="closeLeaseDetails()">&times;</button>
+        <div class="lease-heading-meta"><p class="eyebrow">LEASE #{{ lease.id }}</p><span class="badge" [attr.data-status]="lease.status">{{ lease.status | titlecase }}</span></div>
+        <h2 id="lease-details-title">{{ lease.tenant_name || 'Tenant' }}</h2>
+        <p class="lease-tenant-email">{{ lease.tenant_email || 'Email not provided' }}</p>
       </header>
       <div class="lease-details-body">
-        <h3>Tenant &amp; property</h3>
-        <dl class="lease-detail-grid">
-          <div><dt>Tenant name</dt><dd>{{ lease.tenant_name || 'Not provided' }}</dd></div>
-          <div><dt>Email address</dt><dd>{{ lease.tenant_email || 'Not provided' }}</dd></div>
-          <div><dt>Contact number</dt><dd>{{ lease.tenant_phone || 'Not provided' }}</dd></div>
-          <div><dt>Property</dt><dd>{{ lease.boarding_house_name }}</dd></div>
-          <div><dt>Address</dt><dd>{{ lease.address_line || 'Not provided' }}@if (lease.barangay) {, {{ lease.barangay }} }@if (lease.municipality) {, {{ lease.municipality }} }@if (lease.province) {, {{ lease.province }} }</dd></div>
-          <div><dt>Room</dt><dd>{{ lease.room_number }}@if (lease.room_type) { &middot; {{ lease.room_type | titlecase }} }</dd></div>
-        </dl>
-        <h3>Lease &amp; booking details</h3>
-        <dl class="lease-detail-grid">
-          <div><dt>Booking reference</dt><dd>{{ lease.booking_reference || ('Booking #' + lease.booking_id) }}</dd></div>
-          <div><dt>Booking status</dt><dd>{{ lease.booking_status ? (lease.booking_status | titlecase) : 'Not available' }}</dd></div>
+        <section class="lease-location-summary" aria-label="Room and property">
+          <strong>{{ lease.room_number }}@if (lease.room_type) { <span>{{ lease.room_type | titlecase }}</span> }</strong>
+          <p>{{ lease.boarding_house_name }}</p><small>{{ lease.address_line || 'Address not provided' }}@if (lease.barangay) {, {{ lease.barangay }} }@if (lease.municipality) {, {{ lease.municipality }} }@if (lease.province) {, {{ lease.province }} }</small>
+        </section>
+        <dl class="lease-key-metrics">
+          <div><dt>Monthly rent</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div>
           <div><dt>Start date</dt><dd>{{ lease.start_date | date:'mediumDate' }}</dd></div>
           <div><dt>End date</dt><dd>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</dd></div>
-          <div><dt>Requested duration</dt><dd>{{ lease.length_of_stay_months ? lease.length_of_stay_months + ' month(s)' : 'Open ended' }}</dd></div>
-          <div><dt>Monthly rate</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div>
-          <div><dt>Security deposit</dt><dd>{{ lease.deposit_amount != null ? (lease.deposit_amount | currency:'PHP':'symbol-narrow':'1.2-2') : 'Not specified' }}</dd></div>
-          <div><dt>Occupants / room capacity</dt><dd>{{ lease.number_of_occupants ?? 'Not specified' }}@if (lease.capacity) { / {{ lease.capacity }} people }</dd></div>
-          <div><dt>Primary purpose</dt><dd>{{ lease.primary_purpose ? (lease.primary_purpose.replaceAll('_', ' ') | titlecase) : 'Not specified' }}</dd></div>
-          <div><dt>Lease created</dt><dd>{{ lease.created_at ? (lease.created_at | date:'medium') : 'Not available' }}</dd></div>
-          <div><dt>House rules acceptance</dt><dd>{{ lease.house_rules_accepted == null ? 'Not recorded' : lease.house_rules_accepted ? 'Accepted with booking' : 'Not accepted' }}</dd></div>
         </dl>
+        <div class="lease-info-columns">
+          <section class="lease-detail-section"><h3>Tenant &amp; agreement</h3>
+            <dl class="lease-detail-grid">
+              <div><dt>Contact number</dt><dd>{{ lease.tenant_phone || 'Not provided' }}</dd></div>
+              <div><dt>Occupants / capacity</dt><dd>{{ lease.number_of_occupants ?? 'Not specified' }}@if (lease.capacity) { / {{ lease.capacity }} people }</dd></div>
+              <div><dt>Security deposit</dt><dd>{{ lease.deposit_amount != null ? (lease.deposit_amount | currency:'PHP':'symbol-narrow':'1.2-2') : 'Not specified' }}</dd></div>
+              <div><dt>Requested duration</dt><dd>{{ lease.length_of_stay_months ? lease.length_of_stay_months + ' month(s)' : lease.end_date ? 'Fixed term' : 'Open ended' }}</dd></div>
+              <div><dt>Primary purpose</dt><dd>{{ lease.primary_purpose ? (lease.primary_purpose.replaceAll('_', ' ') | titlecase) : 'Not specified' }}</dd></div>
+              <div><dt>House rules acceptance</dt><dd>{{ lease.house_rules_accepted == null ? 'Not recorded' : lease.house_rules_accepted ? 'Accepted with booking' : 'Not accepted' }}</dd></div>
+            </dl>
+          </section>
+          <section class="lease-detail-section"><h3>Booking &amp; billing</h3>
+            <dl class="lease-detail-grid">
+              <div class="lease-detail-wide"><dt>Booking reference</dt><dd>{{ lease.booking_reference || (lease.booking_id ? 'Booking #' + lease.booking_id : 'Not recorded') }}</dd></div>
+              <div><dt>Booking status</dt><dd>{{ lease.booking_status ? (lease.booking_status | titlecase) : 'Not available' }}</dd></div>
+              <div><dt>Rent due day</dt><dd>{{ lease.due_day ? 'Day ' + lease.due_day + ' monthly' : 'Not recorded' }}@if (lease.due_day && lease.due_day > 28) { <small>Or month’s last day</small> }</dd></div>
+              <div><dt>Current month</dt><dd>{{ lease.current_payment_status ? (lease.current_payment_status.replaceAll('_', ' ') | titlecase) : 'Not available' }}</dd></div>
+              <div><dt>Lease created</dt><dd>{{ lease.created_at ? (lease.created_at | date:'medium') : 'Not available' }}</dd></div>
+            </dl>
+          </section>
+        </div>
         <section class="lease-payment-summary" aria-label="Payments linked to this lease">
           <h3>Linked payments <small>{{ leasePayments(lease).length }} record(s)</small></h3>
           <div><span>Received <strong>{{ leasePaymentTotal(lease, 'paid') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></span><span>Pending <strong>{{ leasePaymentTotal(lease, 'pending') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></span></div>
         </section>
-        <section class="lease-notes"><h3>Tenant notes / special requests</h3><p>{{ lease.notes || 'No additional requests.' }}</p></section>
-        <section class="lease-notes"><h3>Current property rules</h3><p>{{ lease.property_rules || 'No property rules have been provided.' }}</p></section>
+        <div class="lease-info-columns lease-written-details"><section class="lease-notes"><h3>Tenant notes / special requests</h3><p>{{ lease.notes || 'No additional requests.' }}</p></section><section class="lease-notes"><h3>Current property rules</h3><p>{{ lease.property_rules || 'No property rules have been provided.' }}</p></section></div>
         @if (lease.status === 'active' && !canEndLease(lease)) { <p class="lease-hint">This lease starts in the future. It can be ended after its start date.</p> }
+        @if (leaseActionError() && !confirmingLeaseEnd() && !confirmingLeaseDelete() && !confirmingLeaseReactivate()) { <p class="lease-action-error" role="alert">{{ leaseActionError() }}</p> }
       </div>
       <footer class="lease-details-footer">
-        @if (confirmingLeaseEnd()) {
+        @if (confirmingLeaseReactivate()) {
+          @defer (on immediate) {
+            <app-lease-reactivate [lease]="lease" [token]="token" [today]="leaseToday()" (busyChange)="onLeaseReactivateBusy($event)" (restored)="onLeaseReactivated($event)" (cancelled)="cancelLeaseReactivate()" />
+          } @placeholder { <p role="status">Loading reactivation confirmation...</p> }
+        } @else if (confirmingLeaseDelete()) {
+          <section class="lease-delete-confirmation" aria-labelledby="lease-delete-title">
+            <h3 id="lease-delete-title">Delete this ended lease?</h3><p>Lease #{{ lease.id }} for <strong>{{ lease.tenant_name || 'this tenant' }}</strong> will be permanently removed from both dashboards. The linked booking and all payment history will be kept. This cannot be undone.</p>
+            @if (leaseActionError()) { <p class="lease-action-error" role="alert">{{ leaseActionError() }}</p> }
+            <div class="lease-detail-actions"><button class="mini lease-delete-cancel" type="button" [disabled]="leaseBusy()" (click)="cancelLeaseDelete()">Keep lease</button><button class="mini lease-delete-confirm" type="button" [disabled]="leaseBusy()" (click)="confirmLeaseDelete()">{{ deletingLease() ? 'Deleting...' : 'Yes, delete lease' }}</button></div>
+          </section>
+        } @else if (confirmingLeaseEnd()) {
           <section class="lease-end-confirmation" aria-label="End lease confirmation">
-            <h3>End this lease?</h3><p>This completes its booking and releases an occupied room only if no other active leases or reservations remain. Booking and payment history will be kept.</p>
+            <h3>Are you sure you want to end this lease?</h3><p>End the tenancy of <strong>{{ lease.tenant_name || 'this tenant' }}</strong> in <strong>{{ lease.room_number }}</strong>? This marks the booking Completed and releases this tenant’s occupied slots. Booking and payment history will be kept. You can reactivate the lease later if the room is available.</p>
             <label>Actual end date<input type="date" [(ngModel)]="leaseEndDateInput" [min]="lease.start_date.slice(0, 10)" [max]="leaseToday()" [disabled]="endingLease()" /></label>
             @if (leaseActionError()) { <p class="lease-action-error" role="alert">{{ leaseActionError() }}</p> }
             <div class="lease-detail-actions"><button class="mini lease-end-cancel" type="button" [disabled]="endingLease()" (click)="cancelLeaseEnd()">Keep lease</button><button class="mini reject" type="button" [disabled]="endingLease()" (click)="confirmLeaseEnd()">{{ endingLease() ? 'Saving...' : 'Yes, end lease' }}</button></div>
           </section>
         } @else {
-          <div class="lease-detail-actions">
+          <div class="lease-detail-actions lease-normal-actions">
             @if (lease.tenant_id) { <button class="mini" type="button" (click)="messageTenant(lease.tenant_id)">Message tenant</button> }
             <button class="mini approve lease-payments-trigger" type="button" [disabled]="!lease.booking_id" (click)="viewLeasePayments(lease)">View payments</button>
+            @if (canEditLease(lease)) { <button class="mini lease-edit-trigger" type="button" (click)="requestLeaseEdit()">Edit lease</button> }
             @if (canEndLease(lease)) { <button class="mini reject lease-end-trigger" type="button" (click)="requestLeaseEnd()">End lease</button> }
-            <button class="mini" type="button" (click)="closeLeaseDetails()">Close</button>
+            @if (canReactivateLease(lease)) { <button class="mini approve lease-reactivate-trigger" type="button" (click)="requestLeaseReactivate()">Reactivate lease</button> }
+            @if (canDeleteLease(lease)) { <button class="mini lease-delete-trigger" type="button" (click)="requestLeaseDelete()">Delete lease</button> }
           </div>
         }
       </footer>
     </section>
   </div>
+  @if (editingLease()) {
+    @defer (on immediate) {
+      <app-lease-editor [lease]="lease" [token]="token" [today]="leaseToday()" (busyChange)="onLeaseEditBusy($event)" (saved)="onLeaseEdited($event)" (cancelled)="cancelLeaseEdit()" />
+    } @placeholder { <p role="status">Loading lease editor...</p> }
+  }
 }
 
 @if (editingProperty(); as property) {
@@ -433,7 +458,6 @@
     </div>
   </section></div>
 }
-@if (page() === 'bookings') { <section class="content-card confirmed-bookings"><h3>Confirmed bookings</h3><p>Accepted requests connected to leases.</p><div class="table-wrap"><table><thead><tr><th>Reference</th><th>Property / Room</th><th>Move-in</th><th>Status</th></tr></thead><tbody>@for (booking of confirmedBookings(); track booking.id) { <tr><td>{{ booking.booking_reference }}</td><td>{{ booking.boarding_house_name }} · {{ booking.room_number }}</td><td>{{ booking.move_in_date | date:'mediumDate' }}</td><td><span class="badge" [attr.data-status]="booking.status">{{ booking.status | titlecase }}</span></td></tr> } @empty { <tr><td colspan="4" class="empty">No confirmed bookings yet.</td></tr> }</tbody></table></div></section> }
 @if (selectedAccount(); as account) {
   <div class="details-overlay account-details-overlay" (click)="closeAccountDetails()">
     <section class="details-modal account-review" role="dialog" aria-modal="true" aria-labelledby="account-details-title" aria-describedby="account-details-description" tabindex="-1" [attr.inert]="selectedDocument() ? '' : null" (click)="$event.stopPropagation()">
@@ -588,7 +612,9 @@
     }
     @if (page() === 'overview') {
       @if (user.role === 'admin') {
-        <app-admin-overview [users]="users()" [properties]="properties()" [sources]="adminOverviewSources()" [refreshing]="adminOverviewRefreshing()" [updatedAt]="adminOverviewUpdatedAt()" [now]="adminOverviewNow()" (refreshRequested)="load()" (navigateRequested)="onAdminOverviewNavigate($event)" (accountSelected)="viewAccount($event)" (propertySelected)="viewProperty($event)" />
+        @defer (on immediate) {
+          <app-admin-overview [users]="users()" [properties]="properties()" [sources]="adminOverviewSources()" [refreshing]="adminOverviewRefreshing()" [updatedAt]="adminOverviewUpdatedAt()" [now]="adminOverviewNow()" (refreshRequested)="load()" (navigateRequested)="onAdminOverviewNavigate($event)" (accountSelected)="viewAccount($event)" (propertySelected)="viewProperty($event)" />
+        }
       } @else {
       <section class="intro">
         <div>
@@ -1032,69 +1058,10 @@
           } @empty { <p class="empty">No bookings match these filters.</p> }
         </div>
       </section>
-      } @else {
-      <section class="content-card">
-        <div class="card-heading">
-          <div>
-            <h3>{{ user.role === 'tenant' ? 'My booking requests' : 'Booking management' }}</h3>
-            <p>Review bookings connected to your permitted properties.</p>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Reference</th>
-                <th>Property / Room</th>
-                <th>Move-in</th>
-                <th>Monthly rate</th>
-                <th>Status</th>
-                @if (user.role !== 'tenant') {
-                  <th>Action</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (booking of pendingBookings(); track booking.id) {
-                <tr>
-                  <td>
-                    <strong>{{ booking.booking_reference }}</strong>
-                  </td>
-                  <td>
-                    {{ booking.boarding_house_name }} <small>Room {{ booking.room_number }}</small>
-                  </td>
-                  <td>{{ booking.move_in_date | date: 'mediumDate' }}</td>
-                  <td>{{ booking.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</td>
-                  <td>
-                    <span class="badge" [attr.data-status]="booking.status">{{
-                      booking.status | titlecase
-                    }}</span>
-                  </td>
-                  @if (user.role !== 'tenant') {
-                    <td>
-                      @if (booking.status === 'pending') {
-                        <button class="mini approve" (click)="bookingStatus(booking, 'confirmed')">
-                          Confirm</button
-                        ><button class="mini reject" (click)="bookingStatus(booking, 'rejected')">
-                          Reject
-                        </button>
-                      } @else {
-                        <span class="muted">No action</span>
-                      }
-                    </td>
-                  }
-                </tr>
-              } @empty {
-                <tr>
-                  <td [attr.colspan]="user.role === 'tenant' ? 5 : 6" class="empty">
-                    No bookings to display.
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </section>
+      } @else if (user.role === 'tenant') {
+        @defer (on immediate) {
+          <app-tenant-bookings [bookings]="bookings()" [leases]="leases()" [token]="token" (changed)="load()" (messageRequested)="messageTenant($event)" (browseRequested)="browseRequested.emit()" />
+        } @placeholder { <p role="status">Loading your bookings…</p> }
       }
     }
     @if (page() === 'visits' && user.role === 'tenant') {
@@ -1184,39 +1151,9 @@
     }
     @if (page() === 'leases') {
       @if (user.role === 'owner') {
-        <section class="content-card owner-leases-card">
-          <div class="card-heading"><div><h3>Leases</h3><p>Select a record to view details, payments, or end a lease. Leases are created when bookings are accepted.</p></div></div>
-          <app-responsive-filters title="Lease filters" [summary]="filterSummary('leases')" [searchable]="true" (resetRequested)="resetFilters('leases')">
-            <div class="lease-filter-bar">
-              <label>Search<input type="search" [(ngModel)]="leaseSearchQuery" placeholder="Search tenant, room, or booking reference..." /></label>
-              <label>Filter by status<select [(ngModel)]="leaseStatusFilter"><option value="all">All statuses</option><option value="active">Active</option><option value="ended">Ended</option><option value="cancelled">Cancelled</option></select></label>
-              <label>Filter by property<select [(ngModel)]="leasePropertyFilter"><option value="all">All properties</option>@for (property of properties(); track property.id) { <option [value]="property.name">{{ property.name }}</option> }</select></label>
-              <label>Start date from<input type="date" [(ngModel)]="leaseStartDate" [max]="leaseEndDate" /></label><label>Start date to<input type="date" [(ngModel)]="leaseEndDate" [min]="leaseStartDate" /></label>
-            </div>
-          </app-responsive-filters>
-          <div class="table-wrap owner-leases-table">
-            <table class="owner-lease-desktop-table"><thead><tr><th>Tenant</th><th>Property / room</th><th>Start / end</th><th>Monthly rate</th><th>Status</th><th>Actions</th></tr></thead>
-              <tbody>@for (lease of filteredOwnerLeases(); track lease.id) {
-                <tr class="lease-record" tabindex="0" [attr.aria-label]="'View lease ' + lease.id + ' for ' + (lease.tenant_name || 'Tenant')" (click)="viewLease(lease, $event)" (keydown)="onLeaseKeydown($event, lease)">
-                  <td><strong class="tenant-name">{{ lease.tenant_name || 'Tenant' }}</strong><small>{{ lease.tenant_email }}</small></td>
-                  <td><strong>{{ lease.boarding_house_name }}</strong><small>{{ lease.room_number }}</small></td>
-                  <td>{{ lease.start_date | date:'mediumDate' }}<small>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</small></td>
-                  <td>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }}</td><td><span class="badge" [attr.data-status]="lease.status">{{ lease.status | titlecase }}</span></td>
-                  <td><button class="mini lease-view-button" type="button" (click)="$event.stopPropagation(); viewLease(lease, $event)">View lease</button></td>
-                </tr>
-              } @empty { <tr><td colspan="6" class="empty">No leases match these filters.</td></tr> }</tbody>
-            </table>
-            <div class="owner-lease-mobile-cards">
-              @for (lease of filteredOwnerLeases(); track lease.id) {
-                <article class="lease-mobile-card lease-record" tabindex="0" [attr.aria-label]="'View lease ' + lease.id + ' for ' + (lease.tenant_name || 'Tenant')" (click)="viewLease(lease, $event)" (keydown)="onLeaseKeydown($event, lease)">
-                  <header><strong>Lease #{{ lease.id }}</strong><span class="badge" [attr.data-status]="lease.status">{{ lease.status | titlecase }}</span></header>
-                  <div><strong>{{ lease.tenant_name || 'Tenant' }}</strong><small>{{ lease.tenant_email }}</small><p>{{ lease.boarding_house_name }} &middot; {{ lease.room_number }}</p></div>
-                  <footer><span>Start: {{ lease.start_date | date:'mediumDate' }}<small>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }} / month</small></span><button class="mini lease-view-button" type="button" (click)="$event.stopPropagation(); viewLease(lease, $event)">View lease</button></footer>
-                </article>
-              } @empty { <p class="empty">No leases match these filters.</p> }
-            </div>
-          </div>
-        </section>
+        @defer (on immediate) {
+          <app-owner-leases [leases]="leases()" [rooms]="rooms()" [properties]="properties()" [token]="token" (recordSelected)="viewLease($event.lease, $event.event)" (deleteRequested)="requestLeaseDelete($event.lease, $event.event)" (created)="load()" />
+        } @placeholder { <section class="content-card"><p role="status">Loading leases…</p></section> }
       } @else {
         <section class="content-card"><div class="card-heading"><div><h3>My leases</h3><p>Leases created automatically when a booking is accepted.</p></div></div><div class="table-wrap"><table><thead><tr><th>Property</th><th>Room</th><th>Start</th><th>Monthly rate</th><th>Status</th></tr></thead><tbody>@for (lease of leases(); track lease.id) { <tr><td>{{ lease.boarding_house_name }}</td><td>{{ lease.room_number }}</td><td>{{ lease.start_date | date:'mediumDate' }}</td><td>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }}</td><td><span class="badge" [attr.data-status]="lease.status">{{ lease.status | titlecase }}</span></td></tr> } @empty { <tr><td colspan="5" class="empty">No leases yet.</td></tr> }</tbody></table></div></section>
       }

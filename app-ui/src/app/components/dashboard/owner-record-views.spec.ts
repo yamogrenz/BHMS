@@ -19,6 +19,7 @@ describe('Owner inventory view controls',() => {
     TestBed.configureTestingModule({ imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{ queryParamMap:params } },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
   });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); for (const section of ['properties','rooms']) { localStorage.removeItem(key(section)); localStorage.removeItem(key(section,43)); } vi.restoreAllMocks(); });
+  beforeEach(async () => { await TestBed.compileComponents(); });
   const create = () => {
     const fixture = TestBed.createComponent(DashboardComponent); fixture.componentRef.setInput('user',owner); fixture.detectChanges(); fixture.componentInstance.properties.set([property]); fixture.componentInstance.rooms.set([room]); fixture.detectChanges(); return fixture;
   };

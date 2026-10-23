@@ -10,10 +10,39 @@ const {
 } = require('../helpers');
 const router = express.Router();
 const ref = () => `BK-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+const { positiveId } = require('../payments/payment-fields');
+
+async function cancelTenantBooking(req, res) {
+  if (req.user.role !== 'tenant') return res.status(403).json({ message: 'Only the booking tenant can cancel a request.' });
+  if (!positiveId(req.params.id) || req.body?.confirmCancellation !== true)
+    return res.status(400).json({ message: 'Review and confirm cancellation of this booking request.' });
+  let client;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    const booking = (await client.query('SELECT b.* FROM bookings b WHERE b.id=$1 AND b.tenant_id=$2 FOR UPDATE OF b', [Number(req.params.id), req.user.sub])).rows[0];
+    const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
+    if (!booking) return await reject(404, 'Booking request not found in your account.');
+    if (booking.status !== 'pending') return await reject(409, 'Only pending requests can be cancelled. This booking has changed; refresh and contact the property owner.');
+    const linked = (await client.query(`SELECT EXISTS(SELECT 1 FROM leases WHERE booking_id=$1)
+      OR EXISTS(SELECT 1 FROM payments WHERE booking_id=$1 AND payment_status IN ('paid','pending')) AS protected`, [booking.id])).rows[0];
+    if (linked?.protected) return await reject(409, 'This request has a lease or payment to resolve. Contact the property owner before cancelling.');
+    const result = await client.query("UPDATE bookings SET status='cancelled' WHERE id=$1 AND tenant_id=$2 AND status='pending' RETURNING *", [booking.id, req.user.sub]);
+    if (result.rowCount !== 1) return await reject(409, 'This request changed before cancellation. Refresh and try again.');
+    await client.query('COMMIT');
+    res.json(result.rows[0]);
+  } catch {
+    if (client) await client.query('ROLLBACK');
+    res.status(500).json({ message: 'Could not cancel the request. No changes were saved.' });
+  } finally { client?.release(); }
+}
+router.post('/:id/cancel', authenticateToken, cancelTenantBooking);
 
 router.get('/', authenticateToken, async (req, res) => {
   try {
-    let query = `SELECT b.*,r.room_number,bh.name AS boarding_house_name,COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,u.email AS tenant_email,u.phone_number AS tenant_phone FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN users u ON u.id=b.tenant_id`;
+    let query = `SELECT b.*,r.room_number,r.room_type,bh.name AS boarding_house_name,bh.owner_id,
+      (SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS room_thumbnail,
+      COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,u.email AS tenant_email,u.phone_number AS tenant_phone FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN users u ON u.id=b.tenant_id`;
     let values = [];
     if (!isAdmin(req.user)) {
       query += ' WHERE b.tenant_id=$1 OR bh.owner_id=$1';
@@ -89,6 +118,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
   }
 });
 router.put('/:id', authenticateToken, async (req, res) => {
+  if (req.user.role === 'tenant' && req.body?.status === 'cancelled') return cancelTenantBooking(req, res);
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ message: 'Invalid booking id.' });
   try {
@@ -103,7 +133,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     if (tenant && b.status && !['cancelled'].includes(b.status))
       return res.status(403).json({ message: 'Tenants can only cancel their booking.' });
     const r = await db.query(
-      `UPDATE bookings SET move_in_date=COALESCE($1,move_in_date),move_out_date=COALESCE($2,move_out_date),number_of_occupants=COALESCE($3,number_of_occupants),notes=COALESCE($4,notes),status=COALESCE($5,status) WHERE id=$6 RETURNING *`,
+      `UPDATE bookings SET move_in_date=COALESCE($1,move_in_date),move_out_date=COALESCE($2,move_out_date),number_of_occupants=COALESCE($3,number_of_occupants),notes=COALESCE($4,notes),status=COALESCE($5,status) WHERE id=$6 ${['confirmed','rejected'].includes(status) ? "AND status='pending'" : ''} RETURNING *`,
       [
         tenant ? b.moveInDate : null,
         tenant ? b.moveOutDate : null,
@@ -113,6 +143,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
         id,
       ],
     );
+    if (!r.rowCount) return res.status(409).json({ message: 'This booking changed before the action was saved. Refresh the record before continuing.' });
     if (status === 'confirmed') {
       await db.query(
         `INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate) SELECT b.id,b.tenant_id,bh.owner_id,b.room_id,b.move_in_date,b.move_out_date,b.monthly_rate FROM bookings b JOIN rooms rm ON rm.id=b.room_id JOIN boarding_houses bh ON bh.id=rm.boarding_house_id WHERE b.id=$1 ON CONFLICT (booking_id) DO NOTHING`,

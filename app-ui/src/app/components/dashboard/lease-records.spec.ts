@@ -28,6 +28,93 @@ describe('Owner lease records and actions', () => {
     dashboard.viewLease(lease); expect(dashboard.selectedLease()).toEqual(lease); expect(http.match(() => true)).toHaveLength(0);
     dashboard.closeLeaseDetails(); expect(dashboard.selectedLease()).toBeNull();
   });
+  it('allows editing active and ended owner leases, with safe cancellation and no write on open', () => {
+    expect(dashboard.canEditLease(lease)).toBe(true); expect(dashboard.canEditLease({ ...lease, status: 'ended' })).toBe(true); expect(dashboard.canEditLease({ ...lease, status: 'cancelled' })).toBe(false);
+    dashboard.viewLease(lease); dashboard.requestLeaseEdit(); expect(dashboard.editingLease()).toBe(true); dashboard.onNavigationEscape(); expect(dashboard.editingLease()).toBe(false); expect(dashboard.selectedLease()).toEqual(lease);
+    dashboard.user = { ...dashboard.user, role: 'tenant' }; expect(dashboard.canEditLease(lease)).toBe(false); expect(http.match(() => true)).toHaveLength(0);
+  });
+  it('blocks dismissal while saving edits and refreshes the changed lease without touching payments', () => {
+    const history = dashboard.payments(); dashboard.viewLease(lease); dashboard.requestLeaseEdit(); dashboard.onLeaseEditBusy(true);
+    dashboard.closeLeaseDetails(); dashboard.cancelLeaseEdit(); dashboard.onNavigationEscape(); expect(dashboard.editingLease()).toBe(true); expect(dashboard.selectedLease()).toEqual(lease);
+    dashboard.onLeaseEditBusy(false); dashboard.onLeaseEdited({ ...lease, monthly_rate: 1800 });
+    expect(dashboard.editingLease()).toBe(false); expect(dashboard.selectedLease()?.monthly_rate).toBe(1800); expect(dashboard.leases()[0].monthly_rate).toBe(1800); expect(dashboard.payments()).toEqual(history); expect(dashboard.dashboardAlerts()).toEqual([]); flushRefresh();
+  });
+  it('ignores pre-edit polling data and clears the editor on an authenticated session change', () => {
+    dashboard.viewLease(lease); dashboard.requestLeaseEdit(); dashboard.load(); const stale = http.match(req => req.method === 'GET');
+    dashboard.onLeaseEditBusy(true); dashboard.onLeaseEditBusy(false); dashboard.onLeaseEdited({ ...lease, monthly_rate: 1800 });
+    for (const request of stale) request.flush(request.request.url.endsWith('/leases') ? [lease] : []);
+    expect(dashboard.leases()[0].monthly_rate).toBe(1800); flushRefresh();
+    dashboard.requestLeaseEdit(); dashboard.onLeaseEditBusy(true); dashboard.token = 'new-token'; dashboard.ngOnChanges({ token: new SimpleChange('owner-token', 'new-token', false) });
+    expect(dashboard.editingLease()).toBe(false); expect(dashboard.savingLease()).toBe(false); expect(dashboard.selectedLease()).toBeNull(); flushRefresh();
+  });
+  it('offers deletion only for ended leases owned by an owner role', () => {
+    expect(dashboard.canDeleteLease(lease)).toBe(false); expect(dashboard.canDeleteLease({ ...lease, status: 'cancelled' })).toBe(false);
+    expect(dashboard.canDeleteLease({ ...lease, status: 'ended' })).toBe(true);
+    dashboard.user = { ...dashboard.user, role: 'tenant' }; expect(dashboard.canDeleteLease({ ...lease, status: 'ended' })).toBe(false);
+  });
+  it('offers reactivation only for ended owner leases and lets Escape cancel safely', () => {
+    expect(dashboard.canReactivateLease(lease)).toBe(false); expect(dashboard.canReactivateLease({ ...lease, status: 'cancelled' })).toBe(false);
+    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseReactivate(); expect(dashboard.confirmingLeaseReactivate()).toBe(true);
+    dashboard.onNavigationEscape(); expect(dashboard.confirmingLeaseReactivate()).toBe(false); expect(dashboard.selectedLease()?.status).toBe('ended');
+    dashboard.user = { ...dashboard.user, role: 'tenant' }; expect(dashboard.canReactivateLease({ ...lease, status: 'ended' })).toBe(false);
+    expect(http.match(() => true)).toHaveLength(0);
+  });
+  it('blocks dismissal while restoring and refreshes the lease and booking without owner alerts or payment changes', () => {
+    const ended = { ...lease, status: 'ended', booking_status: 'completed' }, payments = dashboard.payments();
+    dashboard.leases.set([ended]); dashboard.viewLease(ended); dashboard.requestLeaseReactivate(); dashboard.onLeaseReactivateBusy(true); dashboard.closeLeaseDetails(); dashboard.cancelLeaseReactivate();
+    expect(dashboard.confirmingLeaseReactivate()).toBe(true); expect(dashboard.selectedLease()).not.toBeNull();
+    dashboard.onLeaseReactivateBusy(false); dashboard.onLeaseReactivated({ ...lease, end_date: null });
+    expect(dashboard.selectedLease()?.status).toBe('active'); expect(dashboard.leases()[0].status).toBe('active'); expect(dashboard.confirmingLeaseReactivate()).toBe(false);
+    expect(dashboard.payments()).toEqual(payments); expect(dashboard.dashboardAlerts()).toEqual([]); flushRefresh();
+  });
+  it('ignores polling data from before a reactivation and closes stale confirmation if another session restores it', () => {
+    const ended = { ...lease, status: 'ended' }; dashboard.leases.set([ended]); dashboard.viewLease(ended); dashboard.requestLeaseReactivate(); dashboard.load(); const stale = http.match(req => req.method === 'GET');
+    dashboard.onLeaseReactivateBusy(true); dashboard.onLeaseReactivateBusy(false); dashboard.onLeaseReactivated(lease);
+    for (const request of stale) request.flush(request.request.url.endsWith('/leases') ? [ended] : []);
+    expect(dashboard.leases()[0].status).toBe('active'); flushRefresh();
+    dashboard.viewLease(ended); dashboard.requestLeaseReactivate(); dashboard.load();
+    for (const request of http.match(req => req.method === 'GET')) request.flush(request.request.url.endsWith('/leases') ? [lease] : []);
+    expect(dashboard.confirmingLeaseReactivate()).toBe(false);
+  });
+  it('requires deletion confirmation and lets Escape cancel without closing details', () => {
+    const ended = { ...lease, status: 'ended', booking_status: 'completed' }; dashboard.viewLease(ended);
+    dashboard.confirmLeaseDelete(); expect(http.match(() => true)).toHaveLength(0);
+    dashboard.requestLeaseDelete(); expect(dashboard.confirmingLeaseDelete()).toBe(true);
+    dashboard.onNavigationEscape(); expect(dashboard.confirmingLeaseDelete()).toBe(false); expect(dashboard.selectedLease()).toEqual(ended);
+    expect(http.match(() => true)).toHaveLength(0);
+  });
+  it('deletes once, retains booking and payment history, and creates no owner notification', () => {
+    const ended = { ...lease, status: 'ended', booking_status: 'completed' }; dashboard.leases.set([ended]);
+    const paymentHistory = dashboard.payments(); dashboard.viewLease(ended); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete(); dashboard.confirmLeaseDelete(); dashboard.closeLeaseDetails();
+    expect(dashboard.deletingLease()).toBe(true); expect(dashboard.selectedLease()).not.toBeNull();
+    const request = http.expectOne(req => req.method === 'DELETE'); expect(request.request.url).toContain('/leases/1');
+    expect(request.request.body).toEqual({ confirmDeletion: true }); expect(request.request.headers.get('Authorization')).toBe('Bearer owner-token');
+    request.flush({ deletedId: 1 }); expect(dashboard.leases()).toEqual([]); expect(dashboard.selectedLease()).toBeNull();
+    expect(dashboard.payments()).toEqual(paymentHistory); expect(dashboard.deletingLease()).toBe(false); expect(dashboard.dashboardAlerts()).toEqual([]); flushRefresh();
+  });
+  it('keeps deletion errors in the confirmation card for correction and retry', () => {
+    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete();
+    http.expectOne(req => req.method === 'DELETE').flush({ message: 'Could not save deletion.' }, { status: 500, statusText: 'Error' });
+    expect(dashboard.confirmingLeaseDelete()).toBe(true); expect(dashboard.deletingLease()).toBe(false); expect(dashboard.leaseActionError()).toContain('Could not save');
+    dashboard.confirmLeaseDelete(); http.expectOne(req => req.method === 'DELETE').flush({ deletedId: 1 }); flushRefresh();
+  });
+  it('does not resurrect a deleted lease from stale polling data', () => {
+    const ended = { ...lease, status: 'ended' }; dashboard.leases.set([ended]); dashboard.load(); const stale = http.match(req => req.method === 'GET');
+    dashboard.viewLease(ended); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete(); http.expectOne(req => req.method === 'DELETE').flush({ deletedId: 1 });
+    for (const request of stale) request.flush(request.request.url.endsWith('/leases') ? [ended] : []);
+    expect(dashboard.leases()).toEqual([]); flushRefresh();
+  });
+  it('refreshes a lease that changed to active and removes the stale delete confirmation', () => {
+    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete();
+    http.expectOne(req => req.method === 'DELETE').flush({ message: 'Only ended leases can be deleted.' }, { status: 409, statusText: 'Conflict' });
+    for (const request of http.match(req => req.method === 'GET')) request.flush(request.request.url.endsWith('/leases') ? [lease] : []);
+    expect(dashboard.confirmingLeaseDelete()).toBe(false); expect(dashboard.selectedLease()?.status).toBe('active'); expect(dashboard.leaseActionError()).toContain('Only ended');
+  });
+  it('ignores a late delete response after an authenticated session change', () => {
+    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete(); const request = http.expectOne(req => req.method === 'DELETE');
+    dashboard.token = 'new-token'; dashboard.ngOnChanges({ token: new SimpleChange('owner-token', 'new-token', false) }); request.flush({ deletedId: 1 });
+    expect(dashboard.deletingLease()).toBe(false); expect(dashboard.selectedLease()).toBeNull(); expect(dashboard.leases()).toHaveLength(1); flushRefresh();
+  });
   it('searches actual tenant email, phone and booking reference', () => {
     for (const query of ['MARIA@EXAMPLE.COM', '0917123', 'BK-11']) { dashboard.leaseSearchQuery = query; expect(dashboard.filteredOwnerLeases()).toEqual([lease]); }
     dashboard.leaseSearchQuery = 'Other tenant'; expect(dashboard.filteredOwnerLeases()).toEqual([]);

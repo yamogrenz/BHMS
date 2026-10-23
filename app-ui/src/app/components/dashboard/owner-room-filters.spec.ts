@@ -21,6 +21,7 @@ describe('Owner room filters integration', () => {
       { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
     ] });
   });
+  beforeEach(async () => { await TestBed.compileComponents(); });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); });
   const create = () => {
     const fixture = TestBed.createComponent(DashboardComponent); fixture.componentRef.setInput('user', owner); fixture.detectChanges();

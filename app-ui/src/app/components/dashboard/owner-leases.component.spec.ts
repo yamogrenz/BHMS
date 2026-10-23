@@ -1,0 +1,126 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { OwnerLeasesComponent } from './owner-leases.component';
+
+describe('Owner leases list and manual creation', () => {
+  let fixture: ComponentFixture<OwnerLeasesComponent>;
+  let component: OwnerLeasesComponent;
+  let http: HttpTestingController;
+  const lease = { id: 1, tenant_name: 'Maria Santos', tenant_email: 'maria@example.com', room_number: '101', room_type: 'bedspace', boarding_house_name: 'Sunset House', start_date: '2026-10-10', monthly_rate: 1500, status: 'active', due_day: 10, current_payment_status: 'paid', billing_month: '2026-10', booking_reference: 'BK-1' };
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ imports: [OwnerLeasesComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    fixture = TestBed.createComponent(OwnerLeasesComponent); component = fixture.componentInstance;
+    fixture.componentRef.setInput('leases', [lease]); fixture.componentRef.setInput('token', 'owner-token');
+    fixture.componentRef.setInput('properties', [{ id: 1, name: 'Sunset House', status: 'approved', rules: 'No smoking.' }, { id: 2, name: 'Pending House', status: 'pending' }]);
+    fixture.componentRef.setInput('rooms', [{ id: 3, room_number: '101', room_type: 'bedspace', boarding_house_id: 1, boarding_house_name: 'Sunset House', capacity: 5, monthly_rate: 1500, status: 'available' }, { id: 4, room_number: '102', boarding_house_id: 2, capacity: 1, monthly_rate: 2000, status: 'available' }, { id: 5, room_number: '103', boarding_house_id: 1, capacity: 1, monthly_rate: 2000, status: 'maintenance' }]);
+    http = TestBed.inject(HttpTestingController); await fixture.whenStable();
+  });
+  afterEach(() => http.verify());
+  function fill(): void {
+    component.tenantEmail = ' maria@example.com '; component.roomId = '3'; component.selectRoom();
+    component.startDate = '2026-10-10'; component.termsConfirmed = true;
+  }
+  it('emphasizes the room, tenant, payment schedule and real current-month status', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.card-heading .dashboard-add-button')?.textContent).toContain('Add lease');
+    const cells = root.querySelectorAll('tbody tr:first-child td');
+    expect(cells[0].querySelector('strong')?.textContent).toBe('Maria Santos');
+    expect(cells[1].querySelector('strong')?.textContent).toBe('Bedspace 101');
+    expect(cells[1].querySelector('small')?.textContent).toBe('Sunset House');
+    expect(cells[3].classList.contains('lease-amount')).toBe(true);
+    expect(cells[4].textContent).toContain('Every 10th');
+    expect(cells[5].querySelector('[data-state="paid"]')?.textContent).toBe('Paid');
+    expect(cells[6].querySelector('[data-state="active"]')?.textContent).toBe('Active');
+    expect(cells[7].querySelector('button')?.textContent).toBe('View Details');
+    expect(component.dueLabel(21)).toBe('Every 21st'); expect(component.dueLabel(11)).toBe('Every 11th');
+    expect(component.roomName({ room_number: 'Room 101' })).toBe('Room 101');
+    expect(component.paymentLabel({ ...lease, current_payment_status: undefined })).toBe('Not available');
+  });
+  it('filters by tenant, room, reference, property and status, with reset', () => {
+    for (const query of ['MARIA', '101', 'BK-1']) { component.search.set(query); expect(component.filtered()).toHaveLength(1); }
+    component.property.set('Other'); expect(component.filtered()).toHaveLength(0); component.reset();
+    component.status.set('ended'); expect(component.filtered()).toHaveLength(0); component.reset();
+    component.roomFilter.set('id:unknown'); expect(component.filtered()).toHaveLength(0); component.reset(); expect(component.filtered()).toHaveLength(1);
+  });
+  it('replaces both date fields with a room dropdown populated from lease records', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.lease-filter-bar input[type="date"]')).toBeNull();
+    const select = root.querySelector<HTMLSelectElement>('[name="lease-room-filter"]')!;
+    expect(select.options[0].text).toBe('All rooms');
+    expect([...select.options].map(option => option.text)).toContain('Bedspace 101 · Sunset House');
+  });
+  it('keeps same-named rooms in different properties separate and deduplicates repeated leases', () => {
+    fixture.componentRef.setInput('leases', [{ ...lease, room_id: 3 }, { ...lease, id: 2, room_id: 4, boarding_house_name: 'Second House' }, { ...lease, id: 3, room_id: 3, status: 'ended' }]);
+    expect(component.roomOptions()).toHaveLength(2);
+    component.roomFilter.set('id:3'); expect(component.filtered().map(record => record.id)).toEqual([1, 3]);
+    component.status.set('active'); expect(component.filtered().map(record => record.id)).toEqual([1]);
+    expect(component.summary()).toContain('Bedspace 101 · Sunset House');
+    component.setProperty('Second House'); expect(component.roomFilter()).toBe('all'); expect(component.roomOptions()).toHaveLength(1);
+    expect(component.filtered().map(record => record.id)).toEqual([2]);
+    component.roomFilter.set('id:4'); component.setProperty('all'); expect(component.roomFilter()).toBe('id:4');
+    component.reset(); expect(component.roomFilter()).toBe('all'); expect(component.filtered()).toHaveLength(3);
+  });
+  it('supports historical room records without IDs and sorts room names naturally', () => {
+    fixture.componentRef.setInput('leases', [{ ...lease, room_type: 'single', room_number: '10' }, { ...lease, id: 2, room_type: 'single', room_number: '2' }, { ...lease, id: 3, room_type: 'single', room_number: '2', boarding_house_name: 'Second House' }]);
+    expect(component.roomOptions().map(option => option.label)).toEqual(['Room 2 · Second House', 'Room 2 · Sunset House', 'Room 10 · Sunset House']);
+    component.roomFilter.set(component.roomKey(component.leases()[1])); expect(component.filtered().map(record => record.id)).toEqual([2]);
+  });
+  it('applies the room dropdown through the rendered form control', async () => {
+    fixture.componentRef.setInput('leases', [{ ...lease, room_id: 3 }, { ...lease, id: 2, room_id: 4, room_number: '102' }]); await fixture.whenStable();
+    const select = fixture.nativeElement.querySelector('[name="lease-room-filter"]') as HTMLSelectElement;
+    select.value = 'id:4'; select.dispatchEvent(new Event('change', { bubbles: true })); await fixture.whenStable();
+    expect(component.filtered().map(record => record.id)).toEqual([2]);
+    expect(fixture.nativeElement.querySelectorAll('tbody .lease-record')).toHaveLength(1);
+  });
+  it('preserves record click, keyboard and button details actions without duplicate events', () => {
+    const selected = vi.fn(); component.recordSelected.subscribe(selected);
+    const button = fixture.nativeElement.querySelector('.lease-view-button') as HTMLButtonElement; button.click(); expect(selected).toHaveBeenCalledTimes(1);
+    const row = fixture.nativeElement.querySelector('tr.lease-record') as HTMLElement;
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); expect(selected).toHaveBeenCalledTimes(2);
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); expect(selected).toHaveBeenCalledTimes(2);
+  });
+  it('limits room options to available rooms in the owner’s approved properties', () => {
+    expect(component.availableRooms().map(room => room.id)).toEqual([3]); fill();
+    expect(component.monthlyRate).toBe(1500); expect(component.propertyRules()).toBe('No smoking.');
+  });
+  it('shows delete actions only on ended records and emits a confirmation request without opening details twice', async () => {
+    const deleted = vi.fn(), selected = vi.fn(); component.deleteRequested.subscribe(deleted); component.recordSelected.subscribe(selected);
+    expect(fixture.nativeElement.querySelector('.lease-delete-button')).toBeNull();
+    fixture.componentRef.setInput('leases', [{ ...lease, status: 'ended' }]); await fixture.whenStable();
+    const buttons = fixture.nativeElement.querySelectorAll('.lease-delete-button'); expect(buttons.length).toBe(2);
+    const desktopView = fixture.nativeElement.querySelector('.owner-lease-desktop-table .lease-view-button') as HTMLButtonElement;
+    expect(desktopView.getAttribute('aria-label')).toBe('View details for lease 1'); expect(desktopView.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(buttons[0].getAttribute('title')).toBe('Delete ended lease'); expect(buttons[0].getAttribute('aria-label')).toBe('Delete ended lease 1');
+    buttons[0].click(); expect(deleted).toHaveBeenCalledTimes(1); expect(selected).not.toHaveBeenCalled();
+  });
+  it('creates one linked lease and requests a dashboard refresh, without fabricating payment', async () => {
+    const created = vi.fn(); component.created.subscribe(created);
+    (fixture.nativeElement.querySelector('.dashboard-add-button') as HTMLButtonElement).click(); await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).not.toBeNull(); fill();
+    component.save(); component.save(); component.closeEditor(); expect(component.editorOpen()).toBe(true);
+    const request = http.expectOne('http://localhost:5000/api/leases'); expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer owner-token');
+    expect(request.request.body).toEqual({ roomId: 3, tenantEmail: 'maria@example.com', startDate: '2026-10-10', endDate: null, monthlyRate: 1500, depositAmount: 0, numberOfOccupants: 1, notes: '', termsConfirmed: true });
+    request.flush(lease); expect(created).toHaveBeenCalledWith(lease); expect(component.editorOpen()).toBe(false); expect(component.success()).toContain('Lease added');
+  });
+  it('does not submit missing consent, invalid occupant counts, or non-increasing dates', () => {
+    fill(); component.termsConfirmed = false; component.save();
+    fill(); component.occupants = 6; component.save();
+    fill(); component.endDate = component.startDate; component.save();
+    expect(http.match(() => true)).toHaveLength(0); expect(component.error()).toContain('required fields');
+  });
+  it('retains the form and server conflict error for correction and safe retry', () => {
+    component.openEditor(new Event('click')); fill(); component.save();
+    http.expectOne('http://localhost:5000/api/leases').flush({ message: 'Room already has a lease.' }, { status: 409, statusText: 'Conflict' });
+    expect(component.error()).toBe('Room already has a lease.'); expect(component.saving()).toBe(false); expect(component.editorOpen()).toBe(true); expect(component.tenantEmail).toContain('maria');
+    component.save(); http.expectOne('http://localhost:5000/api/leases').flush(lease); expect(component.editorOpen()).toBe(false);
+  });
+  it('restores focus on cancel and ignores a late response after the session changes', async () => {
+    const trigger = fixture.nativeElement.querySelector('.dashboard-add-button') as HTMLButtonElement;
+    trigger.click(); await fixture.whenStable(); component.closeEditor(); await fixture.whenStable(); expect(document.activeElement).toBe(trigger);
+    trigger.click(); await fixture.whenStable(); fill(); const created = vi.fn(); component.created.subscribe(created); component.save();
+    const request = http.expectOne('http://localhost:5000/api/leases'); fixture.componentRef.setInput('token', 'another-session');
+    request.flush(lease); expect(created).not.toHaveBeenCalled(); expect(component.editorOpen()).toBe(false);
+  });
+});

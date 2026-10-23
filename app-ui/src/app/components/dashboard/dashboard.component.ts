@@ -27,11 +27,17 @@ import { MessagingService } from '../../services/messaging.service';
 import { ScrollableTableDirective } from './scrollable-table.directive';
 import { ResponsiveFiltersComponent } from './responsive-filters.component';
 import { RentPaymentRequest, RoomPaymentsComponent } from '../room-payments/room-payments.component';
-import { AdminOverviewComponent, OverviewDestination } from './admin-overview.component';
+import { AdminOverviewComponent } from './admin-overview.component';
+import type { OverviewDestination } from './admin-overview.component';
 import { OverviewSource, OverviewSources } from './admin-overview.data';
 import { RoomCapacityComponent } from './room-capacity.component';
 import { RoomInventoryFiltersComponent } from './room-inventory-filters.component';
 import { defaultRoomInventoryFilters, filterRoomInventory, RoomInventoryFilters } from './room-inventory-filters';
+import { OwnerLeasesComponent } from './owner-leases.component';
+import { LeaseRecord as Lease } from './lease-records';
+import { LeaseReactivateComponent } from './lease-reactivate.component';
+import { LeaseEditorComponent } from './lease-editor.component';
+import { TenantBookingsComponent } from './tenant-bookings.component';
 
 interface UserDeletionAccount extends User {
   linkedRecords:string[];
@@ -123,22 +129,11 @@ interface RentReminder {
   days_until_due: number; status:'unpaid' | 'pending' | 'partial'; can_pay:boolean; message:string;
   payment_id:number | null; payment_provider:string | null; has_unallocated_payments:boolean;
 }
-interface Lease {
-  id: number; booking_id?: number; tenant_id?: number; room_id?: number;
-  room_number: string; boarding_house_name: string; room_type?: string;
-  start_date: string; end_date?: string | null; monthly_rate: number; status: string;
-  tenant_name?: string; tenant_email?: string; tenant_phone?: string;
-  booking_reference?: string; booking_status?: string; created_at?: string;
-  address_line?: string; barangay?: string; municipality?: string; province?: string;
-  capacity?: number; number_of_occupants?: number; length_of_stay_months?: number;
-  primary_purpose?: string; house_rules_accepted?: boolean; deposit_amount?: number;
-  notes?: string; property_rules?: string;
-}
 interface VisitRequest { id:number; tenant_id?:number; room_number:string; room_type?:string; boarding_house_id?:number; boarding_house_name:string; tenant_name?:string; tenant_email?:string; owner_name?:string; owner_email?:string; status:string; created_at:string; preferred_visit_date?:string; preferred_visit_time?:string; message?:string; }
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent],
+  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: ['../../app.css', './visit-requests.css', './dashboard-header.css'],
   styles: [
@@ -158,8 +153,7 @@ interface VisitRequest { id:number; tenant_id?:number; room_number:string; room_
       .browse-portal:hover {
         background: #ccebe3;
       }
-      app-dashboard > .confirmed-bookings { display: none !important; }
-      :host > .confirmed-bookings { display: none; }
+      .main-content:has(> app-tenant-bookings) { display:flex; flex-direction:column; overflow:hidden; }
       .clickable{cursor:pointer;color:#176b65}.clickable:hover{text-decoration:underline}.details-overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:#102f37aa;padding:1rem}.details-modal{position:relative;width:min(560px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:2rem;box-shadow:0 25px 80px #0004}.details-modal h2{margin:.4rem 0 1rem}.details-modal p{color:#647278;line-height:1.6}.modal-close{position:absolute;right:1rem;top:.7rem;border:0;background:none;font-size:1.5rem}.photo-strip{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}.photo-strip img{width:110px;height:80px;object-fit:cover;border-radius:8px}
     `,
     `.account-review{width:min(760px,100%)}.document-thumbnail{cursor:zoom-in}.document-lightbox{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:2rem;background:#071d22e0}.document-lightbox img{max-width:min(1100px,96vw);max-height:90vh;object-fit:contain;border-radius:10px;box-shadow:0 20px 70px #000}.document-close{position:fixed;top:1rem;right:1.25rem;z-index:51;color:#fff;font-size:2rem}`,
@@ -283,6 +277,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly paymentLease = signal<Lease | null>(null);
   readonly confirmingLeaseEnd = signal(false);
   readonly endingLease = signal(false);
+  readonly deletingLease = signal(false);
+  readonly confirmingLeaseDelete = signal(false);
+  readonly reactivatingLease = signal(false);
+  readonly confirmingLeaseReactivate = signal(false);
+  readonly editingLease = signal(false);
+  readonly savingLease = signal(false);
+  readonly leaseBusy = computed(() => this.endingLease() || this.deletingLease() || this.reactivatingLease() || this.savingLease());
   readonly leaseActionError = signal('');
   leaseEndDateInput = '';
   private leaseDetailsTrigger?: HTMLElement;
@@ -435,6 +436,12 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.selectedLease.set(null);
       this.paymentLease.set(null);
       this.endingLease.set(false);
+      this.deletingLease.set(false);
+      this.confirmingLeaseDelete.set(false);
+      this.reactivatingLease.set(false);
+      this.confirmingLeaseReactivate.set(false);
+      this.editingLease.set(false);
+      this.savingLease.set(false);
       this.confirmingLeaseEnd.set(false);
       this.leaseActionError.set('');
       this.hasBookingSnapshot = false;
@@ -527,7 +534,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (this.ownerReview()) { this.cancelOwnerReview(); return; }
     if (this.userActions()) { this.closeUserActions(true); return; }
     if (this.selectedLease()) {
-      if (this.confirmingLeaseEnd()) this.cancelLeaseEnd();
+      if (this.editingLease()) this.cancelLeaseEdit();
+      else if (this.confirmingLeaseReactivate()) this.cancelLeaseReactivate();
+      else if (this.confirmingLeaseDelete()) this.cancelLeaseDelete();
+      else if (this.confirmingLeaseEnd()) this.cancelLeaseEnd();
       else this.closeLeaseDetails();
       return;
     }
@@ -853,10 +863,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   viewBooking(booking: Booking): void { this.selectedBooking.set(booking); }
   viewLease(lease: Lease, event?: Event): void {
-    if (this.user.role !== 'owner' || this.endingLease()) return;
+    if (this.user.role !== 'owner' || this.leaseBusy()) return;
     this.leaseDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.selectedLease.set(lease);
+    this.editingLease.set(false);
     this.confirmingLeaseEnd.set(false);
+    this.confirmingLeaseDelete.set(false);
+    this.confirmingLeaseReactivate.set(false);
     this.leaseActionError.set('');
     this.focusLeaseControl('.lease-details-close');
   }
@@ -866,10 +879,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.viewLease(lease, event);
   }
   closeLeaseDetails(): void {
-    if (this.endingLease()) return;
+    if (this.leaseBusy()) return;
     if (this.leaseUiTimer) clearTimeout(this.leaseUiTimer);
     this.selectedLease.set(null);
+    this.editingLease.set(false);
     this.confirmingLeaseEnd.set(false);
+    this.confirmingLeaseDelete.set(false);
+    this.confirmingLeaseReactivate.set(false);
     this.leaseActionError.set('');
     if (this.leaseDetailsTrigger?.isConnected) this.leaseDetailsTrigger.focus();
     this.leaseDetailsTrigger = undefined;
@@ -880,7 +896,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   @HostListener('document:keydown', ['$event'])
   trapLeaseFocus(event: KeyboardEvent): void {
-    if (event.key !== 'Tab' || !this.selectedLease()) return;
+    if (event.key !== 'Tab' || !this.selectedLease() || this.editingLease()) return;
     const card = document.querySelector('.lease-details-modal');
     const controls = [...(card?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]') ?? [])].filter(control => control.getClientRects().length);
     const first = controls[0], last = controls.at(-1);
@@ -895,7 +911,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     return this.leasePayments(lease).filter(payment => payment.payment_status === status && payment.gateway_livemode !== false).reduce((sum, payment) => sum + Number(payment.amount), 0);
   }
   viewLeasePayments(lease: Lease): void {
-    if (!lease.booking_id || this.endingLease()) return;
+    if (!lease.booking_id || this.leaseBusy()) return;
     this.resetFilters('payments');
     this.paymentLease.set(lease);
     this.go('payments');
@@ -906,21 +922,23 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   requestLeaseEnd(): void {
     const lease = this.selectedLease();
-    if (!lease || !this.canEndLease(lease) || this.endingLease()) return;
+    if (!lease || !this.canEndLease(lease) || this.leaseBusy()) return;
+    this.confirmingLeaseDelete.set(false);
+    this.confirmingLeaseReactivate.set(false);
     this.leaseEndDateInput = this.leaseToday();
     this.leaseActionError.set('');
     this.confirmingLeaseEnd.set(true);
     this.focusLeaseControl('.lease-end-cancel');
   }
   cancelLeaseEnd(): void {
-    if (this.endingLease()) return;
+    if (this.leaseBusy()) return;
     this.confirmingLeaseEnd.set(false);
     this.leaseActionError.set('');
     this.focusLeaseControl('.lease-end-trigger');
   }
   confirmLeaseEnd(): void {
     const lease = this.selectedLease();
-    if (!lease || !this.confirmingLeaseEnd() || !this.canEndLease(lease) || this.endingLease()) return;
+    if (!lease || !this.confirmingLeaseEnd() || !this.canEndLease(lease) || this.leaseBusy()) return;
     const date = this.leaseEndDateInput;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date < lease.start_date.slice(0, 10) || date > this.leaseToday()) {
       this.leaseActionError.set('Choose an end date between the lease start date and today.');
@@ -950,6 +968,107 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         this.leaseMutationVersion++;
         this.endingLease.set(false);
         this.leaseActionError.set(error.error?.message ?? 'Could not end the lease. Please try again.');
+        if (error.status === 409 || error.status === 404) this.load();
+      },
+    });
+  }
+  canDeleteLease(lease: Lease): boolean {
+    return this.user.role === 'owner' && lease.status === 'ended';
+  }
+  canEditLease(lease: Lease): boolean { return this.user.role === 'owner' && ['active', 'ended'].includes(lease.status); }
+  requestLeaseEdit(): void {
+    const lease = this.selectedLease();
+    if (!lease || !this.canEditLease(lease) || this.leaseBusy()) return;
+    this.confirmingLeaseEnd.set(false); this.confirmingLeaseDelete.set(false); this.confirmingLeaseReactivate.set(false);
+    this.editingLease.set(true);
+  }
+  cancelLeaseEdit(): void {
+    if (this.leaseBusy()) return;
+    this.editingLease.set(false); this.focusLeaseControl('.lease-edit-trigger');
+  }
+  onLeaseEditBusy(busy: boolean): void { this.leaseMutationVersion++; this.savingLease.set(busy); }
+  onLeaseEdited(lease: Lease): void {
+    if (!this.editingLease() || this.selectedLease()?.id !== Number(lease.id) || this.user.role !== 'owner') return;
+    const current = { ...this.selectedLease()!, ...lease, id: Number(lease.id) };
+    this.editingLease.set(false); this.selectedLease.set(current);
+    this.leases.update(records => records.map(record => record.id === current.id ? current : record));
+    this.showNotice('Lease changes saved. Existing payments were not changed.', false, 'leases');
+    this.focusLeaseControl('.lease-edit-trigger'); this.load();
+  }
+  canReactivateLease(lease: Lease): boolean {
+    return this.user.role === 'owner' && lease.status === 'ended';
+  }
+  requestLeaseReactivate(): void {
+    const lease = this.selectedLease();
+    if (!lease || !this.canReactivateLease(lease) || this.leaseBusy()) return;
+    this.confirmingLeaseDelete.set(false);
+    this.confirmingLeaseEnd.set(false);
+    this.leaseActionError.set('');
+    this.confirmingLeaseReactivate.set(true);
+  }
+  cancelLeaseReactivate(): void {
+    if (this.leaseBusy()) return;
+    this.confirmingLeaseReactivate.set(false);
+    this.focusLeaseControl('.lease-reactivate-trigger');
+  }
+  onLeaseReactivateBusy(busy: boolean): void {
+    this.leaseMutationVersion++;
+    this.reactivatingLease.set(busy);
+    if (busy) this.focusLeaseControl('.lease-details-modal');
+  }
+  onLeaseReactivated(lease: Lease): void {
+    if (!this.confirmingLeaseReactivate() || this.selectedLease()?.id !== Number(lease.id) || this.user.role !== 'owner') return;
+    this.confirmingLeaseReactivate.set(false);
+    const current = { ...this.selectedLease()!, ...lease, id: Number(lease.id) };
+    this.leases.update(records => records.map(record => record.id === current.id ? current : record));
+    this.selectedLease.set(current);
+    this.bookings.update(records => records.map(record => Number(record.id) === Number(lease.booking_id) ? { ...record, status: 'confirmed', move_out_date: lease.end_date || undefined } : record));
+    this.showNotice('Lease reactivated. Booking and payment history were kept. No payment was charged.', false, 'leases');
+    this.focusLeaseControl('.lease-details-close');
+    this.load();
+  }
+  requestLeaseDelete(lease = this.selectedLease(), event?: Event): void {
+    if (!lease || !this.canDeleteLease(lease) || this.leaseBusy()) return;
+    if (event || lease !== this.selectedLease()) this.viewLease(lease, event);
+    this.confirmingLeaseEnd.set(false);
+    this.confirmingLeaseReactivate.set(false);
+    this.confirmingLeaseDelete.set(true);
+    this.leaseActionError.set('');
+    this.focusLeaseControl('.lease-delete-cancel');
+  }
+  cancelLeaseDelete(): void {
+    if (this.leaseBusy()) return;
+    this.confirmingLeaseDelete.set(false);
+    this.leaseActionError.set('');
+    this.focusLeaseControl('.lease-delete-trigger');
+  }
+  confirmLeaseDelete(): void {
+    const lease = this.selectedLease();
+    if (!lease || !this.confirmingLeaseDelete() || !this.canDeleteLease(lease) || this.leaseBusy()) return;
+    const sessionToken = this.token;
+    const actionVersion = ++this.leaseMutationVersion;
+    this.deletingLease.set(true);
+    this.leaseActionError.set('');
+    this.focusLeaseControl('.lease-details-modal');
+    this.http.delete<{ deletedId: number }>(`${this.api}/leases/${lease.id}`, {
+      headers: this.headers(), body: { confirmDeletion: true },
+    }).subscribe({
+      next: () => {
+        if (sessionToken !== this.token || actionVersion !== this.leaseMutationVersion) return;
+        this.leaseMutationVersion++;
+        this.deletingLease.set(false);
+        this.leases.update(records => records.filter(record => record.id !== lease.id));
+        this.closeLeaseDetails();
+        this.focusLeaseControl('app-owner-leases .dashboard-add-button');
+        this.showNotice('Lease deleted. Booking and payment history were kept.', false, 'leases');
+        this.load();
+      },
+      error: error => {
+        if (sessionToken !== this.token || actionVersion !== this.leaseMutationVersion) return;
+        this.leaseMutationVersion++;
+        this.deletingLease.set(false);
+        this.leaseActionError.set(error.error?.message ?? 'Could not delete the lease. Please try again.');
+        this.focusLeaseControl('.lease-delete-cancel');
         if (error.status === 409 || error.status === 404) this.load();
       },
     });
@@ -1302,7 +1421,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
           .subscribe({
             next: (data) => {
               if (this.token !== sessionToken || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return;
-              const accepted = (key !== 'properties' || (adminPropertyVersion === this.adminPropertyMutationVersion && !this.savingAdminProperty())) && (key !== 'users' || (ownerVersion === this.ownerReviewVersion && !this.reviewingOwners() && !this.deletingUsers() && this.deactivatingUserId() === null)) && (key !== 'rentReminders' || reminderVersion === this.rentReminderLoadVersion) && (!['leases', 'bookings', 'rooms'].includes(key) || (leaseVersion === this.leaseMutationVersion && !this.endingLease()));
+              const accepted = (key !== 'properties' || (adminPropertyVersion === this.adminPropertyMutationVersion && !this.savingAdminProperty())) && (key !== 'users' || (ownerVersion === this.ownerReviewVersion && !this.reviewingOwners() && !this.deletingUsers() && this.deactivatingUserId() === null)) && (key !== 'rentReminders' || reminderVersion === this.rentReminderLoadVersion) && (!['leases', 'bookings', 'rooms'].includes(key) || (leaseVersion === this.leaseMutationVersion && !this.leaseBusy()));
               if (accepted && (!['properties','rooms'].includes(key) || (ownerPropertyDeleteVersion === this.ownerPropertyDeleteVersion && !this.deletingProperty()))) this.setData(key, data);
               finishOverviewSource(key,accepted ? 'ready' : 'skipped');
             },
@@ -2118,6 +2237,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.leases.set(leases);
       this.selectedLease.update(selected => selected ? leases.find(lease => lease.id === selected.id) ?? null : null);
       if (this.selectedLease()?.status !== 'active') this.confirmingLeaseEnd.set(false);
+      if (this.selectedLease()?.status !== 'ended') this.confirmingLeaseDelete.set(false);
+      if (this.selectedLease()?.status !== 'ended') this.confirmingLeaseReactivate.set(false);
     }
     if (key === 'properties') {
       this.properties.set(data as Property[]);
@@ -2156,7 +2277,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       return;
     }
 
-    const newBookings = bookings.filter((booking) => !this.bookingSnapshot.has(booking.id));
+    // LS references are owner-entered leases, not incoming tenant requests.
+    const newBookings = bookings.filter((booking) => !this.bookingSnapshot.has(booking.id) && !booking.booking_reference?.startsWith('LS-'));
     const changedBookings = bookings.filter(
       (booking) => this.bookingSnapshot.has(booking.id) && this.bookingSnapshot.get(booking.id) !== booking.status,
     );

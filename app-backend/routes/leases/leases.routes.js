@@ -1,7 +1,12 @@
 const express = require('express');
 const { authenticateToken } = require('../../auth');
 const { db, isAdmin } = require('../helpers');
+const { randomBytes } = require('node:crypto');
+const { cents, positiveId } = require('../payments/payment-fields');
+const { manilaToday } = require('../payments/rent-reminders');
+const { validDate, withBilling } = require('./lease-billing');
 const router = express.Router();
+const editVersion = "md5(jsonb_build_array(l.status,l.start_date,l.end_date,l.monthly_rate,b.deposit_amount,b.number_of_occupants,b.notes)::text)";
 // Date-only values must not shift a day when serialized in a different timezone.
 const leaseSelect = `SELECT l.*,to_char(l.start_date, 'YYYY-MM-DD') AS start_date,
   to_char(l.end_date, 'YYYY-MM-DD') AS end_date,r.room_number,r.room_type,r.capacity,r.boarding_house_id,
@@ -10,7 +15,16 @@ const leaseSelect = `SELECT l.*,to_char(l.start_date, 'YYYY-MM-DD') AS start_dat
   COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,
   u.email AS tenant_email,u.phone_number AS tenant_phone,
   b.booking_reference,b.status AS booking_status,b.number_of_occupants,
-  b.length_of_stay_months,b.primary_purpose,b.house_rules_accepted,b.deposit_amount,b.notes
+  b.length_of_stay_months,b.primary_purpose,b.house_rules_accepted,b.deposit_amount,b.notes,
+  ${editVersion} AS edit_version,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('rent_month',to_char(p.rent_month,'YYYY-MM'),
+    'amount',p.amount,'payment_status',p.payment_status,'gateway_livemode',p.gateway_livemode))
+    FROM payments p WHERE p.booking_id=l.booking_id AND p.payment_for='rent'
+    AND p.gateway_livemode IS DISTINCT FROM FALSE
+    AND p.rent_month=date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')::date),'[]'::jsonb) AS rent_payments,
+  EXISTS(SELECT 1 FROM payments p WHERE p.booking_id=l.booking_id AND p.payment_for='rent'
+    AND p.rent_month IS NULL AND p.payment_status IN ('paid','pending')
+    AND p.gateway_livemode IS DISTINCT FROM FALSE) AS has_unallocated_payments
   FROM leases l JOIN rooms r ON r.id=l.room_id
   JOIN boarding_houses bh ON bh.id=r.boarding_house_id
   JOIN users u ON u.id=l.tenant_id JOIN bookings b ON b.id=l.booking_id`;
@@ -20,13 +34,200 @@ router.get('/', authenticateToken, async (req, res) => {
     const scoped = isAdmin(req.user) ? '' : req.user.role === 'owner'
       ? ' WHERE bh.owner_id=$1' : ' WHERE l.tenant_id=$1';
     res.json((await db.query(`${leaseSelect}${scoped} ORDER BY l.created_at DESC`,
-      isAdmin(req.user) ? [] : [req.user.sub])).rows);
+      isAdmin(req.user) ? [] : [req.user.sub])).rows.map(lease => withBilling(lease)));
   } catch (error) {
     res.status(500).json({ message: 'Could not load leases.' });
   }
 });
 
-// End, rather than delete, a lease so booking and payment history remains intact.
+// Manual leases retain a linked booking so rent checkout, history and occupancy
+// use the same source of truth as leases created by accepting a booking.
+router.post('/', authenticateToken, async (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only owners can add a lease.' });
+  const { roomId, tenantEmail, startDate, endDate = null, monthlyRate, depositAmount = 0,
+    numberOfOccupants = 1, notes = '', termsConfirmed } = req.body || {};
+  if (!positiveId(roomId) || typeof tenantEmail !== 'string' || tenantEmail.trim().length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail.trim()))
+    return res.status(400).json({ message: 'Select a room and enter the registered tenant email.' });
+  if (!validDate(startDate) || (endDate !== null && (!validDate(endDate) || endDate <= startDate)))
+    return res.status(400).json({ message: 'Choose valid dates. The end date must be after the start date.' });
+  if (!Number.isSafeInteger(cents(monthlyRate)) || !Number.isSafeInteger(cents(depositAmount)) ||
+      !Number.isInteger(Number(numberOfOccupants)) || Number(numberOfOccupants) < 1 || Number(numberOfOccupants) > 32767 ||
+      typeof notes !== 'string' || notes.length > 3000 || termsConfirmed !== true)
+    return res.status(400).json({ message: 'Check the rent, deposit, occupant count and notes, and confirm the tenant agreement.' });
+  let client;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    const room = (await client.query(`SELECT r.*,bh.status AS property_status FROM rooms r
+      JOIN boarding_houses bh ON bh.id=r.boarding_house_id
+      WHERE r.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,bh`, [Number(roomId), req.user.sub])).rows[0];
+    const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
+    if (!room) return await reject(404, 'Room not found in your properties.');
+    if (room.property_status !== 'approved' || room.status !== 'available')
+      return await reject(409, 'Choose an available room in an approved property.');
+    if (Number(numberOfOccupants) > Number(room.capacity))
+      return await reject(400, `This room allows at most ${room.capacity} occupants.`);
+    const tenant = (await client.query(`SELECT id FROM users WHERE lower(email)=lower($1)
+      AND role='tenant' AND is_active=TRUE FOR SHARE`, [tenantEmail.trim()])).rows[0];
+    if (!tenant) return await reject(400, 'No active tenant account matches that email. Ask the tenant to register first.');
+    // Preserve the existing whole-room date-overlap policy used by booking requests.
+    const overlap = await client.query(`SELECT 1 FROM bookings WHERE room_id=$1
+      AND status IN ('pending','confirmed','checked_in') AND move_in_date < COALESCE($3::date,'infinity')
+      AND COALESCE(move_out_date,'infinity') > $2::date`, [Number(roomId), startDate, endDate]);
+    if (overlap.rowCount) return await reject(409, 'This room already has a booking or lease for those dates. Resolve the existing record first.');
+    // LS references identify owner-entered records, not incoming tenant requests.
+    const reference = `LS-${randomBytes(10).toString('hex').toUpperCase()}`;
+    const booking = (await client.query(`INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,
+      move_out_date,number_of_occupants,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,status,notes)
+      VALUES($1,$2,$3,$4,$5,$6,'other',TRUE,$7,$8,'confirmed',$9) RETURNING id`,
+    [reference, Number(roomId), tenant.id, startDate, endDate, Number(numberOfOccupants), monthlyRate, depositAmount, notes.trim()])).rows[0];
+    const created = (await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+    [booking.id, tenant.id, req.user.sub, Number(roomId), startDate, endDate, monthlyRate])).rows[0];
+    const record = (await client.query(`${leaseSelect} WHERE l.id=$1`, [created.id])).rows[0];
+    await client.query('COMMIT');
+    res.status(201).json(withBilling(record));
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    res.status(500).json({ message: 'Could not add the lease. No changes were saved.' });
+  } finally { client?.release(); }
+});
+
+// Keep the lease and booking terms synchronized; receipts and identity never change.
+router.put('/:id', authenticateToken, async (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only property owners can edit a lease.' });
+  if (!positiveId(req.params.id)) return res.status(400).json({ message: 'Invalid lease id.' });
+  const { confirmEdit, expectedVersion, monthlyRate, depositAmount, numberOfOccupants, endDate = null, notes = '' } = req.body || {};
+  if (confirmEdit !== true || typeof expectedVersion !== 'string' || !/^[a-f0-9]{32}$/.test(expectedVersion))
+    return res.status(400).json({ message: 'Review and confirm the edit. Refresh the lease if its version is missing.' });
+  if (!Number.isSafeInteger(cents(monthlyRate)) || !Number.isSafeInteger(cents(depositAmount)) ||
+      !Number.isInteger(Number(numberOfOccupants)) || Number(numberOfOccupants) < 1 || Number(numberOfOccupants) > 32767 ||
+      (endDate !== null && !validDate(endDate)) || typeof notes !== 'string' || notes.length > 3000)
+    return res.status(400).json({ message: 'Check the rent, deposit, occupant count, end date and notes.' });
+  let client;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    const lease = (await client.query(`SELECT l.*,${editVersion} AS edit_version,
+      to_char(l.start_date,'YYYY-MM-DD') AS start_day,to_char(l.end_date,'YYYY-MM-DD') AS end_day,
+      b.status AS booking_status,b.number_of_occupants,r.capacity
+      FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
+      JOIN bookings b ON b.id=l.booking_id WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh`, [Number(req.params.id), req.user.sub])).rows[0];
+    const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
+    if (!lease) return await reject(404, 'Lease not found in your properties.');
+    if (!['active', 'ended'].includes(lease.status) || lease.edit_version !== expectedVersion)
+      return await reject(409, 'This lease changed since you opened the editor. Close it and refresh before editing again.');
+    if ((lease.status === 'active' && !['confirmed', 'checked_in'].includes(lease.booking_status)) ||
+        (lease.status === 'ended' && lease.booking_status !== 'completed'))
+      return await reject(409, 'The linked booking does not match the lease status. Refresh before editing.');
+    if (lease.status === 'ended' && endDate !== lease.end_day)
+      return await reject(409, 'An ended lease’s actual end date cannot be changed here. Use Reactivate lease to resume tenancy.');
+    if (lease.status === 'active' && endDate !== null && (endDate <= manilaToday() || endDate <= lease.start_day))
+      return await reject(400, 'Choose a future end date after the start date, or use End lease to finish the tenancy.');
+    if (Number(numberOfOccupants) !== Number(lease.number_of_occupants) && Number(numberOfOccupants) > Number(lease.capacity))
+      return await reject(400, `The room allows at most ${lease.capacity} occupants.`);
+    if (lease.status === 'active' && (endDate !== lease.end_day || Number(numberOfOccupants) > Number(lease.number_of_occupants))) {
+      const overlap = await client.query(`SELECT 1 FROM bookings WHERE room_id=$1 AND id<>$2
+        AND status IN ('pending','confirmed','checked_in') AND move_in_date < COALESCE($4::date,'infinity')
+        AND COALESCE(move_out_date,'infinity') > $3::date`, [lease.room_id, lease.booking_id, lease.start_day, endDate]);
+      if (overlap.rowCount) return await reject(409, 'The edited dates conflict with another booking or lease. Resolve the conflict before saving.');
+    }
+    const updatedLease = await client.query('UPDATE leases SET monthly_rate=$2,end_date=$3::date WHERE id=$1 RETURNING id', [lease.id, monthlyRate, endDate]);
+    const updatedBooking = await client.query(`UPDATE bookings SET monthly_rate=$2,deposit_amount=$3,number_of_occupants=$4,notes=$5,
+      move_out_date=CASE WHEN $6::date IS NULL THEN NULL WHEN $6::date>move_in_date THEN $6::date ELSE move_out_date END
+      WHERE id=$1 RETURNING id`, [lease.booking_id, monthlyRate, depositAmount, Number(numberOfOccupants), notes.trim(), endDate]);
+    if (updatedLease.rowCount !== 1 || updatedBooking.rowCount !== 1) throw new Error('Lease edit was not confirmed.');
+    const updated = (await client.query(`${leaseSelect} WHERE l.id=$1`, [lease.id])).rows[0];
+    const result = withBilling(updated);
+    await client.query('COMMIT');
+    res.json(result);
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    res.status(500).json({ message: 'Could not save the lease. No changes were saved.' });
+  } finally { client?.release(); }
+});
+
+// Delete only an ended lease. Its completed booking and payments are retained.
+router.delete('/:id', authenticateToken, async (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only property owners can delete ended leases.' });
+  if (!positiveId(req.params.id)) return res.status(400).json({ message: 'Invalid lease id.' });
+  if (req.body?.confirmDeletion !== true) return res.status(400).json({ message: 'Confirm deletion before deleting this lease.' });
+  const id = Number(req.params.id);
+  let client;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    const lease = (await client.query(`SELECT l.id,l.status,b.status AS booking_status
+      FROM leases l JOIN rooms r ON r.id=l.room_id
+      JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN bookings b ON b.id=l.booking_id
+      WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh`, [id, req.user.sub])).rows[0];
+    if (!lease || lease.status !== 'ended' || lease.booking_status !== 'completed') {
+      await client.query('ROLLBACK');
+      return res.status(!lease ? 404 : 409).json({ message: !lease ? 'Lease not found in your properties.' :
+        'Only ended leases with a completed booking can be deleted. Refresh the record before continuing.' });
+    }
+    const removed = await client.query("DELETE FROM leases WHERE id=$1 AND status='ended' RETURNING id", [id]);
+    if (removed.rowCount !== 1) throw new Error('Lease deletion was not confirmed.');
+    await client.query('COMMIT');
+    res.json({ deletedId: id, message: 'Lease deleted. Booking and payment history were kept.' });
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    res.status(error.code === '23503' ? 409 : 500).json({ message: error.code === '23503'
+      ? 'This lease is linked to other records and cannot be deleted. Its history has been preserved.'
+      : 'Could not delete the lease. No changes were saved.' });
+  } finally { client?.release(); }
+});
+
+// Restore the same agreement and booking, preserving the rent anchor and payments.
+router.post('/:id/reactivate', authenticateToken, async (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only property owners can reactivate a lease.' });
+  if (!positiveId(req.params.id)) return res.status(400).json({ message: 'Invalid lease id.' });
+  if (req.body?.confirmReactivation !== true) return res.status(400).json({ message: 'Confirm reactivation before restoring this lease.' });
+  const id = Number(req.params.id), today = manilaToday(), endDate = req.body.endDate ?? null;
+  if (endDate !== null && (!validDate(endDate) || endDate <= today))
+    return res.status(400).json({ message: 'Choose a future end date or leave it blank for an open-ended lease.' });
+  let client;
+  try {
+    client = await db.connect();
+    await client.query('BEGIN');
+    const lease = (await client.query(`SELECT l.*,to_char(l.start_date,'YYYY-MM-DD') AS start_day,
+      to_char(b.move_in_date,'YYYY-MM-DD') AS booking_start_day,b.status AS booking_status,b.number_of_occupants,
+      r.status AS room_status,r.capacity,bh.status AS property_status,u.is_active AS tenant_active,u.role AS tenant_role
+      FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
+      JOIN bookings b ON b.id=l.booking_id JOIN users u ON u.id=l.tenant_id
+      WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh,u`, [id, req.user.sub])).rows[0];
+    const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
+    if (!lease) return await reject(404, 'Lease not found in your properties.');
+    if (lease.status !== 'ended' || lease.booking_status !== 'completed')
+      return await reject(409, 'Only ended leases with a completed booking can be reactivated. Refresh the record first.');
+    if (lease.room_status !== 'available' || lease.property_status !== 'approved')
+      return await reject(409, 'The room must be available and its property approved before reactivation.');
+    if (!lease.tenant_active || lease.tenant_role !== 'tenant')
+      return await reject(409, 'The tenant must have an active tenant account before reactivation.');
+    if (lease.start_day > today || lease.booking_start_day > today ||
+        (endDate && (endDate <= lease.start_day || endDate <= lease.booking_start_day)))
+      return await reject(409, 'Check the original start dates before reactivating this lease.');
+    if (!Number.isInteger(Number(lease.number_of_occupants)) || Number(lease.number_of_occupants) < 1 ||
+        Number(lease.number_of_occupants) > Number(lease.capacity))
+      return await reject(409, 'The original occupant count exceeds the current room capacity. Update the room or create a new agreement.');
+    const overlap = await client.query(`SELECT 1 FROM bookings WHERE room_id=$1 AND id<>$2
+      AND status IN ('pending','confirmed','checked_in') AND move_in_date < COALESCE($4::date,'infinity')
+      AND COALESCE(move_out_date,'infinity') > $3::date`, [lease.room_id, lease.booking_id, today, endDate]);
+    if (overlap.rowCount) return await reject(409, 'This room has a conflicting booking or lease from today onward. Resolve it before reactivation.');
+    const restored = await client.query("UPDATE leases SET status='active',end_date=$2::date WHERE id=$1 AND status='ended' RETURNING id", [id, endDate]);
+    const booking = await client.query("UPDATE bookings SET status='confirmed',move_out_date=$2::date WHERE id=$1 AND status='completed' RETURNING id", [lease.booking_id, endDate]);
+    if (restored.rowCount !== 1 || booking.rowCount !== 1) throw new Error('Lease restoration was not confirmed.');
+    const updated = (await client.query(`${leaseSelect} WHERE l.id=$1`, [id])).rows[0];
+    await client.query('COMMIT');
+    res.json(withBilling(updated));
+  } catch (error) {
+    if (client) await client.query('ROLLBACK');
+    res.status(500).json({ message: 'Could not reactivate the lease. No changes were saved.' });
+  } finally { client?.release(); }
+});
+
+// Ending a lease completes the booking without deleting its history.
 router.post('/:id/end', authenticateToken, async (req, res) => {
   if (!isAdmin(req.user) && req.user.role !== 'owner')
     return res.status(403).json({ message: 'Only the property owner can end a lease.' });
@@ -37,7 +238,7 @@ router.post('/:id/end', authenticateToken, async (req, res) => {
   if (typeof endDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) ||
       !Number.isFinite(Date.parse(endDate)) || new Date(endDate).toISOString().slice(0, 10) !== endDate)
     return res.status(400).json({ message: 'Choose a valid lease end date.' });
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+  const today = manilaToday();
   if (endDate > today)
     return res.status(400).json({ message: 'The end date cannot be in the future.' });
   let client;
@@ -72,7 +273,7 @@ router.post('/:id/end', authenticateToken, async (req, res) => {
       AND NOT EXISTS (SELECT 1 FROM bookings WHERE room_id=$1 AND status IN ('pending','confirmed','checked_in'))`, [lease.room_id]);
     const updated = await client.query(`${leaseSelect} WHERE l.id=$1`, [id]);
     await client.query('COMMIT');
-    res.json(updated.rows[0]);
+    res.json(withBilling(updated.rows[0]));
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     res.status(500).json({ message: 'Could not end the lease. No changes were saved.' });

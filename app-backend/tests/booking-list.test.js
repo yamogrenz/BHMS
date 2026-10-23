@@ -33,6 +33,9 @@ for (const [role, sub] of [['owner', 7], ['tenant', 2], ['admin', 9]]) {
     assert.deepEqual(await response.json(), [record]);
     assert.match(queries[0].sql, /u\.phone_number AS tenant_phone/);
     assert.match(queries[0].sql, /u\.email AS tenant_email/);
+    assert.match(queries[0].sql, /bh\.name AS boarding_house_name,bh\.owner_id/);
+    assert.match(queries[0].sql, /r\.room_type/);
+    assert.match(queries[0].sql, /i\.image_type='room'.*LIMIT 1\) AS room_thumbnail/);
     if (role === 'admin') assert.deepEqual(queries[0].values, []);
     else {
       assert.match(queries[0].sql, /WHERE b\.tenant_id=\$1 OR bh\.owner_id=\$1/);

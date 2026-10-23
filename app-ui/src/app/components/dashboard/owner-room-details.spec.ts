@@ -12,6 +12,7 @@ describe('Owner room details',() => {
   beforeEach(() => {
     vi.useFakeTimers(); TestBed.configureTestingModule({ imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{ queryParamMap:of(convertToParamMap({ tab:'rooms' })) } },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
   });
+  beforeEach(async () => { await TestBed.compileComponents(); });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); });
   const create = () => {
     const fixture = TestBed.createComponent(DashboardComponent); fixture.componentRef.setInput('user',{ id:1,role:'owner',full_name:'Owner',email:'owner@example.com' }); fixture.detectChanges(); fixture.componentInstance.rooms.set([room]); fixture.detectChanges(); return fixture;

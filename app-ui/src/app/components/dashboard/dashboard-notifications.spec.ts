@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, SimpleChange, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockState, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, NavigationEnd, Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { By } from '@angular/platform-browser';
@@ -53,6 +53,11 @@ describe('Dashboard request notifications', () => {
   it('does not treat the initial records as newly received requests', () => {
     refresh([booking(1)], [visit(1)]);
     expect(dashboard.dashboardAlerts()).toEqual([]);
+  });
+  it('does not notify the owner about their manually entered lease booking', () => {
+    refresh(); refresh([{ ...booking(10), booking_reference: 'LS-1234', status: 'confirmed' }]);
+    expect(dashboard.dashboardAlerts()).toEqual([]);
+    expect(dashboard.notice()).not.toContain('New booking');
   });
   it('excludes sandbox gateway records from rent totals and incoming owner alerts', () => {
     refresh(); refresh([],[],[{ ...payment(1), payment_provider: 'paymongo', gateway_livemode: false }]);
@@ -503,6 +508,7 @@ describe('Notification navigation through Angular Router', () => {
     for (const [tab, records] of [['properties', '.property-card-grid'], ['rooms', '.owner-room-grid'], ['payments', '.payment-records-table'], ['leases', '.owner-leases-table']]) {
       await harness.navigateByUrl(`/dashboard?tab=${tab}`);
       harness.detectChanges();
+      if (tab === 'leases') for (const block of await harness.fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
       const root = harness.routeNativeElement!;
       expect(root.querySelector('.main-content')!.classList.contains('owner-records-page')).toBe(true);
       expect(root.querySelector(records)).not.toBeNull();
