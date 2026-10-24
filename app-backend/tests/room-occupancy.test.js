@@ -38,7 +38,7 @@ for (const endpoint of ['', '/mine', '/10']) test(`room endpoint ${endpoint || '
   assert.deepEqual(await response.json(), endpoint === '/10' ? rooms[0] : rooms);
   const sql = queries[0].sql;
   assert.match(sql, /SUM\(b.number_of_occupants\)/);
-  assert.match(sql, /l.status = 'active'/);
+  assert.match(sql, /l.status IN \('active', 'pending_verification'\)/);
   assert.match(sql, /b.status IN \('confirmed', 'checked_in'\)/);
   assert.match(sql, /b.id = l.booking_id AND b.room_id = l.room_id/);
   assert.match(sql, /GREATEST\(r.capacity - COALESCE\(occupancy.leased_occupants, 0\), 0\)/);

@@ -89,6 +89,11 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
       .status(400)
       .json({ message: 'boardingHouseId, roomNumber, and monthlyRate are required.' });
   if (roomNumber.length > 50) return res.status(400).json({ message: 'Room number must be 50 characters or fewer.', field: 'roomNumber' });
+  const fixedCapacity = roomType === 'single' ? 1 : roomType === 'double' ? 2 : null;
+  if (!['string','number'].includes(typeof capacity) || String(capacity).trim() === '' || !Number.isSafeInteger(Number(capacity)) || Number(capacity) < 1)
+    return res.status(400).json({ message: 'Capacity must be a whole number of at least 1.', field: 'capacity' });
+  if (fixedCapacity !== null && req.body.capacity !== undefined && Number(capacity) !== fixedCapacity)
+    return res.status(400).json({ message: `${roomType === 'single' ? 'Single' : 'Double'} rooms have a fixed capacity of ${fixedCapacity}.`, field: 'capacity' });
   try {
     if (!(await isHouseOwner(req.user, boardingHouseId)))
       return res.status(403).json({ message: 'Not your boarding house.' });
@@ -108,7 +113,7 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
         description || null,
         monthlyRate,
         securityDeposit,
-        capacity,
+        fixedCapacity ?? Number(capacity),
         genderPreference,
         isFurnished,
         status,

@@ -13,7 +13,7 @@
           <div class="lease-edit-fields">
             <label>Monthly rent (PHP)<input name="leaseMonthlyRate" type="number" [(ngModel)]="form.monthlyRate" min="0" step="0.01" max="9999999999.99" /></label>
             <label>Security deposit (PHP)<input name="leaseDeposit" type="number" [(ngModel)]="form.depositAmount" min="0" step="0.01" max="9999999999.99" /></label>
-            <label>Occupants<input name="leaseOccupants" type="number" [(ngModel)]="form.occupants" min="1" [max]="original.capacity ?? null" step="1" /><small>Room capacity: {{ original.capacity || 'Not recorded' }}</small></label>
+            <p class="lease-edit-explainer">Tenant count: {{ original.number_of_occupants ?? 1 }} (fixed). Existing occupancy is preserved.</p>
             <label>End date (optional)<input name="leaseEndDate" type="date" [(ngModel)]="form.endDate" [disabled]="original.status === 'ended'" /><small>Blank means open ended. Use End lease to finish an active tenancy.</small></label>
             <label class="wide">Notes<textarea name="leaseNotes" [(ngModel)]="form.notes" rows="3" maxlength="3000"></textarea></label>
           </div>

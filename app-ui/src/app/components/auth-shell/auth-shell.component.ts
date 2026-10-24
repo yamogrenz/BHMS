@@ -1,5 +1,5 @@
-import { Component } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { Component, inject } from '@angular/core';
+import { ActivatedRoute, RouterLink, RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-auth-shell',
@@ -7,4 +7,10 @@ import { RouterLink, RouterOutlet } from '@angular/router';
   templateUrl: './auth-shell.component.html',
   styleUrl: './auth-shell.component.css',
 })
-export class AuthShellComponent {}
+export class AuthShellComponent {
+  private readonly route = inject(ActivatedRoute);
+
+  get invitationLayout(): boolean {
+    return this.route.firstChild?.snapshot.data['compactInvitation'] === true;
+  }
+}

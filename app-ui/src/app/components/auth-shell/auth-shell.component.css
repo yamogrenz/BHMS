@@ -76,3 +76,35 @@
 @media (max-width: 480px) {
   .login-card { box-sizing: border-box; padding: 1.5rem; }
 }
+
+/* Only the invitation route uses this compact shell; login/signup stay unchanged. */
+.invitation-shell { grid-template-columns: minmax(240px, 0.55fr) minmax(0, 1.45fr); min-height: 100dvh; }
+.invitation-shell .brand-panel { padding: clamp(24px, 3vw, 48px); gap: 8px; }
+.invitation-brand { display: flex; align-items: center; gap: 10px; margin-bottom: clamp(24px, 5vh, 48px); font-size: 1rem; font-weight: 850; letter-spacing: 0.05em; }
+.invitation-brand span { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #caeae4; color: #17544f; }
+.invitation-shell .brand-panel .eyebrow { margin: 0; color: #a6cfca; font-size: 0.72rem; letter-spacing: 0.12em; }
+.invitation-shell .brand-panel h1 { margin: 8px 0; font-size: clamp(32px, 2.8vw, 48px); line-height: 1.08; }
+.invitation-shell .brand-copy { margin: 0.5rem 0; font-size: 0.94rem; line-height: 1.65; }
+.invitation-shell .feature-list { margin-top: 20px; gap: 10px; font-size: 0.8rem; }
+.invitation-shell .login-card { box-sizing: border-box; display: block; min-width: 0; min-height: 0; max-width: 1120px; padding: clamp(16px, 2.2vw, 32px); }
+.invitation-shell .home-link { margin-bottom: 16px; padding: 4px 0; line-height: 1.5; }
+.invitation-shell .home-link:focus-visible { outline: 2px solid #16766d; outline-offset: 4px; border-radius: 3px; }
+@media (max-width: 1250px) {
+  .invitation-shell { grid-template-columns: minmax(0, 1fr); }
+  .invitation-shell .brand-panel { display: none; }
+  .invitation-shell .login-card { max-width: 1000px; }
+}
+@media (max-width: 699px) {
+  .invitation-shell .login-card { align-self: start; max-width: 520px; padding: 12px 16px; }
+  .invitation-shell .home-link { margin-bottom: 10px; }
+}
+@media (min-width: 700px) and (max-height: 760px) {
+  .invitation-shell { grid-template-columns: minmax(0, 1fr); }
+  .invitation-shell .brand-panel { display: none; }
+  .invitation-shell .login-card { max-width: 1000px; padding: 12px 24px; align-self: center; }
+  .invitation-shell .home-link { margin-bottom: 8px; }
+}
+@media (max-width: 699px) and (max-height: 740px) {
+  .invitation-shell .login-card { padding: 8px 14px; }
+  .invitation-shell .home-link { margin-bottom: 6px; }
+}

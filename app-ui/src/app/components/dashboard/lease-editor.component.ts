@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { LeaseRecord } from './lease-records';
 
-interface LeaseEditDraft { monthlyRate: number | null; depositAmount: number | null; occupants: number | null; endDate: string; notes: string; }
+interface LeaseEditDraft { monthlyRate: number | null; depositAmount: number | null; endDate: string; notes: string; }
 @Component({
   selector: 'app-lease-editor',
   imports: [FormsModule],
@@ -23,7 +23,7 @@ export class LeaseEditorComponent {
   readonly saving = signal(false);
   readonly error = signal('');
   original!: LeaseRecord;
-  form: LeaseEditDraft = { monthlyRate: null, depositAmount: null, occupants: 1, endDate: '', notes: '' };
+  form: LeaseEditDraft = { monthlyRate: null, depositAmount: null, endDate: '', notes: '' };
   pending: LeaseEditDraft | null = null;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
@@ -34,7 +34,7 @@ export class LeaseEditorComponent {
     afterNextRender(() => {
       this.original = { ...this.lease() };
       this.form = { monthlyRate: Number(this.original.monthly_rate), depositAmount: Number(this.original.deposit_amount ?? 0),
-        occupants: Number(this.original.number_of_occupants ?? 1), endDate: this.original.end_date || '', notes: this.original.notes || '' };
+        endDate: this.original.end_date || '', notes: this.original.notes || '' };
       this.ready.set(true); this.focus('[name="leaseMonthlyRate"]');
     });
   }
@@ -47,9 +47,8 @@ export class LeaseEditorComponent {
     this.error.set('');
     const money = (value: unknown) => /^\d{1,10}(\.\d{1,2})?$/.test(String(value));
     if (!this.original.edit_version) { this.error.set('Close the editor and refresh the dashboard before editing this lease.'); return; }
-    if (!money(this.form.monthlyRate) || !money(this.form.depositAmount) || !Number.isInteger(this.form.occupants) || Number(this.form.occupants) < 1 ||
-        (Number(this.form.occupants) !== Number(this.original.number_of_occupants ?? 1) && Number(this.form.occupants) > Number(this.original.capacity)) || this.form.notes.length > 3000) {
-      this.error.set('Check the rent, deposit, occupant count and notes.'); return;
+    if (!money(this.form.monthlyRate) || !money(this.form.depositAmount) || this.form.notes.length > 3000) {
+      this.error.set('Check the rent, deposit and notes.'); return;
     }
     const end = this.form.endDate;
     if ((this.original.status === 'ended' && end !== (this.original.end_date || '')) || (this.original.status === 'active' && end &&
@@ -66,7 +65,6 @@ export class LeaseEditorComponent {
     return [
       { label: 'Monthly rent', before: money(Number(this.original.monthly_rate)), after: money(Number(this.pending.monthlyRate)) },
       { label: 'Security deposit', before: money(Number(this.original.deposit_amount ?? 0)), after: money(Number(this.pending.depositAmount)) },
-      { label: 'Occupants', before: String(this.original.number_of_occupants ?? 1), after: String(this.pending.occupants) },
       { label: 'End date', before: this.original.end_date || 'Open ended', after: this.pending.endDate || 'Open ended' },
       { label: 'Notes', before: this.original.notes || 'None', after: this.pending.notes || 'None' },
     ].filter(change => change.before !== change.after);
@@ -78,7 +76,7 @@ export class LeaseEditorComponent {
     this.saving.set(true); this.error.set(''); this.busyChange.emit(true); this.focus('.lease-editor-modal');
     this.http.put<LeaseRecord>(`http://localhost:5000/api/leases/${this.original.id}`, {
       confirmEdit: true, expectedVersion: this.original.edit_version, monthlyRate: draft.monthlyRate, depositAmount: draft.depositAmount,
-      numberOfOccupants: draft.occupants, endDate: draft.endDate || null, notes: draft.notes,
+      numberOfOccupants: Number(this.original.number_of_occupants ?? 1), endDate: draft.endDate || null, notes: draft.notes,
     }, { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: lease => { if (token !== this.token()) return; this.saving.set(false); this.busyChange.emit(false); this.saved.emit(lease); },
       error: error => { if (token !== this.token()) return; this.saving.set(false); this.busyChange.emit(false);

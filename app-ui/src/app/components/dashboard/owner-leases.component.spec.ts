@@ -13,7 +13,7 @@ describe('Owner leases list and manual creation', () => {
     fixture = TestBed.createComponent(OwnerLeasesComponent); component = fixture.componentInstance;
     fixture.componentRef.setInput('leases', [lease]); fixture.componentRef.setInput('token', 'owner-token');
     fixture.componentRef.setInput('properties', [{ id: 1, name: 'Sunset House', status: 'approved', rules: 'No smoking.' }, { id: 2, name: 'Pending House', status: 'pending' }]);
-    fixture.componentRef.setInput('rooms', [{ id: 3, room_number: '101', room_type: 'bedspace', boarding_house_id: 1, boarding_house_name: 'Sunset House', capacity: 5, monthly_rate: 1500, status: 'available' }, { id: 4, room_number: '102', boarding_house_id: 2, capacity: 1, monthly_rate: 2000, status: 'available' }, { id: 5, room_number: '103', boarding_house_id: 1, capacity: 1, monthly_rate: 2000, status: 'maintenance' }]);
+    fixture.componentRef.setInput('rooms', [{ id: 3, room_number: '101', room_type: 'bedspace', boarding_house_id: 1, boarding_house_name: 'Sunset House', capacity: 5, available_slots: 4, leased_occupants: 1, monthly_rate: 1500, status: 'available' }, { id: 4, room_number: '102', boarding_house_id: 2, capacity: 1, available_slots: 1, monthly_rate: 2000, status: 'available' }, { id: 5, room_number: '103', boarding_house_id: 1, capacity: 1, available_slots: 1, monthly_rate: 2000, status: 'maintenance' }]);
     http = TestBed.inject(HttpTestingController); await fixture.whenStable();
   });
   afterEach(() => http.verify());
@@ -84,6 +84,43 @@ describe('Owner leases list and manual creation', () => {
     expect(component.availableRooms().map(room => room.id)).toEqual([3]); fill();
     expect(component.monthlyRate).toBe(1500); expect(component.propertyRules()).toBe('No smoking.');
   });
+  it('hides full and unknown-capacity rooms while keeping partial rooms selectable',async()=>{
+    const base={boarding_house_id:1,boarding_house_name:'Sunset House',capacity:5,monthly_rate:1500,status:'available'};
+    fixture.componentRef.setInput('rooms',[
+      {...base,id:3,room_number:'101',available_slots:2,leased_occupants:3},
+      {...base,id:6,room_number:'102',available_slots:0,leased_occupants:5},
+      {...base,id:7,room_number:'103',leased_occupants:4},
+      {...base,id:8,room_number:'104'},
+    ]);
+    component.openEditor(new Event('click'));await fixture.whenStable();
+    expect(component.availableRooms().map(room=>room.id)).toEqual([3,7]);
+    const select=fixture.nativeElement.querySelector('[name="roomId"]') as HTMLSelectElement;
+    expect([...select.options].map(option=>option.value)).toEqual(['','3','7']);
+    select.value='3';select.dispatchEvent(new Event('change',{bubbles:true}));await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.lease-single-tenant small')?.textContent.replace(/\s+/g,' ')).toContain('Capacity: 2 / 5 slots available');
+  });
+  it('updates capacity and refuses a stale room selection if its last slot fills',async()=>{
+    component.openEditor(new Event('click'));await fixture.whenStable();fill();
+    const original=component.rooms()[0];fixture.componentRef.setInput('rooms',[{...original,available_slots:1}]);await fixture.whenStable();
+    expect(component.capacityLabel(component.availableRooms()[0])).toBe('1 / 5');
+    fixture.componentRef.setInput('rooms',[{...original,available_slots:0}]);await fixture.whenStable();
+    expect(component.availableRooms()).toHaveLength(0);expect(component.selectedRoom()).toBeUndefined();component.save();
+    expect(http.match(request=>request.method==='POST')).toHaveLength(0);expect(component.error()).toContain('required fields');
+  });
+  it('groups the compact add form without losing fields, rules, consent or dialog guidance', async () => {
+    (fixture.nativeElement.querySelector('.dashboard-add-button') as HTMLButtonElement).click(); await fixture.whenStable();
+    const form=fixture.nativeElement.querySelector('.lease-create-form') as HTMLFormElement;
+    expect(form.getAttribute('aria-describedby')).toBe('add-lease-description');
+    expect(form.querySelector('#add-lease-description')?.textContent).toContain('No payment');
+    expect(form.querySelectorAll('.lease-create-sections > fieldset')).toHaveLength(2);
+    for(const name of ['tenantEmail','roomId','startDate','endDate','monthlyRate','depositAmount','notes','termsConfirmed'])expect(form.querySelector(`[name="${name}"]`)).not.toBeNull();
+    expect(form.querySelector('[name="occupants"]')).toBeNull();expect(form.textContent).toContain('1 tenant per lease');
+    expect(form.querySelector('[name="notes"]')?.getAttribute('maxlength')).toBe('3000');
+    expect(form.querySelector('.lease-create-review [name="termsConfirmed"]')?.hasAttribute('required')).toBe(true);
+    const room=form.querySelector<HTMLSelectElement>('[name="roomId"]')!;room.value='3';room.dispatchEvent(new Event('change',{bubbles:true}));await fixture.whenStable();
+    expect(form.querySelector('.lease-create-tenant details')?.textContent).toContain('No smoking.');
+    expect(form.querySelector('footer [type="submit"]')?.textContent).toBe('Create lease');
+  });
   it('shows delete actions only on ended records and emits a confirmation request without opening details twice', async () => {
     const deleted = vi.fn(), selected = vi.fn(); component.deleteRequested.subscribe(deleted); component.recordSelected.subscribe(selected);
     expect(fixture.nativeElement.querySelector('.lease-delete-button')).toBeNull();
@@ -104,9 +141,8 @@ describe('Owner leases list and manual creation', () => {
     expect(request.request.body).toEqual({ roomId: 3, tenantEmail: 'maria@example.com', startDate: '2026-10-10', endDate: null, monthlyRate: 1500, depositAmount: 0, numberOfOccupants: 1, notes: '', termsConfirmed: true });
     request.flush(lease); expect(created).toHaveBeenCalledWith(lease); expect(component.editorOpen()).toBe(false); expect(component.success()).toContain('Lease added');
   });
-  it('does not submit missing consent, invalid occupant counts, or non-increasing dates', () => {
+  it('does not submit missing consent or non-increasing dates', () => {
     fill(); component.termsConfirmed = false; component.save();
-    fill(); component.occupants = 6; component.save();
     fill(); component.endDate = component.startDate; component.save();
     expect(http.match(() => true)).toHaveLength(0); expect(component.error()).toContain('required fields');
   });
@@ -122,5 +158,34 @@ describe('Owner leases list and manual creation', () => {
     trigger.click(); await fixture.whenStable(); fill(); const created = vi.fn(); component.created.subscribe(created); component.save();
     const request = http.expectOne('http://localhost:5000/api/leases'); fixture.componentRef.setInput('token', 'another-session');
     request.flush(lease); expect(created).not.toHaveBeenCalled(); expect(component.editorOpen()).toBe(false);
+  });
+  it('turns an unregistered email into a helpful invitation notice without blocking lease creation',async()=>{
+    component.openEditor(new Event('click'));fill();component.checkTenantEmail();
+    http.expectOne(request=>request.url.endsWith('/tenant-status')).flush({status:'invitation',emailConfigured:true});await fixture.whenStable();
+    const notice=fixture.nativeElement.querySelector('.lease-editor .lease-invitation-notice') as HTMLElement;
+    expect(notice.textContent).toContain('temporary profile');expect(notice.getAttribute('role')).toBe('status');
+    component.save();http.expectOne('http://localhost:5000/api/leases').flush({...lease,status:'pending_verification',invitation:{delivery_status:'sent'}});
+    expect(component.success()).toContain('invitation was sent');expect(component.error()).toBe('');expect(component.editorOpen()).toBe(false);
+  });
+  it('reports an email failure as a saved pending lease, never as a failed creation',()=>{
+    fill();component.save();http.expectOne('http://localhost:5000/api/leases').flush({...lease,status:'pending_verification',invitation:{delivery_status:'failed'}});
+    expect(component.success()).toContain('Lease saved');expect(component.deliveryWarning()).toContain('Do not create another lease');expect(component.error()).toBe('');
+  });
+  it('ignores stale email lookups after the email changes',()=>{
+    component.tenantEmail='old@example.com';component.checkTenantEmail();const request=http.expectOne(req=>req.url.endsWith('/tenant-status'));
+    component.tenantEmail='new@example.com';component.tenantEmailChanged();request.flush({status:'registered',emailConfigured:true});expect(component.tenantLookup()).toBeNull();expect(component.checkingTenant()).toBe(false);
+  });
+  it('resends one invitation without creating another lease',()=>{
+    const pending={...lease,status:'pending_verification'};component.resendInvitation(pending,new Event('click'));component.resendInvitation(pending,new Event('click'));
+    const request=http.expectOne('http://localhost:5000/api/leases/1/invitation');expect(request.request.method).toBe('POST');request.flush({invitation:{delivery_status:'sent'}});
+    expect(component.success()).toContain('Invitation sent');expect(component.inviteBusy()).toBeNull();
+  });
+  it('only cancels an unclaimed invitation after confirmation and preserves pending state on a server error',()=>{
+    const pending={...lease,status:'pending_verification'};component.requestCancelInvitation(lease,new Event('click'));expect(component.cancelInvite()).toBeNull();
+    component.requestCancelInvitation(pending,new Event('click'));component.keepInvitation();component.confirmCancelInvitation();expect(http.match(()=>true)).toHaveLength(0);
+    component.requestCancelInvitation(pending,new Event('click'));component.confirmCancelInvitation();component.confirmCancelInvitation();component.keepInvitation();
+    const request=http.expectOne('http://localhost:5000/api/leases/1/invitation/cancel');expect(request.request.body).toEqual({confirmCancel:true});request.flush({message:'Already claimed.'},{status:409,statusText:'Conflict'});
+    expect(component.inviteCancelError()).toBe('Already claimed.');expect(component.cancelInvite()?.id).toBe(1);expect(component.inviteCancelling()).toBe(false);
+    component.confirmCancelInvitation();http.expectOne('http://localhost:5000/api/leases/1/invitation/cancel').flush({id:1,status:'cancelled'});expect(component.cancelInvite()).toBeNull();expect(component.success()).toContain('Reserved slots were released');
   });
 });

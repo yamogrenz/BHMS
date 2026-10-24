@@ -1,33 +1,50 @@
-/* Preserve full room information while keeping mobile controls on screen. */
-.owner-room-details .room-detail-description h3 { margin: 0 0 .4rem; font-size: .9rem; }
-.owner-room-details .room-detail-description p { white-space: pre-line; overflow-wrap: anywhere; }
-@media (max-width: 850px) {
-  body .details-modal.owner-room-details { display: flex; flex-direction: column; width: min(560px,100%); max-height: min(720px,calc(100dvh - 1rem)); padding: 0; overflow: hidden; border: 1px solid #d6e4df; border-radius: 14px; }
+/* Preserve full room information with fixed heading/actions at every size. */
+.room-detail-description p.room-description-collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; max-height: 8em; overflow: hidden; }
+body .room-detail-description .room-description-toggle { min-height: 40px; margin: .25rem 0 0; padding: .4rem .55rem; border: 1px solid #caddd2; border-radius: 7px; background: #edf5f0; color: #1b6350; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+body .room-detail-description .room-description-toggle:is(:hover,:active) { background: #d6e9de; color: #154d3b; }
+  body .details-modal.owner-room-details { display: flex; flex-direction: column; width: min(780px,100%); max-height: min(700px,calc(100dvh - 2rem)); padding: 0; overflow: hidden; border: 1px solid #d6e4df; border-radius: 14px; }
   .owner-room-details > .modal-close { z-index: 2; top: .55rem; right: .55rem; width: 40px; height: 40px; padding: 0; border: 1px solid #dce6e1; border-radius: 8px; background: #fff; color: #577169; }
-  .owner-room-details > .modal-close:hover { background: #e3f0e9; }
   .owner-room-details .room-detail-heading { flex: 0 0 auto; min-width: 0; padding: .85rem 3.4rem .7rem .85rem; border-bottom: 1px solid #e0e9e4; background: #f7faf8; }
   .owner-room-details .room-detail-heading .eyebrow { margin: 0 0 .25rem; color: #70857d; font-size: .6rem; letter-spacing: .08em; }
   body .owner-room-details .room-detail-heading h2 { margin: 0 0 .35rem; padding: 0; font-size: clamp(.95rem,3.8vw,1.2rem); line-height: 1.3; letter-spacing: -.02em; overflow-wrap: anywhere; }
   body .owner-room-details .room-detail-property { margin: 0; color: #627970; font-size: .73rem; line-height: 1.45; overflow-wrap: anywhere; }
   .owner-room-details .room-detail-property strong { font-weight: 600; }
-  .owner-room-details .room-detail-content { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: .75rem .85rem; scrollbar-gutter: stable; }
+  .owner-room-details .room-detail-content { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: .75rem .85rem; }
   body .owner-room-details .room-detail-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .4rem; margin: 0 0 .65rem; }
   .owner-room-details .room-detail-stats > span { min-width: 0; align-content: start; gap: .3rem; padding: .55rem .4rem; border: 1px solid #dfebe4; border-radius: 8px; background: #f5f9f6; }
   .owner-room-details .room-detail-stats small { color: #71837b; font-size: .62rem; line-height: 1.35; }
   .owner-room-details .room-detail-stats strong { color: #204f40; font-size: .82rem; line-height: 1.35; overflow-wrap: anywhere; }
   .owner-room-details .room-detail-stats > span:first-child strong { font-size: .9rem; }
-  .owner-room-details .room-detail-stats .room-detail-status { font-size: .72rem; }
-  body .owner-room-details .room-gallery { height: clamp(110px,22dvh,190px); min-height: 0; max-height: 190px; margin: 0 0 .75rem; border: 1px solid #d9e6df; border-radius: 9px; background: #edf4ef; }
+  .owner-room-details .room-detail-stats .room-detail-status { justify-self: start; padding: .2rem .4rem; border-radius: 999px; background: #edf0f3; color: #52616d; font-size: .72rem; }
+  .owner-room-details .room-detail-status[data-status='available'] { background: #dcefe5; color: #17634b; }
+  .owner-room-details .room-detail-status[data-status='occupied'] { background: #fde8e6; color: #a43738; }
+  .owner-room-details .room-detail-status[data-status='maintenance'] { background: #fff0d8; color: #915716; }
+  .owner-room-details .room-detail-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; gap: .85rem; }
+  body .owner-room-details .room-gallery { height: clamp(170px,28dvh,240px); min-height: 0; max-height: 240px; margin: 0; border: 1px solid #d9e6df; border-radius: 9px; background: #edf4ef; }
   .owner-room-details .room-gallery > img { width: 100%; height: 100%; min-height: 0; max-height: 100%; object-fit: contain; background: #edf4ef; }
   body .owner-room-details .room-gallery-empty { height: 64px; color: #768a80; font-size: .74rem; }
-  .owner-room-details .gallery-arrow { width: 40px; height: 40px; font-size: 1.5rem; }
+  .owner-room-details .gallery-arrow { width: 44px; height: 44px; font-size: 1.5rem; }
   .owner-room-details .gallery-arrow.previous { left: .4rem; }
   .owner-room-details .gallery-arrow.next { right: .4rem; }
   .owner-room-details .gallery-counter { right: .5rem; bottom: .45rem; font-size: .62rem; }
-  .owner-room-details .room-detail-description h3 { margin-bottom: .35rem; color: #34594c; font-size: .8rem; }
-  body .owner-room-details .room-detail-description p { margin: 0; color: #61766b; font-size: .78rem; line-height: 1.6; }
-  body .owner-room-details > .room-detail-actions { display: grid; flex: 0 0 auto; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; margin: 0; padding: .65rem .85rem max(.65rem,env(safe-area-inset-bottom)); border-top: 1px solid #e0e9e4; background: #fff; }
-  body .details-modal.owner-room-details > .room-detail-actions .mini { width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: .5rem; border-radius: 8px; font-size: .76rem; }
+  .owner-room-details .room-detail-description h3 { margin: 0 0 .35rem; color: #34594c; font-size: .8rem; }
+  .owner-room-details .room-detail-description { min-width: 0; padding: .75rem; border: 1px solid #e0e9e4; border-radius: 9px; }
+  body .owner-room-details .room-detail-description p { margin: 0; color: #61766b; font-size: .78rem; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+  body .owner-room-details > .room-detail-actions { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: .5rem; margin: 0; padding: .65rem .85rem max(.65rem,env(safe-area-inset-bottom)); border-top: 1px solid #e0e9e4; background: #f8fbf9; }
+  body .details-modal.owner-room-details > .room-detail-actions .mini { min-width: 128px; min-height: 44px; margin: 0; padding: .5rem .8rem; border: 1px solid #d1e1db; border-radius: 8px; font-size: .76rem; font-weight: 700; }
+  body .details-modal.owner-room-details > .room-detail-actions .room-edit { border-color: #126f68; background: #126f68; color: #fff; }
+  body .details-modal.owner-room-details > .room-detail-actions .reject { border-color: #ecc8cb; background: #fff; color: #b13746; }
+  body .owner-room-details :is(button,.room-detail-content) { transition: background-color .15s ease,color .15s ease,border-color .15s ease; }
+  body .owner-room-details :is(.modal-close,.gallery-arrow):is(:hover,:active) { background: #e1eee8; color: #19594c; }
+  body .details-modal.owner-room-details > .room-detail-actions .room-edit:is(:hover,:active) { background: #095c55; border-color: #095c55; color: #fff; }
+  body .details-modal.owner-room-details > .room-detail-actions .reject:is(:hover,:active) { background: #fbe9ec; border-color: #db9da5; color: #9e2737; }
+  .owner-room-details :is(button,.room-detail-content):focus-visible { outline: 3px solid #73bcae; outline-offset: -3px; }
+@media (max-width: 850px) {
+  body .details-modal.owner-room-details { width: min(560px,100%); max-height: min(720px,calc(100dvh - 1rem)); }
+  .owner-room-details .room-detail-layout { grid-template-columns: minmax(0,1fr); gap: .65rem; }
+  body .owner-room-details .room-gallery { height: clamp(110px,20dvh,170px); max-height: 170px; }
+  body .owner-room-details > .room-detail-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  body .details-modal.owner-room-details > .room-detail-actions .mini { width: 100%; min-width: 0; }
 }
 @media (max-width: 850px) and (max-height: 500px) {
   .owner-room-details .room-detail-heading { padding-top: .6rem; padding-bottom: .5rem; }

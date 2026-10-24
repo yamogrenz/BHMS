@@ -1,0 +1,58 @@
+const { positiveId } = require('../payments/payment-fields');
+const {occupancyJoin,occupancyFields}=require('../rooms/room-occupancy');
+
+// A whole selection succeeds or none of it does. Never cascade billing history.
+module.exports = (db, action) => async (req, res) => {
+  if (req.user.role !== 'owner') return res.status(403).json({message:'Only the property owner can manage these records.'});
+  const {bookings,confirmAction,status}=req.body || {};
+  const allowed=action==='delete' ? ['rejected','cancelled'] : ['pending'];
+  if(confirmAction!==true || !Array.isArray(bookings) || !bookings.length || bookings.length>100 ||
+    bookings.some(record=>!record || !positiveId(record.id) || !allowed.includes(record.expectedStatus)) ||
+    new Set(bookings.map(record=>Number(record.id))).size!==bookings.length ||
+    (action==='review' && !['confirmed','rejected'].includes(status)))
+    return res.status(400).json({message:action==='delete'?'Confirm deletion of up to 100 declined or cancelled bookings.':'Confirm review of up to 100 pending bookings.'});
+  const ids=bookings.map(record=>Number(record.id)).sort((a,b)=>a-b);
+  const expected=new Map(bookings.map(record=>[Number(record.id),record.expectedStatus]));
+  let client;
+  try {
+    client=await db.connect();await client.query('BEGIN');
+    const reject=async(code,message)=>{await client.query('ROLLBACK');return res.status(code).json({message});};
+    // Same inventory-first lock order as single review and cancellation.
+    const scope=(await client.query(`SELECT b.id,b.room_id FROM bookings b JOIN rooms r ON r.id=b.room_id
+      JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=ANY($1::bigint[]) AND bh.owner_id=$2`,[ids,req.user.sub])).rows;
+    if(scope.length!==ids.length)return await reject(404,'Some bookings were not found in your properties. Nothing was changed.');
+    const roomIds=[...new Set(scope.map(record=>Number(record.room_id)))].sort((a,b)=>a-b);
+    await client.query('SELECT id FROM rooms WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE',[roomIds]);
+    const records=(await client.query(`SELECT b.* FROM bookings b JOIN rooms r ON r.id=b.room_id
+      JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=ANY($1::bigint[]) AND bh.owner_id=$2
+      ORDER BY b.id FOR UPDATE OF b,bh`,[ids,req.user.sub])).rows;
+    if(records.length!==ids.length || records.some(record=>!roomIds.includes(Number(record.room_id)) || record.status!==expected.get(Number(record.id))))
+      return await reject(409,'A selected booking changed. Refresh and review it again. Nothing was changed.');
+    if(action==='delete') {
+      const linked=(await client.query(`SELECT EXISTS(SELECT 1 FROM leases WHERE booking_id=ANY($1::bigint[]))
+        OR EXISTS(SELECT 1 FROM payments WHERE booking_id=ANY($1::bigint[])) AS protected`,[ids])).rows[0];
+      if(linked?.protected)return await reject(409,'Cannot delete these bookings: a selected record has linked lease or payment history. Keep that record for your records; no bookings were deleted.');
+      const result=await client.query("DELETE FROM bookings WHERE id=ANY($1::bigint[]) AND status IN ('rejected','cancelled') RETURNING id",[ids]);
+      if(result.rowCount!==ids.length)throw Error('Delete count mismatch');
+      await client.query('COMMIT');return res.json({deletedIds:ids});
+    }
+    if(status==='confirmed') {
+      const inventory=(await client.query(`SELECT r.id,r.status,r.capacity,${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=ANY($1::bigint[])`,[roomIds])).rows;
+      if(inventory.length!==roomIds.length || inventory.some(room=>room.status!=='available' ||
+        records.filter(record=>Number(record.room_id)===Number(room.id)).reduce((total,record)=>total+Number(record.number_of_occupants),0)>Number(room.available_slots)))
+        return await reject(409,'There are not enough available slots for this selection. Review the rooms before approving. Nothing was changed.');
+      const linked=(await client.query('SELECT 1 FROM leases WHERE booking_id=ANY($1::bigint[]) LIMIT 1',[ids])).rows;
+      if(linked.length)return await reject(409,'A selected pending booking already has a lease. Resolve it first. Nothing was changed.');
+    }
+    const updated=await client.query("UPDATE bookings SET status=$2,updated_at=NOW() WHERE id=ANY($1::bigint[]) AND status='pending' RETURNING id,status",[ids,status]);
+    if(updated.rowCount!==ids.length)throw Error('Review count mismatch');
+    if(status==='confirmed')await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate)
+      SELECT b.id,b.tenant_id,bh.owner_id,b.room_id,b.move_in_date,b.move_out_date,b.monthly_rate FROM bookings b
+      JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
+      WHERE b.id=ANY($1::bigint[]) AND b.status='confirmed' ON CONFLICT(booking_id) DO NOTHING`,[ids]);
+    await client.query('COMMIT');res.json({bookings:updated.rows});
+  }catch(error){
+    if(client)await client.query('ROLLBACK');
+    res.status(error.code==='23503'?409:500).json({message:error.code==='23503'?'Cannot delete a booking with linked records. No bookings were deleted.':'Could not save the selected action. No changes were saved.'});
+  }finally{client?.release();}
+};

@@ -44,3 +44,28 @@ test('does not expose database details for unexpected creation failures',async (
   insertError = new Error('Sensitive database details'); const response = await send(); assert.equal(response.status,500); assert.deepEqual(await response.json(),{ message:'Could not add the room. Please try again.' });
 });
 test('tenants cannot create rooms',async () => { assert.equal((await send(room,'tenant')).status,403); assert.equal(queries.length,0); });
+for(const [type,capacity] of [['single',1],['double',2]]) {
+  test(`defaults new ${type} rooms to ${capacity} slots`,async()=>{
+    const {capacity:ignored,...draft}=room;
+    assert.equal((await send({...draft,roomType:type})).status,201);
+    assert.equal(queries.find(q=>q.sql.startsWith('INSERT')).values[6],capacity);
+  });
+  test(`accepts only the fixed capacity for a new ${type} room`,async()=>{
+    assert.equal((await send({...room,roomType:type,capacity})).status,201);
+    assert.equal(queries.find(q=>q.sql.startsWith('INSERT')).values[6],capacity);
+    queries=[];
+    const response=await send({...room,roomType:type,capacity:99});
+    assert.equal(response.status,400);assert.equal((await response.json()).field,'capacity');
+    assert.equal(queries.length,0);
+  });
+}
+test('keeps custom capacities available for bedspace and other room types',async()=>{
+  for(const roomType of ['bedspace','studio','shared','transient']) {
+    queries=[];assert.equal((await send({...room,roomType,capacity:8})).status,201);
+    assert.equal(queries.find(q=>q.sql.startsWith('INSERT')).values[6],8);
+  }
+});
+for(const capacity of [0,-1,1.5,'',null,true,'bad'])test(`rejects invalid new-room capacity ${JSON.stringify(capacity)}`,async()=>{
+  const response=await send({...room,roomType:'bedspace',capacity});
+  assert.equal(response.status,400);assert.equal((await response.json()).field,'capacity');assert.equal(queries.length,0);
+});

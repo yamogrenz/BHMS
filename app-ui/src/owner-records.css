@@ -82,7 +82,6 @@ body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover
   .owner-view-toggle button { width: 36px; height: 40px; }
   .app-shell .owner-inventory-card .owner-inventory-actions > .dashboard-add-button { padding-inline: .5rem; font-size: .7rem; }
 }
-.room-create-fields { display: grid; gap: .8rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 .add-room-card .room-create-error { color: #a33139; }
 .add-room-card .room-create-alert { padding: .65rem .75rem; border: 1px solid #edbec2; border-radius: 8px; background: #fff0f1; font-size: .82rem; }
 .add-room-card [aria-invalid='true'] { border-color: #bd3c46; }
@@ -95,18 +94,15 @@ body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover
 .owner-records-page .owner-room-viewport { flex: 1; min-height: 0; container-type: size; }
 .app-shell .owner-records-page .owner-room-viewport > .owner-room-grid { height: 100%; }
 @media (min-width: 851px) {
-  .app-shell .owner-records-page .rooms-page .owner-room-grid { grid-auto-rows: minmax(max(250px,calc((100cqh - 1.05rem)/2)),max-content); gap: .65rem; padding: .2rem .25rem; }
-  .app-shell .owner-records-page .rooms-page .owner-room-card { display: flex; flex-direction: column; min-height: min-content; }
+  .app-shell .owner-records-page .rooms-page .owner-room-grid { gap: .65rem; padding: .2rem .25rem; }
   .app-shell .owner-records-page .rooms-page .owner-room-image { flex: 0 0 auto; height: clamp(64px,10dvh,120px); min-height: 0; max-height: 120px; }
   .app-shell .owner-records-page .rooms-page .owner-room-body { display: flex; flex: 1 0 auto; flex-direction: column; min-height: max-content; padding: .65rem; }
   .owner-records-page .rooms-page .owner-room-card h4 { margin: .25rem 0; font-size: .9rem; line-height: 1.4; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .owner-records-page .rooms-page .room-description { min-height: 0; -webkit-line-clamp: 2; font-size: .72rem; line-height: 1.45; }
   .owner-records-page .rooms-page .room-stat-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .4rem; margin: .4rem 0; }
-  .owner-records-page .rooms-page .room-card-actions { margin-top: auto; }
   .app-shell .owner-records-page .rooms-page .room-card-actions .mini { min-height: 32px; padding: .35rem; font-size: .72rem; }
 }
 @media (min-width: 851px) and (max-height: 650px) {
-  .app-shell .owner-records-page .rooms-page .owner-room-grid { grid-auto-rows: minmax(max(250px,calc((100cqh - 1.05rem)/2)),max-content); }
   .app-shell .owner-records-page .rooms-page .owner-room-image { height: 56px; }
   .owner-records-page .rooms-page .card-heading p { display: none; }
 }
@@ -114,7 +110,19 @@ body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover
 /* Never shrink text rows to make room for capacity controls or action buttons. */
 .app-shell .owner-inventory-card .owner-room-body > :is(.room-property,h4,.room-description,.room-stat-row,.room-card-actions) { flex-shrink: 0; }
 .app-shell .owner-inventory-card .owner-room-body > .room-property { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+.app-shell .owner-inventory-card .room-stat-row { align-items: start; }
 .app-shell .owner-inventory-card .room-stat-row > span { min-width: 0; align-content: start; }
+.app-shell .owner-inventory-card .room-stat-row > span > small { margin: 0; line-height: 1.3; }
+.app-shell .owner-inventory-card .room-stat-row > span > strong { margin: 0; line-height: 1; font-variant-numeric: tabular-nums; }
+/* Anchor the complete summary above the actions, not just the buttons. */
+.app-shell .owner-records-page .owner-room-grid[data-view='grid'] { grid-auto-rows: minmax(min-content,max-content); }
+.app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-card { display: grid; grid-template-rows: auto 1fr; min-height: min-content; }
+.app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-body { display: grid; grid-template-rows: auto auto 1fr auto auto; min-height: auto; }
+.app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-stat-row { margin-top: .5rem; }
+.app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-card-actions { margin-top: 0; }
+@media (min-width: 851px) {
+  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-card { min-height: max(250px,calc((100cqh - 1.05rem)/2)); }
+}
 .tenant-payment-records td small { display: block; margin-top: .2rem; color: #647980; font-size: .75rem; }
 .rent-reminders-panel { margin: 0 0 1rem; padding: 1rem; border: 1px solid #d7e6e1; border-radius: 12px; background: #f8fcfa; }
 .rent-reminders-heading { margin-bottom: .7rem; }
@@ -193,12 +201,12 @@ body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover
 .app-shell .owner-records-page .owner-room-list-view .owner-room-image { width: 88px; height: 100%; min-height: 112px; max-height: none; }
 .owner-records-page .owner-room-list-view .owner-room-image small { display: none; }
 .owner-records-page .owner-room-list-view .room-status { right: .25rem; bottom: .4rem; padding: .25rem .35rem; font-size: .6rem; }
-.app-shell .owner-records-page .owner-room-list-view .owner-room-body { display: grid; grid-template-columns: minmax(0,1fr) auto; align-content: center; align-items: center; gap: .2rem .8rem; min-width: 0; padding: .6rem .75rem; }
+.app-shell .owner-records-page .owner-room-list-view .owner-room-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,16rem); align-content: center; align-items: center; gap: .2rem .8rem; min-width: 0; padding: .6rem .75rem; }
 .owner-records-page .owner-room-list-view .room-property { grid-column: 1; }
 .app-shell .owner-records-page .owner-room-list-view .owner-room-card h4 { grid-column: 1; margin: 0; font-size: .9rem; white-space: normal; overflow-wrap: anywhere; }
 .app-shell .owner-records-page .owner-room-list-view .room-description { display: -webkit-box; grid-column: 1; min-height: 0; margin: 0; -webkit-line-clamp: 2; font-size: .72rem; }
-.app-shell .owner-records-page .owner-room-list-view .room-stat-row { grid-column: 2; grid-row: 1 / 3; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin: 0; }
-.app-shell .owner-records-page .owner-room-list-view .room-card-actions { display: flex; grid-column: 2; grid-row: 3; gap: .4rem; margin: .2rem 0 0; }
+.app-shell .owner-records-page .owner-room-list-view .room-stat-row { grid-column: 2; grid-row: 1 / 3; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; width: 100%; margin: 0; }
+.app-shell .owner-records-page .owner-room-list-view .room-card-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-column: 2; grid-row: 3; gap: .6rem; width: 100%; margin: .35rem 0 0; }
 .app-shell .owner-records-page .owner-room-list-view .room-card-actions > button { flex: 1; min-height: 36px; }
 @media (max-width: 1100px) {
   .app-shell .owner-records-page .owner-property-list-view .property-row { grid-template-columns: 64px minmax(0,1fr) auto; }
@@ -217,7 +225,7 @@ body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover
   .app-shell .owner-records-page .owner-room-list-view .owner-room-body { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; padding: .6rem; }
   .app-shell .owner-records-page .owner-room-list-view .owner-room-card h4 { font-size: .82rem; }
   .app-shell .owner-records-page .owner-room-list-view .room-description { display: -webkit-box; -webkit-line-clamp: 2; }
-  .app-shell .owner-records-page .owner-room-list-view .room-stat-row { display: flex; justify-content: space-between; gap: .5rem; margin: .15rem 0; }
+  .app-shell .owner-records-page .owner-room-list-view .room-stat-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; margin: .15rem 0; }
   .app-shell .owner-records-page .owner-room-list-view .room-card-actions > button { min-height: 40px; }
   .owner-records-page .owner-room-list-view .room-status { font-size: .53rem; right: .1rem; padding-inline: .2rem; }
 }

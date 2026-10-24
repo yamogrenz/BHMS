@@ -1,0 +1,9 @@
+/* Shared booking / visit bulk-action controls. */
+.booking-bulk-button{min-height:36px;padding:.45rem .7rem;border:1px solid #cbded5;border-radius:8px;background:#edf6f1;color:#265a48;font:inherit;font-size:.75rem;font-weight:650;cursor:pointer}
+.booking-bulk-button:is(:hover,:active){background:#d5e9de}
+.booking-bulk-button.danger{background:#fbf1f2;color:#a53343;border-color:#e6cbd0}
+.booking-bulk-button.danger:is(:hover,:active){background:#f5dce1}
+.booking-bulk-button:focus-visible{outline:2px solid #16766d;outline-offset:2px}
+.booking-bulk-button:disabled{opacity:.55;cursor:not-allowed}
+/* Match the specificity of the shared mobile button rule. */
+@media(max-width:850px){body button.booking-bulk-button:not(.text-button):not(.link-button){min-height:44px}}

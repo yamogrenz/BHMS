@@ -1,0 +1,65 @@
+<header class="login-heading">
+  <p class="eyebrow">TENANT INVITATION</p>
+  <h2>Your lease is ready</h2>
+  <p>Review your lease and create your tenant account.</p>
+</header>
+@if (loading()) { <p class="invitation-loading" role="status">Checking your invitation…</p> }
+@if (error()) {
+  <div class="invitation-feedback">
+    <p class="invitation-error" role="alert">{{ error() }}</p>
+    <button class="invitation-reload" type="button" [disabled]="saving()" (click)="reload()">Reload invitation</button>
+  </div>
+}
+@if (invitation(); as invite) {
+  <section class="lease-review" aria-labelledby="lease-review-title">
+    <div class="review-heading">
+      <h3 id="lease-review-title">{{ invite.leases.length > 1 ? 'Your reserved leases' : 'Your reserved lease' }}</h3>
+      <span>Awaiting activation</span>
+    </div>
+    <div class="invited-leases">
+      @for (lease of invite.leases; track lease.id) {
+        <section class="invited-lease" [attr.aria-label]="roomLabel(lease.room_number) + ' at ' + lease.boarding_house_name">
+          <div class="lease-overview">
+            <div class="lease-identity">
+              <strong>{{ roomLabel(lease.room_number) }}</strong>
+              <p>{{ lease.boarding_house_name }}</p>
+            </div>
+            <p class="lease-rate">{{ lease.monthly_rate | currency:'PHP':'symbol-narrow' }}<span>/ month</span></p>
+          </div>
+          <dl class="lease-dates">
+            <div><dt>Start date</dt><dd>{{ lease.start_date | date:'mediumDate' }}</dd></div>
+            <div><dt>End date</dt><dd>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</dd></div>
+          </dl>
+          @if (lease.property_rules) {
+            <details><summary>Property rules</summary><p>{{ lease.property_rules }}</p></details>
+          }
+        </section>
+      }
+    </div>
+  </section>
+  <form (ngSubmit)="submit()" aria-labelledby="account-title">
+    <h3 id="account-title">Account details</h3>
+    <fieldset [disabled]="saving()">
+      <legend class="visually-hidden">Set up your tenant account</legend>
+      <label class="full-width email-label" for="invitation-email">Email address
+        <input id="invitation-email" type="email" name="email" [value]="invite.email" readonly autocomplete="email" />
+      </label>
+      <label class="name-label" for="invitation-name">Full name
+        <input id="invitation-name" name="fullName" [(ngModel)]="fullName" required maxlength="150" autocomplete="name" />
+      </label>
+      <label class="phone-label" for="invitation-phone">Mobile number
+        <input id="invitation-phone" type="tel" name="phoneNumber" [(ngModel)]="phoneNumber" required maxlength="30" autocomplete="tel" />
+      </label>
+      <label class="full-width password-label" for="invitation-password">Create password
+        <span class="password-field">
+          <input id="invitation-password" [type]="showPassword ? 'text' : 'password'" name="password" [(ngModel)]="password" minlength="8" required autocomplete="new-password" aria-describedby="invitation-password-hint" />
+          <button class="password-toggle" type="button" [attr.aria-pressed]="showPassword" [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'" (click)="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
+        </span>
+        <small id="invitation-password-hint">At least 8 characters; maximum 72 bytes.</small>
+      </label>
+      <label class="invitation-terms full-width"><input type="checkbox" name="terms" [(ngModel)]="termsAccepted" required /><span>I have reviewed and accept the listed lease details and property rules.</span></label>
+    </fieldset>
+    <button class="primary invitation-submit" type="submit" [disabled]="saving()">{{ saving() ? 'Creating account…' : 'Create account & activate lease' }}</button>
+    <p class="invitation-note">No payment is collected now. Your reserved leases link to your account automatically.</p>
+  </form>
+}

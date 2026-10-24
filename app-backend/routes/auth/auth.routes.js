@@ -3,6 +3,7 @@ const db = require('../../db');
 const { ROLE_PERMISSIONS, bcrypt, createAccessToken, authenticateToken } = require('../../auth');
 
 const router = express.Router();
+router.use('/tenant-invitations', require('./tenant-invitations'));
 const PUBLIC_SIGNUP_ROLES = ['guest', 'tenant', 'owner'];
 
 // POST /api/auth/signup
@@ -113,12 +114,13 @@ router.post('/login', async (req, res) => {
 
   try {
     const result = await db.query(
-      `SELECT id, full_name, email, password_hash, phone_number, role, is_active, owner_verification_status FROM users WHERE email = $1`,
+      `SELECT id, full_name, email, password_hash, phone_number, role, is_active, account_status, owner_verification_status FROM users WHERE lower(email) = $1`,
       [normalizedEmail],
     );
     const user = result.rows[0];
     const passwordMatches = user && (await bcrypt.compare(password, user.password_hash));
     if (!passwordMatches) return res.status(401).json({ message: 'Invalid email or password.' });
+    if (user.account_status === 'pending_invitation') return res.status(403).json({message:'Use the invitation in your email to finish creating your tenant account.'});
     if (!user.is_active) return res.status(403).json({ message: 'This account is inactive.' });
     if (user.role === 'owner' && user.owner_verification_status !== 'approved')
       return res.status(403).json({
@@ -148,11 +150,11 @@ router.post('/login', async (req, res) => {
 router.get('/me', authenticateToken, async (req, res) => {
   try {
     const result = await db.query(
-      'SELECT id, full_name, email, phone_number, role, is_active, owner_verification_status, created_at FROM users WHERE id = $1',
+      'SELECT id, full_name, email, phone_number, role, is_active, account_status, owner_verification_status, created_at FROM users WHERE id = $1',
       [req.user.sub],
     );
     const user = result.rows[0];
-    if (!user || !user.is_active)
+    if (!user || !user.is_active || user.account_status === 'pending_invitation')
       return res.status(401).json({ message: 'Account is unavailable.' });
     return res.json({ user, permissions: ROLE_PERMISSIONS[user.role] });
   } catch (error) {

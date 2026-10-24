@@ -1,5 +1,6 @@
 /* Owner bookings retain their table on desktop and reflow into cards on narrow screens. */
 .owner-booking-mobile-list { display: none; }
+.app-shell .owner-bookings-card :is(.badge, .booking-mobile-status)[data-status='pending'] { background: #ffedd5; color: #9a3412; }
 /* Fill the remaining viewport, including the empty state; scroll records only. */
 .app-shell .main-content.owner-bookings-page { display: flex; flex-direction: column; overflow: hidden; }
 .owner-bookings-page > .dashboard-page-header,
@@ -7,13 +8,16 @@
 .app-shell .owner-bookings-page .owner-bookings-card { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
 .owner-bookings-card > .card-heading,
 .owner-bookings-card > app-responsive-filters { flex: 0 0 auto; }
+.app-shell .owner-bookings-page .owner-bookings-card > .card-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; min-height:44px; gap:.65rem; margin-bottom:.65rem; }
+.app-shell .owner-bookings-page .owner-bookings-card > app-responsive-filters { margin-bottom:.4rem; }
+.owner-bookings-card .booking-bulk-actions { display:grid; grid-auto-flow:column; grid-auto-columns:max-content; align-items:center; justify-content:end; min-height:44px; gap:.4rem; }
+.owner-bookings-card .booking-bulk-actions .booking-bulk-toolbar { display:contents; }
+.owner-bookings-card .booking-bulk-actions .booking-bulk-button { margin:0; width:auto; min-height:36px; white-space:nowrap; }
 .app-shell .owner-bookings-page .owner-bookings-table { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .owner-bookings-table table { border-collapse: separate; border-spacing: 0; }
 .owner-bookings-table thead th { position: sticky; top: 0; z-index: 2; }
 @media (max-height: 550px) {
-  .app-shell .owner-bookings-card > .card-heading { margin-bottom: .4rem; }
-  .owner-bookings-card > .card-heading > div { display: none; }
-  .owner-bookings-card > .card-heading:not(:has(.bulk-booking-delete)) { display: none; }
+  .app-shell .owner-bookings-page .owner-bookings-card > .card-heading { margin-bottom: .25rem; }
 }
 @media (min-width: 701px) and (max-height: 550px) {
   .owner-bookings-card .filter-panel-content { max-height: 40dvh; overflow: auto; }
@@ -43,12 +47,6 @@
   .app-shell .owner-bookings-table .badge { border-radius: 999px; font-weight: 700; }
   .app-shell .owner-bookings-table .badge[data-status='confirmed'] { background: #dceee3; color: #2e6b45; }
   .app-shell .owner-bookings-table .badge[data-status='rejected'] { background: #f7dddf; color: #a13c49; }
-  .app-shell .owner-bookings-table .booking-action-menu { justify-content: end; gap: .55rem; }
-  .booking-decision-actions { display: grid; gap: .3rem; min-width: 95px; }
-  .app-shell .owner-bookings-table .booking-decision-actions .mini { width: 100%; margin: 0; min-height: 30px; padding: .35rem .8rem; border-radius: 999px; font-size: .76rem; }
-  .app-shell .owner-bookings-table .booking-decision-actions .approve { background: #257a4a; color: #fff; }
-  .app-shell .owner-bookings-table .booking-decision-actions .reject { background: #f4f5f4; border: 1px solid #d5dcd8; color: #3d4b45; }
-  .booking-no-action { flex: 1; text-align: center; color: #8b9690; }
   .owner-bookings-table .booking-menu-popover .booking-view-action { color: #31574b; }
 }
 @media (min-width: 701px) and (max-width: 1100px) {
@@ -56,6 +54,27 @@
 }
 @media (max-width: 700px) {
   .app-shell .owner-bookings-card .booking-custom-range { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width:1150px) {
+  .owner-bookings-card .booking-bulk-extra { display:none; }
+  .owner-bookings-card .card-heading h3 { margin:0; font-size:1rem; line-height:1.25; }
+}
+@media (max-width:1400px) {
+  .owner-bookings-card .card-heading p { display:none; }
+}
+@media (max-width:850px) {
+  .owner-bookings-card .booking-bulk-actions .booking-bulk-button { min-height:44px; }
+}
+@media (max-width:700px) {
+  /* Match Visit requests: title and selected actions share one stable row. */
+  .app-shell .owner-bookings-page .owner-bookings-card > .card-heading { grid-template-columns:minmax(0,1fr) minmax(0,3.2fr); grid-template-rows:44px; min-height:44px; gap:.4rem; margin-bottom:.65rem; padding:0; }
+  .owner-bookings-card .booking-bulk-actions { display:flex; align-items:center; justify-content:flex-end; min-width:0; min-height:44px; gap:.3rem; }
+  .owner-bookings-card .booking-bulk-actions .booking-bulk-button { flex:0 1 auto; width:auto; min-width:0; padding:.35rem .45rem; font-size:.7rem; line-height:1.2; white-space:normal; font-variant-numeric:tabular-nums; }
+  .owner-bookings-card .booking-mobile-selection { margin-bottom:-.5rem; }
+}
+@media (max-width:360px) {
+  .owner-bookings-card .card-heading h3 { font-size:.9rem; }
+  .owner-bookings-card .booking-bulk-actions .booking-bulk-button { padding-inline:.3rem; font-size:.65rem; }
 }
 @media (max-width: 850px) {
   .app-shell .owner-bookings-table { display: none; }
@@ -71,7 +90,6 @@
   .booking-copy-reference { display: grid; place-items: center; flex: 0 0 28px; padding: .2rem; border: 0; border-radius: 5px; background: transparent; color: #667a73; cursor: pointer; }
   .booking-copy-reference svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .booking-mobile-card .booking-mobile-status { flex: 0 0 auto; padding: .3rem .55rem; border-radius: 999px; font-size: .67rem; font-weight: 600; text-transform: uppercase; line-height: 1.2; }
-  .booking-mobile-card .booking-mobile-status[data-status='pending'] { background: #398ac1; color: #fff; }
   .booking-mobile-card .booking-mobile-status:is([data-status='confirmed'], [data-status='checked_in']) { background: #4d9e70; color: #fff; }
   .booking-mobile-card .booking-mobile-status[data-status='rejected'] { background: #bf4949; color: #fff; }
   .booking-mobile-card .booking-mobile-status[data-status='cancelled'] { background: #e5e9e8; color: #566762; }

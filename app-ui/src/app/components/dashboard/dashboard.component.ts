@@ -16,7 +16,9 @@ import {
   ViewChild,
   inject,
   computed,
+  effect,
   signal,
+  untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
@@ -31,6 +33,7 @@ import { AdminOverviewComponent } from './admin-overview.component';
 import type { OverviewDestination } from './admin-overview.component';
 import { OverviewSource, OverviewSources } from './admin-overview.data';
 import { RoomCapacityComponent } from './room-capacity.component';
+import { roomCapacityState } from '../../services/room-capacity';
 import { RoomInventoryFiltersComponent } from './room-inventory-filters.component';
 import { defaultRoomInventoryFilters, filterRoomInventory, RoomInventoryFilters } from './room-inventory-filters';
 import { OwnerLeasesComponent } from './owner-leases.component';
@@ -38,6 +41,11 @@ import { LeaseRecord as Lease } from './lease-records';
 import { LeaseReactivateComponent } from './lease-reactivate.component';
 import { LeaseEditorComponent } from './lease-editor.component';
 import { TenantBookingsComponent } from './tenant-bookings.component';
+import { OwnerBookingDetailsComponent } from './owner-booking-details.component';
+import { canDeleteBooking, canSelectBooking } from './booking-lifecycle';
+import { OwnerBookingActionsComponent } from './owner-booking-actions.component';
+import type { BookingActionResult } from './owner-booking-actions.component';
+import { SidebarBadgeState, RecordBadgeTab } from './sidebar-badge-state';
 
 interface UserDeletionAccount extends User {
   linkedRecords:string[];
@@ -133,7 +141,7 @@ interface VisitRequest { id:number; tenant_id?:number; room_number:string; room_
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent],
+  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: ['../../app.css', './visit-requests.css', './dashboard-header.css'],
   styles: [
@@ -161,15 +169,14 @@ interface VisitRequest { id:number; tenant_id?:number; room_number:string; room_
     `.save-confirmation{border:1px solid #b9e4da;border-radius:10px;padding:.9rem 1rem;background:#effaf6;color:#153d38}.save-confirmation p{margin:0 0 .75rem;color:#24534d}.save-confirmation-actions{display:flex;justify-content:flex-end;gap:.65rem}.property-success-toast{position:fixed;right:1.25rem;bottom:1.25rem;z-index:60;display:flex;align-items:flex-start;gap:.8rem;width:min(390px,calc(100vw - 2.5rem));padding:1rem;background:#163e3b;color:#fff;border-radius:12px;box-shadow:0 16px 44px #0004}.property-success-toast strong{display:block;margin-bottom:.15rem}.property-success-toast p{margin:0;color:#d5f0e9;font-size:.84rem}.property-success-toast button{margin-left:auto;border:0;background:transparent;color:#fff;font-size:1.4rem;line-height:1}@media(max-width:540px){.save-confirmation-actions{flex-direction:column-reverse}.save-confirmation-actions .mini,.save-confirmation-actions .primary{width:100%}}`,
     `.property-editor-stack{display:flex;flex-direction:column;gap:.8rem;width:min(680px,100%);max-height:90vh;overflow:auto}.property-editor-stack .property-editor{width:100%;max-height:none;box-sizing:border-box}.save-confirmation-card{width:100%;box-sizing:border-box;border:1px solid #9ed7c8;border-radius:12px;padding:1rem 1.1rem;background:#fff;box-shadow:0 15px 40px #001d1a55;color:#153d38}.save-confirmation-card p{margin:0 0 .85rem;color:#24534d}.save-confirmation-card strong{color:#113c36}`,
     `.property-editor .save-confirmation-card{position:absolute;top:50%;left:50%;z-index:5;width:min(500px,calc(100% - 2.5rem));transform:translate(-50%,-50%);border:1px solid #70cdb9;border-radius:14px;padding:1.2rem;background:#fff;box-shadow:0 20px 60px #001f1a66}`,
-    `.add-room-button{width:auto;padding:.65rem 1rem}.add-room-card{position:relative;animation:card-in .18s ease-out}.add-room-card textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:82px;border:1px solid #d6e1e0;border-radius:8px;padding:.65rem .7rem;font:inherit}.add-room-card input[type=file]{padding:.6rem;background:#f8fbfa}.add-room-card small{color:#718086;font-weight:600}@keyframes card-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}`,
-    `.add-room-card .room-photo-picker{position:relative;display:grid;place-items:center;min-height:48px;border:1px dashed #6dbbab;border-radius:9px;background:#f4fbf8;color:#176b65;font-size:.82rem;font-weight:800}.add-room-card .room-photo-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.room-photo-previews{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:.15rem}.room-photo-previews img{width:74px;height:64px;object-fit:cover;border:1px solid #cfe4de;border-radius:8px;background:#eef5f3}`,
-    `.dashboard-add-button{width:auto;padding:.65rem 1rem}.on-demand-form-card{position:relative;animation:card-in .18s ease-out}.on-demand-form-card .modal-close{background:#eef4f3;border-radius:7px;font-size:1.2rem;line-height:1.2}.creation-modal{width:min(580px,100%);padding:1.75rem;animation:card-in .18s ease-out}.creation-modal.form-card form{margin-top:1.25rem}.creation-modal .modal-close{background:#eef4f3;border-radius:7px;font-size:1.2rem;line-height:1.2}.creation-modal textarea{width:100%;box-sizing:border-box}`,
+    `@keyframes card-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}`,
+    `.dashboard-add-button{width:auto;padding:.65rem 1rem}.creation-modal{width:min(580px,100%);padding:1.75rem;animation:card-in .18s ease-out}.creation-modal.form-card form{margin-top:1.25rem}.creation-modal .modal-close{background:#eef4f3;border-radius:7px;font-size:1.2rem;line-height:1.2}.creation-modal textarea{width:100%;box-sizing:border-box}`,
     `.property-creation-modal{width:min(860px,100%);padding:2.25rem}.property-creation-modal h3{margin:0 0 .35rem;font-size:1.45rem}.property-creation-modal>p{margin:0;color:#4e5f64;font-size:.93rem}.property-creation-form{display:grid;gap:1rem;margin-top:1.3rem}.property-creation-form label{display:grid;gap:.4rem;color:#172f35;font-size:.84rem;font-weight:800}.property-creation-form input,.property-creation-form select{width:100%;box-sizing:border-box;min-height:48px;border:1px solid #ccd9d8;border-radius:10px;padding:.7rem .85rem;background:#fff;color:#1a3036;font:inherit}.property-creation-form input:focus,.property-creation-form select:focus{outline:3px solid #c5e8e2;border-color:#167a72}.property-creation-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.contact-number-field{display:flex;gap:.65rem;align-items:center}.country-code{display:grid;place-items:center;min-height:48px;padding:0 .85rem;border:1px solid #ccd9d8;border-radius:10px;background:#f0f5f4;color:#29454a;font-weight:800}.permit-dropzone{position:relative;grid-template-columns:auto 1fr;align-items:center;min-height:92px;padding:1rem;border:2px dashed #3c817a!important;border-radius:12px;background:#edf8f6;color:#153d38;cursor:pointer}.permit-dropzone input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.permit-file-icon{display:grid;place-items:center;width:42px;height:50px;border-radius:8px;background:#fff;color:#17786f;font-size:1.55rem}.permit-dropzone strong{font-size:.88rem}.permit-dropzone em{color:#117269;font-style:normal}.permit-dropzone small{color:#61777a;font-size:.74rem;font-weight:600}.permit-preview-strip{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:-.35rem}.permit-preview-strip img{width:68px;height:56px;object-fit:cover;border:1px solid #c7e1dc;border-radius:7px;background:#edf5f3}.permit-count{margin-top:-.6rem;color:#345c59;font-size:.78rem;font-weight:700}.property-submit{width:100%;margin-top:.25rem;padding:.85rem 1rem;font-size:1rem}@media(max-width:600px){.property-creation-modal{padding:1.5rem}.property-creation-grid{grid-template-columns:1fr}.contact-number-field{gap:.45rem}.permit-dropzone{min-height:80px}}`,
     `.owner-room-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:1rem}.owner-room-card{overflow:hidden;border:1px solid #d8e4e2;border-radius:13px;background:#fff;box-shadow:0 7px 18px #153d3c12;cursor:pointer}.owner-room-image{position:relative;display:grid;height:150px;min-height:150px;max-height:150px;overflow:hidden;place-items:center;background:linear-gradient(145deg,#dcefeb,#b8ded7);color:#1b716a}.owner-room-image img{position:absolute;inset:0;display:block;width:100%!important;height:100%!important;max-height:100%!important;object-fit:cover!important;object-position:center}.owner-room-image>span:not(.room-status){font-size:2rem}.owner-room-image small{position:absolute;bottom:1rem;font-size:.72rem;font-weight:800}.room-status{position:absolute;right:.65rem;bottom:.6rem;background:#fff!important;box-shadow:0 2px 7px #0002;text-transform:capitalize}.owner-room-body{padding:.8rem}.room-property{margin:0;color:#66827f;font-size:.68rem;font-weight:800;letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.owner-room-card h4{margin:.3rem 0;font-size:.98rem;letter-spacing:-.02em}.room-description{display:-webkit-box;min-height:2.6rem;margin:0;color:#57676d;font-size:.74rem;line-height:1.35;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}.room-stat-row{display:grid;grid-template-columns:.7fr 1.3fr;gap:.5rem;margin:.75rem 0}.room-stat-row span{display:grid;gap:.15rem}.room-stat-row small{color:#78878c;font-size:.64rem}.room-stat-row strong{font-size:.8rem;color:#192b31;white-space:nowrap}.room-card-actions{display:grid;grid-template-columns:1fr 1fr;gap:.45rem}.room-card-actions .mini{margin:0;padding:.48rem .35rem;text-align:center}.room-edit{background:#e6f3f1;color:#165a54}.owner-room-empty{grid-column:1/-1;padding:2.5rem 1rem;border:1px dashed #c9dcda;border-radius:12px;text-align:center;color:#576a70}.owner-room-empty p{margin:.4rem 0 0;font-size:.82rem}@media(max-width:600px){.owner-room-grid{grid-template-columns:1fr 1fr;gap:.7rem}.owner-room-image{height:110px;min-height:110px;max-height:110px}.owner-room-body{padding:.65rem}.room-stat-row{grid-template-columns:1fr}.room-card-actions{grid-template-columns:1fr}.owner-room-card h4{font-size:.88rem}}@media(max-width:390px){.owner-room-grid{grid-template-columns:1fr}.owner-room-image{height:150px;min-height:150px;max-height:150px}}`,
-    `.room-status[data-status=occupied]{color:#805600;background:#fff0c8!important}.room-status[data-status=maintenance]{color:#8b3734;background:#fde2df!important}`,
-    `.room-photo-editor{display:grid;gap:.7rem;padding:.85rem;border:1px solid #d6e6e2;border-radius:10px;background:#f8fcfb}.room-photo-editor>div:first-child{display:grid;gap:.18rem}.room-photo-editor strong{color:#19353b;font-size:.82rem}.room-photo-editor small{color:#738187;font-size:.74rem}.editable-photo-grid{display:flex;flex-wrap:wrap;gap:.6rem}.editable-photo-grid figure{position:relative;width:88px;height:72px;margin:0;overflow:hidden;border:1px solid #cfe2dd;border-radius:8px;background:#e6f2ef}.editable-photo-grid img{width:100%;height:100%;object-fit:cover}.editable-photo-grid .new-photo{border-color:#5eb9a8}.remove-photo{position:absolute;top:.25rem;right:.25rem;width:23px;height:23px;padding:0;border:0;border-radius:50%;background:#fff;color:#9d3734;font-size:1.1rem;line-height:1;box-shadow:0 1px 5px #0004}.edit-room-photo-picker{position:relative;display:grid!important;place-items:center;min-height:42px;border:1px dashed #5eb9a8!important;border-radius:8px;color:#176b65!important;background:#eff9f6;font-size:.78rem!important;font-weight:800!important;cursor:pointer}.edit-room-photo-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}`,
+    `.room-status[data-status=occupied]{color:#a32e40;background:#fbe9ec!important}.room-status[data-status=maintenance]{color:#8b3734;background:#fde2df!important}`,
+    `.room-photo-editor{display:grid}.editable-photo-grid figure{position:relative;margin:0;overflow:hidden;border:1px solid #cfe2dd;background:#e6f2ef}.editable-photo-grid img{object-fit:cover}.editable-photo-grid .new-photo{border-color:#5eb9a8}.remove-photo{position:absolute;padding:0;border-radius:50%;font-size:1.1rem;line-height:1;box-shadow:0 1px 5px #0004}.edit-room-photo-picker{position:relative;place-items:center;border:1px dashed #5eb9a8}.edit-room-photo-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}`,
     `.delete-room-confirmation{width:min(460px,100%);padding:1.8rem}.delete-room-confirmation h2{margin:.25rem 0 .65rem}.delete-room-confirmation .modal-actions{margin-top:1.35rem}.delete-room-confirmation .reject{background:#c24c45;color:#fff;border:0}`,
-    `.room-details-modal{width:min(650px,100%)}.room-detail-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.65rem;margin:1rem 0}.room-detail-stats span{display:grid;gap:.2rem;padding:.7rem;border-radius:9px;background:#f3f8f7}.room-detail-stats small{color:#6d7c81;font-size:.7rem}.room-detail-stats strong{color:#17353a;font-size:.8rem}.room-gallery{position:relative;display:grid;place-items:center;min-height:260px;margin:1rem 0;border-radius:12px;overflow:hidden;background:#e3efec}.room-gallery>img{display:block;width:100%;height:min(390px,50vh);object-fit:contain;background:#102f37}.room-gallery-empty{color:#58716e;font-size:.85rem}.gallery-arrow{position:absolute;top:50%;width:38px;height:38px;transform:translateY(-50%);border:0;border-radius:50%;background:#ffffffe8;color:#174b47;font-size:2rem;line-height:1;box-shadow:0 3px 12px #0003}.gallery-arrow:hover{background:#fff}.gallery-arrow.previous{left:.75rem}.gallery-arrow.next{right:.75rem}.gallery-counter{position:absolute;right:.75rem;bottom:.7rem;padding:.25rem .5rem;border-radius:999px;background:#102f37d9;color:#fff;font-size:.72rem;font-weight:800}.room-detail-actions{display:flex;gap:.65rem;justify-content:flex-end;margin-top:1rem}.room-detail-actions .mini{padding:.65rem 1rem}@media(max-width:540px){.room-details-modal{padding:1.35rem}.room-detail-stats{grid-template-columns:1fr}.room-gallery{min-height:200px}.room-detail-actions{display:grid;grid-template-columns:1fr 1fr}.room-detail-actions .mini{width:100%}}`,
+    `.room-details-modal{width:min(650px,100%)}.room-detail-stats span{display:grid}.room-gallery{position:relative;display:grid;place-items:center;overflow:hidden}.room-gallery>img{display:block}.gallery-arrow{position:absolute;top:50%;width:38px;height:38px;transform:translateY(-50%);border:0;border-radius:50%;background:#ffffffe8;color:#174b47;font-size:2rem;line-height:1;box-shadow:0 3px 12px #0003}.gallery-arrow:hover{background:#fff}.gallery-arrow.previous{left:.75rem}.gallery-arrow.next{right:.75rem}.gallery-counter{position:absolute;right:.75rem;bottom:.7rem;padding:.25rem .5rem;border-radius:999px;background:#102f37d9;color:#fff;font-size:.72rem;font-weight:800}`,
     `.property-gallery{position:relative;display:grid;place-items:center;min-height:260px;margin:1rem 0;overflow:hidden;border-radius:12px;background:#e3efec}.property-gallery>img{display:block;width:100%;height:min(390px,50vh);object-fit:contain;background:#102f37}.property-gallery-empty{color:#58716e;font-size:.85rem}@media(max-width:540px){.property-gallery{min-height:200px}}`,
     `.user-filters{display:flex;gap:.8rem;flex-wrap:wrap;margin:0 0 1.2rem}.user-filters label{display:grid;gap:.3rem;color:#647278;font-size:.72rem;font-weight:800}.user-filters select{min-width:150px;padding:.55rem .65rem;border:1px solid #d9e4e1;border-radius:7px;background:#fff;color:#24363c}`,
     `.permit-preview-strip figure{position:relative;width:68px;height:56px;margin:0}.permit-preview-strip img{display:block}.remove-permit-photo{position:absolute;top:-.35rem;right:-.35rem;display:grid;width:22px;height:22px;place-items:center;padding:0;border:0;border-radius:50%;background:#fff;color:#a33d39;font-size:1rem;line-height:1;box-shadow:0 1px 5px #0004}.remove-permit-photo:hover{background:#fbe2df}.property-creation-form textarea{width:100%;box-sizing:border-box;min-height:92px;resize:vertical;border:1px solid #ccd9d8;border-radius:10px;padding:.7rem .85rem;font:inherit}.property-rules{margin:1rem 0;padding:.9rem 1rem;border-left:3px solid #25847a;border-radius:8px;background:#f1f8f6}.property-rules h3{margin:0 0 .35rem;font-size:.9rem}.property-rules p{margin:0;white-space:pre-line}`,
@@ -187,6 +194,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly messaging = inject(MessagingService);
+  readonly sidebarBadges = new SidebarBadgeState();
   private readonly api = 'http://localhost:5000/api';
   @Input({ required: true }) user!: User;
   @Input() token = '';
@@ -212,7 +220,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   bookingSearchQuery = '';
   bookingStatusFilter = 'all';
   bookingPropertyFilter = 'all';
-  bookingDateFilter = 'upcoming';
+  bookingDateFilter = 'all';
   bookingStartDate = '';
   bookingEndDate = '';
   readonly properties = signal<Property[]>([]);
@@ -283,7 +291,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly confirmingLeaseReactivate = signal(false);
   readonly editingLease = signal(false);
   readonly savingLease = signal(false);
-  readonly leaseBusy = computed(() => this.endingLease() || this.deletingLease() || this.reactivatingLease() || this.savingLease());
+  readonly leaseBusy = computed(() => this.endingLease() || this.deletingLease() || this.reactivatingLease() || this.savingLease() || this.bookingRecordBusy());
   readonly leaseActionError = signal('');
   leaseEndDateInput = '';
   private leaseDetailsTrigger?: HTMLElement;
@@ -311,9 +319,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private adminPropertyActionTrigger?: HTMLElement;
   readonly propertyPhotoIndex = signal(0);
   readonly selectedRoom = signal<Room | null>(null);
+  readonly roomDescriptionExpanded = signal(false);
   readonly selectedBooking = signal<Booking | null>(null);
   readonly selectedVisitRequest = signal<VisitRequest | null>(null);
-  readonly bookingPendingDelete = signal<Booking[]>([]);
+  readonly canDeleteBooking = canDeleteBooking;
+  readonly canSelectBooking = canSelectBooking;
+  readonly bookingRemoval = signal<Booking | null>(null);
+  readonly bookingRecordBusy = signal(false);
   readonly selectedBookingIds = signal<Set<number>>(new Set());
   readonly bookingMenuId = signal<number | null>(null);
   readonly desktopBookingMenuPosition = signal<{ left: number; top: number } | null>(null);
@@ -411,8 +423,16 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     status: 'available',
   };
 
+  constructor() {
+    effect(()=>{
+      this.sidebarBadges.account();
+      const chats=this.messaging.conversations(),active=this.page()==='messages';
+      untracked(()=>this.sidebarBadges.observeMessages(chats,active));
+    });
+  }
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['token'] || changes['user']) {
+      this.sidebarBadges.restore(`${this.user.role}:${this.user.id}`);
       this.ownerRoomFilters.set(defaultRoomInventoryFilters());
       this.selectedRoom.set(null); if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
       this.ownerPropertyDeleteVersion++; this.propertyPendingDelete.set(null); this.deletingProperty.set(false); this.propertyDeleteError.set('');
@@ -433,6 +453,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.rentReminders.set([]); this.rentReminderError.set(''); this.requestedRentPayment.set(null);
       this.selectedPayment.set(null);
       this.leaseMutationVersion++;
+      this.selectedBookingIds.set(new Set()); this.selectedBooking.set(null); this.bookingRemoval.set(null); this.bookingRecordBusy.set(false);
       this.selectedLease.set(null);
       this.paymentLease.set(null);
       this.endingLease.set(false);
@@ -467,6 +488,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       const tab = params.get('tab');
       const allowedTabs = this.nav().map((item) => item.id);
       this.page.set(tab && allowedTabs.includes(tab) ? tab : 'overview');
+      this.markSidebarSeen(this.page());
       if (this.page() === 'users') this.markUsersAsSeen();
       else this.markUsersSeenOnLoad = false;
       if (this.page() !== 'leases') this.closeLeaseDetails();
@@ -504,6 +526,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
 
   go(page: string): void {
     if (this.user.role === 'admin' && !this.nav().some(item => item.id === page)) page = 'overview';
+    this.markSidebarSeen(page);
     if (page === 'users') this.markUsersAsSeen();
     else this.markUsersSeenOnLoad = false;
     if (page !== 'payments') this.requestedRentPayment.set(null);
@@ -525,6 +548,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   onNavigationEscape(): void {
     if (this.propertyPendingDelete()) { this.cancelPropertyDelete(); return; }
     if (this.selectedDocument()) { this.closeDocument(); return; }
+    if (this.showAddRoomCard()) { this.closeAddRoom(); return; }
+    if (this.editingRoom()) { if (this.confirmingRoomSave()) this.cancelRoomSave(); else this.closeRoomEditor(); return; }
     if (this.user.role === 'owner' && this.selectedRoom()) { this.closeDetails(); return; }
     if (this.adminPropertyAction()) { this.cancelAdminPropertyAction(); return; }
     if (this.adminPropertyMenu()) { this.closeAdminPropertyMenu(true); return; }
@@ -602,7 +627,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   count(kind: 'pending' | 'active' | 'available'): number {
     return kind === 'available'
-      ? this.rooms().filter((room) => room.status === 'available').length
+      ? this.rooms().filter((room) => this.roomDisplayStatus(room) === 'available').length
       : this.bookings().filter((booking) =>
           kind === 'pending'
             ? booking.status === 'pending'
@@ -644,7 +669,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   resetFilters(kind: 'visits' | 'bookings' | 'leases' | 'payments' | 'users' | 'properties'): void {
     if (kind === 'visits') { this.visitPropertyFilter = this.visitStatusFilter = 'all'; this.visitSearchQuery = ''; this.resetVisitSelection(); }
-    if (kind === 'bookings') { this.bookingPropertyFilter = this.bookingStatusFilter = 'all'; this.bookingDateFilter = 'upcoming'; this.bookingSearchQuery = this.bookingStartDate = this.bookingEndDate = ''; }
+    if (kind === 'bookings') { this.bookingPropertyFilter = this.bookingStatusFilter = 'all'; this.bookingDateFilter = 'all'; this.bookingSearchQuery = this.bookingStartDate = this.bookingEndDate = ''; }
     if (kind === 'leases') { this.leasePropertyFilter = this.leaseStatusFilter = 'all'; this.leaseSearchQuery = this.leaseStartDate = this.leaseEndDate = ''; }
     if (kind === 'payments') { this.paymentPropertyFilter = this.paymentMethodFilter = this.paymentRoomFilter = 'all'; this.paymentMonth = ''; this.paymentLease.set(null); }
     if (kind === 'users') { this.userRoleFilter = this.userVerificationFilter = this.userAccountFilter = 'all'; this.userSearchQuery = ''; this.onUserFiltersChanged(); }
@@ -663,7 +688,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     });
   }
   bookingDateFilterLabel(): string {
-    return ({ upcoming: 'All Upcoming Move-ins', this_week: 'Moving In: This Week', next_week: 'Moving In: Next Week', this_month: 'Moving In: This Month', next_month: 'Moving In: Next Month', all: 'All Move-ins', custom: 'Custom Range' } as Record<string, string>)[this.bookingDateFilter] || 'All Upcoming Move-ins';
+    return ({ this_week: 'Moving In: This Week', next_week: 'Moving In: Next Week', this_month: 'Moving In: This Month', next_month: 'Moving In: Next Month', all: 'All move in dates', custom: 'Custom Range' } as Record<string, string>)[this.bookingDateFilter] || 'All move in dates';
   }
   bookingDateRange(today = new Date()): { start: string; end: string } {
     // Use local calendar dates, not UTC, so midnight and month boundaries stay correct.
@@ -679,7 +704,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       const targetMonth = month + (this.bookingDateFilter === 'next_month' ? 1 : 0);
       return { start: format(new Date(year, targetMonth, 1)), end: format(new Date(year, targetMonth + 1, 0)) };
     }
-    return { start: format(today), end: '' };
+    return { start: '', end: '' };
   }
   bookingCustomRangeInvalid(): boolean {
     return this.bookingDateFilter === 'custom' && !!this.bookingStartDate && !!this.bookingEndDate && this.bookingStartDate > this.bookingEndDate;
@@ -1115,27 +1140,54 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       if (payment) this.viewPayment(payment);
     }
   }
-  closeBookingDetails(): void { this.selectedBooking.set(null); }
+  closeBookingDetails(): void { if (!this.bookingRecordBusy()) this.selectedBooking.set(null); }
+  sidebarCount(tab:string):number {
+    if(tab==='users' && this.user.role==='admin')return this.newUserCount();
+    if(tab===this.page())return 0;
+    if(tab==='messages' && ['owner','tenant'].includes(this.user.role))return this.sidebarBadges.messageCount(this.messaging.conversations());
+    return this.user.role==='owner' && ['bookings','visits','payments'].includes(tab)?this.sidebarBadges.count(tab as RecordBadgeTab,this.sidebarRecordIds(tab)):0;
+  }
+  private sidebarRecordIds(tab:string):number[] {
+    if(tab==='bookings')return this.bookings().filter(record=>record.status==='pending').map(record=>record.id);
+    if(tab==='visits')return this.visitRequests().filter(record=>record.status==='pending').map(record=>record.id);
+    return this.payments().filter(record=>record.payment_status==='pending' && record.submitted_by_role==='tenant' && !record.payment_provider).map(record=>record.id);
+  }
+  markSidebarSeen(tab:string):void {
+    if(tab==='messages' && ['owner','tenant'].includes(this.user.role))this.sidebarBadges.observeMessages(this.messaging.conversations(),true);
+    else if(this.user.role==='owner' && ['bookings','visits','payments'].includes(tab))this.sidebarBadges.acknowledge(tab as RecordBadgeTab,this.sidebarRecordIds(tab));
+  }
+  selectedBookingRecords():Booking[] {return this.bookings().filter(record=>this.canSelectBooking(record) && this.selectedBookingIds().has(record.id));}
+  onBookingRecordBusy(busy:boolean):void {this.leaseMutationVersion++;this.bookingRecordBusy.set(busy);}
+  onBookingRecordsChanged(result:BookingActionResult):void {
+    this.leaseMutationVersion++;
+    const removed=new Set(result.deletedIds?.map(Number)??[]);
+    this.bookings.update(records=>records.filter(record=>!removed.has(record.id)).map(record=>({...record,...result.bookings?.find(updated=>Number(updated.id)===record.id)})));
+    this.selectedBookingIds.set(new Set());this.bookingRemoval.set(null);
+    this.selectedBooking.update(record=>record?this.bookings().find(updated=>updated.id===record.id)??null:null);
+    this.showNotice(removed.size?'Selected bookings deleted.':'Selected pending bookings updated.',false,'bookings');this.load();
+  }
+  requestBookingRemoval(booking:Booking):void {if(this.user.role==='owner' && this.canDeleteBooking(booking) && !this.leaseBusy()){this.bookingRemoval.set({...booking});this.bookingMenuId.set(null);}}
   confirmedBookings(): Booking[] { return this.bookings().filter((booking) => ['confirmed', 'checked_in'].includes(booking.status)); }
   toggleBookingSelection(id: number): void {
+    if (this.leaseBusy() || !this.bookings().some(record => record.id === id && this.canSelectBooking(record))) return;
     const selected = new Set(this.selectedBookingIds());
     selected.has(id) ? selected.delete(id) : selected.add(id);
     this.selectedBookingIds.set(selected);
   }
   toggleAllBookingSelections(): void {
-    const visibleIds = this.filteredOwnerBookings().map((booking) => booking.id);
+    if (this.leaseBusy()) return;
+    const visibleIds = this.filteredOwnerBookings().filter(this.canSelectBooking).slice(0,100).map((booking) => booking.id);
     const selected = new Set(this.selectedBookingIds());
     const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
     visibleIds.forEach((id) => allVisibleSelected ? selected.delete(id) : selected.add(id));
     this.selectedBookingIds.set(selected);
   }
   areAllVisibleBookingsSelected(): boolean {
-    const visibleIds = this.filteredOwnerBookings().map((booking) => booking.id);
+    const visibleIds = this.filteredOwnerBookings().filter(this.canSelectBooking).slice(0,100).map((booking) => booking.id);
     return visibleIds.length > 0 && visibleIds.every((id) => this.selectedBookingIds().has(id));
   }
-  selectedBookings(): Booking[] { return this.bookings().filter((booking) => this.selectedBookingIds().has(booking.id)); }
   areSomeVisibleBookingsSelected(): boolean {
-    const visible = this.filteredOwnerBookings();
+    const visible = this.filteredOwnerBookings().filter(this.canSelectBooking).slice(0,100);
     const selectedCount = visible.filter((booking) => this.selectedBookingIds().has(booking.id)).length;
     return selectedCount > 0 && selectedCount < visible.length;
   }
@@ -1162,23 +1214,6 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   closeDesktopBookingMenu(): void {
     if (this.desktopBookingMenuPosition()) { this.bookingMenuId.set(null); this.desktopBookingMenuPosition.set(null); }
-  }
-  requestBookingDelete(booking: Booking): void { this.bookingPendingDelete.set([booking]); this.bookingMenuId.set(null); }
-  requestSelectedBookingsDelete(): void { const selected = this.selectedBookings(); if (selected.length) this.bookingPendingDelete.set(selected); }
-  cancelBookingDelete(): void { this.bookingPendingDelete.set([]); }
-  confirmBookingDelete(): void {
-    const bookings = this.bookingPendingDelete();
-    if (!bookings.length) return;
-    forkJoin(bookings.map((booking) => this.http.delete(`${this.api}/bookings/${booking.id}`, { headers: this.headers() }))).subscribe({
-      next: () => {
-        this.bookingPendingDelete.set([]);
-        this.selectedBookingIds.set(new Set());
-        this.selectedBooking.set(null);
-        this.showNotice(`${bookings.length} booking${bookings.length === 1 ? '' : 's'} deleted. Related lease and payment records were removed.`, true, 'bookings');
-        this.load();
-      },
-      error: (error) => this.fail(error.error?.message ?? 'Could not delete booking.'),
-    });
   }
   filteredUsers(): User[] {
     const searchQuery = this.userSearchQuery.trim().toLocaleLowerCase();
@@ -1525,19 +1560,31 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const records = document.querySelector<HTMLElement>(section === 'properties' ? '.owner-inventory-card .property-card-grid' : '.owner-room-grid');
     if (records) records.scrollTop = 0;
   }
-  openAddRoom(): void { this.roomCreationError.set(''); this.showAddRoomCard.set(true); }
+  roomCapacityLocked(): boolean { return ['single','double'].includes(this.roomForm.roomType); }
+  setRoomCapacity(): void { if (this.roomCapacityLocked()) this.roomForm.capacity = this.roomForm.roomType === 'single' ? '1' : '2'; }
+  openAddRoom(): void {
+    this.ownerRoomDetailsTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.setRoomCapacity(); this.roomCreationError.set(''); this.showAddRoomCard.set(true);
+    this.focusRoomDetailsControl('.add-room-card .modal-close');
+  }
   setOwnerRoomFilters(filters: RoomInventoryFilters): void {
     this.ownerRoomFilters.set(filters);
     const records = document.querySelector<HTMLElement>('.owner-room-grid');
     if (records) records.scrollTop = 0;
   }
-  closeAddRoom(): void { if (!this.addingRoom()) this.showAddRoomCard.set(false); }
+  closeAddRoom(): void {
+    if (this.addingRoom()) return;
+    this.showAddRoomCard.set(false);
+    if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
+    this.ownerRoomDetailsTimer = setTimeout(() => { if (this.ownerRoomDetailsTrigger?.isConnected) this.ownerRoomDetailsTrigger.focus(); },0);
+  }
   duplicateRoomNumber(): boolean {
     const number = this.roomForm.roomNumber.trim();
     return !!number && this.rooms().some(room => Number(room.boarding_house_id) === Number(this.roomForm.boardingHouseId) && room.room_number.trim() === number);
   }
   addRoom(): void {
     if (this.addingRoom() || this.user.role !== 'owner') return;
+    this.setRoomCapacity();
     this.roomCreationError.set('');
     if (!this.properties().some(property => Number(property.id) === Number(this.roomForm.boardingHouseId) && property.status === 'approved')) { this.roomCreationError.set('Select an approved property for this room.'); return; }
     if (!this.roomForm.roomNumber.trim() || this.roomForm.roomNumber.trim().length > 50) { this.roomCreationError.set('Enter a room number between 1 and 50 characters.'); return; }
@@ -1587,6 +1634,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   onRoomPhotosSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const photos = Array.from(input.files ?? []);
+    this.roomPhotoPreviews.forEach(preview => URL.revokeObjectURL(preview));
     if (photos.length > 5 || photos.some((photo) => !photo.type.startsWith('image/'))) {
       this.roomPhotos = [];
       this.roomPhotoPreviews = [];
@@ -1596,6 +1644,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     this.roomPhotos = photos;
     this.roomPhotoPreviews = photos.map((photo) => URL.createObjectURL(photo));
+    input.value = '';
   }
 
   private uploadRoomPhotos(roomId: number): void {
@@ -1635,10 +1684,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.removedRoomPhotoUrls = [...this.removedRoomPhotoUrls, fileUrl];
   }
 
-  removeNewRoomPhoto(index: number): void {
-    URL.revokeObjectURL(this.editRoomPhotoPreviews[index]);
-    this.editRoomPhotos = this.editRoomPhotos.filter((_, photoIndex) => photoIndex !== index);
-    this.editRoomPhotoPreviews = this.editRoomPhotoPreviews.filter((_, photoIndex) => photoIndex !== index);
+  removeNewRoomPhoto(index: number, creating = false): void {
+    if (creating && this.addingRoom()) return;
+    const photos = creating ? this.roomPhotos : this.editRoomPhotos;
+    const previews = creating ? this.roomPhotoPreviews : this.editRoomPhotoPreviews;
+    if (!Number.isInteger(index) || index < 0 || index >= photos.length) return;
+    URL.revokeObjectURL(previews[index]);
+    photos.splice(index, 1); previews.splice(index, 1);
   }
   updateProperty(property: Property): void {
     if (this.savingProperty()) return;
@@ -1838,7 +1890,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     return image ? (image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`) : null;
   }
   propertyRoomCount(property: Property): number { return this.rooms().filter((room) => Number(room.boarding_house_id) === Number(property.id)).length; }
-  propertyAvailableRoomCount(property: Property): number { return this.rooms().filter((room) => Number(room.boarding_house_id) === Number(property.id) && room.status === 'available').length; }
+  propertyAvailableRoomCount(property: Property): number { return this.rooms().filter((room) => Number(room.boarding_house_id) === Number(property.id) && this.roomDisplayStatus(room) === 'available').length; }
   propertyPendingBookingCount(property: Property): number {
     const roomIds = new Set(this.rooms().filter((room) => Number(room.boarding_house_id) === Number(property.id)).map((room) => room.id));
     return this.bookings().filter((booking) => roomIds.has((booking as Booking & { room_id?: number }).room_id ?? -1) && booking.status === 'pending').length;
@@ -1968,6 +2020,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.ownerRoomDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.selectedProperty.set(null);
     this.roomPhotoIndex.set(0);
+    this.roomDescriptionExpanded.set(false);
     this.selectedRoom.set(room);
     if (this.user.role === 'owner') this.focusRoomDetailsControl('.owner-room-details > .modal-close');
   }
@@ -1993,7 +2046,6 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   editSelectedRoom(room: Room): void {
     this.closeDetails(false);
     this.updateRoom(room);
-    this.focusRoomDetailsControl('.room-editor .modal-close');
   }
   deleteSelectedRoom(room: Room): void {
     this.closeDetails(false);
@@ -2003,12 +2055,20 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   roomTypeLabel(room: Room): string {
     return (room.room_type || 'standard').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
   }
+  roomDescriptionIsLong(room: Room): boolean {
+    const text = room.description || '';
+    return text.length > 180 || text.split(/\r?\n/).length > 4;
+  }
+  roomDisplayStatus(room: Room): string {
+    return room.status === 'available' && Number(room.capacity) > 0 && roomCapacityState(room).available === 0 ? 'occupied' : room.status;
+  }
   closeDetails(restoreFocus = true): void {
     const restore = restoreFocus && this.user.role === 'admin' && !!this.selectedProperty();
     const restoreRoom = restoreFocus && this.user.role === 'owner' && !!this.selectedRoom();
     if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
     if (restore) { this.selectedDocument.set(null); this.closeAdminPropertyMenu(); }
     this.selectedProperty.set(null); this.selectedRoom.set(null); this.propertyPhotoIndex.set(0); this.roomPhotoIndex.set(0);
+    this.roomDescriptionExpanded.set(false);
     if (restore) this.focusAdminPropertyTrigger(this.adminPropertyDetailsTrigger);
     if (restoreRoom) this.ownerRoomDetailsTimer = setTimeout(() => { if (this.ownerRoomDetailsTrigger?.isConnected) this.ownerRoomDetailsTrigger.focus(); },0);
   }
@@ -2018,8 +2078,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   @HostListener('document:keydown',['$event'])
   trapOwnerRoomDetailsFocus(event:KeyboardEvent): void {
-    if (event.key !== 'Tab' || this.user.role !== 'owner' || !this.selectedRoom()) return;
-    const controls = [...document.querySelectorAll<HTMLElement>('.owner-room-details button:not(:disabled),.owner-room-details [tabindex="0"]')].filter(control => control.getClientRects().length);
+    if (event.key !== 'Tab' || this.user.role !== 'owner' || (!this.selectedRoom() && !this.editingRoom() && !this.showAddRoomCard())) return;
+    const modal = document.querySelector<HTMLElement>(this.showAddRoomCard() ? '.add-room-card' : this.editingRoom() ? '.room-editor' : '.owner-room-details');
+    const controls = [...(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]') || [])].filter(control => control.getClientRects().length);
     const first = controls[0],last = controls.at(-1);
     if (!first) return;
     if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
@@ -2069,6 +2130,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
   }
   updateRoom(room: Room): void {
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.owner-room-card')) this.ownerRoomDetailsTrigger = document.activeElement;
+    this.confirmingRoomSave.set(false);
     this.editRoomForm = {
       roomNumber: room.room_number,
       roomType: room.room_type || 'single',
@@ -2081,6 +2144,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.editRoomPhotoPreviews = [];
     this.removedRoomPhotoUrls = [];
     this.editingRoom.set(room);
+    this.focusRoomDetailsControl('.room-editor .modal-close');
   }
 
   closeRoomEditor(): void {
@@ -2090,6 +2154,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.editRoomPhotoPreviews = [];
     this.removedRoomPhotoUrls = [];
     this.editingRoom.set(null);
+    if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
+    this.ownerRoomDetailsTimer = setTimeout(() => { if (this.ownerRoomDetailsTrigger?.isConnected) this.ownerRoomDetailsTrigger.focus(); },0);
   }
 
   requestRoomSave(): void {
@@ -2098,10 +2164,12 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       return;
     }
     this.confirmingRoomSave.set(true);
+    this.focusRoomDetailsControl('.room-editor .save-confirmation-actions .mini');
   }
 
   cancelRoomSave(): void {
     this.confirmingRoomSave.set(false);
+    this.focusRoomDetailsControl('.room-editor [type="submit"]');
   }
 
   saveRoomChanges(): void {
@@ -2218,6 +2286,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       const bookings = (data as Booking[]).map((booking) => ({ ...booking, id: Number(booking.id) }));
       this.notifyBookingChanges(bookings);
       this.bookings.set(bookings);
+      this.selectedBooking.update(record=>record?bookings.find(updated=>updated.id===record.id)??null:null);
+      const eligible=new Set(bookings.filter(this.canSelectBooking).map(record=>record.id));this.selectedBookingIds.update(ids=>new Set([...ids].filter(id=>eligible.has(id))));
     }
     if (key === 'payments') {
       const payments = (data as Payment[]).map((payment) => ({ ...payment, id: Number(payment.id) }));
@@ -2232,6 +2302,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.selectedVisitIds.update((ids) => new Set([...ids].filter((id) => available.has(id))));
       this.selectedVisitRequest.update((selected) => selected ? visits.find((visit) => visit.id === selected.id) ?? null : null);
     }
+    if(key===this.page() && ['bookings','visits','payments'].includes(key))this.markSidebarSeen(key);
     if (key === 'leases') {
       const leases = (data as Lease[]).map(lease => ({ ...lease, id: Number(lease.id) }));
       this.leases.set(leases);

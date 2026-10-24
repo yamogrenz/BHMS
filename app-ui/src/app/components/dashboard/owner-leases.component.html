@@ -1,13 +1,14 @@
-<section class="content-card owner-leases-card" [attr.inert]="editorOpen() ? '' : null">
+<section class="content-card owner-leases-card" [attr.inert]="editorOpen() || cancelInvite() ? '' : null">
   <div class="card-heading">
     <div><h3>Leases</h3><p>Manage tenancy agreements and monthly rent at a glance.</p></div>
     <button type="button" class="primary dashboard-add-button" (click)="openEditor($event)">+ Add lease</button>
   </div>
   @if (success()) { <p class="lease-success" role="status">{{ success() }}</p> }
+  @if (deliveryWarning()) { <p class="lease-invitation-notice" role="alert">{{ deliveryWarning() }}</p> }
   <app-responsive-filters title="Lease filters" [summary]="summary()" [searchable]="true" (resetRequested)="reset()">
     <div class="lease-filter-bar">
       <label>Search leases<input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Tenant, room or reference…" /></label>
-      <label>Status<select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">All statuses</option><option value="active">Active</option><option value="ended">Ended</option><option value="cancelled">Cancelled</option></select></label>
+      <label>Status<select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">All statuses</option><option value="pending_verification">Pending verification</option><option value="active">Active</option><option value="ended">Ended</option><option value="cancelled">Cancelled</option><option value="terminated">Terminated</option></select></label>
       <label>Property<select name="lease-property-filter" [ngModel]="property()" (ngModelChange)="setProperty($event)"><option value="all">All properties</option>@for (item of properties(); track item.id) { <option [value]="item.name">{{ item.name }}</option> }</select></label>
       <label>Filter by room<select name="lease-room-filter" [ngModel]="roomFilter()" (ngModelChange)="roomFilter.set($event)"><option value="all">All rooms</option>@for (room of roomOptions(); track room.key) { <option [value]="room.key">{{ room.label }}</option> }</select></label>
     </div>
@@ -25,22 +26,22 @@
           <td class="lease-amount"><strong>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></td>
           <td class="lease-due"><strong>{{ dueLabel(lease.due_day) }}</strong><small>{{ lease.current_due_date ? (lease.current_due_date | date:'mediumDate') : 'No charge this month' }}</small>@if (lease.due_day && lease.due_day > 28) { <small>Or month’s last day</small> }</td>
           <td><span class="lease-pill" [attr.data-state]="lease.current_payment_status">{{ paymentLabel(lease) }}</span>@if (lease.current_paid_amount && lease.current_remaining_amount) { <small>{{ lease.current_remaining_amount | currency:'PHP':'symbol-narrow' }} remaining</small> }@if (lease.has_unallocated_payments) { <small class="lease-payment-warning">Check payments without a billing month</small> }</td>
-          <td><span class="lease-pill" [attr.data-state]="lease.status">{{ lease.status | titlecase }}</span></td>
-          <td><div class="lease-row-actions"><button class="mini lease-view-button" type="button" title="View lease details" [attr.aria-label]="'View details for lease ' + lease.id" (click)="select(lease, $event)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="lease-view-label"><span class="lease-view-prefix">View </span>Details</span></button>@if (lease.status === 'ended') { <button class="mini lease-delete-button" type="button" title="Delete ended lease" [attr.aria-label]="'Delete ended lease ' + lease.id" (click)="requestDelete(lease, $event)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button> }</div></td>
+          <td><span class="lease-pill" [attr.data-state]="lease.status">{{ lease.status.replaceAll('_',' ') | titlecase }}</span>@if (lease.status === 'pending_verification') { <small>{{ lease.invitation_delivery_status === 'sent' ? 'Invitation sent' : 'Invitation needs sending' }}</small> }</td>
+          <td><div class="lease-row-actions" [class.lease-invitation-actions]="lease.status === 'pending_verification'"><button class="mini lease-view-button" type="button" title="View lease details" [attr.aria-label]="'View details for lease ' + lease.id" (click)="select(lease, $event)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="lease-view-label"><span class="lease-view-prefix">View </span>Details</span></button>@if (lease.status === 'pending_verification') { <button class="mini lease-invitation-button lease-resend-button" type="button" [disabled]="inviteBusy() !== null" (click)="resendInvitation(lease, $event)">{{ inviteBusy() === lease.id ? 'Sending…' : 'Resend invitation' }}</button><button class="mini lease-invitation-button lease-cancel-invitation" type="button" [disabled]="inviteBusy() !== null" (click)="requestCancelInvitation(lease,$event)">Cancel invitation</button> }@if (lease.status === 'ended') { <button class="mini lease-delete-button" type="button" title="Delete ended lease" [attr.aria-label]="'Delete ended lease ' + lease.id" (click)="requestDelete(lease, $event)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button> }</div></td>
         </tr>
       } @empty { <tr><td colspan="8" class="empty">No leases match these filters.</td></tr> }</tbody>
     </table>
     <div class="owner-lease-mobile-cards">
       @for (lease of filtered(); track lease.id) {
         <article class="lease-mobile-card lease-record" tabindex="0" [attr.aria-label]="'View lease ' + lease.id + ' for ' + (lease.tenant_name || 'Tenant')" (click)="select(lease, $event)" (keydown)="onRecordKey(lease, $event)">
-          <header><div><strong>{{ roomName(lease) }}</strong><small>{{ lease.boarding_house_name }}</small></div><span class="lease-pill" [attr.data-state]="lease.status">{{ lease.status | titlecase }}</span></header>
+          <header><div><strong>{{ roomName(lease) }}</strong><small>{{ lease.boarding_house_name }}</small></div><span class="lease-pill" [attr.data-state]="lease.status">{{ lease.status.replaceAll('_',' ') | titlecase }}</span></header>
           <div class="lease-card-tenant"><strong>{{ lease.tenant_name || 'Tenant' }}</strong><small>{{ lease.tenant_email }}</small></div>
           <dl class="lease-card-facts">
             <div><dt>Start date</dt><dd>{{ lease.start_date | date:'mediumDate' }}</dd></div><div><dt>End date</dt><dd>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</dd></div>
             <div><dt>Monthly rate</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div><div><dt>Payment due</dt><dd>{{ dueLabel(lease.due_day) }}@if (lease.due_day && lease.due_day > 28) { <small>Or month’s last day</small> }</dd></div>
           </dl>
           @if (lease.has_unallocated_payments) { <p class="lease-payment-warning">Check payments without a billing month.</p> }
-          <footer><div><small>{{ lease.billing_month || 'Current month' }}</small><span class="lease-pill" [attr.data-state]="lease.current_payment_status">{{ paymentLabel(lease) }}</span>@if (lease.current_paid_amount && lease.current_remaining_amount) { <small>{{ lease.current_remaining_amount | currency:'PHP':'symbol-narrow' }} remaining</small> }</div><div class="lease-row-actions"><button class="mini lease-view-button" type="button" (click)="select(lease, $event)">View Details</button>@if (lease.status === 'ended') { <button class="mini lease-delete-button" type="button" [attr.aria-label]="'Delete ended lease ' + lease.id" (click)="requestDelete(lease, $event)">Delete</button> }</div></footer>
+          <footer><div><small>{{ lease.billing_month || 'Current month' }}</small><span class="lease-pill" [attr.data-state]="lease.current_payment_status">{{ paymentLabel(lease) }}</span>@if (lease.current_paid_amount && lease.current_remaining_amount) { <small>{{ lease.current_remaining_amount | currency:'PHP':'symbol-narrow' }} remaining</small> }</div><div class="lease-row-actions" [class.lease-invitation-actions]="lease.status === 'pending_verification'"><button class="mini lease-view-button" type="button" (click)="select(lease, $event)">View Details</button>@if (lease.status === 'pending_verification') { <button class="mini lease-invitation-button lease-resend-button" type="button" [disabled]="inviteBusy() !== null" (click)="resendInvitation(lease, $event)">{{ inviteBusy() === lease.id ? 'Sending…' : 'Resend invitation' }}</button><button class="mini lease-invitation-button lease-cancel-invitation" type="button" [disabled]="inviteBusy() !== null" (click)="requestCancelInvitation(lease,$event)">Cancel invitation</button> }@if (lease.status === 'ended') { <button class="mini lease-delete-button" type="button" [attr.aria-label]="'Delete ended lease ' + lease.id" (click)="requestDelete(lease, $event)">Delete</button> }</div></footer>
         </article>
       } @empty { <p class="empty">No leases match these filters.</p> }
     </div>
@@ -48,31 +49,51 @@
 </section>
 @if (editorOpen()) {
   <div class="lease-editor-backdrop" (click)="closeEditor()">
-    <form class="lease-editor" role="dialog" aria-modal="true" aria-labelledby="add-lease-title" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()" (keydown)="editorKey($event)" (ngSubmit)="save()">
+    <form class="lease-editor lease-create-form" role="dialog" aria-modal="true" aria-labelledby="add-lease-title" aria-describedby="add-lease-description" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()" (keydown)="editorKey($event)" (ngSubmit)="save()">
       <header><div><p>NEW TENANCY</p><h2 id="add-lease-title">Add lease</h2></div><button type="button" class="mini" aria-label="Close add lease" [disabled]="saving()" (click)="closeEditor()">×</button></header>
       <div class="lease-editor-body">
-        <p class="lease-editor-note">Use an existing tenant account. Saving creates an active lease and a linked confirmed booking; no payment is recorded or charged.</p>
+        <p class="lease-editor-note" id="add-lease-description">Link a registered tenant or invite a new tenant by email. No payment is recorded or charged.</p>
         @if (error()) { <p class="lease-create-error" role="alert" tabindex="-1">{{ error() }}</p> }
-        @if (!availableRooms().length) { <p class="lease-create-error" role="status">No available rooms in approved properties. Add a room or resolve its availability first.</p> }
-        <fieldset [disabled]="saving()">
+        @if (!availableRooms().length) { <p class="lease-create-error" role="status">No rooms with available slots in approved properties. Add a room or wait until a slot becomes available.</p> }
+        <div class="lease-create-sections">
+        <fieldset class="lease-create-tenant" [disabled]="saving()">
           <legend>Tenant &amp; room</legend>
-          <label class="wide">Tenant email<input id="lease-tenant-email" type="email" name="tenantEmail" [(ngModel)]="tenantEmail" required maxlength="254" autocomplete="off" placeholder="Registered tenant’s email" /></label>
+          <label class="wide">Tenant email<input id="lease-tenant-email" type="email" name="tenantEmail" [(ngModel)]="tenantEmail" (ngModelChange)="tenantEmailChanged()" (blur)="checkTenantEmail()" required maxlength="254" autocomplete="off" placeholder="Tenant’s email address" /></label>
+          @if (checkingTenant()) { <p class="wide lease-invitation-notice" role="status">Checking tenant email…</p> }
+          @if (tenantLookup(); as lookup) {
+            @if (lookup.status === 'invitation') { <p class="wide lease-invitation-notice" role="status">This email isn't registered yet. Saving creates a temporary profile and sends an invitation. The lease stays Pending verification until claimed.@if (!lookup.emailConfigured) { <strong>Email delivery isn't configured. Save now, then configure Resend and resend the invitation.</strong> }</p> }
+            @if (lookup.status === 'registered') { <p class="wide lease-invitation-notice" role="status">Registered tenant found. The lease will be active when saved.</p> }
+            @if (lookup.status === 'unavailable') { <p class="wide lease-create-error" role="alert">This email is linked to an unavailable or non-tenant account. Use a different tenant email or contact the administrator.</p> }
+          }
           <label class="wide">Room / property<select name="roomId" [(ngModel)]="roomId" (ngModelChange)="selectRoom()" required><option value="" disabled>Select a room</option>@for (room of availableRooms(); track room.id) { <option [value]="room.id">{{ roomName(room) }} · {{ room.boarding_house_name }}</option> }</select></label>
           <label>Start date<input type="date" name="startDate" [(ngModel)]="startDate" [max]="endDate" required /></label>
           <label><span>End date <span class="lease-optional">(optional)</span></span><input type="date" name="endDate" [(ngModel)]="endDate" [min]="startDate" /><small>Leave blank for an open-ended lease.</small></label>
-        </fieldset>
-        <fieldset [disabled]="saving()">
-          <legend>Rent &amp; occupancy</legend>
-          <label>Monthly rent (PHP)<input type="number" name="monthlyRate" [(ngModel)]="monthlyRate" min="0" max="9999999999.99" step="0.01" required /></label>
-          <label>Security deposit (PHP)<input type="number" name="depositAmount" [(ngModel)]="depositAmount" min="0" max="9999999999.99" step="0.01" required /><small>Agreed deposit, not a payment receipt.</small></label>
-          <label>Number of occupants<input type="number" name="occupants" [(ngModel)]="occupants" min="1" [max]="selectedRoom()?.capacity || 1" step="1" required /><small>Room capacity: {{ selectedRoom()?.capacity || '—' }}</small></label>
-          <p class="lease-due-explainer">Rent is due monthly on the start-date day, or the last day of shorter months.</p>
-          <label class="wide"><span>Notes <span class="lease-optional">(optional)</span></span><textarea name="notes" [(ngModel)]="notes" rows="2" maxlength="3000" placeholder="Additional tenancy agreements…"></textarea></label>
           @if (selectedRoom()) { <details class="wide"><summary>Property rules</summary><p class="lease-rules">{{ propertyRules() }}</p></details> }
+        </fieldset>
+        <fieldset class="lease-create-rent" [disabled]="saving()">
+          <legend>Rent &amp; occupancy</legend>
+          <label class="lease-rent-field">Monthly rent (PHP)<input type="number" name="monthlyRate" [(ngModel)]="monthlyRate" min="0" max="9999999999.99" step="0.01" required /></label>
+          <label class="lease-deposit-field">Security deposit (PHP)<input type="number" name="depositAmount" [(ngModel)]="depositAmount" min="0" max="9999999999.99" step="0.01" required /><small>Agreed deposit, not a payment receipt.</small></label>
+          <p class="lease-single-tenant">1 tenant per lease.<small>Capacity: @if (selectedRoom(); as room) { {{ capacityLabel(room) }} slots available } @else { — }</small></p>
+          <p class="lease-due-explainer">Rent is due monthly on the start-date day, or the last day of shorter months.</p>
+          <label class="wide lease-notes-field"><span>Notes <span class="lease-optional">(optional)</span></span><textarea name="notes" [(ngModel)]="notes" rows="2" maxlength="3000" placeholder="Additional tenancy agreements…"></textarea></label>
+        </fieldset>
+        </div>
+        <fieldset class="lease-create-review" [disabled]="saving()">
+          <legend class="lease-create-sr-only">Tenant agreement</legend>
           <label class="lease-agreement wide"><input type="checkbox" name="termsConfirmed" [(ngModel)]="termsConfirmed" required /><span>I confirm the tenant agreed to these lease details and the property rules.</span></label>
         </fieldset>
       </div>
       <footer><button type="button" class="mini" [disabled]="saving()" (click)="closeEditor()">Cancel</button><button type="submit" class="primary" [disabled]="saving() || !availableRooms().length">{{ saving() ? 'Saving…' : 'Create lease' }}</button></footer>
     </form>
+  </div>
+}
+@if (cancelInvite(); as lease) {
+  <div class="lease-editor-backdrop" (click)="keepInvitation()">
+    <section class="lease-editor invitation-cancel-card" role="alertdialog" aria-modal="true" aria-labelledby="cancel-invitation-title" (click)="$event.stopPropagation()" (keydown)="editorKey($event)">
+      <header><h2 id="cancel-invitation-title">Cancel tenant invitation?</h2></header>
+      <div class="lease-editor-body"><p>This cancels the unclaimed lease for <strong>{{ lease.tenant_email }}</strong> in {{ roomName(lease) }}, releases its reserved slots, and invalidates the invitation link. The tenant profile and lease history will be kept.</p>@if (inviteCancelError()) { <p class="lease-create-error" role="alert">{{ inviteCancelError() }}</p> }</div>
+      <footer><button class="mini keep-invitation" type="button" [disabled]="inviteCancelling()" (click)="keepInvitation()">Keep invitation</button><button class="mini invitation-cancel-confirm" type="button" [disabled]="inviteCancelling()" (click)="confirmCancelInvitation()">{{ inviteCancelling() ? 'Cancelling…' : 'Yes, cancel invitation' }}</button></footer>
+    </section>
   </div>
 }

@@ -21,11 +21,37 @@ describe('Owner visit request details', () => {
     const fixture = TestBed.createComponent(DashboardComponent); fixture.componentRef.setInput('user',{ id:1,role:'owner',full_name:'Owner',email:'owner@example.com' }); fixture.detectChanges();
     fixture.componentInstance.visitRequests.set([visit]); fixture.detectChanges(); return fixture;
   };
+  it('opens details from the desktop Actions cell or mobile action area, without changing status', () => {
+    const fixture=create(), dashboard=fixture.componentInstance, root=fixture.nativeElement as HTMLElement;
+    const update=vi.spyOn(dashboard,'updateVisitStatus').mockImplementation(()=>{});
+    for(const selector of ['.visit-request-record td:last-child','.visit-request-record .visit-row-actions','.visit-mobile-card .visit-row-actions']) {
+      root.querySelector<HTMLElement>(selector)!.click(); fixture.detectChanges();
+      expect(dashboard.selectedVisitRequest()?.id).toBe(visit.id);
+      dashboard.closeVisitRequestDetails(); fixture.detectChanges();
+    }
+    expect(update).not.toHaveBeenCalled();
+    dashboard.visitRequests.set([{...visit,status:'approved'}]); fixture.detectChanges();
+    root.querySelector<HTMLElement>('.visit-no-actions')!.click(); fixture.detectChanges();
+    expect(dashboard.selectedVisitRequest()?.status).toBe('approved'); fixture.destroy();
+  });
+  it('runs row approval and decline without opening details, and leaves checkbox selection independent', () => {
+    const fixture=create(), dashboard=fixture.componentInstance, root=fixture.nativeElement as HTMLElement;
+    const update=vi.spyOn(dashboard,'updateVisitStatus').mockImplementation(()=>{});
+    for(const scope of ['.visit-request-record','.visit-mobile-card']) {
+      root.querySelector<HTMLButtonElement>(scope+' .visit-approve')!.click();
+      root.querySelector<HTMLButtonElement>(scope+' .visit-decline')!.click();
+      root.querySelector<HTMLInputElement>(scope+' input')!.click(); fixture.detectChanges();
+      expect(dashboard.selectedVisitRequest()).toBeNull();
+    }
+    expect(update.mock.calls).toEqual([[[1],'approved'],[[1],'declined'],[[1],'approved'],[[1],'declined']]); fixture.destroy();
+  });
   it('opens a labelled dialog with compact content regions and all original request facts', () => {
     const fixture=create(), root=fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLElement>('.visit-mobile-title')!.click(); fixture.detectChanges();
     const dialog=root.querySelector('.owner-visit-details')!;
     expect(dialog.getAttribute('role')).toBe('dialog'); expect(dialog.getAttribute('aria-labelledby')).toBe('visit-details-title');
+    expect(dialog.querySelector('.visit-detail-contact')?.textContent).toBe(visit.tenant_email);
+    expect(dialog.querySelector('.visit-detail-heading .badge')?.textContent).toBe('Pending');
     for (const fact of ['Maria Santos','maria.santos@example.com','Cozy House','Bedspace','101','Oct 5, 2026','2:00 PM','Request received','Pending',visit.message]) expect(dialog.textContent).toContain(fact);
     expect(dialog.querySelector('.visit-detail-body')?.getAttribute('role')).toBe('region');
     expect(dialog.querySelector('.visit-detail-footer')?.textContent).toContain('Message tenant');
@@ -35,8 +61,13 @@ describe('Owner visit request details', () => {
   it('preserves long messages and wraps full tenant contact information without trimming it', () => {
     const fixture=create(), long={...visit,tenant_email:'maria.santos.with.a.long.email.address.for.visit.requests@example.com',message:'Please share all viewing information.\n'.repeat(50)+'Full message ends here.'};
     fixture.componentInstance.viewVisitRequest(long); fixture.detectChanges(); const root=fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.visit-detail-email strong')?.textContent).toBe(long.tenant_email);
+    expect(root.querySelector('.visit-detail-contact')?.textContent).toBe(long.tenant_email);
     expect(root.querySelector('.owner-visit-details .booking-notes p')?.textContent).toBe(long.message); fixture.destroy();
+  });
+  it.each(['room 101','Room 101','Bedspace r7'])('does not duplicate room prefixes for %s', room_number => {
+    const fixture=create(); fixture.componentInstance.viewVisitRequest({...visit,room_number}); fixture.detectChanges();
+    const room=(fixture.nativeElement as HTMLElement).querySelector('.visit-detail-room strong')!.textContent!;
+    expect(room).toContain(room_number); expect(room.toLowerCase()).not.toContain('room room'); expect(room).not.toContain('Room Bedspace'); fixture.destroy();
   });
   it.each([['09:30','9:30 AM'],['14:00:00','2:00 PM'],['00:00:00','12:00 AM'],['12:00:00','12:00 PM'],['23:45:00','11:45 PM'],[undefined,'Not specified']])('formats preferred time %s as %s', (time,expected) => {
     const fixture=create(); fixture.componentInstance.viewVisitRequest({...visit,preferred_visit_time:time}); fixture.detectChanges();

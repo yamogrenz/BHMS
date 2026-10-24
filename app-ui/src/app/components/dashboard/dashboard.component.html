@@ -1,13 +1,105 @@
+      @if (user.role === 'owner' && page() === 'rooms' && showAddRoomCard()) {
+        <div class="details-overlay" (click)="closeAddRoom()">
+        <article class="details-modal add-room-card room-editor room-create-dialog" role="dialog" aria-modal="true" aria-labelledby="add-room-title" aria-describedby="add-room-intro" [attr.aria-busy]="addingRoom()" (click)="$event.stopPropagation()">
+          <button class="modal-close" type="button" aria-label="Close add room form" [disabled]="addingRoom()" (click)="closeAddRoom()">×</button>
+          <header class="room-editor-heading"><p class="eyebrow">NEW LISTING</p><h2 id="add-room-title">Add a room</h2><p>Room details, pricing, and photos</p></header>
+          <form class="property-edit-form" #addRoomForm="ngForm" (ngSubmit)="addRoom()">
+            <div class="room-editor-body" role="region" aria-label="New room information and photos" tabindex="0">
+            <p id="add-room-intro">Choose an approved property and add the details tenants need.</p>
+            <fieldset class="room-editor-fields" [disabled]="addingRoom()">
+            <div class="room-editor-layout">
+            <fieldset class="room-editor-fields"><legend>Room information</legend>
+            <div class="room-editor-field-grid">
+            <label class="room-editor-description"
+              >Property<select name="house" [(ngModel)]="roomForm.boardingHouseId" (ngModelChange)="roomCreationError.set('')" required>
+                <option value="" disabled>Select property</option>
+                @for (property of properties(); track property.id) {
+                  <option [value]="property.id" [disabled]="property.status !== 'approved'">{{ property.name }}{{ property.status !== 'approved' ? ' (not approved)' : '' }}</option>
+                }
+              </select></label
+            ><label
+              >Room number<input name="roomNumber" [(ngModel)]="roomForm.roomNumber" (ngModelChange)="roomCreationError.set('')" maxlength="50" [attr.aria-invalid]="duplicateRoomNumber() ? 'true' : null" aria-describedby="room-number-hint" required
+            /><small id="room-number-hint" [class.room-create-error]="duplicateRoomNumber()" aria-live="polite">{{ duplicateRoomNumber() ? 'This property already has this room number.' : 'Unique per property, e.g. 101 or A-1.' }}</small></label>
+            <label>
+              Room type
+              <select name="roomType" [(ngModel)]="roomForm.roomType" (ngModelChange)="setRoomCapacity()" required>
+                <option value="single">Single</option>
+                <option value="double">Double</option>
+                <option value="bedspace">Bedspace</option>
+                <option value="studio">Studio</option>
+                <option value="shared">Shared</option>
+                <option value="transient">Transient</option>
+              </select>
+            </label>
+              <label
+                >Monthly rate (PHP)<input
+                  name="rate"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  [(ngModel)]="roomForm.monthlyRate"
+                  required /></label
+              ><label
+                >Capacity (slots)<input
+                  name="capacity"
+                  type="number"
+                  min="1"
+                  step="1"
+                  [(ngModel)]="roomForm.capacity"
+                  [readOnly]="roomCapacityLocked()"
+                  aria-describedby="room-capacity-hint"
+                  required
+              /><small id="room-capacity-hint">{{ roomCapacityLocked() ? 'Fixed by room type.' : 'Total tenant slots.' }}</small></label>
+            <label class="room-editor-description">Description<textarea name="roomDescription" [(ngModel)]="roomForm.description" rows="3" placeholder="Features, furnishings, and important details..."></textarea></label>
+            </div>
+            </fieldset>
+            <section class="room-photo-editor" aria-label="Room photos">
+              <div><h3>Room photos</h3><small>Up to 5 images. Photos are optional.</small></div>
+              <label class="edit-room-photo-picker">
+                <input
+                  type="file"
+                  name="roomPhotos"
+                  accept="image/*"
+                  multiple
+                  (change)="onRoomPhotosSelected($event)"
+                />
+                <span>{{ roomPhotos.length ? 'Choose different photos' : 'Choose room photos' }}</span>
+              </label>
+              <small>{{ roomPhotos.length }} of 5 photo(s) selected</small>
+              @if (roomPhotoPreviews.length) {
+                <div class="room-photo-previews editable-photo-grid" aria-label="Selected room photo previews">
+                  @for (preview of roomPhotoPreviews; track preview; let index = $index) {
+                    <figure><img [src]="preview" [alt]="'Selected room photo ' + (index + 1)" /><button class="remove-photo" type="button" aria-label="Remove selected room photo" (click)="removeNewRoomPhoto(index, true)">×</button></figure>
+                  }
+                </div>
+              }
+            </section>
+            </div>
+            </fieldset>
+            </div>
+            <footer class="room-editor-footer">
+            @if (roomCreationError()) { <p class="room-create-error room-create-alert" role="alert">{{ roomCreationError() }}</p> }
+            <div class="modal-actions">
+            <button class="mini" type="button" [disabled]="addingRoom()" (click)="closeAddRoom()">Cancel</button>
+            <button class="primary" type="submit" [disabled]="addingRoom() || addRoomForm.invalid || duplicateRoomNumber()">{{ addingRoom() ? 'Adding room…' : 'Add room' }}</button>
+            </div>
+            </footer>
+          </form>
+        </article>
+        </div>
+      }
+
 @if (selectedLease(); as lease) {
   <div class="details-overlay lease-details-overlay" (click)="closeLeaseDetails()">
     <section class="details-modal lease-details-modal" role="dialog" aria-modal="true" aria-labelledby="lease-details-title" tabindex="-1" [attr.inert]="editingLease() ? '' : null" [attr.aria-hidden]="editingLease() ? 'true' : null" [attr.aria-busy]="leaseBusy()" (click)="$event.stopPropagation()">
       <header class="lease-details-header">
         <button class="modal-close lease-details-close" type="button" aria-label="Close lease details" [disabled]="leaseBusy()" (click)="closeLeaseDetails()">&times;</button>
-        <div class="lease-heading-meta"><p class="eyebrow">LEASE #{{ lease.id }}</p><span class="badge" [attr.data-status]="lease.status">{{ lease.status | titlecase }}</span></div>
+        <div class="lease-heading-meta"><p class="eyebrow">LEASE #{{ lease.id }}</p><span class="badge" [attr.data-status]="lease.status">{{ lease.status.replaceAll('_',' ') | titlecase }}</span></div>
         <h2 id="lease-details-title">{{ lease.tenant_name || 'Tenant' }}</h2>
         <p class="lease-tenant-email">{{ lease.tenant_email || 'Email not provided' }}</p>
       </header>
       <div class="lease-details-body">
+        @if (lease.status === 'pending_verification') { <p class="lease-invitation-pending" role="status">Awaiting tenant registration. Room slots are reserved, but this lease is not active and rent payments are unavailable until the tenant claims their invitation. Use Resend invitation in the Leases list if needed.</p> }
         <section class="lease-location-summary" aria-label="Room and property">
           <strong>{{ lease.room_number }}@if (lease.room_type) { <span>{{ lease.room_type | titlecase }}</span> }</strong>
           <p>{{ lease.boarding_house_name }}</p><small>{{ lease.address_line || 'Address not provided' }}@if (lease.barangay) {, {{ lease.barangay }} }@if (lease.municipality) {, {{ lease.municipality }} }@if (lease.province) {, {{ lease.province }} }</small>
@@ -66,8 +158,8 @@
           </section>
         } @else {
           <div class="lease-detail-actions lease-normal-actions">
-            @if (lease.tenant_id) { <button class="mini" type="button" (click)="messageTenant(lease.tenant_id)">Message tenant</button> }
-            <button class="mini approve lease-payments-trigger" type="button" [disabled]="!lease.booking_id" (click)="viewLeasePayments(lease)">View payments</button>
+            @if (lease.tenant_id) { <button class="mini" type="button" [disabled]="lease.status === 'pending_verification'" (click)="messageTenant(lease.tenant_id)">Message tenant</button> }
+            <button class="mini approve lease-payments-trigger" type="button" [disabled]="!lease.booking_id || lease.status === 'pending_verification'" (click)="viewLeasePayments(lease)">View payments</button>
             @if (canEditLease(lease)) { <button class="mini lease-edit-trigger" type="button" (click)="requestLeaseEdit()">Edit lease</button> }
             @if (canEndLease(lease)) { <button class="mini reject lease-end-trigger" type="button" (click)="requestLeaseEnd()">End lease</button> }
             @if (canReactivateLease(lease)) { <button class="mini approve lease-reactivate-trigger" type="button" (click)="requestLeaseReactivate()">Reactivate lease</button> }
@@ -147,35 +239,44 @@
 
 @if (editingRoom(); as room) {
   <div class="details-overlay room-editor-overlay" (click)="closeRoomEditor()">
-    <section class="details-modal property-editor room-editor" (click)="$event.stopPropagation()">
+    <section class="details-modal property-editor room-editor" role="dialog" aria-modal="true" aria-labelledby="room-editor-title" aria-describedby="room-editor-intro" (click)="$event.stopPropagation()">
       <button class="modal-close" type="button" aria-label="Close room editor" (click)="closeRoomEditor()">×</button>
-      <p class="eyebrow">EDIT ROOM</p>
-      <h2>{{ room.boarding_house_name || 'Room listing' }}</h2>
-      <p>Update the room information shown to tenants and guests.</p>
+      <header class="room-editor-heading">
+        <p class="eyebrow">ROOM LISTING</p>
+        <h2 id="room-editor-title">Edit room · {{ room.room_number }}</h2>
+        <p>{{ room.boarding_house_name || 'Owned property' }}</p>
+      </header>
       <form class="property-edit-form" (ngSubmit)="requestRoomSave()">
-        <label>Room number<input name="editRoomNumber" [(ngModel)]="editRoomForm.roomNumber" required /></label>
-        <div class="modal-field-grid">
+        <div class="room-editor-body" role="region" aria-label="Editable room information and photos" tabindex="0">
+        <p id="room-editor-intro">Update the listing details and photos shown to tenants.</p>
+        <div class="room-editor-layout">
+        <fieldset class="room-editor-fields">
+          <legend>Room information</legend>
+          <div class="room-editor-field-grid">
+          <label>Room number<input name="editRoomNumber" [(ngModel)]="editRoomForm.roomNumber" required /></label>
           <label>Room type
             <select name="editRoomType" [(ngModel)]="editRoomForm.roomType" required>
               <option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="shared">Shared</option><option value="transient">Transient</option>
             </select>
           </label>
+          <label>Monthly rate (PHP)<input name="editRoomRate" type="number" min="0" [(ngModel)]="editRoomForm.monthlyRate" required /></label>
+          <label>Capacity (slots)<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="editRoomForm.capacity" required /></label>
           <label>Status
             <select name="editRoomStatus" [(ngModel)]="editRoomForm.status" required>
               <option value="available">Available</option><option value="occupied">Occupied</option><option value="maintenance">Maintenance</option><option value="unavailable">Unavailable</option>
             </select>
           </label>
-        </div>
-        <label>Description<textarea name="editRoomDescription" [(ngModel)]="editRoomForm.description" rows="3"></textarea></label>
-        <div class="modal-field-grid">
-          <label>Monthly rate<input name="editRoomRate" type="number" min="0" [(ngModel)]="editRoomForm.monthlyRate" required /></label>
-          <label>Capacity<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="editRoomForm.capacity" required /></label>
-        </div>
+          <label class="room-editor-description">Description<textarea name="editRoomDescription" [(ngModel)]="editRoomForm.description" rows="3" placeholder="Room features, amenities, and other details..."></textarea></label>
+          </div>
+        </fieldset>
         <section class="room-photo-editor" aria-label="Room photo management">
           <div>
-            <strong>Room photos</strong>
-            <small>Remove existing photos, or add new photos before saving.</small>
+            <h3>Room photos</h3>
+            <small>Review your photos. Changes apply only after saving.</small>
           </div>
+          @if (!editorRoomPhotos(room).length && !editRoomPhotoPreviews.length) {
+            <p class="room-editor-photos-empty">No photos yet. Add photos to help tenants preview this room.</p>
+          }
           <div class="editable-photo-grid">
             @for (photo of editorRoomPhotos(room); track photo.fileUrl) {
               <figure>
@@ -195,10 +296,9 @@
             <span>+ Add or replace photos</span>
           </label>
         </section>
-        <div class="modal-actions">
-          <button class="mini" type="button" (click)="closeRoomEditor()">Cancel</button>
-          <button class="primary" type="submit">Save room changes</button>
         </div>
+        </div>
+        <footer class="room-editor-footer">
         @if (confirmingRoomSave()) {
           <section class="save-confirmation-card" role="alert">
             <p><strong>Save these changes?</strong> The updated room details will replace the current listing information.</p>
@@ -207,7 +307,13 @@
               <button class="primary" type="button" (click)="saveRoomChanges()">Yes, save changes</button>
             </div>
           </section>
+        } @else {
+          <div class="modal-actions">
+            <button class="mini" type="button" (click)="closeRoomEditor()">Cancel</button>
+            <button class="primary" type="submit">Save room changes</button>
+          </div>
         }
+        </footer>
       </form>
     </section>
   </div>
@@ -248,21 +354,6 @@
   </div>
 }
 
-@if (bookingPendingDelete().length) {
-  <div class="details-overlay" (click)="cancelBookingDelete()">
-    <section class="details-modal delete-booking-confirmation" role="dialog" aria-modal="true" aria-labelledby="delete-booking-title" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close delete confirmation" (click)="cancelBookingDelete()">×</button>
-      <p class="eyebrow">DELETE BOOKING</p>
-      <h2 id="delete-booking-title">Delete {{ bookingPendingDelete().length }} booking{{ bookingPendingDelete().length === 1 ? '' : 's' }}?</h2>
-      <p>Any lease and payment records connected to the selected booking{{ bookingPendingDelete().length === 1 ? '' : 's' }} will also be removed.</p>
-      <div class="modal-actions">
-        <button class="mini" type="button" (click)="cancelBookingDelete()">Cancel</button>
-        <button class="mini reject" type="button" (click)="confirmBookingDelete()">Yes, delete booking</button>
-      </div>
-    </section>
-  </div>
-}
-
 @if (visitPendingDeleteIds().length) {
   <div class="details-overlay" (click)="cancelVisitDelete()">
     <section class="details-modal delete-booking-confirmation delete-visit-confirmation" role="dialog" aria-modal="true" aria-labelledby="delete-visit-title" (click)="$event.stopPropagation()">
@@ -281,8 +372,11 @@
     <section class="details-modal visit-details-modal" [class.owner-visit-details]="user.role === 'owner'" role="dialog" aria-modal="true" aria-labelledby="visit-details-title" (click)="$event.stopPropagation()">
       <button class="modal-close" type="button" aria-label="Close visit request details" (click)="closeVisitRequestDetails()">×</button>
       <header class="visit-detail-header">
-      <p class="eyebrow">VISIT REQUEST DETAILS</p>
+      @if (user.role === 'owner') {
+        <div class="visit-detail-heading"><p class="eyebrow">VISIT REQUEST DETAILS</p><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
+      } @else { <p class="eyebrow">VISIT REQUEST DETAILS</p> }
       <h2 id="visit-details-title">{{ user.role === 'tenant' ? ('Room ' + visit.room_number) : (visit.tenant_name || 'Tenant visit request') }}</h2>
+      @if (user.role === 'owner') { <p class="visit-detail-contact">{{ visit.tenant_email || 'Email not provided' }}</p> }
       <p class="visit-detail-intro">{{ user.role === 'tenant' ? 'Your visit request sent to ' + visit.boarding_house_name + '.' : 'Review the tenant information and requested room before arranging a viewing.' }}</p>
       </header>
       <div class="visit-detail-body" [attr.role]="user.role === 'owner' ? 'region' : null" [attr.aria-label]="user.role === 'owner' ? 'Visit request information' : null" [attr.tabindex]="user.role === 'owner' ? 0 : null">
@@ -291,7 +385,7 @@
         <span class="visit-detail-email"><small>Email address</small><strong class="booking-email">{{ visit.tenant_email || 'Not available' }}</strong></span>
         <span class="visit-detail-property"><small>Property</small><strong>{{ visit.boarding_house_name }}</strong></span>
         @if (user.role === 'tenant') { <span><small>Owner</small><strong>{{ visit.owner_name || 'Property owner' }}</strong><em>{{ visit.owner_email }}</em></span> }
-        <span class="visit-detail-room"><small>Room</small><strong>{{ visit.room_type | titlecase }} · Room {{ visit.room_number }}</strong></span>
+        <span class="visit-detail-room"><small>Room</small><strong>{{ visit.room_type | titlecase }} · {{ visit.room_number.toLowerCase().startsWith('room') || visit.room_number.toLowerCase().startsWith('bedspace') ? visit.room_number : 'Room ' + visit.room_number }}</strong></span>
         <span class="visit-detail-date"><small>Preferred visit date</small><strong>{{ visit.preferred_visit_date ? (visit.preferred_visit_date | date:'mediumDate') : 'Not specified' }}</strong></span>
         <!-- Use a local date anchor to format the stored time without a timezone shift. -->
         <span class="visit-detail-time"><small>Preferred visit time</small><strong>{{ visit.preferred_visit_time ? (('2000-01-01T' + visit.preferred_visit_time) | date:'h:mm a') : 'Not specified' }}</strong></span>
@@ -302,7 +396,7 @@
       </div>
       @if (user.role === 'owner' && (visit.tenant_id || visit.status === 'pending')) {
       <footer class="visit-detail-footer">
-      @if (visit.tenant_id) { <div class="booking-detail-actions visit-detail-message-actions"><button class="mini approve" type="button" (click)="messageTenant(visit.tenant_id)">Message tenant</button></div> }
+      @if (visit.tenant_id) { <div class="booking-detail-actions visit-detail-message-actions"><button class="mini visit-message" type="button" (click)="messageTenant(visit.tenant_id)">Message tenant</button></div> }
       @if (visit.status === 'pending') {
         <div class="booking-detail-actions visit-detail-decision-actions">
           <button class="mini approve" type="button" [disabled]="updatingVisits()" (click)="updateVisitStatus([visit.id], 'approved')">Approve visit</button>
@@ -316,26 +410,9 @@
 }
 
 @if (selectedBooking(); as booking) {
-  <div class="details-overlay" (click)="closeBookingDetails()">
-    <section class="details-modal booking-details-modal" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close booking details" (click)="closeBookingDetails()">×</button>
-      <p class="eyebrow">BOOKING DETAILS</p><h2>{{ booking.booking_reference }}</h2>
-      <div class="booking-detail-grid">
-        <span><small>Booking sender name</small><strong>{{ booking.tenant_name || 'No sender name available' }}</strong></span>
-        <span><small>Booking sender email</small><strong class="booking-email">{{ booking.tenant_email || 'No email available' }}</strong></span>
-        <span><small>Property / room</small><strong>{{ booking.boarding_house_name }}</strong><em>Room {{ booking.room_number }}</em></span>
-        <span><small>Move-in date</small><strong>{{ booking.move_in_date | date:'mediumDate' }}</strong></span>
-        <span><small>Move-out date</small><strong>{{ booking.move_out_date ? (booking.move_out_date | date:'mediumDate') : 'Open ended' }}</strong></span>
-        <span><small>Occupants</small><strong>{{ booking.number_of_occupants || 1 }}</strong></span>
-        <span><small>Purpose</small><strong>{{ booking.primary_purpose ? (booking.primary_purpose | titlecase) : 'Not specified' }}</strong></span>
-        <span><small>Monthly rate</small><strong>{{ booking.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }}</strong></span>
-        <span><small>Status</small><strong><span class="badge" [attr.data-status]="booking.status">{{ booking.status | titlecase }}</span></strong></span>
-      </div>
-      <section class="booking-notes"><strong>Special request</strong><p>{{ booking.notes || 'No special requests.' }}</p></section>
-      @if (user.role === 'owner' && booking.tenant_id) { <div class="booking-detail-actions"><button class="mini approve" type="button" (click)="messageTenant(booking.tenant_id)">Message tenant</button></div> }
-      @if (user.role === 'owner') { <div class="booking-detail-actions">@if (booking.status === 'pending') { <button class="mini approve" type="button" (click)="bookingStatus(booking, 'confirmed'); closeBookingDetails()">Confirm booking</button><button class="mini reject" type="button" (click)="bookingStatus(booking, 'rejected'); closeBookingDetails()">Reject booking</button> } <button class="mini reject" type="button" (click)="requestBookingDelete(booking)">Delete booking</button></div> }
-    </section>
-  </div>
+  @defer (on immediate) {
+    <app-owner-booking-details [booking]="booking" [canManage]="user.role === 'owner'" [inactive]="bookingRemoval() !== null" (closed)="closeBookingDetails()" (messageRequested)="messageTenant($event)" (statusRequested)="bookingStatus(booking,$event); closeBookingDetails()" (deleteRequested)="requestBookingRemoval(booking)" />
+  } @placeholder { <p role="status">Loading booking details…</p> }
 }
 
 @if ((selectedProperty() && user.role !== 'admin') || selectedRoom()) {
@@ -377,8 +454,9 @@
         <div class="room-detail-stats">
           <span><small>Monthly rate</small><strong>{{ room.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }}</strong></span>
           <span><small>Available slots:</small><app-room-capacity [room]="room" /></span>
-          <span><small>Status</small><strong class="room-detail-status">{{ room.status | titlecase }}</strong></span>
+          <span><small>Status</small><strong class="room-detail-status" [attr.data-status]="roomDisplayStatus(room)">{{ roomDisplayStatus(room) | titlecase }}</strong></span>
         </div>
+        <div class="room-detail-layout">
         @if (roomImageUrls(room).length) {
           <section class="room-gallery" aria-label="Room photo gallery">
             <img [src]="roomImageUrls(room)[roomPhotoIndex()]" [alt]="'Room ' + room.room_number + ' photo ' + (roomPhotoIndex() + 1)" />
@@ -391,7 +469,14 @@
         } @else {
           <div class="room-gallery room-gallery-empty"><span>No room photos uploaded.</span></div>
         }
-        <section class="room-detail-description"><h3>About this room</h3><p>{{ room.description || 'No room description added yet.' }}</p></section>
+        <section class="room-detail-description">
+          <h3>About this room</h3>
+          <p id="room-description-text" [class.room-description-collapsed]="roomDescriptionIsLong(room) && !roomDescriptionExpanded()">{{ room.description || 'No room description added yet.' }}</p>
+          @if (roomDescriptionIsLong(room)) {
+            <button class="room-description-toggle" type="button" aria-controls="room-description-text" [attr.aria-expanded]="roomDescriptionExpanded()" (click)="roomDescriptionExpanded.set(!roomDescriptionExpanded())">{{ roomDescriptionExpanded() ? 'See less' : 'See more' }}</button>
+          }
+        </section>
+        </div>
         </div>
         @if (user.role === 'owner') {
           <div class="room-detail-actions">
@@ -563,7 +648,7 @@
     </section>
   </div>
 }
-<div class="app-shell" [attr.inert]="(user.role === 'owner' && selectedRoom()) || propertyPendingDelete() || ownerReview() || pendingUserDeletion() || selectedAccount() || selectedDocument() || adminPropertyAction() || (user.role === 'admin' && selectedProperty()) ? '' : null">
+<div class="app-shell" [attr.inert]="(user.role === 'owner' && (selectedRoom() || editingRoom() || showAddRoomCard())) || propertyPendingDelete() || ownerReview() || pendingUserDeletion() || selectedAccount() || selectedDocument() || adminPropertyAction() || (user.role === 'admin' && selectedProperty()) ? '' : null">
   @if (mobileNavigationOpen()) { <button class="mobile-navigation-backdrop" type="button" tabindex="-1" aria-label="Close navigation menu" (click)="closeMobileNavigation()"></button> }
   <aside class="sidebar">
     <div class="sidebar-heading">
@@ -577,7 +662,8 @@
         <button class="nav-item" type="button" [class.active]="page() === item.id" [attr.aria-current]="page() === item.id ? 'page' : null" (click)="go(item.id)">
           <span>{{ item.icon }}</span
           >{{ item.label }}
-          @if (item.id === 'users' && user.role === 'admin' && newUserCount() > 0) { <span class="users-nav-badge" role="status" aria-live="polite" aria-atomic="true" [attr.aria-label]="newUserCount() + (newUserCount() === 1 ? ' new user' : ' new users')">{{ newUserCount() }}</span> }
+          @let count = sidebarCount(item.id);
+          @if (count > 0) { <span class="users-nav-badge" role="status" aria-live="polite" aria-atomic="true" [attr.aria-label]="count + (item.id === 'users' ? ' new users' : item.id === 'messages' ? ' new messages' : ' new items')">{{ count }}</span> }
         </button>
       }
       @if (user.role === 'tenant') { <button class="nav-item" type="button" (click)="mobileNavigationOpen.set(false); browseRequested.emit()"><span aria-hidden="true">⌂</span>Browse rooms</button> }
@@ -603,7 +689,7 @@
     } @else {
       <header class="dashboard-page-header"><div><p class="eyebrow">{{ user.role | uppercase }} PORTAL</p><h1>{{ page() === 'overview' ? 'Good day, ' + user.full_name.split(' ')[0] + '.' : (page() | titlecase) }}</h1></div><div class="profile"><div class="avatar">{{ user.full_name.slice(0, 1) }}</div><div><strong>{{ user.full_name }}</strong><small>{{ user.email }}</small></div></div></header>
     }
-    @if (page() === 'messages' && (user.role === 'tenant' || user.role === 'owner')) { <app-messages /> }
+    @if (page() === 'messages' && (user.role === 'tenant' || user.role === 'owner')) { @defer (on immediate) { <app-messages /> } }
     @if (notice()) {
       <div class="notice" role="status" aria-live="polite">
         <span>{{ notice() }}</span>
@@ -866,7 +952,7 @@
                     <span>⌂</span>
                     <small>No room photo</small>
                   }
-                  <span class="badge room-status" [attr.data-status]="room.status">{{ room.status | titlecase }}</span>
+                  <span class="badge room-status" [attr.data-status]="roomDisplayStatus(room)">{{ roomDisplayStatus(room) | titlecase }}</span>
                 </div>
                 <div class="owner-room-body">
                   <p class="room-property">{{ room.boarding_house_name || 'Owned property' }}</p>
@@ -898,102 +984,19 @@
           </div>
         </article>
       </section>
-      @if (user.role === 'owner' && showAddRoomCard()) {
-        <div class="details-overlay" (click)="closeAddRoom()">
-        <article class="details-modal form-card creation-modal add-room-card" role="dialog" aria-modal="true" aria-labelledby="add-room-title" [attr.aria-busy]="addingRoom()" (click)="$event.stopPropagation()">
-          <button class="modal-close" type="button" aria-label="Close add room form" [disabled]="addingRoom()" (click)="closeAddRoom()">×</button>
-          <h3 id="add-room-title">Add a room</h3>
-          <p>Rooms are linked to an approved property and can include photos for tenants to browse.</p>
-          <form #addRoomForm="ngForm" (ngSubmit)="addRoom()">
-            <fieldset class="room-create-fields" [disabled]="addingRoom()">
-            <label
-              >Property<select name="house" [(ngModel)]="roomForm.boardingHouseId" (ngModelChange)="roomCreationError.set('')" required>
-                <option value="" disabled>Select property</option>
-                @for (property of properties(); track property.id) {
-                  <option [value]="property.id" [disabled]="property.status !== 'approved'">{{ property.name }}{{ property.status !== 'approved' ? ' (not approved)' : '' }}</option>
-                }
-              </select></label
-            ><label
-              >Room number<input name="roomNumber" [(ngModel)]="roomForm.roomNumber" (ngModelChange)="roomCreationError.set('')" maxlength="50" [attr.aria-invalid]="duplicateRoomNumber() ? 'true' : null" aria-describedby="room-number-hint" required
-            /><small id="room-number-hint" [class.room-create-error]="duplicateRoomNumber()" aria-live="polite">{{ duplicateRoomNumber() ? 'This property already has this room number. Use another number or edit the existing room.' : 'Use a unique room number within this property, for example 101 or A-1.' }}</small></label>
-            <label>
-              Room type
-              <select name="roomType" [(ngModel)]="roomForm.roomType" required>
-                <option value="single">Single</option>
-                <option value="double">Double</option>
-                <option value="bedspace">Bedspace</option>
-                <option value="studio">Studio</option>
-                <option value="shared">Shared</option>
-                <option value="transient">Transient</option>
-              </select>
-            </label>
-            <label>
-              Room description
-              <textarea
-                name="roomDescription"
-                [(ngModel)]="roomForm.description"
-                rows="3"
-                placeholder="Describe the room, furnishings, and important details"
-              ></textarea>
-            </label>
-            <div class="form-columns">
-              <label
-                >Monthly rate<input
-                  name="rate"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  [(ngModel)]="roomForm.monthlyRate"
-                  required /></label
-              ><label
-                >Capacity<input
-                  name="capacity"
-                  type="number"
-                  min="1"
-                  step="1"
-                  [(ngModel)]="roomForm.capacity"
-                  required
-              /></label>
-            </div>
-            <label>
-              Room photos
-              <span class="room-photo-picker">
-                <input
-                  type="file"
-                  name="roomPhotos"
-                  accept="image/*"
-                  multiple
-                  (change)="onRoomPhotosSelected($event)"
-                />
-                <span>{{ roomPhotos.length ? 'Choose different photos' : 'Choose room photos' }}</span>
-              </span>
-              <small>{{ roomPhotos.length }} of 5 photo(s) selected</small>
-              @if (roomPhotoPreviews.length) {
-                <div class="room-photo-previews" aria-label="Selected room photo previews">
-                  @for (preview of roomPhotoPreviews; track preview; let index = $index) {
-                    <img [src]="preview" [alt]="'Selected room photo ' + (index + 1)" />
-                  }
-                </div>
-              }
-            </label>
-            </fieldset>
-            @if (roomCreationError()) { <p class="room-create-error room-create-alert" role="alert">{{ roomCreationError() }}</p> }
-            <button class="primary" type="submit" [disabled]="addingRoom() || addRoomForm.invalid || duplicateRoomNumber()">{{ addingRoom() ? 'Adding room…' : 'Add room' }}</button>
-          </form>
-        </article>
-        </div>
-      }
     }
     @if (page() === 'bookings') {
       @if (user.role === 'owner') {
       <section class="content-card owner-bookings-card">
-        <div class="card-heading"><div><h3>Bookings</h3><p>Review and manage requests for your properties.</p></div>@if (selectedBookingIds().size) { <button class="mini reject bulk-booking-delete" type="button" (click)="requestSelectedBookingsDelete()">Delete selected ({{ selectedBookingIds().size }})</button> }</div>
+        <div class="card-heading"><div><h3>Bookings</h3><p>Review and manage requests for your properties.</p></div><div class="booking-bulk-actions">
+          @defer (on immediate) { <app-owner-booking-actions [records]="selectedBookingRecords()" [removal]="bookingRemoval()" [token]="token" [blocked]="endingLease() || deletingLease() || savingLease() || reactivatingLease()" (busyChanged)="onBookingRecordBusy($event)" (dismissed)="bookingRemoval.set(null)" (changed)="onBookingRecordsChanged($event)" /> }
+        </div></div>
         <app-responsive-filters title="Booking filters" [summary]="filterSummary('bookings')" [searchable]="true" (resetRequested)="resetFilters('bookings')">
         <div class="booking-filter-bar">
           <label class="booking-search-filter"><span class="booking-filter-label">Search bookings</span><input type="search" [(ngModel)]="bookingSearchQuery" placeholder="Search tenant, room, reference, name, or phone..." /></label>
           <label><span class="booking-filter-label">Status</span><select [(ngModel)]="bookingStatusFilter"><option value="all">Status: All</option><option value="pending">Status: Pending</option><option value="confirmed">Status: Confirmed</option><option value="rejected">Status: Declined</option><option value="cancelled">Status: Cancelled</option></select></label>
           <label><span class="booking-filter-label">Property</span><select [(ngModel)]="bookingPropertyFilter"><option value="all">Property: All</option>@for (property of properties(); track property.id) { <option [value]="property.name">{{ property.name }}</option> }</select></label>
-          <label class="booking-move-in-filter"><span class="booking-filter-label">Move-in date</span><select [(ngModel)]="bookingDateFilter" aria-describedby="booking-date-help"><option value="upcoming">All Upcoming Move-ins</option><option value="this_week">Moving In: This Week</option><option value="next_week">Moving In: Next Week</option><option value="this_month">Moving In: This Month</option><option value="next_month">Moving In: Next Month</option><option value="all">All Move-ins (including past)</option><option value="custom">Custom Range...</option></select></label>
+          <label class="booking-move-in-filter"><span class="booking-filter-label">Move-in date</span><select [(ngModel)]="bookingDateFilter" aria-describedby="booking-date-help"><option value="all">All move in dates</option><option value="this_week">Moving In: This Week</option><option value="next_week">Moving In: Next Week</option><option value="this_month">Moving In: This Month</option><option value="next_month">Moving In: Next Month</option><option value="custom">Custom Range...</option></select></label>
         </div>
         @if (bookingDateFilter === 'custom') {
           <div class="booking-custom-range">
@@ -1004,31 +1007,31 @@
         }
         <p id="booking-date-help" class="booking-date-help">Move-in date: {{ bookingDateFilterLabel() }}. @if (bookingDateFilter === 'this_week' || bookingDateFilter === 'next_week') { Weeks run Monday–Sunday. }</p>
         </app-responsive-filters>
-        <div class="table-wrap owner-bookings-table" (scroll)="closeDesktopBookingMenu()"><table><thead><tr><th class="selection-column"><input type="checkbox" aria-label="Select all visible bookings" [checked]="areAllVisibleBookingsSelected()" [indeterminate]="areSomeVisibleBookingsSelected()" [disabled]="!filteredOwnerBookings().length" (click)="$event.stopPropagation()" (change)="toggleAllBookingSelections()" /></th><th>Tenant name</th><th>Property / Room</th><th>Move-in</th><th>Monthly rate</th><th>Status</th><th class="booking-menu-column">Actions</th></tr></thead><tbody>
+        <div class="table-wrap owner-bookings-table" (scroll)="closeDesktopBookingMenu()"><table><thead><tr><th class="selection-column"><input type="checkbox" aria-label="Select all visible bookings" [checked]="areAllVisibleBookingsSelected()" [indeterminate]="areSomeVisibleBookingsSelected()" [disabled]="leaseBusy() || !filteredOwnerBookings().some(canSelectBooking)" (click)="$event.stopPropagation()" (change)="toggleAllBookingSelections()" /></th><th>Tenant name</th><th>Property / Room</th><th>Move-in</th><th>Monthly rate</th><th>Status</th><th class="booking-menu-column">Actions</th></tr></thead><tbody>
           @for (booking of filteredOwnerBookings(); track booking.id) {
             <tr class="booking-record" (click)="viewBooking(booking)">
-              <td class="selection-column"><input type="checkbox" [attr.aria-label]="'Select booking ' + booking.booking_reference" [checked]="selectedBookingIds().has(booking.id)" (click)="$event.stopPropagation()" (change)="toggleBookingSelection(booking.id)" /></td>
+              <td class="selection-column"><input type="checkbox" [attr.aria-label]="'Select booking ' + booking.booking_reference" [disabled]="!canSelectBooking(booking) || leaseBusy()" [checked]="selectedBookingIds().has(booking.id)" (click)="$event.stopPropagation()" (change)="toggleBookingSelection(booking.id)" /></td>
               <td><button class="booking-tenant-details" type="button" [attr.aria-label]="'View booking ' + booking.booking_reference + ' from ' + booking.tenant_name" (click)="$event.stopPropagation(); viewBooking(booking)">{{ booking.tenant_name || 'Tenant' }}</button><small>{{ booking.tenant_email }}</small></td>
               <td><strong>{{ booking.boarding_house_name }}</strong><small>{{ booking.room_number.toLowerCase().startsWith('room') ? booking.room_number : 'Room ' + booking.room_number }}</small></td>
               <td>{{ booking.move_in_date | date:'mediumDate' }}</td><td>{{ booking.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }}</td>
               <td><span class="badge" [attr.data-status]="booking.status">{{ booking.status === 'rejected' ? 'Declined' : (booking.status | titlecase) }}</span></td>
               <td class="booking-menu-column"><div class="booking-action-menu">
-                @if (booking.status === 'pending') { <div class="booking-decision-actions"><button class="mini approve" type="button" (click)="$event.stopPropagation(); bookingStatus(booking, 'confirmed')">Approve</button><button class="mini reject" type="button" (click)="$event.stopPropagation(); bookingStatus(booking, 'rejected')">Decline</button></div> } @else { <span class="booking-no-action" aria-label="No pending action">—</span> }
+                @if (booking.status === 'pending') { <div class="booking-decision-actions"><button class="mini approve" type="button" (click)="$event.stopPropagation(); bookingStatus(booking, 'confirmed')">Approve</button><button class="mini reject" type="button" (click)="$event.stopPropagation(); bookingStatus(booking, 'rejected')">Decline</button></div> }
                 <button class="booking-menu-toggle" [id]="'booking-table-actions-' + booking.id" type="button" [attr.aria-label]="'Actions for booking ' + booking.booking_reference" [attr.aria-expanded]="bookingMenuId() === booking.id" [attr.aria-controls]="'booking-table-menu-' + booking.id" (click)="$event.stopPropagation(); toggleBookingMenu(booking.id,$event)">⋮</button>
-                @if (bookingMenuId() === booking.id) { <div class="booking-menu-popover" [class.desktop-booking-menu]="desktopBookingMenuPosition() !== null" [id]="'booking-table-menu-' + booking.id" [style.left.px]="desktopBookingMenuPosition()?.left" [style.top.px]="desktopBookingMenuPosition()?.top"><button class="booking-view-action" type="button" (click)="$event.stopPropagation(); bookingMenuId.set(null); viewBooking(booking)">View details</button><button type="button" (click)="$event.stopPropagation(); requestBookingDelete(booking)">Delete booking</button></div> }
+                @if (bookingMenuId() === booking.id) { <div class="booking-menu-popover" [class.desktop-booking-menu]="desktopBookingMenuPosition() !== null" [id]="'booking-table-menu-' + booking.id" [style.left.px]="desktopBookingMenuPosition()?.left" [style.top.px]="desktopBookingMenuPosition()?.top"><button class="booking-view-action" type="button" (click)="$event.stopPropagation(); bookingMenuId.set(null); viewBooking(booking)">View details</button>@if (canDeleteBooking(booking)) { <button class="booking-remove-action" type="button" [disabled]="leaseBusy()" (click)="$event.stopPropagation(); requestBookingRemoval(booking)">Delete booking</button> }</div> }
               </div></td>
             </tr>
           } @empty { <tr><td colspan="7" class="empty">No bookings match these filters.</td></tr> }
         </tbody></table></div>
         <div class="owner-booking-mobile-list" role="region" aria-label="Booking records. Scroll to see more bookings." tabindex="0">
           <div class="booking-mobile-selection">
-            <label><input type="checkbox" aria-label="Select all visible booking cards" [checked]="areAllVisibleBookingsSelected()" [indeterminate]="areSomeVisibleBookingsSelected()" [disabled]="!filteredOwnerBookings().length" (change)="toggleAllBookingSelections()" />Select all</label>
+            <label><input type="checkbox" aria-label="Select all visible booking cards" [checked]="areAllVisibleBookingsSelected()" [indeterminate]="areSomeVisibleBookingsSelected()" [disabled]="leaseBusy() || !filteredOwnerBookings().some(canSelectBooking)" (change)="toggleAllBookingSelections()" />Select all</label>
             <span>{{ filteredOwnerBookings().length }} booking{{ filteredOwnerBookings().length === 1 ? '' : 's' }}</span>
           </div>
           @for (booking of filteredOwnerBookings(); track booking.id) {
             <article class="booking-mobile-card" [class.booking-card-selected]="selectedBookingIds().has(booking.id)" (click)="viewBooking(booking)">
               <header class="booking-mobile-header">
-                <input type="checkbox" [attr.aria-label]="'Select booking ' + booking.booking_reference" [checked]="selectedBookingIds().has(booking.id)" (click)="$event.stopPropagation()" (change)="toggleBookingSelection(booking.id)" />
+                <input type="checkbox" [attr.aria-label]="'Select booking ' + booking.booking_reference" [disabled]="!canSelectBooking(booking) || leaseBusy()" [checked]="selectedBookingIds().has(booking.id)" (click)="$event.stopPropagation()" (change)="toggleBookingSelection(booking.id)" />
                 <button class="booking-mobile-reference" type="button" [title]="booking.booking_reference" [attr.aria-label]="'View booking ' + booking.booking_reference" (click)="$event.stopPropagation(); viewBooking(booking)"><span>Ref:</span><strong>{{ booking.booking_reference }}</strong></button>
                 <button class="booking-copy-reference" type="button" [attr.aria-label]="'Copy reference ' + booking.booking_reference" (click)="$event.stopPropagation(); copyBookingReference(booking)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="7" width="11" height="14" rx="2"/><path d="M15 3H5v14"/></svg></button>
                 <span class="badge booking-mobile-status" [attr.data-status]="booking.status">{{ booking.status | titlecase }}</span>
@@ -1049,7 +1052,7 @@
                         <button class="booking-confirm-action" type="button" (click)="bookingMenuId.set(null); bookingStatus(booking, 'confirmed')">Confirm booking</button>
                         <button type="button" (click)="bookingMenuId.set(null); bookingStatus(booking, 'rejected')">Reject booking</button>
                       }
-                      <button class="booking-delete-action" type="button" (click)="requestBookingDelete(booking)">Delete booking</button>
+                      @if (canDeleteBooking(booking)) { <button class="booking-remove-action" type="button" [disabled]="leaseBusy()" (click)="requestBookingRemoval(booking)">Delete booking</button> }
                     </div>
                   }
                 </div>
@@ -1100,20 +1103,22 @@
       </section>
     }
     @if (page() === 'visits' && user.role === 'owner') {
-      <section class="content-card visit-requests-card">
-        <!-- <div class="card-heading"><div><h3>Visit requests</h3><p>Review viewing requests sent by tenants for your rooms.</p></div></div> -->
+      <section class="content-card visit-requests-card owner-visits-card">
         <div class="visit-record-controls">
-          <div class="visit-bulk-actions" [class.has-selection]="selectedVisitIds().size">
-            <strong>Bulk Actions</strong>
-            <button type="button" class="visit-bulk-approve" [disabled]="!selectedPendingVisitIds().length || updatingVisits() || deletingVisits()" (click)="approveSelectedVisits()">{{ updatingVisits() ? 'Updating...' : 'Approve Selected' }}</button>
-            <button type="button" class="visit-bulk-approve visit-bulk-delete" [disabled]="!selectedVisitIds().size || updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsDelete()">{{ deletingVisits() ? 'Deleting...' : 'Delete Selected' }}</button>
-            @if (selectedVisitIds().size) { <span>{{ selectedVisitIds().size }} selected</span> }
+          <div class="visit-record-heading">
+          <h3>Visit requests</h3>
+          @if (selectedVisitIds().size) {
+          <div class="visit-bulk-actions has-selection" role="group" aria-label="Selected visit request actions">
+            <button type="button" class="booking-bulk-button visit-bulk-approve" [attr.aria-label]="'Approve selected visit requests (' + selectedPendingVisitIds().length + ')'" [disabled]="!selectedPendingVisitIds().length || updatingVisits() || deletingVisits()" (click)="approveSelectedVisits()">{{ updatingVisits() ? 'Updating…' : 'Approve' }}<span class="visit-bulk-extra">{{ updatingVisits() ? '' : ' selected' }}</span> ({{ selectedPendingVisitIds().length }})</button>
+            <button type="button" class="booking-bulk-button danger visit-bulk-delete" [attr.aria-label]="'Delete selected visit requests (' + selectedVisitIds().size + ')'" [disabled]="!selectedVisitIds().size || updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsDelete()">{{ deletingVisits() ? 'Deleting…' : 'Delete' }}<span class="visit-bulk-extra">{{ deletingVisits() ? '' : ' selected' }}</span> ({{ selectedVisitIds().size }})</button>
+          </div>
+          }
           </div>
         <app-responsive-filters title="Visit request filters" [summary]="filterSummary('visits')" [searchable]="true" (resetRequested)="resetFilters('visits')">
         <div class="visit-filter-bar">
+          <label class="visit-search">Search requests<input type="search" [(ngModel)]="visitSearchQuery" (ngModelChange)="resetVisitSelection()" placeholder="Search Requests..." /></label>
           <label>Filter by Property<select [(ngModel)]="visitPropertyFilter" (ngModelChange)="resetVisitSelection()"><option value="all">All Properties</option>@for (property of properties(); track property.id) { <option [value]="property.id">{{ property.name }}</option> }</select></label>
           <label>Filter by Status<select [(ngModel)]="visitStatusFilter" (ngModelChange)="resetVisitSelection()"><option value="all">All Statuses</option><option value="pending">Pending ({{ visitStatusCount('pending') }})</option><option value="approved">Approved ({{ visitStatusCount('approved') }})</option><option value="declined">Declined ({{ visitStatusCount('declined') }})</option><option value="cancelled">Cancelled ({{ visitStatusCount('cancelled') }})</option></select></label>
-          <label class="visit-search"><span class="visit-sr-only">Search requests</span><input type="search" [(ngModel)]="visitSearchQuery" (ngModelChange)="resetVisitSelection()" placeholder="Search Requests..." /></label>
         </div>
         </app-responsive-filters>
         </div>
@@ -1131,7 +1136,7 @@
                   <td><span class="visit-date">{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</span><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'Request received' }}</small></td>
                   <td><strong>{{ visit.room_number }}</strong><small>{{ visit.boarding_house_name }} · {{ visit.room_type | titlecase }}</small></td>
                   <td><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></td>
-                  <td (click)="$event.stopPropagation()"><div class="visit-row-actions">@if (visit.status === 'pending') { <button class="visit-approve" type="button" [disabled]="updatingVisits()" (click)="updateVisitStatus([visit.id], 'approved')">✓ Approve</button><button class="visit-decline" type="button" [disabled]="updatingVisits()" (click)="updateVisitStatus([visit.id], 'declined')">× Decline</button> } @else { <span class="visit-no-actions">—</span> }</div></td>
+                  <td><div class="visit-row-actions">@if (visit.status === 'pending') { <button class="visit-approve" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'approved')">Approve</button><button class="visit-decline" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'declined')">Decline</button> } @else { <span class="visit-no-actions">—</span> }</div></td>
                 </tr>
               } @empty { <tr><td colspan="6" class="empty">No visit requests match these filters.</td></tr> }
             </tbody>
@@ -1142,7 +1147,7 @@
               <article class="visit-mobile-card" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
                 <div class="visit-mobile-card-heading"><input type="checkbox" [attr.aria-label]="'Select request from ' + (visit.tenant_name || 'tenant')" [checked]="selectedVisitIds().has(visit.id)" [disabled]="updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (click)="$event.stopPropagation()" (change)="toggleVisitSelection(visit.id)" /><button class="visit-mobile-title" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.room_number }} · {{ visit.room_type | titlecase }}</button><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
                 <div class="visit-mobile-body"><p>{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</p><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'Request received' }}</small><p><strong>{{ visit.tenant_name || 'Tenant' }}</strong></p><p class="visit-mobile-email">{{ visit.tenant_email }}</p><small>{{ visit.boarding_house_name }}</small></div>
-                @if (visit.status === 'pending') { <div class="visit-row-actions" (click)="$event.stopPropagation()"><button class="visit-approve" type="button" [disabled]="updatingVisits()" (click)="updateVisitStatus([visit.id], 'approved')">✓ Approve</button><button class="visit-decline" type="button" [disabled]="updatingVisits()" (click)="updateVisitStatus([visit.id], 'declined')">× Decline</button></div> }
+                @if (visit.status === 'pending') { <div class="visit-row-actions"><button class="visit-approve" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'approved')">Approve</button><button class="visit-decline" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'declined')">Decline</button></div> }
               </article>
             } @empty { <p class="empty">No visit requests match these filters.</p> }
           </div>

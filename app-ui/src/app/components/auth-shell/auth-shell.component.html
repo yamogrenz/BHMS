@@ -1,5 +1,6 @@
-<main class="login-shell">
+<main class="login-shell" [class.invitation-shell]="invitationLayout">
   <section class="brand-panel">
+    @if (invitationLayout) { <div class="invitation-brand"><span aria-hidden="true">B</span> BHMS</div> }
     <p class="eyebrow">KALIBO, AKLAN</p>
     <h1>Boarding made<br />simple.</h1>
     <p class="brand-copy">Manage places, bookings, and payments through one workspace.</p>

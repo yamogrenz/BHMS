@@ -1,0 +1,62 @@
+/* Add lease only: cancellation dialogs and other lease screens keep their layout. */
+.lease-editor.lease-create-form {
+  width: min(920px, 100%);
+  max-height: calc(100dvh - 24px);
+  border-radius: 12px;
+}
+.lease-create-form > header, .lease-create-form > footer { padding: 12px 16px; }
+.lease-create-form header p { margin-bottom: 3px; font-size: 10px; }
+.lease-create-form h2 { font-size: 20px; line-height: 1.2; }
+.lease-create-form > header button { display: grid; place-items: center; width: 40px; min-height: 40px; padding: 0; border: 1px solid #d5e3dd; border-radius: 8px; background: #f3f7f5; color: #466b64; font-size: 22px; }
+.lease-create-form .lease-editor-body { padding: 12px 16px; scrollbar-width: thin; }
+.lease-create-form .lease-editor-note { margin: 0 0 12px; font-size: 12px; line-height: 1.5; }
+.lease-create-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.lease-create-form fieldset { margin: 0; gap: 10px 12px; }
+.lease-create-form legend { margin-bottom: 10px; padding: 0; color: #234c46; font-size: 13px; line-height: 1.4; }
+.lease-create-form label { gap: 5px; font-size: 12px; line-height: 1.4; }
+.lease-create-form .wide { margin-top: 0; }
+.lease-create-form small { font-size: 11px; line-height: 1.4; }
+.lease-create-form :is(input:not([type='checkbox']), select, textarea) { min-height: 40px; padding: 8px 10px; font-size: 14px; font-weight: 500; line-height: 1.35; }
+.lease-create-form textarea { min-height: 56px; }
+.lease-create-form :is(input:not([type='checkbox']), select, textarea):hover { border-color: #80afa1; }
+.lease-create-form .lease-invitation-notice { margin: 0; padding: 8px 10px; font-size: 12px; line-height: 1.45; }
+.lease-create-form .lease-create-error { margin-bottom: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.45; }
+.lease-create-form .lease-due-explainer { padding: 8px 10px; border-radius: 7px; background: #f5f8f6; font-size: 11px; line-height: 1.5; }
+.lease-create-form .lease-single-tenant { margin: 0; align-self: center; color: #355e54; font-size: 12px; line-height: 1.5; }
+.lease-create-form details { padding-top: 2px; font-size: 12px; }
+.lease-create-form summary { width: fit-content; padding: 5px 0; color: #176b65; font-weight: 700; }
+.lease-create-form .lease-rules { max-height: 140px; margin: 6px 0 0; overflow: auto; line-height: 1.5; }
+.lease-create-form .lease-create-review { display: block; margin-top: 14px; }
+.lease-create-form .lease-agreement { gap: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.5; }
+.lease-create-form > footer { gap: 8px; }
+.lease-create-form > footer button { min-width: 110px; min-height: 40px; padding: 9px 16px; border-radius: 8px; font-size: 13px; line-height: 1.4; }
+.lease-create-form > footer .mini { border: 1px solid #d2e1da; background: #fff; color: #345d53; }
+.lease-create-form > footer .primary { border: 1px solid #116d67; background: #116d67; color: #fff; }
+.lease-create-form > header button:is(:hover, :active), .lease-create-form > footer .mini:is(:hover, :active) { background: #e1eee7; }
+.lease-create-form > footer .primary:is(:hover, :active) { background: #10534e; border-color: #10534e; }
+.lease-create-form .lease-create-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 699px) {
+  .lease-editor.lease-create-form { width: min(520px, 100%); }
+  .lease-create-sections { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .lease-create-form > header, .lease-create-form > footer, .lease-create-form .lease-editor-body { padding: 10px 12px; }
+  .lease-create-form fieldset { gap: 8px; }
+  .lease-create-form legend { margin-bottom: 8px; }
+  .lease-create-form :is(input:not([type='checkbox']), select, textarea) { min-height: 44px; font-size: 16px; }
+  .lease-create-form .lease-create-rent { grid-template-areas: 'rent deposit' 'tenant notes' 'due due'; }
+  .lease-create-form .lease-rent-field { grid-area: rent; }
+  .lease-create-form .lease-deposit-field { grid-area: deposit; }
+  .lease-create-form .lease-single-tenant { grid-area: tenant; }
+  .lease-create-form .lease-notes-field { grid-area: notes; }
+  .lease-create-form .lease-due-explainer { grid-area: due; padding: 6px 8px; }
+  .lease-create-form .lease-create-review { margin-top: 10px; }
+  .lease-create-form > footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lease-create-form > footer button, .lease-create-form > header button { width: 100%; min-width: 0; min-height: 44px; }
+  .lease-create-form > header button { width: 44px; flex: 0 0 44px; }
+}
+@media (min-width: 700px) and (max-height: 650px) {
+  .lease-create-form > header, .lease-create-form > footer { padding-block: 8px; }
+  .lease-create-form .lease-editor-body { padding-block: 10px; }
+  .lease-create-form .lease-editor-note { margin-bottom: 8px; }
+  .lease-create-form fieldset { gap: 8px 12px; }
+  .lease-create-form .lease-create-review { margin-top: 10px; }
+}

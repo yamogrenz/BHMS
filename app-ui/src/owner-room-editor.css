@@ -1,0 +1,64 @@
+/* Compact owner editor; only the form body scrolls on small/short screens. */
+body .details-modal.room-editor { display: flex; flex-direction: column; width: min(820px,100%); max-height: calc(100dvh - 2rem); padding: 0; overflow: hidden; border: 1px solid #d6e4df; border-radius: 14px; }
+.room-editor > .modal-close { z-index: 2; top: .65rem; right: .75rem; width: 40px; height: 40px; padding: 0; border: 1px solid #d4e2dc; border-radius: 8px; background: #fff; color: #48665d; }
+.room-editor-heading { flex: 0 0 auto; min-width: 0; padding: .85rem 4rem .75rem 1rem; border-bottom: 1px solid #e0e9e4; background: #f7faf8; }
+body .room-editor-heading .eyebrow { margin: 0 0 .15rem; color: #627c70; font-size: .63rem; font-weight: 700; letter-spacing: .08em; }
+body .room-editor-heading h2 { margin: 0 0 .2rem; padding: 0; color: #203e37; font-size: 1.25rem; line-height: 1.3; overflow-wrap: anywhere; }
+body .room-editor-heading > p:last-child { margin: 0; color: #627970; font-size: .78rem; line-height: 1.4; overflow-wrap: anywhere; }
+.room-editor .property-edit-form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; min-width: 0; gap: 0; margin: 0; }
+.room-editor-body { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .85rem 1rem; }
+body .room-editor-body > p { margin: 0 0 .75rem; color: #627970; font-size: .78rem; line-height: 1.45; }
+.room-editor-layout { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); align-items: start; gap: 1rem; }
+.room-editor-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.room-editor-fields legend { margin: 0 0 .6rem; padding: 0; color: #294d40; font-size: .85rem; font-weight: 700; }
+.room-editor-field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem; }
+.room-editor .property-edit-form label { min-width: 0; gap: .3rem; font-size: .76rem; font-weight: 600; }
+.room-editor .property-edit-form :is(input:not([type='file']),select,textarea) { width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; padding: .5rem .65rem; border: 1px solid #cbdcd5; border-radius: 8px; background: #fff; color: #203e37; font: inherit; font-weight: 400; }
+.room-editor .property-edit-form textarea { min-height: 84px; max-height: 180px; line-height: 1.5; resize: vertical; }
+.room-editor-description { grid-column: 1 / -1; }
+.room-create-dialog .room-editor-field-grid { align-items: start; }
+.room-create-dialog .room-editor-field-grid small { color: #627970; font-size: .68rem; font-weight: 400; line-height: 1.4; }
+.room-create-dialog .room-editor-field-grid input:read-only { background: #edf3f0; color: #4b685b; cursor: default; }
+.room-create-dialog .room-editor-footer .room-create-alert { margin: 0 0 .5rem; padding: .5rem .65rem; font-size: .75rem; }
+.room-editor .room-photo-editor { gap: .6rem; min-width: 0; padding: .75rem; border: 1px solid #dce7e1; border-radius: 10px; background: #f8fbf9; }
+.room-editor .room-photo-editor h3 { margin: 0 0 .25rem; color: #294d40; font-size: .85rem; }
+.room-editor .room-photo-editor small { display: block; color: #627970; font-size: .72rem; line-height: 1.4; }
+.room-editor .editable-photo-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(72px,1fr)); gap: .5rem; max-height: 186px; overflow-y: auto; padding: .15rem; }
+.room-editor .editable-photo-grid:empty { display: none; }
+.room-editor .editable-photo-grid figure { width: auto; height: 76px; border-radius: 8px; }
+.room-editor .editable-photo-grid img { display: block; width: 100%; height: 100%; }
+.room-editor .remove-photo { top: .15rem; right: .15rem; width: 32px; height: 32px; background: #fff; color: #a43843; border: 1px solid #ead1d5; }
+body .room-editor .room-editor-photos-empty { margin: 0; padding: .85rem .6rem; border: 1px dashed #c7dbd0; border-radius: 8px; color: #627970; font-size: .75rem; line-height: 1.5; text-align: center; }
+.room-editor .property-edit-form .edit-room-photo-picker { min-height: 44px; padding: .5rem; margin: 0; border-radius: 8px; background: #edf6f1; color: #256350; font-size: .75rem; text-align: center; cursor: pointer; }
+.room-editor-footer { flex: 0 0 auto; min-width: 0; margin: 0; padding: .7rem 1rem max(.7rem,env(safe-area-inset-bottom)); border-top: 1px solid #e0e9e4; background: #f8fbf9; }
+.room-editor .modal-actions, .room-editor .save-confirmation-actions { display: flex; flex-direction: row; justify-content: flex-end; gap: .5rem; margin: 0; }
+body .room-editor .room-editor-footer :is(button.mini,button.primary) { width: auto; min-width: 110px; min-height: 44px; margin: 0; padding: .55rem .85rem; border: 1px solid #cddfd6; border-radius: 8px; background: #edf5f0; color: #295d4d; font: inherit; font-size: .78rem; font-weight: 700; }
+body .room-editor .room-editor-footer button.primary { border-color: #126f68; background: #126f68; color: #fff; }
+body .room-editor .save-confirmation-card { position: static; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; transform: none; }
+body .room-editor .save-confirmation-card p { margin: 0 0 .55rem; color: #49695a; font-size: .76rem; line-height: 1.45; }
+.room-editor :is(button,.edit-room-photo-picker) { transition: background-color .15s ease,color .15s ease,border-color .15s ease; }
+.room-editor :is(.modal-close,.edit-room-photo-picker):is(:hover,:active), body .room-editor .room-editor-footer button.mini:is(:hover,:active) { background: #dcece3; color: #194f3e; }
+.room-editor button.remove-photo:is(:hover,:active) { background: #fbe6e9; color: #982a38; }
+body .room-editor .room-editor-footer button.primary:is(:hover,:active) { background: #095c55; border-color: #095c55; color: #fff; }
+.room-editor :is(button,input,select,textarea,.room-editor-body):focus-visible, .room-editor .edit-room-photo-picker:focus-within { outline: 3px solid #73bcae; outline-offset: -2px; }
+@media (max-width: 700px) {
+  body .details-modal.room-editor { width: min(560px,100%); max-height: calc(100dvh - 1rem); }
+  .room-editor-heading { padding: .7rem 3.6rem .65rem .85rem; }
+  body .room-editor-heading h2 { font-size: 1.1rem; }
+  .room-editor-body { padding: .7rem .85rem; }
+  .room-editor-layout { grid-template-columns: minmax(0,1fr); gap: .8rem; }
+  .room-editor-field-grid { gap: .55rem .65rem; }
+  .room-editor .property-edit-form :is(input:not([type='file']),select,textarea) { min-height: 44px; font-size: 16px; }
+  .room-editor .property-edit-form textarea { min-height: 72px; }
+  .room-editor .room-photo-editor { padding: .65rem; gap: .5rem; }
+  .room-editor .editable-photo-grid { max-height: 156px; }
+  .room-editor .editable-photo-grid figure { height: 68px; }
+  .room-editor-footer { padding-inline: .85rem; }
+  body .room-editor .room-editor-footer :is(button.mini,button.primary) { flex: 1; min-width: 0; width: auto; padding-inline: .45rem; font-size: .75rem; }
+}
+@media (max-height: 500px) {
+  .room-editor-heading { padding-block: .5rem; }
+  body .room-editor-heading .eyebrow { display: none; }
+  .room-editor-body { padding-block: .55rem; }
+  .room-editor-footer { padding-block: .5rem; }
+}

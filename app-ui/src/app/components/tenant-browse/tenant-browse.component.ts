@@ -55,7 +55,6 @@ export class TenantBrowseComponent implements OnDestroy {
   moveInDate = '';
   lengthOfStayMonths = '';
   leaseDurationType: 'fixed' | 'open_ended' = 'fixed';
-  numberOfOccupants = '1';
   primaryPurpose = 'student';
   bookingNotes = '';
   houseRulesAccepted = false;
@@ -123,22 +122,20 @@ export class TenantBrowseComponent implements OnDestroy {
     this.moveInDate = '';
     this.lengthOfStayMonths = '';
     this.leaseDurationType = 'fixed';
-    this.numberOfOccupants = '1';
     this.primaryPurpose = 'student';
     this.bookingNotes = '';
     this.houseRulesAccepted = false;
   }
-  cancelBooking(): void { this.bookingRoom.set(null); this.moveInDate = ''; this.lengthOfStayMonths = ''; this.leaseDurationType = 'fixed'; this.numberOfOccupants = '1'; this.primaryPurpose = 'student'; this.bookingNotes = ''; this.houseRulesAccepted = false; this.showRulesModal = false; }
+  cancelBooking(): void { this.bookingRoom.set(null); this.moveInDate = ''; this.lengthOfStayMonths = ''; this.leaseDurationType = 'fixed'; this.primaryPurpose = 'student'; this.bookingNotes = ''; this.houseRulesAccepted = false; this.showRulesModal = false; }
   submitBooking(): void {
     const room = this.bookingRoom();
     if (!room || !this.moveInDate || (this.leaseDurationType === 'fixed' && !this.lengthOfStayMonths)) { this.notice.set('Choose your move-in date and length of stay first.'); return; }
-    const occupants = Number(this.numberOfOccupants);
-    if (!Number.isInteger(occupants) || occupants < 1 || occupants > room.capacity) { this.notice.set(`Enter a whole number from 1 to ${room.capacity} for occupants.`); return; }
+    if (room.capacity < 1) { this.notice.set('This room has no capacity for a tenant.'); return; }
     if (!this.houseRulesAccepted) { this.notice.set('Please agree to the property rules before booking.'); return; }
     this.http
       .post(
         this.api + '/bookings',
-        { roomId: room.id, moveInDate: this.moveInDate, numberOfOccupants: occupants, lengthOfStayMonths: this.leaseDurationType === 'fixed' ? +this.lengthOfStayMonths : null, isOpenEnded: this.leaseDurationType === 'open_ended', primaryPurpose: this.primaryPurpose, notes: this.bookingNotes, houseRulesAccepted: this.houseRulesAccepted },
+        { roomId: room.id, moveInDate: this.moveInDate, numberOfOccupants: 1, lengthOfStayMonths: this.leaseDurationType === 'fixed' ? +this.lengthOfStayMonths : null, isOpenEnded: this.leaseDurationType === 'open_ended', primaryPurpose: this.primaryPurpose, notes: this.bookingNotes, houseRulesAccepted: this.houseRulesAccepted },
         { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.token }) },
       )
       .subscribe({
@@ -185,13 +182,6 @@ export class TenantBrowseComponent implements OnDestroy {
     this.requestVisit(room);
     this.cancelBooking();
   }
-  limitOccupants(value: string, room: Room): void {
-    const occupants = Number(value);
-    this.numberOfOccupants = !Number.isFinite(occupants) || occupants < 1
-      ? value
-      : String(Math.min(Math.floor(occupants), room.capacity));
-  }
-  isAtOrOverCapacity(room: Room): boolean { return Number(this.numberOfOccupants) >= room.capacity; }
   openRulesModal(): void { this.showRulesModal = true; }
   closeRulesModal(): void { this.showRulesModal = false; }
   agreeToHouseRules(): void { this.houseRulesAccepted = true; this.showRulesModal = false; }

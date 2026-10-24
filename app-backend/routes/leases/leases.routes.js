@@ -5,6 +5,9 @@ const { randomBytes } = require('node:crypto');
 const { cents, positiveId } = require('../payments/payment-fields');
 const { manilaToday } = require('../payments/rent-reminders');
 const { validDate, withBilling } = require('./lease-billing');
+const { bcrypt } = require('../../auth');
+const { lockEmail, issueInvitation, deliverInvitation, rateLimit } = require('../../services/tenant-invitations');
+const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const router = express.Router();
 const editVersion = "md5(jsonb_build_array(l.status,l.start_date,l.end_date,l.monthly_rate,b.deposit_amount,b.number_of_occupants,b.notes)::text)";
 // Date-only values must not shift a day when serialized in a different timezone.
@@ -13,7 +16,8 @@ const leaseSelect = `SELECT l.*,to_char(l.start_date, 'YYYY-MM-DD') AS start_dat
   bh.name AS boarding_house_name,bh.address_line,bh.barangay,bh.municipality,bh.province,
   bh.rules AS property_rules,
   COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,
-  u.email AS tenant_email,u.phone_number AS tenant_phone,
+  u.email AS tenant_email,u.phone_number AS tenant_phone,u.account_status AS tenant_account_status,
+  (SELECT i.delivery_status FROM tenant_lease_invitations i WHERE i.lease_id=l.id ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS invitation_delivery_status,
   b.booking_reference,b.status AS booking_status,b.number_of_occupants,
   b.length_of_stay_months,b.primary_purpose,b.house_rules_accepted,b.deposit_amount,b.notes,
   ${editVersion} AS edit_version,
@@ -28,6 +32,7 @@ const leaseSelect = `SELECT l.*,to_char(l.start_date, 'YYYY-MM-DD') AS start_dat
   FROM leases l JOIN rooms r ON r.id=l.room_id
   JOIN boarding_houses bh ON bh.id=r.boarding_house_id
   JOIN users u ON u.id=l.tenant_id JOIN bookings b ON b.id=l.booking_id`;
+router.use(require('./lease-invitations')(db,leaseSelect));
 
 router.get('/', authenticateToken, async (req, res) => {
   try {
@@ -42,23 +47,26 @@ router.get('/', authenticateToken, async (req, res) => {
 
 // Manual leases retain a linked booking so rent checkout, history and occupancy
 // use the same source of truth as leases created by accepting a booking.
-router.post('/', authenticateToken, async (req, res) => {
+router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
   if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only owners can add a lease.' });
   const { roomId, tenantEmail, startDate, endDate = null, monthlyRate, depositAmount = 0,
     numberOfOccupants = 1, notes = '', termsConfirmed } = req.body || {};
   if (!positiveId(roomId) || typeof tenantEmail !== 'string' || tenantEmail.trim().length > 254 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail.trim()))
-    return res.status(400).json({ message: 'Select a room and enter the registered tenant email.' });
+    return res.status(400).json({ message: 'Select a room and enter a valid tenant email.' });
   if (!validDate(startDate) || (endDate !== null && (!validDate(endDate) || endDate <= startDate)))
     return res.status(400).json({ message: 'Choose valid dates. The end date must be after the start date.' });
+  if (Number(numberOfOccupants) !== 1 || !['number','string'].includes(typeof numberOfOccupants))
+    return res.status(400).json({ message: 'Each new lease is for one tenant only.' });
   if (!Number.isSafeInteger(cents(monthlyRate)) || !Number.isSafeInteger(cents(depositAmount)) ||
       !Number.isInteger(Number(numberOfOccupants)) || Number(numberOfOccupants) < 1 || Number(numberOfOccupants) > 32767 ||
       typeof notes !== 'string' || notes.length > 3000 || termsConfirmed !== true)
     return res.status(400).json({ message: 'Check the rent, deposit, occupant count and notes, and confirm the tenant agreement.' });
-  let client;
+  let client, invitation, savedRecord;
   try {
     client = await db.connect();
     await client.query('BEGIN');
+    await lockEmail(client,tenantEmail.trim().toLowerCase());
     const room = (await client.query(`SELECT r.*,bh.status AS property_status FROM rooms r
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       WHERE r.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,bh`, [Number(roomId), req.user.sub])).rows[0];
@@ -68,30 +76,50 @@ router.post('/', authenticateToken, async (req, res) => {
       return await reject(409, 'Choose an available room in an approved property.');
     if (Number(numberOfOccupants) > Number(room.capacity))
       return await reject(400, `This room allows at most ${room.capacity} occupants.`);
-    const tenant = (await client.query(`SELECT id FROM users WHERE lower(email)=lower($1)
-      AND role='tenant' AND is_active=TRUE FOR SHARE`, [tenantEmail.trim()])).rows[0];
-    if (!tenant) return await reject(400, 'No active tenant account matches that email. Ask the tenant to register first.');
-    // Preserve the existing whole-room date-overlap policy used by booking requests.
-    const overlap = await client.query(`SELECT 1 FROM bookings WHERE room_id=$1
-      AND status IN ('pending','confirmed','checked_in') AND move_in_date < COALESCE($3::date,'infinity')
-      AND COALESCE(move_out_date,'infinity') > $2::date`, [Number(roomId), startDate, endDate]);
-    if (overlap.rowCount) return await reject(409, 'This room already has a booking or lease for those dates. Resolve the existing record first.');
+    // Read occupancy in a fresh statement after acquiring the inventory lock.
+    // A competing lease may have filled the last slot while this request waited.
+    const occupancy = (await client.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [room.id])).rows[0];
+    if (!occupancy || !Number.isSafeInteger(Number(occupancy.available_slots)) || Number(occupancy.available_slots) < 1)
+      return await reject(409, 'This room has no available slots. Refresh and choose another room.');
+    // Active/invited leases are already counted above. Keep unprocessed and
+    // unlinked reservations protected by the existing date-overlap policy.
+    const overlap = await client.query(`SELECT 1 FROM bookings b WHERE b.room_id=$1
+      AND b.status IN ('pending','confirmed','checked_in') AND b.move_in_date < COALESCE($3::date,'infinity')
+      AND COALESCE(b.move_out_date,'infinity') > $2::date
+      AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.booking_id=b.id AND l.room_id=b.room_id
+        AND l.status IN ('active','pending_verification') AND b.status IN ('confirmed','checked_in'))`, [Number(roomId), startDate, endDate]);
+    if (overlap.rowCount) return await reject(409, 'This room has a booking reservation for those dates. Resolve it before adding another lease.');
+    let tenant = (await client.query('SELECT id,role,is_active,account_status FROM users WHERE lower(email)=lower($1) FOR UPDATE', [tenantEmail.trim()])).rows[0];
+    if (!tenant) {
+      const passwordHash=await bcrypt.hash(randomBytes(32).toString('base64url'),12);
+      tenant=(await client.query(`INSERT INTO users(full_name,email,password_hash,role,is_active,account_status)
+        VALUES('Invited tenant',lower($1),$2,'tenant',FALSE,'pending_invitation')
+        ON CONFLICT (lower(email)) DO NOTHING RETURNING id,role,is_active,account_status`,[tenantEmail.trim(),passwordHash])).rows[0];
+      // A public signup can race with the invitation. Never overwrite that account.
+      if(!tenant) tenant=(await client.query('SELECT id,role,is_active,account_status FROM users WHERE lower(email)=lower($1) FOR UPDATE',[tenantEmail.trim()])).rows[0];
+    }
+    if(!tenant || tenant.role!=='tenant' || (tenant.account_status!=='pending_invitation' && !tenant.is_active))
+      return await reject(409,'This email belongs to an unavailable or non-tenant account. Use a different tenant email or contact the administrator.');
+    const pending=tenant.account_status==='pending_invitation';
     // LS references identify owner-entered records, not incoming tenant requests.
     const reference = `LS-${randomBytes(10).toString('hex').toUpperCase()}`;
     const booking = (await client.query(`INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,
       move_out_date,number_of_occupants,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,status,notes)
       VALUES($1,$2,$3,$4,$5,$6,'other',TRUE,$7,$8,'confirmed',$9) RETURNING id`,
-    [reference, Number(roomId), tenant.id, startDate, endDate, Number(numberOfOccupants), monthlyRate, depositAmount, notes.trim()])).rows[0];
-    const created = (await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate)
-      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [booking.id, tenant.id, req.user.sub, Number(roomId), startDate, endDate, monthlyRate])).rows[0];
+    [reference, Number(roomId), tenant.id, startDate, endDate, 1, monthlyRate, depositAmount, notes.trim()])).rows[0];
+    const created = (await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate,status)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    [booking.id, tenant.id, req.user.sub, Number(roomId), startDate, endDate, monthlyRate, pending?'pending_verification':'active'])).rows[0];
+    if(pending) invitation=await issueInvitation(client,tenant.id,created.id);
     const record = (await client.query(`${leaseSelect} WHERE l.id=$1`, [created.id])).rows[0];
     await client.query('COMMIT');
-    res.status(201).json(withBilling(record));
+    savedRecord=withBilling(record);
   } catch (error) {
     if (client) await client.query('ROLLBACK');
-    res.status(500).json({ message: 'Could not add the lease. No changes were saved.' });
+    return res.status(500).json({ message: ['42P01','42703','23514'].includes(error.code) ? 'Apply the tenant-lease-invitations migration before adding a lease. No changes were saved.' : 'Could not add the lease. No changes were saved.' });
   } finally { client?.release(); }
+  if(invitation) savedRecord.invitation=await deliverInvitation(db,invitation,savedRecord);
+  res.status(201).json(savedRecord);
 });
 
 // Keep the lease and booking terms synchronized; receipts and identity never change.

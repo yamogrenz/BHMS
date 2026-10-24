@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS users (
   owner_verification_status VARCHAR(20) NOT NULL DEFAULT 'not_required'
     CHECK (owner_verification_status IN ('not_required', 'pending', 'approved', 'rejected')),
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  account_status VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (account_status IN ('active','pending_invitation')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -209,7 +210,7 @@ CREATE TABLE IF NOT EXISTS leases (
   start_date DATE NOT NULL,
   end_date DATE,
   monthly_rate NUMERIC(12,2) NOT NULL,
-  status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','ended','cancelled')),
+  status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','ended','cancelled','terminated','pending_verification')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

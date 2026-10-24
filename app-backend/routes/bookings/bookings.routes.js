@@ -11,6 +11,10 @@ const {
 const router = express.Router();
 const ref = () => `BK-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 const { positiveId } = require('../payments/payment-fields');
+const reviewBooking = require('./booking-review')(db);
+router.post('/owner-cancellations', authenticateToken, require('./owner-cancellations')(db));
+router.post('/owner-deletions', authenticateToken, require('./owner-record-actions')(db,'delete'));
+router.post('/owner-reviews', authenticateToken, require('./owner-record-actions')(db,'review'));
 
 async function cancelTenantBooking(req, res) {
   if (req.user.role !== 'tenant') return res.status(403).json({ message: 'Only the booking tenant can cancel a request.' });
@@ -72,6 +76,8 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
   const openEndedLease = isOpenEnded === true || isOpenEnded === 'true' || lengthOfStayMonths === null || lengthOfStayMonths === '';
   if (!roomId || !moveInDate)
     return res.status(400).json({ message: 'roomId and moveInDate are required.' });
+  if (Number(numberOfOccupants) !== 1 || !['number','string'].includes(typeof numberOfOccupants))
+    return res.status(400).json({ message: 'Each new booking is for one tenant only.' });
   try {
     const room = await getRoomWithOwner(roomId);
     if (!room || room.boarding_house_status !== 'approved' || room.status !== 'available')
@@ -103,7 +109,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
         req.user.sub,
         moveInDate,
         calculatedMoveOutDate,
-        numberOfOccupants,
+        1,
         openEndedLease ? null : Number(lengthOfStayMonths),
         primaryPurpose,
         true,
@@ -118,7 +124,9 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
   }
 });
 router.put('/:id', authenticateToken, async (req, res) => {
+  if (['owner','admin'].includes(req.user.role) && ['confirmed','rejected'].includes(req.body?.status)) return reviewBooking(req,res);
   if (req.user.role === 'tenant' && req.body?.status === 'cancelled') return cancelTenantBooking(req, res);
+  if (req.body?.status === 'cancelled') return res.status(409).json({ message: 'Owners must use End lease in the Leases tab. Booking and payment history are preserved.' });
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ message: 'Invalid booking id.' });
   try {
@@ -130,6 +138,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
       return res.status(403).json({ message: 'Not allowed to update this booking.' });
     const b = req.body;
     const status = isAdmin(req.user) || owner ? b.status : null;
+    if (status && !['confirmed','rejected'].includes(status)) return res.status(409).json({ message:'Use the booking cancellation or lease lifecycle flow to keep booking and lease statuses consistent.' });
     if (tenant && b.status && !['cancelled'].includes(b.status))
       return res.status(403).json({ message: 'Tenants can only cancel their booking.' });
     const r = await db.query(
@@ -144,19 +153,13 @@ router.put('/:id', authenticateToken, async (req, res) => {
       ],
     );
     if (!r.rowCount) return res.status(409).json({ message: 'This booking changed before the action was saved. Refresh the record before continuing.' });
-    if (status === 'confirmed') {
-      await db.query(
-        `INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate) SELECT b.id,b.tenant_id,bh.owner_id,b.room_id,b.move_in_date,b.move_out_date,b.monthly_rate FROM bookings b JOIN rooms rm ON rm.id=b.room_id JOIN boarding_houses bh ON bh.id=rm.boarding_house_id WHERE b.id=$1 ON CONFLICT (booking_id) DO NOTHING`,
-        [id],
-      );
-    }
     res.json(r.rows[0]);
   } catch (e) {
     res.status(500).json({ message: e.message });
   }
 });
 router.delete('/:id', authenticateToken, async (req, res) => {
-  const id = idParam(req.params.id);
+  const id = positiveId(req.params.id) ? Number(req.params.id) : null;
   if (!id) return res.status(400).json({ message: 'Invalid booking id.' });
   try {
     const booking = await getBookingWithAccess(id);
@@ -165,23 +168,9 @@ router.delete('/:id', authenticateToken, async (req, res) => {
       return res
         .status(403)
         .json({ message: 'Only the booking tenant, property owner, or an admin can delete this booking.' });
-    const client = await db.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query('DELETE FROM payments WHERE booking_id=$1', [id]);
-      await client.query('DELETE FROM leases WHERE booking_id=$1', [id]);
-      await client.query('DELETE FROM bookings WHERE id=$1', [id]);
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-    res.status(204).end();
+    res.status(409).json({ message: 'Booking records cannot be permanently deleted. Cancel the booking or terminate its lease instead; booking, lease and payment history must be preserved.' });
   } catch (e) {
-    if (e.code === '23503' && e.constraint?.includes('payment_gateway_attempts')) return res.status(409).json({ message: 'This booking has gateway payments that must be preserved for reconciliation. It cannot be deleted.' });
-    res.status(500).json({ message: e.message });
+    res.status(500).json({ message: 'Could not check this booking. No records were deleted.' });
   }
 });
 module.exports = router;

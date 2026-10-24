@@ -13,6 +13,8 @@ async function setupDatabase() {
     await db.query(fs.readFileSync(path.join(__dirname, 'migrations', 'owner-gcash-gateway.sql'), 'utf8'));
     await db.query(fs.readFileSync(path.join(__dirname, 'migrations', 'owner-payment-accounts.sql'), 'utf8'));
     await db.query(fs.readFileSync(path.join(__dirname, 'migrations', 'monthly-rent-approval.sql'), 'utf8'));
+    // This migration owns its transaction, so execute its statements inside this setup transaction.
+    await db.query(fs.readFileSync(path.join(__dirname, 'migrations', 'tenant-lease-invitations.sql'), 'utf8').replace(/^BEGIN;|^COMMIT;/gm, ''));
     await db.query('COMMIT');
     console.log('Boarding house tables were created successfully.');
   } catch (error) {

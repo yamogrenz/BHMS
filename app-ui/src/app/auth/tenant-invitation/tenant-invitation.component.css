@@ -1,0 +1,100 @@
+:host { display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); align-items: start; gap: 20px 24px; min-width: 0; color: #233d41; }
+* { box-sizing: border-box; }
+.login-heading { grid-column: 1 / -1; margin: 0; }
+.eyebrow { margin: 0 0 0.4rem; color: #38746d; font-size: 0.65rem; font-weight: 800; letter-spacing: 0.14em; }
+h2 { margin: 0; font-size: clamp(24px, 2vw, 30px); line-height: 1.2; letter-spacing: -0.045em; color: #172e34; }
+.login-heading > p:last-child { margin: 0.5rem 0 0; color: #61777a; font-size: 0.84rem; line-height: 1.5; }
+h3 { margin: 0; font-size: 0.8rem; font-weight: 750; }
+.lease-review { min-width: 0; border: 1px solid #dce8e5; border-radius: 12px; overflow: hidden; background: #f6faf8; }
+.review-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #dce8e5; }
+.review-heading > span { padding: 0.25rem 0.5rem; border-radius: 20px; background: #fff0d7; color: #88500b; font-size: 0.64rem; font-weight: 700; }
+.invited-leases { max-height: min(400px, calc(100dvh - 220px)); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.invited-lease { padding: 12px; }
+.invited-lease + .invited-lease { border-top: 1px solid #dce8e5; }
+.lease-overview { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.lease-identity { min-width: 0; }
+.lease-identity strong { font-size: 0.94rem; line-height: 1.4; overflow-wrap: anywhere; }
+.lease-identity p { margin: 0.2rem 0 0; font-size: 0.76rem; color: #607a75; overflow-wrap: anywhere; }
+.lease-rate { flex-shrink: 0; margin: 0; font-size: 0.9rem; line-height: 1.4; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.lease-rate span { display: block; font-size: 0.65rem; font-weight: 500; color: #607a75; }
+.lease-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; margin: 0.75rem 0 0; }
+dt { font-size: 0.66rem; color: #607a75; }
+dd { margin: 0.2rem 0 0; font-size: 0.76rem; font-weight: 650; overflow-wrap: anywhere; }
+details { margin-top: 0.65rem; padding-top: 0.55rem; border-top: 1px solid #e1ebe7; }
+summary { width: fit-content; padding: 0.25rem 0; color: #176b65; cursor: pointer; font-size: 0.73rem; font-weight: 700; }
+summary:hover { color: #104b46; background: #e3f0eb; border-radius: 4px; }
+details p { margin: 0.4rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.77rem; line-height: 1.55; }
+form { display: grid; min-width: 0; gap: 10px; margin: 0; }
+fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+label { display: grid; align-content: start; gap: 5px; min-width: 0; color: #354e52; font-size: 0.75rem; font-weight: 700; }
+.full-width { grid-column: 1 / -1; }
+input { width: 100%; min-width: 0; min-height: 44px; padding: 0.65rem 0.75rem; border: 1px solid #ccdbd7; border-radius: 8px; background: #fff; color: #203c40; font: inherit; font-size: 0.88rem; font-weight: 500; transition: border-color 0.15s, background-color 0.15s; }
+input[readonly] { background: #f2f6f4; color: #516c65; }
+input:not([readonly]):hover { border-color: #7baba2; }
+input:focus-visible { border-color: #16766d; outline: 3px solid #16766d24; outline-offset: 1px; }
+label small { color: #697d7c; font-size: 0.67rem; font-weight: 400; line-height: 1.4; }
+.password-field { position: relative; display: block; min-width: 0; }
+.password-field input { padding-right: 4rem; }
+.password-toggle { position: absolute; top: 1px; right: 1px; bottom: 1px; min-width: 54px; padding: 0 0.6rem; border: 0; border-radius: 7px; background: transparent; color: #176b65; font-size: 0.73rem; font-weight: 700; }
+.password-toggle:is(:hover, :active) { background: #e3f0eb; }
+.invitation-terms { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.25rem 0; font-size: 0.73rem; line-height: 1.5; font-weight: 500; }
+.invitation-terms input { width: 18px; height: 18px; min-height: 18px; flex: 0 0 18px; padding: 0; margin: 0.15rem 0; accent-color: #116d67; }
+.invitation-submit { width: 100%; min-height: 44px; padding: 0.75rem; border: 0; border-radius: 8px; background: #116d67; color: #fff; font: inherit; font-size: 0.8rem; font-weight: 750; line-height: 1.4; }
+:host form .invitation-submit, :host .invitation-feedback .invitation-reload { min-height: 44px; }
+.invitation-submit:is(:hover, :active):not(:disabled) { background: #10534e; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }
+button:focus-visible, summary:focus-visible { outline: 2px solid #16766d; outline-offset: 3px; }
+.invitation-note { margin: 0; color: #697d7c; font-size: 0.67rem; line-height: 1.5; text-align: center; }
+.invitation-loading { padding: 1rem; background: #f2f7f4; border-radius: 8px; font-size: 0.84rem; }
+.invitation-feedback, .invitation-loading { grid-column: 1 / -1; }
+.invitation-feedback { margin: 0; }
+.invitation-error { margin: 0 0 0.6rem; padding: 0.8rem; border: 1px solid #edcfc9; border-radius: 8px; background: #fff2ef; color: #963c36; font-size: 0.8rem; line-height: 1.5; overflow-wrap: anywhere; }
+.invitation-reload { min-height: 44px; padding: 0.5rem 0.8rem; border: 1px solid #cbded5; border-radius: 7px; background: #edf6f1; color: #265a48; font-weight: 700; }
+.invitation-reload:is(:hover, :active):not(:disabled) { background: #d5e9de; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 850px) { input { font-size: 16px; } }
+@media (min-width: 700px) and (max-height: 760px) {
+  :host { gap: 12px 24px; }
+  .login-heading { grid-column: 1; }
+  .lease-review { grid-column: 1; }
+  form { grid-column: 2; grid-row: 1 / span 2; gap: 8px; }
+  .invitation-feedback ~ form { grid-row: auto; }
+  .invited-leases { max-height: max(120px, calc(100dvh - 210px)); }
+}
+@media (min-width: 700px) and (max-height: 560px) {
+  fieldset { gap: 8px; }
+  .name-label { order: 1; }
+  .phone-label { order: 2; }
+  .email-label { order: 3; grid-column: auto; }
+  .password-label { order: 4; grid-column: auto; }
+  .invitation-terms { order: 5; }
+}
+@media (max-width: 699px) {
+  :host { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .login-heading { grid-column: 1; }
+  .login-heading > p:last-child { margin-top: 4px; font-size: 0.78rem; }
+  .review-heading { padding: 7px 10px; }
+  .invited-lease { padding: 10px; }
+  .invited-leases { max-height: 220px; }
+  .lease-dates { margin-top: 8px; }
+  details { margin-top: 6px; padding-top: 4px; }
+  form { gap: 8px; }
+  fieldset { gap: 8px; }
+  form > h3 { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .invitation-note { font-size: 0.65rem; }
+}
+@media (max-width: 340px) {
+  fieldset { grid-template-columns: minmax(0, 1fr); }
+  .review-heading h3 { font-size: 0.74rem; }
+  .review-heading > span { font-size: 0.6rem; }
+  .lease-overview { flex-wrap: wrap; gap: 8px; }
+  .lease-rate { max-width: 100%; overflow-wrap: anywhere; }
+}
+@media (max-width: 699px) and (max-height: 740px) {
+  :host { gap: 8px; }
+  label { gap: 4px; }
+  .review-heading { padding-block: 6px; }
+  .invited-lease { padding-block: 8px; }
+  .invitation-terms { padding-block: 0; font-size: 0.7rem; }
+}
+@media (prefers-reduced-motion: reduce) { input { transition: none; } }

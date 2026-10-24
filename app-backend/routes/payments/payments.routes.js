@@ -44,6 +44,8 @@ router.post('/', authenticateToken, async (req, res) => {
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
     if (!canAccessBooking(req.user, booking))
       return res.status(403).json({ message: 'Not allowed to add this payment.' });
+    const waiting=(await db.query("SELECT EXISTS(SELECT 1 FROM leases WHERE booking_id=$1 AND status='pending_verification') AS invitation_pending",[bookingId])).rows[0];
+    if(waiting?.invitation_pending) return res.status(409).json({message:'The tenant must claim their invitation before payments can be recorded for this lease.'});
     const r = await db.query(
       `INSERT INTO payments(booking_id,amount,payment_for,payment_method,reference_number,payment_status,paid_at,submitted_by_role) VALUES($1,$2,$3,$4,$5,'paid',CURRENT_TIMESTAMP,$6) RETURNING *`,
       [bookingId, amount, paymentFor, paymentMethod, referenceNumber || null, req.user.role],

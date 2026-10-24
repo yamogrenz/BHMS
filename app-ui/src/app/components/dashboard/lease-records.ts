@@ -12,4 +12,7 @@ export interface LeaseRecord {
   current_payment_status?: string; current_paid_amount?: number; current_remaining_amount?: number;
   has_unallocated_payments?: boolean;
   edit_version?: string;
+  tenant_account_status?: string;
+  invitation_delivery_status?: string;
+  invitation?: { delivery_status: string; expires_at?: string };
 }

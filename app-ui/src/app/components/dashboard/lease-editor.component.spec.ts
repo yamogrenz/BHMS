@@ -14,7 +14,8 @@ describe('Owner lease editor', () => {
   });
   afterEach(() => http.verify());
   it('initializes a stable draft and preserves all non-editable lease identity fields', async () => {
-    expect(component.ready()).toBe(true); expect(component.form).toEqual({ monthlyRate: 1500, depositAmount: 500, occupants: 1, endDate: '', notes: 'Original note' });
+    expect(component.ready()).toBe(true); expect(component.form).toEqual({ monthlyRate: 1500, depositAmount: 500, endDate: '', notes: 'Original note' });
+    expect(fixture.nativeElement.querySelector('[name="leaseOccupants"]')).toBeNull();
     fixture.componentRef.setInput('lease', { ...lease, monthly_rate: 9999, edit_version: 'b'.repeat(32) }); await fixture.whenStable();
     expect(component.original.edit_version).toBe(lease.edit_version); expect(component.form.monthlyRate).toBe(1500);
     expect(fixture.nativeElement.querySelector('[name="tenantId"]')).toBeNull(); expect(fixture.nativeElement.textContent).toContain('original start date stay fixed');
@@ -43,13 +44,17 @@ describe('Owner lease editor', () => {
     expect(component.saving()).toBe(false); expect(component.confirming()).toBe(true); expect(component.error()).toContain('Refresh'); expect(saved).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Refresh');
   });
-  it('validates money, occupancy and actual calendar dates before review', () => {
-    for (const changed of [{ monthlyRate: -1 }, { monthlyRate: 1.001 }, { depositAmount: null }, { occupants: 0 }, { occupants: 1.5 }, { occupants: 6 }, { endDate: '2026-02-30' }, { endDate: '2026-10-24' }, { endDate: 'invalid' }, { notes: 'x'.repeat(3001) }]) {
-      component.form = { monthlyRate: 1800, depositAmount: 500, occupants: 1, endDate: '', notes: '', ...changed }; component.review(); expect(component.confirming()).toBe(false); expect(component.error()).not.toBe('');
+  it('validates money and actual calendar dates before review', () => {
+    for (const changed of [{ monthlyRate: -1 }, { monthlyRate: 1.001 }, { depositAmount: null }, { endDate: '2026-02-30' }, { endDate: '2026-10-24' }, { endDate: 'invalid' }, { notes: 'x'.repeat(3001) }]) {
+      component.form = { monthlyRate: 1800, depositAmount: 500, endDate: '', notes: '', ...changed }; component.review(); expect(component.confirming()).toBe(false); expect(component.error()).not.toBe('');
     }
     expect(http.match(() => true)).toHaveLength(0);
   });
   it('allows unchanged historical occupants even if capacity was reduced', () => { component.original.capacity = 0; component.form.notes = 'Updated'; component.review(); expect(component.confirming()).toBe(true); });
+  it('preserves a historical multi-occupant count when correcting other lease terms',()=>{
+    component.original.number_of_occupants=3;component.form.notes='Updated';component.review();component.save();
+    const request=http.expectOne('http://localhost:5000/api/leases/1');expect(request.request.body.numberOfOccupants).toBe(3);request.flush({...lease,number_of_occupants:3});
+  });
   it('protects an ended lease actual end date but allows corrections to rent and notes', async () => {
     fixture.destroy(); fixture = TestBed.createComponent(LeaseEditorComponent); component = fixture.componentInstance;
     fixture.componentRef.setInput('lease', { ...lease, status: 'ended', end_date: '2026-10-01' }); fixture.componentRef.setInput('token', 'owner-token'); fixture.componentRef.setInput('today', '2026-10-24'); await fixture.whenStable();

@@ -52,4 +52,14 @@ describe('Room capacity across public and tenant views', () => {
     expect(fixture.componentInstance.selected()?.leased_occupants).toBe(4);
     fixture.destroy();
   });
+  it('books for exactly one tenant without an occupant input',()=>{
+    const fixture=TestBed.createComponent(TenantBrowseComponent),http=TestBed.inject(HttpTestingController);
+    http.expectOne('http://localhost:5000/api/rooms').flush([room]);
+    const component=fixture.componentInstance;component.book(room);fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[name="occupants"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('1 tenant');
+    component.moveInDate='2026-11-01';component.leaseDurationType='open_ended';component.houseRulesAccepted=true;component.submitBooking();
+    const request=http.expectOne('http://localhost:5000/api/bookings');expect(request.request.body.numberOfOccupants).toBe(1);request.flush({id:22});
+    expect(component.bookingRoom()).toBeNull();fixture.destroy();
+  });
 });

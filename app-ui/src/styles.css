@@ -2,9 +2,11 @@
 @import './responsive.css';
 @import './filters.css';
 @import './booking-cards.css';
+@import './bulk-record-actions.css';
 @import './owner-bookings-desktop.css';
 @import './owner-records.css';
 @import './owner-room-details.css';
+@import './owner-room-editor.css';
 @import './owner-visit-details.css';
 @import './property-editor.css';
 @import './lease-records.css';
@@ -13,6 +15,11 @@
 @import './admin-dashboard.css';
 @import './admin-properties.css';
 @import './admin-overview.css';
+
+/* Do not leave an empty scrollbar strip beside short/empty table headers. */
+.app-shell .main-content :is(.content-card, .tenant-bookings-card) :is(.table-wrap, .users-records, .tenant-booking-records) {
+  scrollbar-gutter: auto;
+}
 
 button,
 [role='button'],
@@ -31,4 +38,9 @@ select:disabled,
 textarea:disabled {
   cursor: not-allowed;
 }
+
+/* Keep native number steppers only for capacity fields (Add/Edit room). */
+input[type='number']:not([name$='capacity' i]) { appearance: textfield; }
+input[type='number']:not([name$='capacity' i])::-webkit-inner-spin-button,
+input[type='number']:not([name$='capacity' i])::-webkit-outer-spin-button { appearance: none; margin: 0; }
 

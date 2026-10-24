@@ -1,0 +1,37 @@
+@let record = booking();
+<div class="details-overlay owner-booking-overlay" (click)="close()">
+  <section class="details-modal booking-details-modal owner-booking-details" role="dialog" aria-modal="true" aria-labelledby="owner-booking-title" tabindex="-1" [attr.inert]="inactive() ? '' : null" [attr.aria-hidden]="inactive() ? 'true' : null" (click)="$event.stopPropagation()" (keydown)="onKey($event)">
+    <header class="owner-booking-header">
+      <div class="owner-booking-heading"><p>BOOKING DETAILS</p><span class="owner-booking-status" [attr.data-status]="record.status">{{ record.status.replaceAll('_',' ') | titlecase }}</span></div>
+      <h2 id="owner-booking-title">{{ record.tenant_name || 'Tenant name not provided' }}</h2>
+      <p class="booking-email">{{ record.tenant_email || 'Email not provided' }}</p>
+      <button type="button" class="modal-close owner-booking-close" aria-label="Close booking details" (click)="close()">&times;</button>
+    </header>
+    <div class="owner-booking-body">
+      <div class="owner-booking-property"><strong>{{ roomName() }}@if (record.room_type) { <span>{{ record.room_type | titlecase }}</span> }</strong><p>{{ record.boarding_house_name || 'Property not recorded' }}</p><small>Ref: {{ record.booking_reference }}</small></div>
+      <dl class="owner-booking-metrics">
+        <div><dt>Monthly rate</dt><dd>{{ record.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div>
+        <div><dt>Move-in date</dt><dd>{{ record.move_in_date | date:'mediumDate' }}</dd></div>
+        <div><dt>Move-out date</dt><dd>{{ record.move_out_date ? (record.move_out_date | date:'mediumDate') : 'Open ended' }}</dd></div>
+      </dl>
+      <section class="owner-booking-information" aria-labelledby="owner-booking-information-title"><h3 id="owner-booking-information-title">Tenant &amp; stay</h3>
+        <dl class="owner-booking-facts">
+          <div><dt>Occupants</dt><dd>{{ record.number_of_occupants ?? 'Not specified' }}</dd></div>
+          <div><dt>Purpose</dt><dd>{{ record.primary_purpose ? (record.primary_purpose.replaceAll('_',' ') | titlecase) : 'Not specified' }}</dd></div>
+          <div><dt>Duration</dt><dd>{{ record.length_of_stay_months ? record.length_of_stay_months + ' month(s)' : record.move_out_date ? 'Fixed term' : 'Open ended' }}</dd></div>
+          @if (record.tenant_phone) { <div><dt>Contact number</dt><dd>{{ record.tenant_phone }}</dd></div> }
+          @if (record.deposit_amount != null) { <div><dt>Agreed deposit</dt><dd>{{ record.deposit_amount | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div> }
+          @if (record.created_at) { <div><dt>Requested</dt><dd>{{ record.created_at | date:'mediumDate' }}</dd></div> }
+        </dl>
+      </section>
+      <section class="owner-booking-notes"><h3>Special request</h3><p>{{ record.notes || 'No special requests.' }}</p></section>
+    </div>
+    @if (canManage()) {
+      <footer class="owner-booking-footer">
+        @if (record.tenant_id) { <button class="owner-booking-button owner-booking-message" type="button" (click)="message()">Message tenant</button> }
+        @if (record.status === 'pending') { <button class="owner-booking-button owner-booking-approve" type="button" (click)="review('confirmed')">Confirm booking</button><button class="owner-booking-button owner-booking-reject" type="button" (click)="review('rejected')">Reject booking</button> }
+        @if (canDeleteFromDetails()) { <button class="owner-booking-button owner-booking-delete" type="button" (click)="remove()">Delete booking</button> }
+      </footer>
+    }
+  </section>
+</div>

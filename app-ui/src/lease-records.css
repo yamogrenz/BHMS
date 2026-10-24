@@ -1,4 +1,5 @@
 .lease-record { cursor: pointer; }
+.badge[data-status='terminated'] { background:#fce6e7; color:#a23540; }
 .lease-record:hover td, .lease-record:focus-visible td { background: #edf7f5; }
 .lease-record:focus-visible { outline: 2px solid #16847d; outline-offset: -2px; }
 .owner-leases-table .lease-view-button { white-space: nowrap; }
@@ -93,3 +94,6 @@ body .lease-details-modal button:focus-visible { outline: 2px solid #16847d; out
   .lease-details-header, .lease-details-footer { padding-block: .55rem; }
   .lease-details-header h2 { font-size: 1rem; }
 }
+/* A pending invitation reserves inventory without enabling rent actions. */
+.lease-invitation-pending{padding:.65rem .75rem;border:1px solid #eadbb6;border-radius:8px;background:#fff8e8;color:#755321;font-size:.76rem;line-height:1.5}
+.lease-heading-meta .badge[data-status='pending_verification']{background:#ffedd5;color:#9a3412}

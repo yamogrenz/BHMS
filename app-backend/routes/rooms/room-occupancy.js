@@ -1,10 +1,10 @@
 // Aggregate before joining room photos so each leased occupant is counted once.
-// Active leases reserve capacity, including confirmed upcoming move-ins. Exclude
+// Active and invited leases reserve capacity, including confirmed upcoming move-ins. Exclude
 // stale active lease rows whose bookings were cancelled/rejected/completed.
 const occupancyJoin = `LEFT JOIN LATERAL (
   SELECT COALESCE(SUM(b.number_of_occupants), 0)::integer AS leased_occupants
   FROM leases l JOIN bookings b ON b.id = l.booking_id AND b.room_id = l.room_id
-  WHERE l.room_id = r.id AND l.status = 'active'
+  WHERE l.room_id = r.id AND l.status IN ('active', 'pending_verification')
     AND b.status IN ('confirmed', 'checked_in')
 ) occupancy ON TRUE`;
 

@@ -7,9 +7,11 @@ process.env.JWT_SECRET = 'tenant-booking-cancel-test-secret';
 let queries, booking, linked, failure, released;
 const query = async (sql, values) => {
   queries.push({ sql, values });
+  if (sql.startsWith('SELECT r.id')) return {rows:[{id:booking.room_id}]};
   if (sql.includes('FOR UPDATE')) return { rows: booking ? [booking] : [] };
   if (sql.startsWith('SELECT EXISTS')) return { rows: [{ protected: linked }] };
   if (sql.startsWith('UPDATE bookings')) {
+    if (sql.includes('SET status=$2')) return {rows:[{...booking,status:values[1]}],rowCount:1};
     if (values.length === 6) return booking.status === 'pending' ? { rows: [{...booking,status:values[4]}], rowCount: 1 } : { rows: [], rowCount: 0 };
     if (failure === 'write') throw new Error('Private database error');
     return { rows: [{ ...booking, status: 'cancelled' }], rowCount: failure === 'count' ? 0 : 1 };
@@ -26,7 +28,7 @@ before(async () => {
   url = `http://127.0.0.1:${server.address().port}/bookings`;
 });
 after(async () => { await new Promise(resolve => server.close(resolve)); if (originalSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = originalSecret; });
-beforeEach(() => { queries = []; booking = { id: 1, tenant_id: 2, status: 'pending', monthly_rate: 1500 }; linked = false; failure = ''; released = 0; });
+beforeEach(() => { queries = []; booking = { id: 1, room_id: 3, tenant_id: 2, status: 'pending', monthly_rate: 1500 }; linked = false; failure = ''; released = 0; });
 const cancel = (body = { confirmCancellation: true }, role = 'tenant', id = '1', legacy = false) => fetch(`${url}/${id}${legacy ? '' : '/cancel'}`, { method: legacy ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ role, sub: role === 'owner' ? 7 : 2 }, process.env.JWT_SECRET)}` }, body: JSON.stringify(body) });
 test('cancels only the signed-in tenant pending request atomically and preserves every linked record', async () => {
   const response = await cancel(); assert.equal(response.status, 200); assert.equal((await response.json()).status, 'cancelled');
@@ -43,5 +45,5 @@ test('legacy PUT cannot bypass confirmation or pending-only cancellation',async(
 test('confirmed legacy cancellation uses the same safe status-only update',async()=>{assert.equal((await cancel({status:'cancelled',confirmCancellation:true,monthlyRate:1,moveInDate:'2000-01-01'},'tenant','1',true)).status,200);assert.equal(queries.filter(item=>item.sql.startsWith('UPDATE')).length,1);assert(!queries.some(item=>item.sql.includes('SET move_in_date')));});
 for (const kind of ['write','count','commit']) test(`fails safely on ${kind} failure`,async()=>{failure=kind;const response=await cancel();assert.equal(response.status,kind==='count'?409:500);assert.equal(queries.at(-1).sql,'ROLLBACK');assert.equal(released,1);});
 test('requires authentication',async()=>{assert.equal((await fetch(`${url}/1/cancel`,{method:'POST'})).status,401);assert.equal(queries.length,0);});
-test('stale owner approval cannot restore a cancelled request or create its lease',async()=>{booking.status='cancelled';const response=await cancel({status:'confirmed'},'owner','1',true);assert.equal(response.status,409);assert.match(queries[0].sql,/AND status='pending'/);assert(!queries.some(item=>item.sql.startsWith('INSERT')));});
+test('stale owner approval cannot restore a cancelled request or create its lease',async()=>{booking.status='cancelled';const response=await cancel({status:'confirmed'},'owner','1',true);assert.equal(response.status,409);assert(!queries.some(item=>/^(UPDATE|INSERT)/.test(item.sql)));assert.equal(queries.at(-1).sql,'ROLLBACK');});
 test('owners can still approve a pending request and create its lease',async()=>{const response=await cancel({status:'confirmed'},'owner','1',true);assert.equal(response.status,200);assert.equal((await response.json()).status,'confirmed');assert(queries.some(item=>item.sql.includes('INSERT INTO leases')));});

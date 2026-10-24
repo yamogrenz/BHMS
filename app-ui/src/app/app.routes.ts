@@ -29,6 +29,7 @@ export const routes: Routes = [
     children: [
       { path: 'login', component: LoginComponent, title: 'Sign in | BHMS' },
       { path: 'signup', component: SignupComponent, title: 'Create account | BHMS' },
+      { path: 'claim', loadComponent: () => import('./auth/tenant-invitation/tenant-invitation.component').then(m => m.TenantInvitationComponent), data: { compactInvitation: true }, title: 'Claim your tenant account | BHMS' },
       { path: '', pathMatch: 'full', redirectTo: 'login' },
     ],
   },

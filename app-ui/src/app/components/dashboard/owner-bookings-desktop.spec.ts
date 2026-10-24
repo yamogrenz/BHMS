@@ -31,7 +31,7 @@ describe('Desktop booking actions', () => {
     const {fixture,dashboard,root,button}=create(); button.click(); fixture.detectChanges();
     expect(dashboard.desktopBookingMenuPosition()).toEqual({left:1224,top:438});
     expect(root.querySelector('.desktop-booking-menu')?.getAttribute('id')).toBe('booking-table-menu-1');
-    expect(root.querySelectorAll('.desktop-booking-menu button')).toHaveLength(2); expect(dashboard.selectedBooking()).toBeNull(); fixture.destroy();
+    expect(root.querySelectorAll('.desktop-booking-menu button')).toHaveLength(1); expect(root.querySelector('.desktop-booking-menu')?.textContent).not.toContain('Cancel request'); expect(dashboard.selectedBooking()).toBeNull(); fixture.destroy();
   });
   it('opens upwards near the viewport bottom and clamps the left edge', () => {
     const {fixture,dashboard,button}=create(850,100); button.click(); fixture.detectChanges();

@@ -75,14 +75,18 @@ describe('Dashboard request notifications', () => {
     expect(dashboard.dashboardAlerts()[0].message).toContain('checkout started'); expect(dashboard.notice()).toContain('awaiting payment');
   });
 
-  it('defaults to upcoming move-ins, including today, and can show past records', () => {
+  it('defaults to all move in dates, including past records, and resets to all dates', () => {
     dashboard.bookings.set(['2026-10-01', '2026-10-02', '2026-10-03'].map((move_in_date, i) => ({ ...booking(i + 1), id: i + 1, booking_reference: `BK-${i}`, move_in_date, monthly_rate: 1500 })));
-    expect(dashboard.bookingDateFilter).toBe('upcoming');
-    expect(dashboard.filteredOwnerBookings().map(record => record.id)).toEqual([2, 3]);
-    dashboard.bookingDateFilter = 'all';
-    expect(dashboard.filteredOwnerBookings()).toHaveLength(3);
+    expect(dashboard.bookingDateFilter).toBe('all');
+    expect(dashboard.bookingDateFilterLabel()).toBe('All move in dates');
+    expect(dashboard.filteredOwnerBookings().map(record => record.id)).toEqual([1, 2, 3]);
+    dashboard.bookingDateFilter = 'custom';
+    dashboard.bookingStartDate = '2026-10-03';
+    expect(dashboard.filteredOwnerBookings().map(record => record.id)).toEqual([3]);
     dashboard.resetFilters('bookings');
-    expect(dashboard.bookingDateFilter).toBe('upcoming');
+    expect(dashboard.bookingDateFilter).toBe('all');
+    expect(dashboard.bookingDateRange()).toEqual({ start: '', end: '' });
+    expect(dashboard.filteredOwnerBookings()).toHaveLength(3);
   });
 
   for (const [preset, start, end] of [
@@ -107,8 +111,8 @@ describe('Dashboard request notifications', () => {
     dashboard.bookingDateFilter = 'next_month';
     expect(dashboard.bookingDateRange(new Date(2026, 11, 31))).toEqual({ start: '2027-01-01', end: '2027-01-31' });
     expect(dashboard.bookingDateRange(new Date(2028, 0, 31))).toEqual({ start: '2028-02-01', end: '2028-02-29' });
-    dashboard.bookingDateFilter = 'upcoming';
-    expect(dashboard.bookingDateRange(new Date(2026, 9, 2, 0, 1))).toEqual({ start: '2026-10-02', end: '' });
+    dashboard.bookingDateFilter = 'all';
+    expect(dashboard.bookingDateRange(new Date(2026, 9, 2, 0, 1))).toEqual({ start: '', end: '' });
   });
 
   it('combines custom dates with search, status, and property, and reports inverted dates', () => {
@@ -335,17 +339,15 @@ describe('Dashboard request notifications', () => {
     expect(dashboard.dashboardAlerts()).toHaveLength(1);
   });
 
-  it('preserves incoming tenant alerts when the owner deletes a booking', () => {
+  it('preserves incoming tenant alerts when a confirmed booking cannot be deleted', () => {
     refresh();
-    refresh([booking(1)], [visit(1)], [payment(1)]);
+    refresh([{...booking(1),status:'confirmed'}], [visit(1)], [payment(1)]);
     const alerts = dashboard.dashboardAlerts();
     const record = dashboard.bookings()[0];
-    dashboard.requestBookingDelete(record);
-    dashboard.confirmBookingDelete();
-    http.expectOne((request) => request.method === 'DELETE' && request.url.endsWith('/bookings/1')).flush(null, { status: 204, statusText: 'No Content' });
-    for (const request of http.match(() => true)) request.flush([]);
+    dashboard.requestBookingRemoval(record);
+    expect(dashboard.bookingRemoval()).toBeNull();
+    expect(http.match(() => true)).toHaveLength(0);
     expect(dashboard.dashboardAlerts()).toEqual(alerts);
-    expect(dashboard.notice()).toContain('deleted');
   });
 
   it('resets payment snapshots with the session and never sends tenant payment alerts to tenants', () => {
@@ -538,7 +540,8 @@ describe('Notification navigation through Angular Router', () => {
     expect(root.querySelector('.owner-bookings-table .booking-tenant-details')!.textContent).toContain('Maria Santos');
     expect(root.querySelector('.booking-custom-range')).toBeNull();
     const dateFilter = root.querySelector<HTMLSelectElement>('select[aria-describedby="booking-date-help"]')!;
-    expect([...dateFilter.options].map(option => option.value)).toEqual(['upcoming', 'this_week', 'next_week', 'this_month', 'next_month', 'all', 'custom']);
+    expect([...dateFilter.options].map(option => option.value)).toEqual(['all', 'this_week', 'next_week', 'this_month', 'next_month', 'custom']);
+    expect(dateFilter.options[0].textContent).toBe('All move in dates');
     dateFilter.value = 'custom';
     dateFilter.dispatchEvent(new Event('change', { bubbles: true }));
     harness.detectChanges();
@@ -553,21 +556,21 @@ describe('Notification navigation through Angular Router', () => {
     expect(cards[0].textContent).toContain('maria.santos@example.com');
     expect(cards[0].textContent).toContain('Oct 14, 2026');
     expect(cards[0].textContent).toContain('Cozy House');
+    expect(cards[0].querySelector<HTMLInputElement>('input')!.disabled).toBe(false);
+    expect(cards[1].querySelector<HTMLInputElement>('input')!.disabled).toBe(true);
     cards[0].querySelector<HTMLInputElement>('input')!.click();
     harness.detectChanges();
     expect(dashboard.selectedBookingIds().has(1)).toBe(true);
-    expect(dashboard.areSomeVisibleBookingsSelected()).toBe(true);
+    expect(dashboard.selectedBookingIds().has(2)).toBe(false);
+    expect(dashboard.areAllVisibleBookingsSelected()).toBe(true);
+    expect(dashboard.areSomeVisibleBookingsSelected()).toBe(false);
     expect(dashboard.selectedBooking()).toBeNull();
     cards[0].querySelector<HTMLButtonElement>('.booking-menu-toggle')!.click();
     harness.detectChanges();
     expect(cards[0].querySelector('.booking-confirm-action')).not.toBeNull();
     expect(dashboard.selectedBooking()).toBeNull();
-    cards[0].querySelector<HTMLButtonElement>('.booking-delete-action')!.click();
-    harness.detectChanges();
-    expect(dashboard.bookingPendingDelete()).toEqual([records[0]]);
-    expect(root.querySelector('.delete-booking-confirmation')).not.toBeNull();
+    expect(cards[0].querySelector('.booking-delete-action')).toBeNull();
     expect(TestBed.inject(HttpTestingController).match(() => true)).toHaveLength(0);
-    dashboard.cancelBookingDelete();
     cards[1].querySelector<HTMLButtonElement>('.booking-menu-toggle')!.click();
     harness.detectChanges();
     expect(cards[1].querySelector('.booking-confirm-action')).toBeNull();

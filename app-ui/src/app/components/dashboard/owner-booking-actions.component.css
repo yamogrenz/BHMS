@@ -1,0 +1,15 @@
+:host { display:contents; }
+.booking-bulk-toolbar { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.4rem; }
+.booking-records-overlay { position:fixed; inset:0; z-index:35; display:grid; place-items:center; padding:1rem; background:#14333a99; }
+.booking-records-dialog { width:min(460px,100%); max-height:calc(100dvh - 2rem); box-sizing:border-box; overflow:auto; padding:1.25rem; border:1px solid #d6e3dc; border-radius:14px; background:#fff; box-shadow:0 20px 60px #122d3940; color:#234137; }
+.booking-records-dialog h2 { margin:0 0 .7rem; font-size:1.15rem; }
+.booking-records-dialog p { font-size:.85rem; line-height:1.5; }
+.booking-records-dialog ul { max-height:140px; overflow:auto; padding-left:1.2rem; font-size:.8rem; overflow-wrap:anywhere; }
+.booking-records-dialog footer { display:flex; justify-content:flex-end; gap:.5rem; margin-top:1rem; }
+.booking-records-dialog .action-error { padding:.7rem; border-radius:8px; background:#fae5e8; color:#a12c3b; font-weight:600; }
+.booking-records-dialog .confirm.danger { background:#af3446; color:white; }
+.booking-records-dialog .confirm.danger:is(:hover,:active) { background:#8e2333; }
+@media(max-width:850px) {
+  .booking-bulk-toolbar { justify-content:flex-start; }
+  .booking-records-dialog footer>* { flex:1; }
+}

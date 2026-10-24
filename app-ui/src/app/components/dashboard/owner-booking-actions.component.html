@@ -1,0 +1,20 @@
+@if (records().length) {
+  <div class="booking-bulk-toolbar" aria-label="Selected booking actions">
+    @if (pending().length) {
+      <button class="booking-bulk-button" type="button" [attr.aria-label]="'Approve selected bookings (' + pending().length + ')'" [disabled]="blocked() || busy() || pending().length>100" (click)="open('confirmed',pending())">Approve<span class="booking-bulk-extra"> selected</span> ({{ pending().length }})</button>
+      <button class="booking-bulk-button danger" type="button" [attr.aria-label]="'Decline selected bookings (' + pending().length + ')'" [disabled]="blocked() || busy() || pending().length>100" (click)="open('rejected',pending())">Decline<span class="booking-bulk-extra"> selected</span> ({{ pending().length }})</button>
+    }
+    @if (deletable().length) { <button class="booking-bulk-button danger booking-bulk-remove" type="button" [attr.aria-label]="'Delete selected bookings (' + deletable().length + ')'" [disabled]="blocked() || busy() || deletable().length>100" (click)="open('delete',deletable())">Delete<span class="booking-bulk-extra"> selected</span> ({{ deletable().length }})</button> }
+  </div>
+}
+@if (confirmation(); as request) {
+  <div class="booking-records-overlay" (click)="close()" (keydown)="key($event)">
+    <section class="booking-records-dialog" role="alertdialog" aria-modal="true" aria-labelledby="booking-record-action-title" aria-describedby="booking-record-action-description" [attr.aria-busy]="busy()" (click)="$event.stopPropagation()">
+      <h2 id="booking-record-action-title">{{ request.action==='delete'?'Delete':request.action==='confirmed'?'Approve':'Decline' }} {{ request.records.length }} booking{{ request.records.length===1?'':'s' }}?</h2>
+      <p id="booking-record-action-description">@if (request.action==='delete') { Only declined or cancelled bookings can be permanently deleted. This cannot be undone. Bookings linked to leases or payments cannot be deleted. If any selected record is blocked, none will be deleted. } @else { This updates only the selected pending requests. @if (request.action==='confirmed') { Approving creates the associated leases. } }</p>
+      <ul>@for (record of request.records; track record.id) { <li>{{ record.booking_reference }}</li> }</ul>
+      @if (error()) { <p class="action-error" role="alert">{{ error() }}</p> }
+      <footer><button class="booking-bulk-button keep" type="button" [disabled]="busy()" (click)="close()">Keep records</button><button class="booking-bulk-button confirm" [class.danger]="request.action!=='confirmed'" type="button" [disabled]="busy() || blocked()" (click)="confirm()">{{ busy()?'Saving…':request.action==='delete'?'Delete bookings':request.action==='confirmed'?'Confirm approval':'Confirm decline' }}</button></footer>
+    </section>
+  </div>
+}

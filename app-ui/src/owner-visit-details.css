@@ -1,33 +1,55 @@
-/* Wrappers do not alter the existing desktop or tenant detail layout. */
-.visit-details-modal > :is(.visit-detail-header,.visit-detail-body,.visit-detail-footer) { display: contents; }
-
-@media (max-width: 850px) {
-  body .owner-visit-details-overlay { padding: .5rem; }
-  body .details-modal.owner-visit-details { display: flex; flex-direction: column; width: min(540px,100%); max-height: min(720px,calc(100dvh - 1rem)); padding: 0; overflow: hidden; border: 1px solid #d5e3dc; border-radius: 14px; background: #fff; }
-  .owner-visit-details > .modal-close { z-index: 2; top: .55rem; right: .55rem; width: 40px; height: 40px; padding: 0; border: 1px solid #d6e3dc; border-radius: 8px; background: #fff; color: #4b7160; }
-  .owner-visit-details > .visit-detail-header { display: block; flex: 0 0 auto; min-width: 0; padding: .85rem 3.4rem .8rem .85rem; border-bottom: 1px solid #dfe8e2; background: #f7faf8; }
-  .owner-visit-details .visit-detail-header .eyebrow { margin: 0 0 .3rem; color: #73867b; font-size: .6rem; line-height: 1.3; letter-spacing: .08em; }
-  .owner-visit-details .visit-detail-header h2 { margin: 0; padding: 0; font-size: clamp(1rem,4vw,1.15rem); line-height: 1.35; overflow-wrap: anywhere; }
-  .owner-visit-details .visit-detail-intro { display: none; }
-  .owner-visit-details > .visit-detail-body { display: block; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .7rem .8rem .8rem; scrollbar-gutter: stable; }
-  body .owner-visit-details .booking-detail-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; margin: 0 0 .65rem; }
-  .owner-visit-details .booking-detail-grid > span { min-width: 0; align-content: start; gap: .25rem; padding: .5rem .55rem; border: 1px solid #e0e9e3; border-radius: 8px; background: #f7faf8; }
-  /* The tenant name is already the dialog heading; keep contact information together. */
-  .owner-visit-details .visit-detail-tenant { display: none; }
-  .owner-visit-details .visit-detail-email { grid-column: 1 / -1; }
-  .owner-visit-details .booking-detail-grid small { color: #718477; font-size: .63rem; line-height: 1.35; }
-  .owner-visit-details .booking-detail-grid strong { color: #294c3c; font-size: .77rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
-  .owner-visit-details .booking-detail-grid .badge { display: inline-flex; max-width: 100%; padding: .25rem .5rem; border-radius: 999px; font-size: .66rem; line-height: 1.25; }
-  .owner-visit-details .badge[data-status='declined'] { background: #fad9dd; color: #953b47; }
-  .owner-visit-details .booking-notes { padding: .65rem .7rem; border: 1px solid #e0e9e3; border-radius: 8px; background: #fff; }
-  .owner-visit-details .booking-notes > strong { color: #3d5e4c; font-size: .72rem; font-weight: 650; }
-  .owner-visit-details .booking-notes p { margin: .35rem 0 0; color: #5c7365; font-size: .78rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .owner-visit-details > .visit-detail-footer { display: flex; flex: 0 0 auto; align-items: stretch; gap: .4rem; margin: 0; padding: .65rem .8rem max(.65rem,env(safe-area-inset-bottom)); border-top: 1px solid #dfe8e2; background: #fff; }
-  .owner-visit-details .booking-detail-actions { display: grid; flex: 1 1 0; grid-template-columns: minmax(0,1fr); gap: .4rem; min-width: 0; margin: 0; }
-  .owner-visit-details .visit-detail-decision-actions { flex-grow: 2; grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .owner-visit-details .visit-detail-footer .booking-detail-actions .mini { width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: .45rem .35rem; border-radius: 8px; font-size: .7rem; font-weight: 650; line-height: 1.35; white-space: normal; }
-  .owner-visit-details .visit-detail-decision-actions .approve { background: #167c65; color: #fff; }
-  .owner-visit-details .visit-detail-decision-actions .reject { background: #fae8e6; color: #a43f43; }
-  .owner-visit-details .visit-detail-footer .mini:hover:not(:disabled) { filter: brightness(.95); }
-  .owner-visit-details .visit-detail-footer .mini:disabled { opacity: .55; }
+/* Keep the tenant dialog unchanged; owner details use a compact, fixed-action layout. */
+.visit-details-modal > :is(.visit-detail-header,.visit-detail-body,.visit-detail-footer) { display:contents; }
+body .owner-visit-details-overlay { padding:12px; }
+body .details-modal.owner-visit-details { display:flex; flex-direction:column; width:min(600px,100%); max-height:min(660px,calc(100dvh - 24px)); min-height:0; padding:0; overflow:hidden; border:1px solid #d5e3dc; border-radius:14px; background:#fff; color:#234145; box-shadow:0 18px 65px #173b3529; }
+.owner-visit-details > .modal-close { z-index:2; top:.65rem; right:.65rem; display:grid; place-items:center; width:38px; height:38px; min-height:38px; padding:0; border:1px solid #d6e3dc; border-radius:8px; background:#edf5f0; color:#58776d; font-size:1.3rem; }
+.owner-visit-details > .visit-detail-header { display:block; flex:0 0 auto; min-width:0; padding:.8rem 3.7rem .8rem 1rem; border-bottom:1px solid #dfe8e2; background:#f6faf8; }
+.owner-visit-details .visit-detail-heading { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.owner-visit-details .visit-detail-header .eyebrow { margin:0; color:#6d8380; font-size:.62rem; line-height:1.3; letter-spacing:.08em; }
+.owner-visit-details .visit-detail-header h2 { margin:.35rem 0 .2rem; padding:0; color:#1f3f40; font-size:1.1rem; line-height:1.35; overflow-wrap:anywhere; }
+.owner-visit-details .visit-detail-contact { margin:0; color:#6d8285; font-size:.76rem; line-height:1.4; overflow-wrap:anywhere; }
+.owner-visit-details .visit-detail-intro { display:none; }
+.owner-visit-details > .visit-detail-body { display:block; flex:1 1 auto; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; padding:.85rem 1rem; scrollbar-gutter:stable; }
+body .owner-visit-details .booking-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; margin:0 0 .7rem; }
+.owner-visit-details .booking-detail-grid > span { min-width:0; align-content:start; gap:.25rem; padding:.6rem .65rem; border:1px solid #e0e9e3; border-radius:8px; background:#fff; }
+.owner-visit-details .booking-detail-grid :is(.visit-detail-tenant,.visit-detail-email,.visit-detail-status) { display:none; }
+.owner-visit-details .booking-detail-grid :is(.visit-detail-date,.visit-detail-time) { background:#f0f7f3; border-color:#dcebe2; }
+.owner-visit-details .booking-detail-grid .visit-detail-received { grid-column:1 / -1; display:flex; align-items:baseline; flex-wrap:wrap; gap:.35rem .65rem; padding:.25rem 0; border:0; background:transparent; }
+.owner-visit-details .booking-detail-grid small { color:#718477; font-size:.68rem; line-height:1.4; }
+.owner-visit-details .booking-detail-grid strong { color:#294c3c; font-size:.8rem; font-weight:650; line-height:1.45; overflow-wrap:anywhere; }
+.owner-visit-details .booking-detail-grid .visit-detail-received strong { color:#667e73; font-size:.7rem; font-weight:500; }
+.owner-visit-details .visit-detail-heading .badge { display:inline-flex; padding:.2rem .5rem; border-radius:999px; font-size:.65rem; line-height:1.3; }
+.owner-visit-details .badge[data-status='pending'] { background:#ffedd5; color:#9a3412; }
+.owner-visit-details .badge[data-status='approved'] { background:#ddf3e7; color:#28644b; }
+.owner-visit-details .badge[data-status='declined'] { background:#fbe6e8; color:#a3414b; }
+.owner-visit-details .booking-notes { padding:.7rem; border:1px solid #e0e9e3; border-radius:8px; background:#fff; }
+.owner-visit-details .booking-notes > strong { color:#3d5e4c; font-size:.77rem; font-weight:650; }
+.owner-visit-details .booking-notes p { margin:.35rem 0 0; color:#5c7365; font-size:.8rem; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+.owner-visit-details > .visit-detail-footer { display:flex; flex:0 0 auto; align-items:center; gap:.5rem; margin:0; padding:.7rem 1rem; border-top:1px solid #dfe8e2; background:#fafcfb; }
+.owner-visit-details .booking-detail-actions { display:flex; flex-direction:row; align-items:stretch; gap:.4rem; min-width:0; margin:0; }
+.owner-visit-details .visit-detail-message-actions { margin-right:auto; }
+.owner-visit-details .visit-detail-footer .booking-detail-actions .mini { min-width:0; min-height:36px; margin:0; padding:.45rem .7rem; border:1px solid #cbded5; border-radius:7px; background:#edf5f0; color:#386a5b; font-size:.73rem; font-weight:650; line-height:1.35; white-space:normal; transition:background-color .15s,color .15s,border-color .15s; }
+.owner-visit-details .visit-detail-footer .visit-detail-decision-actions .approve { background:#16766d; color:#fff; border-color:#16766d; }
+.owner-visit-details .visit-detail-footer .visit-detail-decision-actions .reject { background:#fff; color:#9b3639; border-color:#e4cdd0; }
+.owner-visit-details button:is(:hover,:active):not(:disabled) { transform:none; filter:none; }
+.owner-visit-details > .modal-close:is(:hover,:active), .owner-visit-details .visit-detail-footer .visit-message:is(:hover,:active) { background:#d4e7dc; color:#24593e; border-color:#b8d1c2; }
+.owner-visit-details .visit-detail-footer .visit-detail-decision-actions .approve:is(:hover,:active):not(:disabled) { background:#105b54; border-color:#105b54; }
+.owner-visit-details .visit-detail-footer .visit-detail-decision-actions .reject:is(:hover,:active):not(:disabled) { background:#fae9eb; border-color:#d7aaaf; }
+.owner-visit-details button:focus-visible { outline:2px solid #16766d; outline-offset:2px; }
+.owner-visit-details .visit-detail-footer .mini:disabled { opacity:.55; cursor:not-allowed; }
+@media(max-width:850px) {
+  body .owner-visit-details-overlay { padding:.5rem; }
+  body .details-modal.owner-visit-details { max-height:min(660px,calc(100dvh - 1rem)); }
+  .owner-visit-details > .modal-close { top:.55rem; right:.55rem; width:44px; height:44px; min-height:44px; }
+  .owner-visit-details > .visit-detail-header { padding:.75rem 3.7rem .7rem .8rem; }
+  .owner-visit-details .visit-detail-header h2 { font-size:1rem; }
+  .owner-visit-details > .visit-detail-body { padding:.7rem .8rem; }
+  body .owner-visit-details .booking-detail-grid { gap:.45rem; }
+  .owner-visit-details .booking-detail-grid > span { padding:.5rem .55rem; }
+  .owner-visit-details .booking-detail-grid strong { font-size:.77rem; }
+  .owner-visit-details > .visit-detail-footer { align-items:stretch; gap:.4rem; padding:.65rem .8rem max(.65rem,env(safe-area-inset-bottom)); }
+  .owner-visit-details .booking-detail-actions { display:grid; flex:1 1 0; grid-template-columns:minmax(0,1fr); }
+  .owner-visit-details .visit-detail-decision-actions { flex-grow:2; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .owner-visit-details .visit-detail-footer .booking-detail-actions .mini { width:100%; min-height:44px; padding:.45rem .3rem; font-size:.7rem; }
 }
+@media(prefers-reduced-motion:reduce) { .owner-visit-details button { transition:none; } }

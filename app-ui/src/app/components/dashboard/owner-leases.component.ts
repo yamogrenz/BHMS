@@ -6,10 +6,12 @@ import { FormsModule } from '@angular/forms';
 import { LeaseRecord } from './lease-records';
 import { ResponsiveFiltersComponent } from './responsive-filters.component';
 import { ScrollableTableDirective } from './scrollable-table.directive';
+import { roomCapacityLabel, roomCapacityState } from '../../services/room-capacity';
 
 interface LeaseRoom {
   id: number; boarding_house_id?: number; boarding_house_name?: string; room_number: string;
   status: string; capacity: number; monthly_rate: number; room_type?: string;
+  available_slots?: number | string | null; leased_occupants?: number | string | null;
 }
 interface LeaseProperty { id: number; name: string; status: string; rules?: string; }
 
@@ -17,7 +19,7 @@ interface LeaseProperty { id: number; name: string; status: string; rules?: stri
   selector: 'app-owner-leases',
   imports: [CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, ResponsiveFiltersComponent, ScrollableTableDirective],
   templateUrl: './owner-leases.component.html',
-  styleUrl: './owner-leases.component.css',
+  styleUrls: ['./owner-leases.component.css', './owner-add-lease.component.css'],
 })
 export class OwnerLeasesComponent {
   readonly leases = input.required<LeaseRecord[]>();
@@ -58,7 +60,15 @@ export class OwnerLeasesComponent {
   readonly saving = signal(false);
   readonly error = signal('');
   readonly success = signal('');
+  readonly deliveryWarning = signal('');
+  readonly inviteBusy = signal<number|null>(null);
+  readonly cancelInvite = signal<LeaseRecord|null>(null);
+  readonly inviteCancelling = signal(false);
+  readonly inviteCancelError = signal('');
+  readonly tenantLookup = signal<{status:string;emailConfigured:boolean}|null>(null);
+  readonly checkingTenant = signal(false);
   readonly availableRooms = computed(() => this.rooms().filter(room => room.status === 'available' &&
+    (roomCapacityState(room).available ?? 0) > 0 &&
     this.properties().some(property => String(property.id) === String(room.boarding_house_id) && property.status === 'approved')));
   roomId = '';
   tenantEmail = '';
@@ -66,10 +76,10 @@ export class OwnerLeasesComponent {
   endDate = '';
   monthlyRate: number | null = null;
   depositAmount: number | null = 0;
-  occupants = 1;
   notes = '';
   termsConfirmed = false;
   private trigger?: HTMLElement;
+  private lookupVersion=0;
 
   reset(): void { this.search.set(''); this.status.set('all'); this.property.set('all'); this.roomFilter.set('all'); }
   roomKey(lease: LeaseRecord): string {
@@ -89,6 +99,7 @@ export class OwnerLeasesComponent {
     return `Every ${day}${suffix}`;
   }
   paymentLabel(lease: LeaseRecord): string {
+    if(lease.status==='pending_verification') return 'Awaiting account';
     return ({ paid: 'Paid', pending: 'Pending verification', overdue: 'Overdue', unpaid: 'Unpaid', not_due: 'Not due' } as Record<string, string>)[lease.current_payment_status || ''] || 'Not available';
   }
   select(lease: LeaseRecord, event: Event): void { event.stopPropagation(); this.recordSelected.emit({ lease, event }); }
@@ -103,8 +114,8 @@ export class OwnerLeasesComponent {
   openEditor(event: Event): void {
     this.trigger = event.currentTarget as HTMLElement;
     this.roomId = ''; this.tenantEmail = ''; this.startDate = ''; this.endDate = '';
-    this.monthlyRate = null; this.depositAmount = 0; this.occupants = 1; this.notes = ''; this.termsConfirmed = false;
-    this.error.set(''); this.success.set(''); this.editorOpen.set(true);
+    this.monthlyRate = null; this.depositAmount = 0; this.notes = ''; this.termsConfirmed = false;
+    this.error.set(''); this.success.set(''); this.deliveryWarning.set(''); this.tenantLookup.set(null); this.editorOpen.set(true);
     afterNextRender(() => { if (this.editorOpen()) this.host.nativeElement.querySelector<HTMLElement>('#lease-tenant-email')?.focus(); }, { injector: this.injector });
   }
   closeEditor(): void {
@@ -113,31 +124,68 @@ export class OwnerLeasesComponent {
     afterNextRender(() => { if (!this.editorOpen()) this.trigger?.focus(); }, { injector: this.injector });
   }
   selectedRoom(): LeaseRoom | undefined { return this.availableRooms().find(room => String(room.id) === String(this.roomId)); }
-  selectRoom(): void { this.monthlyRate = Number(this.selectedRoom()?.monthly_rate ?? 0); this.occupants = 1; }
+  capacityLabel(room: LeaseRoom): string { return roomCapacityLabel(room); }
+  selectRoom(): void { this.monthlyRate = Number(this.selectedRoom()?.monthly_rate ?? 0); }
   propertyRules(): string { return this.properties().find(property => String(property.id) === String(this.selectedRoom()?.boarding_house_id))?.rules || 'No additional property rules recorded.'; }
+  tenantEmailChanged():void {this.lookupVersion++;this.tenantLookup.set(null);this.checkingTenant.set(false);}
+  checkTenantEmail():void {
+    const email=this.tenantEmail.trim(),token=this.token(),version=++this.lookupVersion;this.tenantLookup.set(null);
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+    this.checkingTenant.set(true);
+    this.http.get<{status:string;emailConfigured:boolean}>('http://localhost:5000/api/leases/tenant-status',{
+      params:{email},headers:new HttpHeaders({Authorization:`Bearer ${token}`}),
+    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:result=>{if(version===this.lookupVersion&&email===this.tenantEmail.trim()&&token===this.token()){this.tenantLookup.set(result);this.checkingTenant.set(false);}},error:()=>{if(version===this.lookupVersion)this.checkingTenant.set(false);}});
+  }
+  resendInvitation(lease:LeaseRecord,event:Event):void {
+    event.stopPropagation();if(this.inviteBusy()!==null || lease.status!=='pending_verification') return;
+    const token=this.token();this.inviteBusy.set(lease.id);this.deliveryWarning.set('');this.success.set('');
+    this.http.post<{invitation:{delivery_status:string}}>(`http://localhost:5000/api/leases/${lease.id}/invitation`,{},{headers:new HttpHeaders({Authorization:`Bearer ${token}`})})
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:result=>{this.inviteBusy.set(null);if(token!==this.token())return;
+        const sent=result.invitation.delivery_status==='sent';this.success.set(sent?'Invitation sent. The tenant can finish registration from their email.':'The lease remains saved as Pending verification.');
+        if(!sent)this.deliveryWarning.set('Invitation could not be sent. Check Resend configuration and try again. Do not create another lease.');
+        this.created.emit({...lease,invitation_delivery_status:result.invitation.delivery_status});
+      },error:error=>{this.inviteBusy.set(null);if(token===this.token())this.deliveryWarning.set(error.error?.message || 'Could not resend the invitation. The lease is unchanged.');}});
+  }
+  requestCancelInvitation(lease:LeaseRecord,event:Event):void {
+    event.stopPropagation();if(lease.status!=='pending_verification'||this.inviteBusy()!==null)return;
+    this.trigger=event.currentTarget as HTMLElement;this.inviteCancelError.set('');this.cancelInvite.set({...lease});
+    afterNextRender(()=>this.host.nativeElement.querySelector<HTMLElement>('.keep-invitation')?.focus(),{injector:this.injector});
+  }
+  keepInvitation():void {if(!this.inviteCancelling()){this.cancelInvite.set(null);afterNextRender(()=>this.trigger?.focus(),{injector:this.injector});}}
+  confirmCancelInvitation():void {
+    const lease=this.cancelInvite(),token=this.token();if(!lease || this.inviteCancelling())return;
+    this.inviteCancelling.set(true);this.inviteCancelError.set('');
+    this.http.post(`http://localhost:5000/api/leases/${lease.id}/invitation/cancel`,{confirmCancel:true},{headers:new HttpHeaders({Authorization:`Bearer ${token}`})})
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:()=>{this.inviteCancelling.set(false);this.cancelInvite.set(null);if(token!==this.token())return;this.deliveryWarning.set('');this.success.set('Invitation cancelled. Reserved slots were released; lease history was kept.');this.created.emit({...lease,status:'cancelled'});},error:error=>{this.inviteCancelling.set(false);if(token===this.token())this.inviteCancelError.set(error.error?.message||'Could not cancel the invitation. No changes were saved.');}});
+  }
   save(): void {
     if (this.saving()) return;
     const room = this.selectedRoom();
     if (!room || !this.tenantEmail.trim() || !this.startDate || (this.endDate && this.endDate <= this.startDate) ||
         this.monthlyRate === null || this.monthlyRate < 0 || this.depositAmount === null || this.depositAmount < 0 ||
-        !Number.isInteger(this.occupants) || this.occupants < 1 || this.occupants > room.capacity || !this.termsConfirmed) {
-      this.error.set('Complete the required fields, check the dates and occupant count, and confirm the tenant agreement.'); return;
+        room.capacity < 1 || !this.termsConfirmed) {
+      this.error.set('Complete the required fields, check the dates and room availability, and confirm the tenant agreement.'); return;
     }
     this.saving.set(true); this.error.set('');
     const sessionToken = this.token();
     this.http.post<LeaseRecord>('http://localhost:5000/api/leases', {
       roomId: Number(this.roomId), tenantEmail: this.tenantEmail.trim(), startDate: this.startDate,
       endDate: this.endDate || null, monthlyRate: this.monthlyRate, depositAmount: this.depositAmount,
-      numberOfOccupants: this.occupants, notes: this.notes, termsConfirmed: this.termsConfirmed,
+      numberOfOccupants: 1, notes: this.notes, termsConfirmed: this.termsConfirmed,
     }, { headers: new HttpHeaders({ Authorization: `Bearer ${sessionToken}` }) })
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: lease => { this.saving.set(false); if (sessionToken !== this.token()) { this.closeEditor(); return; } this.reset(); this.closeEditor(); this.success.set('Lease added successfully. The tenant can now view it in My leases.'); this.created.emit(lease); },
+        next: lease => { this.saving.set(false); if (sessionToken !== this.token()) { this.closeEditor(); return; } this.reset(); this.closeEditor();
+          this.deliveryWarning.set('');
+          if(lease.status==='pending_verification'){
+            this.success.set(lease.invitation?.delivery_status==='sent'?'Lease saved as Pending verification. An invitation was sent to the tenant.':'Lease saved as Pending verification.');
+            if(lease.invitation?.delivery_status!=='sent')this.deliveryWarning.set('Invitation could not be sent. Configure Resend, then use Resend invitation on this lease. Do not create another lease.');
+          } else this.success.set('Lease added successfully. The tenant can now view it in My leases.'); this.created.emit(lease); },
         error: error => { this.saving.set(false); if (sessionToken !== this.token()) { this.closeEditor(); return; } this.error.set(error.error?.message || 'Could not add the lease. Please try again.');
           afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('.lease-create-error')?.focus(), { injector: this.injector }); },
       });
   }
   editorKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.closeEditor(); }
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.cancelInvite() ? this.keepInvitation() : this.closeEditor(); }
     if (event.key !== 'Tab') return;
     const nodes = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]'));
     const first = nodes[0], last = nodes[nodes.length - 1];
