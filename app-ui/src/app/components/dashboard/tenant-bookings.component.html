@@ -20,7 +20,7 @@
           <div class="tenant-booking-actions"><button type="button" class="tenant-action" (click)="open(record,$event)">View details</button>@if (record.status === 'pending') { <button type="button" class="tenant-action tenant-danger" (click)="open(record,$event,true)">Cancel request</button> } @else if (record.owner_id) { <button type="button" class="tenant-action tenant-message" (click)="message(record)">Message owner</button> }</div>
         </article>
       } @empty {
-        <div class="tenant-booking-empty"><strong>{{ records().length ? 'No matching bookings' : 'No bookings yet' }}</strong><p>{{ records().length ? 'Try another search or status.' : 'Find a room you like and send a booking request.' }}</p>@if (records().length) { <button type="button" class="tenant-action" (click)="search.set('');status.set('all')">Clear filters</button> } @else { <button type="button" class="tenant-action" (click)="browseRequested.emit()">Browse rooms</button> }</div>
+        <div class="tenant-booking-empty"><strong>{{ records().length ? 'No matching bookings' : 'No bookings yet' }}</strong><p>{{ records().length ? 'Try another search or status.' : 'Use Browse rooms in the sidebar to find a room and send a booking request.' }}</p>@if (records().length) { <button type="button" class="tenant-action" (click)="search.set('');status.set('all')">Clear filters</button> }</div>
       }
     </div>
   </div>

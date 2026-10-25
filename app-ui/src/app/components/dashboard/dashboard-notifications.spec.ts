@@ -27,6 +27,7 @@ describe('Dashboard request notifications', () => {
   }
 
   beforeEach(() => {
+    for (const account of ['owner:1', 'owner:2', 'tenant:1']) localStorage.removeItem(`bhms:${account}:activity-v1`);
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 9, 2, 12));
     navigate.mockClear();
@@ -72,7 +73,7 @@ describe('Dashboard request notifications', () => {
   });
   it('labels new pending checkout notifications as awaiting payment, not rent received', () => {
     refresh(); refresh([],[],[{ ...payment(1), payment_provider:'paymongo', gateway_livemode:true, payment_status:'pending' }]);
-    expect(dashboard.dashboardAlerts()[0].message).toContain('checkout started'); expect(dashboard.notice()).toContain('awaiting payment');
+    expect(dashboard.dashboardAlerts()[0].message).toContain('checkout started'); expect(dashboard.notice()).toBe('');
   });
 
   it('defaults to all move in dates, including past records, and resets to all dates', () => {
@@ -228,6 +229,7 @@ describe('Dashboard request notifications', () => {
     refresh([booking(2)], [visit(3)]);
     const alerts = dashboard.dashboardAlerts();
     expect(alerts).toHaveLength(2);
+    expect(dashboard.notice()).toBe('');
     expect(alerts.map((alert) => alert.target)).toEqual([{ type: 'visit', recordId: 3 }, { type: 'booking', recordId: 2 }]);
     expect(alerts.every((alert) => alert.message.includes('Alice Brown') && alert.message.includes('101') && alert.message.includes('Cozy House'))).toBe(true);
     dashboard.openDashboardAlert(alerts[0]);
@@ -237,6 +239,29 @@ describe('Dashboard request notifications', () => {
     expect(dashboard.selectedVisitRequest()).toBeNull();
     expect(dashboard.selectedBooking()?.id).toBe(2);
     expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'bookings' } }));
+  });
+
+  it.each(['overview', 'bookings', 'visits', 'payments'])('keeps incoming updates in the bell without an automatic banner on %s', (page) => {
+    dashboard.page.set(page); refresh();
+    refresh([booking(2)], [visit(3)], [payment(4)]);
+    expect(dashboard.dashboardAlerts()).toHaveLength(3);
+    expect(dashboard.dashboardAlerts().map(alert => alert.target?.type).sort()).toEqual(['booking', 'payment', 'visit']);
+    expect(dashboard.notice()).toBe('');
+    refresh([booking(2)], [visit(3)], [payment(4)]);
+    expect(dashboard.dashboardAlerts()).toHaveLength(3); expect(dashboard.notice()).toBe('');
+  });
+
+  it('does not replace a local action confirmation when incoming updates arrive', () => {
+    refresh(); dashboard.showNotice('Room added.', false, 'rooms');
+    refresh([booking(2)], [visit(3)], [payment(4)]);
+    expect(dashboard.notice()).toBe('Room added.'); expect(dashboard.dashboardAlerts()).toHaveLength(3);
+  });
+
+  it('keeps automatic tenant booking updates in the bell without a banner', () => {
+    dashboard.user = {...owner, role: 'tenant'}; refresh([booking(1)]);
+    refresh([{...booking(1), status: 'confirmed'}]);
+    expect(dashboard.notice()).toBe(''); expect(dashboard.dashboardAlerts()[0].tab).toBe('bookings');
+    expect(dashboard.dashboardAlerts()[0].message).toContain('status was updated');
   });
 
   it('does not duplicate alerts on repeated refreshes or different database ID types', () => {
@@ -256,12 +281,33 @@ describe('Dashboard request notifications', () => {
     expect(dashboard.dashboardAlerts()).toEqual([]);
   });
 
-  it('resets the feed for a different session and ignores the old session responses', () => {
+  it('keeps new-record markers and unread history when visiting a tab, then reads only the opened record', () => {
+    refresh(); refresh([booking(2)], [visit(3)]);
+    dashboard.go('bookings');
+    expect(dashboard.dashboardAlerts()).toHaveLength(2);
+    expect(dashboard.activity.isNew('booking', 2)).toBe(true);
+    dashboard.viewBooking(dashboard.bookings()[0]);
+    expect(dashboard.activity.isNew('booking', 2)).toBe(false);
+    expect(dashboard.activity.isNew('visit', 3)).toBe(true);
+    expect(dashboard.dashboardAlerts()).toHaveLength(2);
+  });
+
+  it('retains history on token refresh for the same signed-in account', () => {
+    dashboard.ngOnChanges({ token: new SimpleChange('', dashboard.token, true) });
+    for (const request of http.match(() => true)) request.flush([]);
+    refresh([booking(2)]); dashboard.viewBooking(dashboard.bookings()[0]);
+    dashboard.token = 'renewed-token'; dashboard.ngOnChanges({ token: new SimpleChange('owner-token', dashboard.token, false) });
+    for (const request of http.match(() => true)) request.flush([]);
+    expect(dashboard.dashboardAlerts()).toHaveLength(1); expect(dashboard.dashboardAlerts()[0].read).toBe(true);
+  });
+
+  it('isolates the feed for a different account and ignores old session responses', () => {
     refresh();
     refresh([booking(2)], [visit(3)]);
     dashboard.load();
     const oldRequests = http.match(() => true);
     dashboard.token = 'another-owner-token';
+    dashboard.user = { ...owner, id: 2 };
     dashboard.ngOnChanges({ token: new SimpleChange('owner-token', dashboard.token, false) });
     for (const request of oldRequests) request.flush([booking(999)]);
     expect(dashboard.dashboardAlerts()).toEqual([]);
@@ -350,12 +396,15 @@ describe('Dashboard request notifications', () => {
     expect(dashboard.dashboardAlerts()).toEqual(alerts);
   });
 
-  it('resets payment snapshots with the session and never sends tenant payment alerts to tenants', () => {
+  it('initializes another account without sending owner payment alerts to tenants', () => {
     refresh([], [], [payment(1)]);
     dashboard.token = '';
     dashboard.ngOnChanges({ token: new SimpleChange('owner-token', '', false) });
     for (const request of http.match(() => true)) request.flush([]);
     dashboard.token = 'another-owner-token';
+    dashboard.user = { ...owner, id: 2 };
+    dashboard.ngOnChanges({ token: new SimpleChange('', dashboard.token, false) });
+    for (const request of http.match(() => true)) request.flush(request.request.url.endsWith('/payments') ? [payment(2)] : []);
     refresh([], [], [payment(2)]);
     expect(dashboard.dashboardAlerts()).toEqual([]);
     dashboard.user = { ...owner, role: 'tenant' };
@@ -414,7 +463,21 @@ describe('Dashboard request notifications', () => {
     expect(fixture.componentInstance.openPanel()).toBeNull();
   });
 
-  it('shows the bell unread count, clears it when opened, and opens a notification', () => {
+  it('supports All/Unread filtering and mark-all-read without removing history', () => {
+    const fixture = TestBed.createComponent(DashboardToolbarComponent);
+    fixture.componentRef.setInput('user', owner);
+    fixture.componentRef.setInput('alerts', [1, 2].map(id => ({ id, message: `New request ${id}`, createdAt: '2026-10-02T08:00:00Z', read: id === 1 })));
+    const toolbar = fixture.componentInstance, read = vi.fn(); toolbar.alertsRead.subscribe(read);
+    toolbar.toggle('notifications'); fixture.detectChanges();
+    expect(toolbar.alertGroups().map(group => group.label)).toEqual(['Unread', 'Earlier']);
+    toolbar.alertFilter.set('unread'); fixture.detectChanges(); expect(fixture.nativeElement.querySelectorAll('.toolbar-alert-record')).toHaveLength(1);
+    toolbar.markAllRead(); fixture.detectChanges(); expect(read).toHaveBeenCalledWith([2]);
+    expect(toolbar.unreadCount()).toBe(0); expect(toolbar.alerts).toHaveLength(2);
+    toolbar.alertFilter.set('all'); fixture.detectChanges(); expect(fixture.nativeElement.querySelectorAll('.toolbar-alert-record')).toHaveLength(2);
+    expect(toolbar.alertGroups()[0].label).toBe('Earlier');
+  });
+
+  it('keeps the bell unread count when opened and clears only the clicked notification', () => {
     const fixture = TestBed.createComponent(DashboardToolbarComponent);
     fixture.componentRef.setInput('user', owner);
     const alert = { id: 1, message: 'New booking from Alice Brown', createdAt: '2026-10-02T08:00:00Z', target: { type: 'booking' as const, recordId: 2 } };
@@ -424,11 +487,13 @@ describe('Dashboard request notifications', () => {
     expect(bell.textContent?.trim()).toBe('1');
     bell.click();
     fixture.detectChanges();
-    expect(fixture.componentInstance.unreadCount()).toBe(0);
+    expect(fixture.componentInstance.unreadCount()).toBe(1);
     const openAlert = vi.fn();
     fixture.componentInstance.alertRequested.subscribe(openAlert);
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.toolbar-alert-record')!.click();
     expect(openAlert).toHaveBeenCalledWith(alert);
+    expect(fixture.componentInstance.unreadCount()).toBe(0);
+    expect(fixture.componentInstance.alerts).toHaveLength(1);
     expect(fixture.componentInstance.openPanel()).toBeNull();
     fixture.componentRef.setInput('alerts', [{ ...alert, id: 2 }, alert]);
     fixture.detectChanges();
@@ -499,6 +564,7 @@ describe('Tenant visit request dashboard', () => {
 });
 
 describe('Notification navigation through Angular Router', () => {
+  beforeEach(() => localStorage.removeItem('bhms:owner:1:activity-v1'));
   it('uses the remaining-height layout only on the four owner record tabs, including empty states', async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([{ path: 'dashboard', component: NotificationTestPage }]), provideHttpClient(), provideHttpClientTesting(),

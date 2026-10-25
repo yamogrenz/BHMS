@@ -12,6 +12,11 @@ describe('Tenant booking history and actions', () => {
     http=TestBed.inject(HttpTestingController);await fixture.whenStable();
   });
   afterEach(()=>http.verify());
+  it('directs tenants with no bookings to the sidebar without adding a duplicate browse button', async () => {
+    fixture.componentRef.setInput('bookings', []); await fixture.whenStable();
+    const empty = fixture.nativeElement.querySelector('.tenant-booking-empty') as HTMLElement;
+    expect(empty.textContent).toContain('Browse rooms in the sidebar'); expect(empty.querySelector('button')).toBeNull();
+  });
   it('shows all booking states with property-first hierarchy, room preview and secondary reference',()=>{
     const root=fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('.tenant-booking-row')).toHaveLength(3);

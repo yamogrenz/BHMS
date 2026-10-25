@@ -25,7 +25,6 @@ export class TenantBookingsComponent {
   readonly token = input.required<string>();
   readonly changed = output<void>();
   readonly messageRequested = output<number>();
-  readonly browseRequested = output<void>();
   readonly search = signal('');
   readonly status = signal('all');
   readonly selectedId = signal<number | null>(null);

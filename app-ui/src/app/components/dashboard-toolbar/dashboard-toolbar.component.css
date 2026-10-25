@@ -24,10 +24,27 @@
 .toolbar-alert-list article p { margin: 0 0 5px; color: #2b4248; font-size: .85rem; line-height: 1.4; }
 .toolbar-alert-list time { color: #73878b; font-size: .72rem; }
 .toolbar-alert-list article.has-destination { padding: 0; }
-.toolbar-alert-record { display: block; width: 100%; padding: 12px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.toolbar-alert-record { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
 .toolbar-alert-record:hover { background: #f0f8f6; }
 .toolbar-alert-record:focus-visible { outline: 2px solid #157a72; outline-offset: 2px; }
-.toolbar-alert-record span { display: block; margin-top: 7px; color: #166f68; font-size: .75rem; font-weight: 700; }
+.notification-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.notification-heading h2 { margin-bottom: 0; }
+.mark-all-read { min-height: 36px; padding: 5px; border: 0; border-radius: 6px; background: transparent; color: #176b65; font: inherit; font-size: .66rem; font-weight: 650; cursor: pointer; }
+.mark-all-read:hover:not(:disabled) { background: #e7f3f0; }
+.mark-all-read:disabled { opacity: .5; cursor: default; }
+.notification-filters { display: flex; gap: 5px; margin: 10px 0; }
+.notification-filters button { min-height: 34px; padding: 5px 13px; border: 0; border-radius: 18px; background: #f1f4f5; color: #53646b; font: inherit; font-size: .75rem; cursor: pointer; }
+.notification-filters button[aria-pressed='true'] { background: #e4f0ff; color: #2168b9; font-weight: 700; }
+.notification-filters button:hover { background: #dae8f7; }
+.notification-group-title { margin: 12px 0 5px; color: #3b5059; font-size: .75rem; }
+.toolbar-alert-list article.is-unread { border-radius: 8px; background: #f0f6ff; }
+.toolbar-alert-list article.is-unread p { font-weight: 650; }
+.toolbar-alert-list article.is-unread time { color: #266fc3; }
+.notification-icon { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; background: #e5f0ed; color: #1b7766; font-size: 18px; }
+.notification-icon[data-kind='payment'] { background: #e8efff; color: #3965b9; }
+.notification-icon[data-kind='visit'] { background: #fff1dc; color: #986414; }
+.notification-copy { flex: 1; min-width: 0; }
+.notification-unread-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #2779d1; }
 .toolbar-email { margin: -5px 0 9px; color: #6b7d81; font-size: .8rem; overflow-wrap: anywhere; }
 .toolbar-role { display: inline-block; margin-bottom: 14px; padding: 4px 9px; border-radius: 12px; background: #e7f4f0; color: #227064; font-size: .75rem; }
 .toolbar-account-action { display: block; width: 100%; border: 0; border-radius: 8px; padding: 11px 9px; background: #f4f8f7; color: #264b46; text-align: left; font: inherit; font-size: .85rem; cursor: pointer; }

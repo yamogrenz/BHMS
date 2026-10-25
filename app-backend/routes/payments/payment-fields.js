@@ -6,7 +6,7 @@ const columns = `p.id,p.booking_id,p.amount,p.payment_for,p.payment_method,p.ref
 const joins = `FROM payments p JOIN bookings b ON b.id=p.booking_id
   JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
   JOIN users u ON u.id=b.tenant_id`;
-const details = `r.room_number,bh.name AS boarding_house_name,b.booking_reference,
+const details = `r.room_number,r.id AS room_id,bh.id AS boarding_house_id,bh.name AS boarding_house_name,b.booking_reference,
   COALESCE(NULLIF(TRIM(u.full_name),''),u.email) AS tenant_name,u.email AS tenant_email`;
 const positiveId = value => /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
 const cents = value => /^\d{1,10}(\.\d{1,2})?$/.test(String(value)) ? Math.round(Number(value) * 100) : NaN;

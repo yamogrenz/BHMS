@@ -13,6 +13,7 @@ describe('Visit-to-clear sidebar badges and matching bulk controls',()=>{
   const visit={id:1,room_number:'101',boarding_house_name:'Main',status:'pending',created_at:'2026-10-24'};
   beforeEach(async()=>{
     vi.useFakeTimers();route.next(convertToParamMap({}));localStorage.removeItem('bhms:owner:903:sidebar-seen-v1');
+    localStorage.removeItem('bhms:owner:903:activity-v1');
     TestBed.configureTestingModule({imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate}},{provide:ActivatedRoute,useValue:{queryParamMap:route}},{provide:MessagingService,useValue:{unreadCount:signal(3),conversations:signal([]),inboxError:signal(''),markRead:vi.fn(),refresh:vi.fn()}}]});
     await TestBed.compileComponents();
   });
@@ -26,7 +27,7 @@ describe('Visit-to-clear sidebar badges and matching bulk controls',()=>{
   });
   it('clears deep-linked tabs when their data arrives after navigation',()=>{route.next(convertToParamMap({tab:'visits'}));const {fixture,dashboard}=create();dashboard['setData']('visits',[visit]);expect(dashboard.sidebarCount('visits')).toBe(0);route.next(convertToParamMap({}));dashboard['setData']('visits',[visit]);expect(dashboard.sidebarCount('visits')).toBe(0);dashboard['setData']('visits',[visit,{...visit,id:2}]);expect(dashboard.sidebarCount('visits')).toBe(1);fixture.destroy();});
   it('acknowledges the messages tab without sending read receipts for conversations',()=>{
-    const {fixture,dashboard}=create(),messaging=TestBed.inject(MessagingService);const chat={id:1,unread_count:3,last_message_at:'2026-10-24T12:00:00Z',last_message:'Hello'};
+    const {fixture,dashboard}=create(),messaging=TestBed.inject(MessagingService);const chat={id:1,contact_id:2,contact_name:'Maria Santos',contact_role:'tenant',unread_count:3,last_message_at:'2026-10-24T12:00:00Z',last_message:'Hello'};
     messaging.conversations.set([chat as never]);fixture.detectChanges();expect(dashboard.sidebarCount('messages')).toBe(3);route.next(convertToParamMap({tab:'messages'}));fixture.detectChanges();expect(dashboard.sidebarCount('messages')).toBe(0);route.next(convertToParamMap({}));fixture.detectChanges();expect(dashboard.sidebarCount('messages')).toBe(0);
     messaging.conversations.set([{...chat,unread_count:4,last_message_at:'2026-10-24T12:01:00Z'} as never]);fixture.detectChanges();expect(dashboard.sidebarCount('messages')).toBe(1);expect(messaging.markRead).not.toHaveBeenCalled();expect(messaging.unreadCount()).toBe(3);fixture.destroy();
   });

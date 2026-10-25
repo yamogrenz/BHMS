@@ -3,6 +3,12 @@
         <article class="details-modal add-room-card room-editor room-create-dialog" role="dialog" aria-modal="true" aria-labelledby="add-room-title" aria-describedby="add-room-intro" [attr.aria-busy]="addingRoom()" (click)="$event.stopPropagation()">
           <button class="modal-close" type="button" aria-label="Close add room form" [disabled]="addingRoom()" (click)="closeAddRoom()">×</button>
           <header class="room-editor-heading"><p class="eyebrow">NEW LISTING</p><h2 id="add-room-title">Add a room</h2><p>Room details, pricing, and photos</p></header>
+          @if (roomPhotoError) {
+            <aside class="property-success-toast room-photo-warning" role="alert">
+              {{ roomPhotoError }}
+              <button type="button" aria-label="Dismiss photo warning" (click)="roomPhotoError = ''">×</button>
+            </aside>
+          }
           <form class="property-edit-form" #addRoomForm="ngForm" (ngSubmit)="addRoom()">
             <div class="room-editor-body" role="region" aria-label="New room information and photos" tabindex="0">
             <p id="add-room-intro">Choose an approved property and add the details tenants need.</p>
@@ -354,6 +360,17 @@
   </div>
 }
 
+@if (visitPendingCancelIds().length) {
+  <div class="details-overlay" (click)="cancelVisitCancellation()">
+    <section class="details-modal delete-booking-confirmation cancel-visit-confirmation" role="dialog" aria-modal="true" aria-labelledby="cancel-visit-title" (click)="$event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close cancellation confirmation" [disabled]="updatingVisits()" (click)="cancelVisitCancellation()">&times;</button>
+      <p class="eyebrow">CANCEL VISIT REQUESTS</p><h2 id="cancel-visit-title">Cancel {{ visitPendingCancelIds().length }} pending visit request{{ visitPendingCancelIds().length === 1 ? '' : 's' }}?</h2>
+      <p>Only your selected pending requests will be cancelled. Their history will remain available to you and the property owner. Approved visits will not change.</p>
+      @if (visitCancelError()) { <p class="visit-delete-error" role="alert">{{ visitCancelError() }}</p> }
+      <div class="modal-actions"><button class="mini visit-cancel-keep" type="button" [disabled]="updatingVisits()" (click)="cancelVisitCancellation()">Keep requests</button><button class="mini reject visit-cancel-confirm" type="button" [disabled]="updatingVisits()" (click)="confirmVisitCancellation()">{{ updatingVisits() ? 'Cancelling...' : 'Yes, cancel requests' }}</button></div>
+    </section>
+  </div>
+}
 @if (visitPendingDeleteIds().length) {
   <div class="details-overlay" (click)="cancelVisitDelete()">
     <section class="details-modal delete-booking-confirmation delete-visit-confirmation" role="dialog" aria-modal="true" aria-labelledby="delete-visit-title" (click)="$event.stopPropagation()">
@@ -361,8 +378,9 @@
       <p class="eyebrow">DELETE VISIT REQUESTS</p>
       <h2 id="delete-visit-title">Delete {{ visitPendingDeleteIds().length }} visit request{{ visitPendingDeleteIds().length === 1 ? '' : 's' }}?</h2>
       <p>The selected visit requests will be permanently removed. Rooms, bookings, leases, and payments will not be deleted.</p>
+      @if (user.role === 'tenant') { <p>Only your declined or cancelled requests can be deleted. Pending and approved requests are protected.</p> }
       @if (visitDeleteError()) { <p class="visit-delete-error" role="alert">{{ visitDeleteError() }}</p> }
-      <div class="modal-actions"><button class="mini" type="button" [disabled]="deletingVisits()" (click)="cancelVisitDelete()">Cancel</button><button class="mini reject" type="button" [disabled]="deletingVisits()" (click)="confirmVisitDelete()">{{ deletingVisits() ? 'Deleting...' : 'Yes, delete requests' }}</button></div>
+      <div class="modal-actions"><button class="mini visit-delete-keep" type="button" [disabled]="deletingVisits()" (click)="cancelVisitDelete()">Cancel</button><button class="mini reject visit-delete-confirm" type="button" [disabled]="deletingVisits()" (click)="confirmVisitDelete()">{{ deletingVisits() ? 'Deleting...' : 'Yes, delete requests' }}</button></div>
     </section>
   </div>
 }
@@ -684,7 +702,7 @@
     @if (user.role === 'admin') { <h1 class="admin-page-title">{{ page() | titlecase }}</h1> } @else if (user.role === 'owner' || user.role === 'tenant') {
     <header class="dashboard-page-header member-dashboard-header" aria-label="Dashboard shortcuts">
       <h1 class="member-page-title">{{ page() === 'visits' && user.role === 'tenant' ? 'My visit requests' : (page() | titlecase) }}</h1>
-      <app-dashboard-toolbar [user]="user" [shortcuts]="nav()" [alerts]="dashboardAlerts()" (alertRequested)="openDashboardAlert($event)" (tabRequested)="go($event)" (browseRequested)="browseRequested.emit()" (logoutRequested)="logoutRequested.emit()" />
+      <app-dashboard-toolbar [user]="user" [shortcuts]="nav()" [alerts]="dashboardAlerts()" (alertsRead)="activity.read($event)" (alertRequested)="openDashboardAlert($event)" (tabRequested)="go($event)" (logoutRequested)="logoutRequested.emit()" />
     </header>
     } @else {
       <header class="dashboard-page-header"><div><p class="eyebrow">{{ user.role | uppercase }} PORTAL</p><h1>{{ page() === 'overview' ? 'Good day, ' + user.full_name.split(' ')[0] + '.' : (page() | titlecase) }}</h1></div><div class="profile"><div class="avatar">{{ user.full_name.slice(0, 1) }}</div><div><strong>{{ user.full_name }}</strong><small>{{ user.email }}</small></div></div></header>
@@ -701,6 +719,10 @@
         @defer (on immediate) {
           <app-admin-overview [users]="users()" [properties]="properties()" [sources]="adminOverviewSources()" [refreshing]="adminOverviewRefreshing()" [updatedAt]="adminOverviewUpdatedAt()" [now]="adminOverviewNow()" (refreshRequested)="load()" (navigateRequested)="onAdminOverviewNavigate($event)" (accountSelected)="viewAccount($event)" (propertySelected)="viewProperty($event)" />
         }
+      } @else if (user.role === 'owner') {
+        @defer (on immediate) {
+          <app-owner-overview [properties]="properties()" [rooms]="rooms()" [payments]="payments()" [leases]="leases()" [bookings]="bookings()" [visits]="visitRequests()" [sources]="ownerOverviewSources()" [now]="ownerOverviewNow()" (navigateRequested)="go($event)" />
+        }
       } @else {
       <section class="intro">
         <div>
@@ -708,9 +730,7 @@
             {{
               user.role === 'tenant'
                 ? 'Your stay, at a glance.'
-                : user.role === 'owner'
-                  ? 'Your business, at a glance.'
-                  : 'System activity, at a glance.'
+                : 'System activity, at a glance.'
             }}
           </h2>
           <p>Data is loaded from your permitted BHMS API endpoints.</p>
@@ -723,7 +743,7 @@
             <span>◷</span>
             <p>My bookings</p>
             <strong>{{ bookings().length }}</strong
-            ><small>{{ count('active') }} active</small>
+            ><small>{{ activeBookingCount() }} active</small>
           </article>
           <article class="metric teal">
             <span>₱</span>
@@ -734,28 +754,8 @@
           <article class="metric violet">
             <span>✓</span>
             <p>Active stays</p>
-            <strong>{{ count('active') }}</strong
+            <strong>{{ activeBookingCount() }}</strong
             ><small>Confirmed or checked in</small>
-          </article>
-        }
-        @if (user.role === 'owner') {
-          <article class="metric blue">
-            <span>⌂</span>
-            <p>My properties</p>
-            <strong>{{ properties().length }}</strong
-            ><small>Across Kalibo, Aklan</small>
-          </article>
-          <article class="metric teal">
-            <span>▤</span>
-            <p>Available rooms</p>
-            <strong>{{ count('available') }}</strong
-            ><small>of {{ rooms().length }} total rooms</small>
-          </article>
-          <article class="metric amber">
-            <span>◷</span>
-            <p>Pending requests</p>
-            <strong>{{ count('pending') }}</strong
-            ><small>Needs your review</small>
           </article>
         }
       </section>
@@ -939,7 +939,9 @@
             }
           </div>
           @if (user.role === 'owner') {
-            <app-room-inventory-filters [rooms]="rooms()" [properties]="properties()" [filters]="ownerRoomFilters()" (filtersChange)="setOwnerRoomFilters($event)" />
+            @defer (on immediate) {
+              <app-room-inventory-filters [rooms]="rooms()" [properties]="properties()" [filters]="ownerRoomFilters()" (filtersChange)="setOwnerRoomFilters($event)" />
+            } @placeholder { <div role="status">Loading room filters…</div> }
           }
           <div class="owner-room-viewport">
           <div class="owner-room-grid" [class.owner-room-list-view]="user.role === 'owner' && ownerRoomView() === 'list'" [attr.data-view]="ownerRoomView()" [attr.role]="user.role === 'owner' ? 'region' : null" [attr.aria-label]="user.role === 'owner' ? 'Room records. Scroll to see more rooms.' : null" [attr.tabindex]="user.role === 'owner' ? 0 : null">
@@ -1009,7 +1011,7 @@
         </app-responsive-filters>
         <div class="table-wrap owner-bookings-table" (scroll)="closeDesktopBookingMenu()"><table><thead><tr><th class="selection-column"><input type="checkbox" aria-label="Select all visible bookings" [checked]="areAllVisibleBookingsSelected()" [indeterminate]="areSomeVisibleBookingsSelected()" [disabled]="leaseBusy() || !filteredOwnerBookings().some(canSelectBooking)" (click)="$event.stopPropagation()" (change)="toggleAllBookingSelections()" /></th><th>Tenant name</th><th>Property / Room</th><th>Move-in</th><th>Monthly rate</th><th>Status</th><th class="booking-menu-column">Actions</th></tr></thead><tbody>
           @for (booking of filteredOwnerBookings(); track booking.id) {
-            <tr class="booking-record" (click)="viewBooking(booking)">
+            <tr class="booking-record" recordActivity="booking" [recordId]="booking.id" (click)="viewBooking(booking)">
               <td class="selection-column"><input type="checkbox" [attr.aria-label]="'Select booking ' + booking.booking_reference" [disabled]="!canSelectBooking(booking) || leaseBusy()" [checked]="selectedBookingIds().has(booking.id)" (click)="$event.stopPropagation()" (change)="toggleBookingSelection(booking.id)" /></td>
               <td><button class="booking-tenant-details" type="button" [attr.aria-label]="'View booking ' + booking.booking_reference + ' from ' + booking.tenant_name" (click)="$event.stopPropagation(); viewBooking(booking)">{{ booking.tenant_name || 'Tenant' }}</button><small>{{ booking.tenant_email }}</small></td>
               <td><strong>{{ booking.boarding_house_name }}</strong><small>{{ booking.room_number.toLowerCase().startsWith('room') ? booking.room_number : 'Room ' + booking.room_number }}</small></td>
@@ -1029,7 +1031,7 @@
             <span>{{ filteredOwnerBookings().length }} booking{{ filteredOwnerBookings().length === 1 ? '' : 's' }}</span>
           </div>
           @for (booking of filteredOwnerBookings(); track booking.id) {
-            <article class="booking-mobile-card" [class.booking-card-selected]="selectedBookingIds().has(booking.id)" (click)="viewBooking(booking)">
+            <article class="booking-mobile-card" recordActivity="booking" [recordId]="booking.id" [class.booking-card-selected]="selectedBookingIds().has(booking.id)" (click)="viewBooking(booking)">
               <header class="booking-mobile-header">
                 <input type="checkbox" [attr.aria-label]="'Select booking ' + booking.booking_reference" [disabled]="!canSelectBooking(booking) || leaseBusy()" [checked]="selectedBookingIds().has(booking.id)" (click)="$event.stopPropagation()" (change)="toggleBookingSelection(booking.id)" />
                 <button class="booking-mobile-reference" type="button" [title]="booking.booking_reference" [attr.aria-label]="'View booking ' + booking.booking_reference" (click)="$event.stopPropagation(); viewBooking(booking)"><span>Ref:</span><strong>{{ booking.booking_reference }}</strong></button>
@@ -1063,25 +1065,35 @@
       </section>
       } @else if (user.role === 'tenant') {
         @defer (on immediate) {
-          <app-tenant-bookings [bookings]="bookings()" [leases]="leases()" [token]="token" (changed)="load()" (messageRequested)="messageTenant($event)" (browseRequested)="browseRequested.emit()" />
+          <app-tenant-bookings [bookings]="bookings()" [leases]="leases()" [token]="token" (changed)="load()" (messageRequested)="messageTenant($event)" />
         } @placeholder { <p role="status">Loading your bookings…</p> }
       }
     }
     @if (page() === 'visits' && user.role === 'tenant') {
-      <section class="content-card visit-requests-card tenant-visits-card">
+      <section class="content-card visit-requests-card tenant-visits-card" [attr.inert]="visitPendingCancelIds().length || visitPendingDeleteIds().length ? '' : null">
         <div class="visit-record-controls">
+          <div class="visit-record-heading">
+            <h3>Visit requests</h3>
+            @if (selectedVisitIds().size) {
+              <div class="visit-bulk-actions has-selection" role="group" aria-label="Selected visit request actions">
+                <button class="booking-bulk-button danger visit-bulk-cancel" type="button" [attr.aria-label]="'Cancel selected pending visit requests (' + selectedPendingVisitIds().length + ')'" [disabled]="!selectedPendingVisitIds().length || updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsCancel()">Cancel<span class="visit-bulk-extra"> selected</span> ({{ selectedPendingVisitIds().length }})</button>
+                <button class="booking-bulk-button danger visit-bulk-delete" type="button" [attr.aria-label]="'Delete selected declined or cancelled visit requests (' + selectedDeletableVisitIds().length + ')'" [disabled]="!selectedDeletableVisitIds().length || updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsDelete()">Delete<span class="visit-bulk-extra"> selected</span> ({{ selectedDeletableVisitIds().length }})</button>
+              </div>
+            }
+          </div>
           <app-responsive-filters title="My visit request filters" [summary]="filterSummary('visits')" [searchable]="true" (resetRequested)="resetFilters('visits')">
             <div class="visit-filter-bar">
-              <label class="visit-search">Search<input type="search" [(ngModel)]="visitSearchQuery" placeholder="Search property, room, or owner..." /></label>
-              <label>Filter by status<select [(ngModel)]="visitStatusFilter"><option value="all">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label>
-              <label>Filter by property<select [(ngModel)]="visitPropertyFilter"><option value="all">All properties</option>@for (property of visitFilterProperties(); track property.id) { <option [value]="property.id">{{ property.name }}</option> }</select></label>
+              <label class="visit-search">Search<input type="search" [(ngModel)]="visitSearchQuery" (ngModelChange)="resetVisitSelection()" placeholder="Search property, room, or owner..." /></label>
+              <label>Filter by status<select [(ngModel)]="visitStatusFilter" (ngModelChange)="resetVisitSelection()"><option value="all">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label>
+              <label>Filter by property<select [(ngModel)]="visitPropertyFilter" (ngModelChange)="resetVisitSelection()"><option value="all">All properties</option>@for (property of visitFilterProperties(); track property.id) { <option [value]="property.id">{{ property.name }}</option> }</select></label>
             </div>
           </app-responsive-filters>
         </div>
         <div class="table-wrap visit-requests-table tenant-visits-table">
-          <table><thead><tr><th>Property &amp; room</th><th>Owner</th><th>Visit date &amp; time</th><th>Sent</th><th>Status</th><th>Details</th></tr></thead><tbody>
+          <table><thead><tr><th class="selection-column"><input type="checkbox" aria-label="Select all visible visit requests" [checked]="allVisibleVisitsSelected()" [indeterminate]="someVisibleVisitsSelected()" [disabled]="updatingVisits() || deletingVisits() || !selectableVisits().length" (change)="toggleAllVisitSelections()" /></th><th>Property &amp; room</th><th>Owner</th><th>Visit date &amp; time</th><th>Sent</th><th>Status</th><th>Details</th></tr></thead><tbody>
             @for (visit of filteredVisitRequests(); track visit.id) {
-              <tr class="visit-request-record" (click)="viewVisitRequest(visit)">
+              <tr class="visit-request-record" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
+                <td class="selection-column" (click)="$event.stopPropagation()"><input type="checkbox" [attr.aria-label]="'Select visit request for room ' + visit.room_number" [checked]="selectedVisitIds().has(visit.id)" [disabled]="!canSelectVisit(visit) || updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (change)="toggleVisitSelection(visit.id)" /></td>
                 <td><strong>{{ visit.room_number }} · {{ visit.room_type | titlecase }}</strong><small>{{ visit.boarding_house_name }}</small></td>
                 <td>{{ visit.owner_name || 'Property owner' }}</td>
                 <td><span class="visit-date">{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</span><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'No preferred schedule specified' }}</small></td>
@@ -1089,12 +1101,13 @@
                 <td><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></td>
                 <td><button class="mini tenant-visit-view" type="button" [attr.aria-label]="'View request for room ' + visit.room_number" (click)="$event.stopPropagation(); viewVisitRequest(visit)">View details</button></td>
               </tr>
-            } @empty { <tr><td colspan="6" class="empty">{{ visitRequests().length ? 'No visit requests match these filters.' : 'You have not sent any visit requests yet. Browse rooms to request a visit.' }}</td></tr> }
+            } @empty { <tr><td colspan="7" class="empty">{{ visitRequests().length ? 'No visit requests match these filters.' : 'You have not sent any visit requests yet. Browse rooms to request a visit.' }}</td></tr> }
           </tbody></table>
           <div class="visit-mobile-list tenant-visit-mobile-list">
+            <div class="visit-mobile-selection"><label><input type="checkbox" aria-label="Select all visible visit requests" [checked]="allVisibleVisitsSelected()" [indeterminate]="someVisibleVisitsSelected()" [disabled]="updatingVisits() || deletingVisits() || !selectableVisits().length" (change)="toggleAllVisitSelections()" />Select all</label><span>{{ filteredVisitRequests().length }} requests</span></div>
             @for (visit of filteredVisitRequests(); track visit.id) {
-              <article class="visit-mobile-card" (click)="viewVisitRequest(visit)">
-                <div class="visit-mobile-card-heading"><button class="visit-mobile-title" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.room_number }} · {{ visit.room_type | titlecase }}</button><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
+              <article class="visit-mobile-card" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
+                <div class="visit-mobile-card-heading"><input type="checkbox" [attr.aria-label]="'Select visit request for room ' + visit.room_number" [checked]="selectedVisitIds().has(visit.id)" [disabled]="!canSelectVisit(visit) || updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (click)="$event.stopPropagation()" (change)="toggleVisitSelection(visit.id)" /><button class="visit-mobile-title" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.room_number }} · {{ visit.room_type | titlecase }}</button><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
                 <div class="visit-mobile-body"><p><strong>{{ visit.boarding_house_name }}</strong></p><p>{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</p><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'No preferred schedule specified' }}</small><p>Owner: {{ visit.owner_name || 'Property owner' }}</p><small>Sent {{ visit.created_at | date:'mediumDate' }}</small><button class="mini tenant-visit-view" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">View details</button></div>
               </article>
             } @empty { <p class="empty">{{ visitRequests().length ? 'No visit requests match these filters.' : 'You have not sent any visit requests yet. Browse rooms to request a visit.' }}</p> }
@@ -1130,7 +1143,7 @@
             </tr></thead>
             <tbody>
               @for (visit of filteredVisitRequests(); track visit.id) {
-                <tr class="visit-request-record" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
+                <tr class="visit-request-record" recordActivity="visit" [recordId]="visit.id" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
                   <td class="selection-column" (click)="$event.stopPropagation()"><input type="checkbox" [attr.aria-label]="'Select visit request from ' + (visit.tenant_name || 'tenant')" [checked]="selectedVisitIds().has(visit.id)" [disabled]="updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (change)="toggleVisitSelection(visit.id)" /></td>
                   <td><div class="visit-tenant-info"><span class="visit-tenant-avatar" aria-hidden="true">{{ visitInitials(visit) }}</span><div><button class="visit-tenant-link" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.tenant_name || 'Tenant' }}</button><small>{{ visit.tenant_email }}</small></div></div></td>
                   <td><span class="visit-date">{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</span><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'Request received' }}</small></td>
@@ -1144,7 +1157,7 @@
           <div class="visit-mobile-list">
             <div class="visit-mobile-selection"><label><input type="checkbox" aria-label="Select all visible visit requests" [checked]="allVisibleVisitsSelected()" [indeterminate]="someVisibleVisitsSelected()" [disabled]="updatingVisits() || deletingVisits() || !selectableVisits().length" (change)="toggleAllVisitSelections()" />Select all</label><span>{{ filteredVisitRequests().length }} requests</span></div>
             @for (visit of filteredVisitRequests(); track visit.id) {
-              <article class="visit-mobile-card" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
+              <article class="visit-mobile-card" recordActivity="visit" [recordId]="visit.id" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
                 <div class="visit-mobile-card-heading"><input type="checkbox" [attr.aria-label]="'Select request from ' + (visit.tenant_name || 'tenant')" [checked]="selectedVisitIds().has(visit.id)" [disabled]="updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (click)="$event.stopPropagation()" (change)="toggleVisitSelection(visit.id)" /><button class="visit-mobile-title" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.room_number }} · {{ visit.room_type | titlecase }}</button><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
                 <div class="visit-mobile-body"><p>{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</p><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'Request received' }}</small><p><strong>{{ visit.tenant_name || 'Tenant' }}</strong></p><p class="visit-mobile-email">{{ visit.tenant_email }}</p><small>{{ visit.boarding_house_name }}</small></div>
                 @if (visit.status === 'pending') { <div class="visit-row-actions"><button class="visit-approve" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'approved')">Approve</button><button class="visit-decline" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'declined')">Decline</button></div> }
@@ -1205,8 +1218,8 @@
             </thead>
             <tbody>
               @for (payment of filteredPayments(); track payment.id) {
-                <tr class="clickable-row" tabindex="0" (click)="viewPayment(payment, $event)" (keydown.enter)="viewPayment(payment, $event)">
-                  <td><strong>{{ payment.tenant_name || 'Tenant' }}</strong><small>{{ payment.tenant_email }}</small></td>
+                <tr class="clickable-row" recordActivity="payment" [recordId]="payment.id" tabindex="0" (click)="viewPayment(payment, $event)" (keydown.enter)="viewPayment(payment, $event)">
+                  <td><strong class="payment-tenant-name">{{ payment.tenant_name || 'Tenant' }}</strong><small>{{ payment.tenant_email }}</small></td>
                   <td>{{ payment.room_number || '—' }}</td>
                   <td>{{ payment.boarding_house_name || '—' }}</td>
                   <td>{{ payment.payment_method === 'gcash' ? 'GCash' : ((payment.payment_method || payment.payment_for) | titlecase) }}<small>{{ payment.rent_month }}</small></td>
@@ -1405,9 +1418,4 @@
       </section>
     }
   </main>
-  @if (user.role === 'tenant') {
-    <button class="browse-portal" (click)="browseRequested.emit()">
-      Browse rooms &amp; properties
-    </button>
-  }
 </div>

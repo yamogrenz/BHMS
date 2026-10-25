@@ -28,6 +28,12 @@
 .chat-thread-heading { display: flex; gap: 10px; align-items: center; padding: 16px 20px; border-bottom: 1px solid #eaf0f2; }
 .chat-thread-heading h3 { margin: 0 0 3px; font-size: .95rem; }
 .chat-thread-heading small { color: #839198; font-size: .75rem; }
+.chat-contact-heading { flex: 1; min-width: 0; }
+.chat-contact-heading h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-close { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: #f0f4f5; color: #42636b; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.chat-close svg { width: 20px; height: 20px; }
+.chat-close:hover { background: #dceeea; color: #126e65; }
+.chat-close:active { background: #cce3de; }
 .chat-back { display: none; border: 0; background: none; color: #16776e; font-size: 1.3rem; }
 .message-scroll { min-height: 0; overflow: auto; flex: 1; padding: 20px; overscroll-behavior: contain; }
 .chat-date-separator { margin: 16px 0; text-align: center; color: #8a98a0; font-size: .7rem; }

@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, HostListener, Input, Output, inject, signal } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { User } from '../../models';
 import { MessagingService } from '../../services/messaging.service';
@@ -9,7 +9,8 @@ export interface DashboardAlert {
   message: string;
   createdAt: string;
   tab?: string;
-  target?: { type: 'booking' | 'visit' | 'payment'; recordId: number } | { type:'rent_due'; recordId:number; rentMonth:string };
+  read?: boolean;
+  target?: { type: 'booking' | 'visit' | 'payment' | 'lease'; recordId: number } | { type:'rent_due'; recordId:number; rentMonth:string };
 }
 
 @Component({
@@ -19,31 +20,43 @@ export interface DashboardAlert {
   templateUrl: './dashboard-toolbar.component.html',
   styleUrl: './dashboard-toolbar.component.css',
 })
-export class DashboardToolbarComponent {
+export class DashboardToolbarComponent implements OnChanges {
   readonly messaging = inject(MessagingService);
   private readonly router = inject(Router);
   @Input({ required: true }) user!: User;
   @Input() shortcuts: { id: string; label: string; icon: string }[] = [];
   @Input() alerts: DashboardAlert[] = [];
   @Output() readonly tabRequested = new EventEmitter<string>();
-  @Output() readonly browseRequested = new EventEmitter<void>();
   @Output() readonly logoutRequested = new EventEmitter<void>();
   @Output() readonly alertRequested = new EventEmitter<DashboardAlert>();
+  @Output() readonly alertsRead = new EventEmitter<number[]>();
   readonly openPanel = signal<'apps' | 'messages' | 'notifications' | 'profile' | null>(null);
-  private lastReadAlert = 0;
+  private readonly readIds = signal(new Set<number>());
+  readonly alertFilter = signal<'all' | 'unread'>('all');
   photoFailed = false;
 
   toggle(panel: 'apps' | 'messages' | 'notifications' | 'profile'): void {
     this.openPanel.set(this.openPanel() === panel ? null : panel);
-    if (panel === 'notifications') this.lastReadAlert = this.alerts[0]?.id ?? 0;
+    if (panel === 'notifications') this.alertFilter.set('all');
+  }
+  ngOnChanges(changes: SimpleChanges): void {
+    const previous = changes['user']?.previousValue as User | undefined;
+    if (previous && (previous.id !== this.user.id || previous.role !== this.user.role)) { this.readIds.set(new Set()); this.close(); }
   }
   @HostListener('document:keydown.escape')
   close(): void { this.openPanel.set(null); }
-  unreadCount(): number { return this.alerts.filter((alert) => alert.id > this.lastReadAlert).length; }
+  isUnread(alert: DashboardAlert): boolean { return !alert.read && !this.readIds().has(alert.id); }
+  unreadCount(): number { return this.alerts.filter(alert => this.isUnread(alert)).length; }
+  alertGroups(): {label: string; records: DashboardAlert[]}[] {
+    const unread = this.alerts.filter(alert => this.isUnread(alert)), read = this.alerts.filter(alert => !this.isUnread(alert));
+    return [{label: 'Unread', records: unread}, ...(this.alertFilter() === 'all' ? [{label: 'Earlier', records: read}] : [])].filter(group => group.records.length);
+  }
+  markRead(ids: number[]): void { this.readIds.update(read => new Set([...read, ...ids])); this.alertsRead.emit(ids); }
+  markAllRead(): void { this.markRead(this.alerts.filter(alert => this.isUnread(alert)).map(alert => alert.id)); }
+  alertIcon(alert: DashboardAlert): string { return ({booking: '▣', visit: '◷', payment: '₱', lease: '⌂', rent_due: '₱'} as Record<string,string>)[alert.target?.type || ''] || '●'; }
   openTab(id: string): void { this.close(); this.tabRequested.emit(id); }
-  openAlert(alert: DashboardAlert): void { this.close(); this.alertRequested.emit(alert); }
+  openAlert(alert: DashboardAlert): void { this.markRead([alert.id]); this.close(); this.alertRequested.emit(alert); }
   openConversation(id: number): void { this.close(); this.router.navigate(['/dashboard'], { queryParams: { tab: 'messages', conversation: id } }); }
-  browse(): void { this.close(); this.browseRequested.emit(); }
   logout(): void { this.close(); this.logoutRequested.emit(); }
   profilePhoto(): string | null {
     const photo = this.user.profile_image;

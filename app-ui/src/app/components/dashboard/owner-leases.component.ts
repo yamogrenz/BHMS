@@ -7,6 +7,7 @@ import { LeaseRecord } from './lease-records';
 import { ResponsiveFiltersComponent } from './responsive-filters.component';
 import { ScrollableTableDirective } from './scrollable-table.directive';
 import { roomCapacityLabel, roomCapacityState } from '../../services/room-capacity';
+import { RecordActivityDirective } from './record-activity.directive';
 
 interface LeaseRoom {
   id: number; boarding_house_id?: number; boarding_house_name?: string; room_number: string;
@@ -17,7 +18,7 @@ interface LeaseProperty { id: number; name: string; status: string; rules?: stri
 
 @Component({
   selector: 'app-owner-leases',
-  imports: [CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, ResponsiveFiltersComponent, ScrollableTableDirective],
+  imports: [CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, ResponsiveFiltersComponent, ScrollableTableDirective, RecordActivityDirective],
   templateUrl: './owner-leases.component.html',
   styleUrls: ['./owner-leases.component.css', './owner-add-lease.component.css'],
 })

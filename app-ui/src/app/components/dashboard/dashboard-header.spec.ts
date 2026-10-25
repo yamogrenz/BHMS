@@ -11,6 +11,7 @@ describe('Compact owner and tenant dashboard header', () => {
   const route = new BehaviorSubject(convertToParamMap({}));
   const navigate = vi.fn();
   beforeEach(() => {
+    for (const role of ['owner', 'tenant']) localStorage.removeItem(`bhms:${role}:1:activity-v1`);
     route.next(convertToParamMap({})); navigate.mockClear();
     TestBed.configureTestingModule({ imports:[DashboardComponent], providers:[
       provideHttpClient(), provideHttpClientTesting(),
@@ -40,7 +41,7 @@ describe('Compact owner and tenant dashboard header', () => {
         expect(navigate).toHaveBeenLastCalledWith([],expect.objectContaining({ queryParams:{ tab:'messages' } }));
         root.querySelector<HTMLButtonElement>('[aria-label^="Open notifications,"]')!.click(); fixture.detectChanges();
         expect(root.querySelector('.toolbar-panel')?.getAttribute('aria-label')).toBe('Notifications');
-        expect(root.querySelector('.toolbar-empty')?.textContent).toContain('No new notifications');
+        expect(root.querySelector('.toolbar-empty')?.textContent).toContain('No notifications yet.');
         root.querySelector<HTMLButtonElement>('.toolbar-backdrop')!.click(); fixture.detectChanges();
       }
       fixture.destroy();
@@ -56,5 +57,21 @@ describe('Compact owner and tenant dashboard header', () => {
       expect(root.querySelector(role === 'admin' ? '.admin-page-title' : '.profile')).not.toBeNull();
       fixture.destroy();
     }
+  });
+  it('keeps browsing only in the tenant sidebar and preserves its navigation event', () => {
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.componentRef.setInput('user', { id: 1, full_name: 'Tenant', email: 'tenant@example.com', role: 'tenant' });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement, browse = vi.fn();
+    fixture.componentInstance.browseRequested.subscribe(browse);
+    expect(root.querySelector('.browse-portal')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[aria-label="Open apps and shortcuts"]')!.click(); fixture.detectChanges();
+    expect(root.querySelector('.toolbar-app-grid')?.textContent).not.toContain('Browse rooms');
+    root.querySelector<HTMLButtonElement>('.toolbar-backdrop')!.click(); fixture.detectChanges();
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('Browse rooms'));
+    expect(buttons).toHaveLength(1); expect(buttons[0].closest('.sidebar')).not.toBeNull();
+    fixture.componentInstance.mobileNavigationOpen.set(true); buttons[0].click(); fixture.detectChanges();
+    expect(browse).toHaveBeenCalledOnce(); expect(fixture.componentInstance.mobileNavigationOpen()).toBe(false);
+    fixture.destroy();
   });
 });

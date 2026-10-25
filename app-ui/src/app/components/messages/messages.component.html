@@ -33,7 +33,8 @@
       <div class="chat-thread-heading">
         <button class="chat-back" type="button" aria-label="Back to chats" (click)="backToInbox()">←</button>
         <span class="chat-avatar"><span>{{ initials(activeChat()?.contact_name || 'Conversation') }}</span>@if (photo(activeChat()?.contact_photo); as src) { <img [src]="src" alt="" (error)="hideFailedPhoto($event)" /> }</span>
-        <div><h3>{{ activeChat()?.contact_name || 'Conversation' }}</h3><small>{{ activeChat()?.contact_role === 'owner' ? 'Property owner' : 'Tenant' }}</small></div>
+        <div class="chat-contact-heading"><h3>{{ activeChat()?.contact_name || 'Conversation' }}</h3><small>{{ activeChat()?.contact_role === 'owner' ? 'Property owner' : 'Tenant' }}</small></div>
+        <button class="chat-close" type="button" aria-label="Close conversation" title="Close conversation" (click)="backToInbox()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
       </div>
       <div class="message-scroll" #messageScroll (scroll)="onScroll()">
         @if (hasOlder()) { <button class="load-older" type="button" [disabled]="loadingOlder()" (click)="loadOlder()">{{ loadingOlder() ? 'Loading...' : 'Load earlier messages' }}</button> }

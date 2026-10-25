@@ -86,4 +86,23 @@ describe('Owner room creation',() => {
     expect(uploads[0].request.body.get('isPrimary')).toBe('true');
     uploads.forEach(request=>request.flush({}));for(const request of http.match(()=>true))request.flush([]);
   });
+  it('shows photo validation in the dialog without discarding the existing selection',()=>{
+    const file=new File(['image'],'one.png',{type:'image/png'});
+    dashboard.roomPhotos=[file];dashboard.roomPhotoPreviews=['blob:one'];
+    const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});
+    for(const files of [Array(6).fill(file),[new File(['text'],'notes.txt',{type:'text/plain'})]]){
+      const input={files,value:'selection'};
+      dashboard.onRoomPhotosSelected({target:input} as unknown as Event);
+      expect(dashboard.roomPhotoError).toContain('up to 5 image files');
+      expect(dashboard.notice()).toBe('');expect(input.value).toBe('');
+      expect(dashboard.roomPhotos).toEqual([file]);expect(dashboard.roomPhotoPreviews).toEqual(['blob:one']);
+      expect(revoke).not.toHaveBeenCalled();
+    }
+    const create=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:replacement');
+    dashboard.onRoomPhotosSelected({target:{files:[file],value:''}} as unknown as Event);
+    expect(dashboard.roomPhotoError).toBe('');expect(revoke).toHaveBeenCalledWith('blob:one');
+    expect(dashboard.roomPhotoPreviews).toEqual(['blob:replacement']);
+    dashboard.roomPhotoError='Old warning';dashboard.closeAddRoom();dashboard.openAddRoom();
+    expect(dashboard.roomPhotoError).toBe('');create.mockRestore();revoke.mockRestore();
+  });
 });

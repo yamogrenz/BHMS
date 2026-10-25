@@ -24,7 +24,6 @@
           <h2>Apps &amp; shortcuts</h2>
           <nav class="toolbar-app-grid" aria-label="Dashboard pages">
             @for (shortcut of shortcuts; track shortcut.id) { <button type="button" (click)="openTab(shortcut.id)"><span aria-hidden="true">{{ shortcut.icon }}</span>{{ shortcut.label }}</button> }
-            @if (user.role === 'tenant') { <button type="button" (click)="browse()"><span aria-hidden="true">⌂</span>Browse rooms</button> }
           </nav>
         }
         @case ('messages') {
@@ -36,17 +35,17 @@
           <button class="toolbar-account-action" type="button" (click)="openTab('messages')">Open messages</button>
         }
         @case ('notifications') {
-          <h2>Notifications</h2>
+          <div class="notification-heading"><h2>Notifications</h2><button type="button" class="mark-all-read" [disabled]="!unreadCount()" (click)="markAllRead()">Mark all as read</button></div>
+          <div class="notification-filters" role="group" aria-label="Filter notifications"><button type="button" [attr.aria-pressed]="alertFilter() === 'all'" (click)="alertFilter.set('all')">All</button><button type="button" [attr.aria-pressed]="alertFilter() === 'unread'" (click)="alertFilter.set('unread')">Unread</button></div>
           <div class="toolbar-alert-list">
-            @for (alert of alerts; track alert.id) {
-              <article [class.has-destination]="alert.target || alert.tab">
-                @if (alert.target || alert.tab) {
-                  <button class="toolbar-alert-record" type="button" (click)="openAlert(alert)"><p>{{ alert.message }}</p><time>{{ alert.createdAt | date:'MMM d, h:mm a' }}</time><span>{{ alert.target ? 'View details' : 'Open tab' }} →</span></button>
-                } @else {
-                  <p>{{ alert.message }}</p><time>{{ alert.createdAt | date:'MMM d, h:mm a' }}</time>
+            @for (group of alertGroups(); track group.label) {
+              <h3 class="notification-group-title">{{ group.label }}</h3>
+              @for (alert of group.records; track alert.id) {
+                <article class="has-destination" [class.is-unread]="isUnread(alert)">
+                  <button class="toolbar-alert-record" type="button" [attr.aria-label]="(isUnread(alert) ? 'Unread: ' : 'Read: ') + alert.message" (click)="openAlert(alert)"><span class="notification-icon" [attr.data-kind]="alert.target?.type" aria-hidden="true">{{ alertIcon(alert) }}</span><span class="notification-copy"><p>{{ alert.message }}</p><time [attr.datetime]="alert.createdAt">{{ alert.createdAt | date:'MMM d, h:mm a' }}</time></span>@if (isUnread(alert)) {<i class="notification-unread-dot" aria-hidden="true"></i>}</button>
+                </article>
                 }
-              </article>
-            } @empty { <p class="toolbar-empty">No new notifications yet.</p> }
+            } @empty { <p class="toolbar-empty">{{ alertFilter() === 'unread' ? 'You’re all caught up. No unread notifications.' : 'No notifications yet.' }}</p> }
           </div>
         }
         @case ('profile') {

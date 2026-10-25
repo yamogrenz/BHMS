@@ -38,9 +38,12 @@ describe('Tenant monthly rent reminders',() => {
     const pending = { ...reminder,status:'pending' as const,can_pay:false,payment_id:22,payment_provider:'paymongo' }; refresh([pending]);
     expect(dashboard.dashboardAlerts()).toEqual([]); dashboard.approveRentPayment(pending); expect(dashboard.requestedRentPayment()).toBeNull(); dashboard.viewRentSubmission(pending); expect(dashboard.selectedPayment()?.id).toBe(22);
   });
-  it('removes obsolete rent notifications when a payment is submitted or its paid month disappears',() => {
-    refresh(); refresh([{ ...reminder,status:'pending',can_pay:false,payment_id:22 }]); expect(dashboard.dashboardAlerts()).toEqual([]);
+  it('keeps historical rent notifications without offering a duplicate checkout after payment',() => {
+    refresh(); refresh([{ ...reminder,status:'pending',can_pay:false,payment_id:22 }]); expect(dashboard.dashboardAlerts()).toHaveLength(1);
     refresh([]); expect(dashboard.rentReminders()).toEqual([]);
+    dashboard.openDashboardAlert(dashboard.dashboardAlerts()[0]);
+    expect(dashboard.requestedRentPayment()).toBeNull(); expect(dashboard.dashboardAlerts()[0].read).toBe(true);
+    expect(http.match(req => req.method === 'POST')).toHaveLength(0);
   });
   it('does not start a full monthly checkout for a partially paid balance',() => {
     const partial = { ...reminder,status:'partial' as const,remaining_amount:500,can_pay:false }; refresh([partial]); dashboard.approveRentPayment(partial); expect(dashboard.requestedRentPayment()).toBeNull(); expect(dashboard.dashboardAlerts()).toEqual([]);

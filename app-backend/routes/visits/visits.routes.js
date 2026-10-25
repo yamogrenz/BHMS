@@ -4,6 +4,42 @@ const { db, idParam, getRoomWithOwner, isAdmin } = require('../helpers');
 
 const router = express.Router();
 
+// Tenant actions are separate from owner approval/deletion permissions.
+// Each atomic statement also checks ownership and the current eligible status.
+function tenantSelection(req, res, next) {
+  if (req.user.role !== 'tenant') return res.status(403).json({ message: 'Only tenants can manage their own visit requests here.' });
+  const { ids, confirmAction } = req.body || {};
+  if (confirmAction !== true || !Array.isArray(ids) || ids.length < 1 || ids.length > 100 || ids.some(id => !Number.isSafeInteger(id) || id < 1)) {
+    return res.status(400).json({ message: 'Confirm the action and select between 1 and 100 valid visit requests.' });
+  }
+  req.visitIds = [...new Set(ids)];
+  next();
+}
+
+router.post('/mine/cancel', authenticateToken, tenantSelection, async (req, res) => {
+  try {
+    const result = await db.query(
+      `UPDATE visit_requests SET status='cancelled'
+       WHERE tenant_id=$1 AND id=ANY($2::bigint[]) AND status='pending' RETURNING *`,
+      [req.user.sub, req.visitIds],
+    );
+    if (!result.rowCount) return res.status(409).json({ message: 'No selected pending requests could be cancelled. Refresh and check their status.' });
+    res.json(result.rows);
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
+router.delete('/mine/bulk', authenticateToken, tenantSelection, async (req, res) => {
+  try {
+    const result = await db.query(
+      `DELETE FROM visit_requests WHERE tenant_id=$1 AND id=ANY($2::bigint[])
+       AND status IN ('declined','cancelled') RETURNING id`,
+      [req.user.sub, req.visitIds],
+    );
+    if (!result.rowCount) return res.status(409).json({ message: 'Only your declined or cancelled requests can be deleted. Refresh and check their status.' });
+    res.json(result.rows);
+  } catch (error) { res.status(500).json({ message: error.message }); }
+});
+
 router.get('/', authenticateToken, async (req, res) => {
   try {
     let query = `SELECT vr.*, r.room_number, r.room_type, bh.id AS boarding_house_id, bh.name AS boarding_house_name,

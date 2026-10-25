@@ -8,24 +8,23 @@
 .app-shell .visit-record-controls app-responsive-filters { flex: 1; max-width: 760px; margin: 0 0 0 auto; }
 .app-shell .visit-record-controls .filter-panel-content .visit-filter-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
 .visit-mobile-list { display: none; }
-/* Owner visits follow Bookings: selected actions above a full-width search-first row. */
-.app-shell .visits-page .owner-visits-card .visit-record-controls { flex-direction:column; align-items:stretch; gap:.65rem; }
-.owner-visits-card .visit-record-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.5rem; min-height:44px; }
-.owner-visits-card .visit-record-heading h3 { min-width:0; margin:0; font-size:1rem; line-height:1.25; }
-.owner-visits-card .visit-record-controls .visit-bulk-actions { align-self:flex-end; justify-content:flex-end; flex-wrap:nowrap; min-width:0; max-width:100%; }
-.owner-visits-card .visit-bulk-actions .booking-bulk-button { white-space:nowrap; }
-.app-shell .owner-visits-card .visit-record-controls app-responsive-filters { flex:initial; order:0; width:100%; max-width:none; margin:0; }
+/* Both visit tabs follow Bookings: a stable title/actions row above the filters. */
+.app-shell .visits-page .visit-requests-card .visit-record-controls { flex-direction:column; align-items:stretch; gap:.65rem; }
+.visit-requests-card .visit-record-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.5rem; min-height:44px; }
+.visit-requests-card .visit-record-heading h3 { min-width:0; margin:0; font-size:1rem; line-height:1.25; }
+.visit-requests-card .visit-record-controls .visit-bulk-actions { align-self:flex-end; justify-content:flex-end; flex-wrap:nowrap; min-width:0; max-width:100%; }
+.visit-requests-card .visit-bulk-actions .booking-bulk-button { white-space:nowrap; }
+.app-shell .visit-requests-card .visit-record-controls app-responsive-filters { flex:initial; order:0; width:100%; max-width:none; margin:0; }
 @media (min-width:701px) {
   .app-shell .owner-visits-card .visit-record-controls .filter-panel-content .visit-filter-bar { grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr)); }
   .app-shell .owner-visits-card .visit-record-controls .filter-panel-content .visit-search { grid-column:auto; }
 }
 @media (max-width:600px) {
-  .owner-visits-card .visit-bulk-extra { display:none; }
-  .owner-visits-card .visit-bulk-actions .booking-bulk-button { padding-inline:.5rem; font-size:.72rem; }
+  .visit-requests-card .visit-bulk-extra { display:none; }
+  .visit-requests-card .visit-bulk-actions .booking-bulk-button { padding-inline:.5rem; font-size:.72rem; }
 }
-/* Tenant visits have no bulk actions, so their desktop filters use the full row. */
+/* Tenant filters retain their search/status/property ordering. */
 @media (min-width: 701px) {
-  .app-shell .tenant-visits-card .visit-record-controls app-responsive-filters { width: 100%; max-width: none; margin: 0; flex: 1 1 100%; }
   .app-shell .tenant-visits-card .visit-record-controls .filter-panel-content .visit-filter-bar { grid-template-columns: minmax(0, 1.45fr) repeat(2, minmax(0, 1fr)); }
 }
 .app-shell .payment-summary-and-filters { margin-block: .5rem .85rem; }

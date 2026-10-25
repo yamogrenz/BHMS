@@ -20,16 +20,21 @@ body .room-editor-body > p { margin: 0 0 .75rem; color: #627970; font-size: .78r
 .room-create-dialog .room-editor-field-grid small { color: #627970; font-size: .68rem; font-weight: 400; line-height: 1.4; }
 .room-create-dialog .room-editor-field-grid input:read-only { background: #edf3f0; color: #4b685b; cursor: default; }
 .room-create-dialog .room-editor-footer .room-create-alert { margin: 0 0 .5rem; padding: .5rem .65rem; font-size: .75rem; }
-.room-editor .room-photo-editor { gap: .6rem; min-width: 0; padding: .75rem; border: 1px solid #dce7e1; border-radius: 10px; background: #f8fbf9; }
+.room-create-dialog .room-photo-warning { top: 1rem; bottom: auto; background: #743e0a; }
+.room-photo-warning button { min-width: 32px; min-height: 32px; border-radius: 6px; }
+.room-photo-warning button:is(:hover,:active) { background: #ffffff26; }
+.room-editor .room-photo-editor { display: grid; gap: .6rem; min-width: 0; padding: .75rem; border: 1px solid #dce7e1; border-radius: 10px; background: #f8fbf9; }
 .room-editor .room-photo-editor h3 { margin: 0 0 .25rem; color: #294d40; font-size: .85rem; }
 .room-editor .room-photo-editor small { display: block; color: #627970; font-size: .72rem; line-height: 1.4; }
 .room-editor .editable-photo-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(72px,1fr)); gap: .5rem; max-height: 186px; overflow-y: auto; padding: .15rem; }
 .room-editor .editable-photo-grid:empty { display: none; }
-.room-editor .editable-photo-grid figure { width: auto; height: 76px; border-radius: 8px; }
-.room-editor .editable-photo-grid img { display: block; width: 100%; height: 100%; }
-.room-editor .remove-photo { top: .15rem; right: .15rem; width: 32px; height: 32px; background: #fff; color: #a43843; border: 1px solid #ead1d5; }
+.room-editor .editable-photo-grid figure { position: relative; margin: 0; overflow: hidden; border: 1px solid #cfe2dd; background: #e6f2ef; width: auto; height: 76px; border-radius: 8px; }
+.room-editor .editable-photo-grid img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.room-editor .editable-photo-grid .new-photo { border-color: #5eb9a8; }
+.room-editor .remove-photo { position: absolute; padding: 0; border-radius: 50%; font-size: 1.1rem; line-height: 1; box-shadow: 0 1px 5px #0004; top: .15rem; right: .15rem; width: 32px; height: 32px; background: #fff; color: #a43843; border: 1px solid #ead1d5; }
 body .room-editor .room-editor-photos-empty { margin: 0; padding: .85rem .6rem; border: 1px dashed #c7dbd0; border-radius: 8px; color: #627970; font-size: .75rem; line-height: 1.5; text-align: center; }
-.room-editor .property-edit-form .edit-room-photo-picker { min-height: 44px; padding: .5rem; margin: 0; border-radius: 8px; background: #edf6f1; color: #256350; font-size: .75rem; text-align: center; cursor: pointer; }
+.room-editor .property-edit-form .edit-room-photo-picker { position: relative; place-items: center; border: 1px dashed #5eb9a8; min-height: 44px; padding: .5rem; margin: 0; border-radius: 8px; background: #edf6f1; color: #256350; font-size: .75rem; text-align: center; cursor: pointer; }
+.room-editor .edit-room-photo-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .room-editor-footer { flex: 0 0 auto; min-width: 0; margin: 0; padding: .7rem 1rem max(.7rem,env(safe-area-inset-bottom)); border-top: 1px solid #e0e9e4; background: #f8fbf9; }
 .room-editor .modal-actions, .room-editor .save-confirmation-actions { display: flex; flex-direction: row; justify-content: flex-end; gap: .5rem; margin: 0; }
 body .room-editor .room-editor-footer :is(button.mini,button.primary) { width: auto; min-width: 110px; min-height: 44px; margin: 0; padding: .55rem .85rem; border: 1px solid #cddfd6; border-radius: 8px; background: #edf5f0; color: #295d4d; font: inherit; font-size: .78rem; font-weight: 700; }

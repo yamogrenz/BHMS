@@ -15,11 +15,11 @@
   .app-shell .owner-records-page .property-card-grid[data-view='grid'] .property-card-actions > button:first-child { grid-column: 1; grid-row: 1; }
   .app-shell .owner-records-page .property-card-grid[data-view='grid'] .property-card-actions > button.reject { grid-column: 2; grid-row: 1; }
   .app-shell .owner-records-page .property-card-grid[data-view='grid'] .manage-rooms-button { grid-column: 1 / -1; grid-row: 2; }
-  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: 10px; }
-  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-image { flex: 0 0 auto; height: clamp(84px,25vw,132px); min-height: 0; max-height: 132px; }
+  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-card { min-width: 0; border-radius: 10px; }
+  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-image { height: clamp(84px,25vw,132px); min-height: 0; max-height: 132px; }
   .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-image small { top: .45rem; right: .4rem; bottom: auto; left: .4rem; font-size: .6rem; line-height: 1.2; text-align: center; }
   .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-status { right: .35rem; bottom: .35rem; max-width: calc(100% - .7rem); padding: .25rem .4rem; font-size: .6rem; white-space: normal; }
-  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-body { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: .55rem .5rem .5rem; }
+  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .owner-room-body { min-width: 0; padding: .55rem .5rem .5rem; }
   .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-property { font-size: .63rem; }
   .app-shell .owner-records-page .owner-room-grid[data-view='grid'] h4 { display: block; min-height: 2.6em; margin: .25rem 0; overflow: visible; white-space: normal; overflow-wrap: anywhere; font-size: .8rem; line-height: 1.3; }
   .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-description { min-height: 2.8em; -webkit-line-clamp: 2; font-size: .69rem; line-height: 1.4; }
@@ -83,11 +83,10 @@ body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover
   .app-shell .owner-inventory-card .owner-inventory-actions > .dashboard-add-button { padding-inline: .5rem; font-size: .7rem; }
 }
 .add-room-card .room-create-error { color: #a33139; }
-.add-room-card .room-create-alert { padding: .65rem .75rem; border: 1px solid #edbec2; border-radius: 8px; background: #fff0f1; font-size: .82rem; }
+.add-room-card .room-create-alert { border: 1px solid #edbec2; border-radius: 8px; background: #fff0f1; }
 .add-room-card [aria-invalid='true'] { border-color: #bd3c46; }
 /* Aim for two desktop rows, but let text set a safe minimum on short screens.
    The record grid, not the browser, scrolls when a card needs more space. */
-.app-shell .owner-records-page .rooms-page > .content-card { padding: .75rem; }
 .app-shell .owner-records-page .rooms-page .card-heading { align-items: center; gap: .6rem; margin-bottom: .65rem; padding-bottom: 0; }
 .owner-records-page .rooms-page .card-heading h3 { margin: 0 0 .2rem; font-size: 1rem; }
 .owner-records-page .rooms-page .card-heading p { margin: 0; font-size: .78rem; }
@@ -95,8 +94,8 @@ body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover
 .app-shell .owner-records-page .owner-room-viewport > .owner-room-grid { height: 100%; }
 @media (min-width: 851px) {
   .app-shell .owner-records-page .rooms-page .owner-room-grid { gap: .65rem; padding: .2rem .25rem; }
-  .app-shell .owner-records-page .rooms-page .owner-room-image { flex: 0 0 auto; height: clamp(64px,10dvh,120px); min-height: 0; max-height: 120px; }
-  .app-shell .owner-records-page .rooms-page .owner-room-body { display: flex; flex: 1 0 auto; flex-direction: column; min-height: max-content; padding: .65rem; }
+  .app-shell .owner-records-page .rooms-page .owner-room-image { height: clamp(64px,10dvh,120px); min-height: 0; max-height: 120px; }
+  .app-shell .owner-records-page .rooms-page .owner-room-body { padding: .65rem; }
   .owner-records-page .rooms-page .owner-room-card h4 { margin: .25rem 0; font-size: .9rem; line-height: 1.4; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .owner-records-page .rooms-page .room-description { min-height: 0; -webkit-line-clamp: 2; font-size: .72rem; line-height: 1.45; }
   .owner-records-page .rooms-page .room-stat-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .4rem; margin: .4rem 0; }
@@ -224,7 +223,6 @@ body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover
   .app-shell .owner-records-page .owner-room-list-view .owner-room-image { width: 64px; }
   .app-shell .owner-records-page .owner-room-list-view .owner-room-body { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; padding: .6rem; }
   .app-shell .owner-records-page .owner-room-list-view .owner-room-card h4 { font-size: .82rem; }
-  .app-shell .owner-records-page .owner-room-list-view .room-description { display: -webkit-box; -webkit-line-clamp: 2; }
   .app-shell .owner-records-page .owner-room-list-view .room-stat-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; margin: .15rem 0; }
   .app-shell .owner-records-page .owner-room-list-view .room-card-actions > button { min-height: 40px; }
   .owner-records-page .owner-room-list-view .room-status { font-size: .53rem; right: .1rem; padding-inline: .2rem; }

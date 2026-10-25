@@ -139,3 +139,45 @@ test('guests and unauthenticated callers cannot list private visit requests', as
   assert.equal((await list('guest')).status, 403);
   assert.equal(queries.length, 0);
 });
+
+async function tenantAction(role, action, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (role) headers.Authorization = `Bearer ${jwt.sign({ sub: 7, role }, process.env.JWT_SECRET)}`;
+  return fetch(url.replace('/status', `/mine/${action}`), { method: action === 'cancel' ? 'POST' : 'DELETE', headers, body: JSON.stringify(body) });
+}
+for (const action of ['cancel', 'bulk']) {
+  test(`tenant ${action} requires authentication and rejects other roles`, async () => {
+    queries = [];
+    for (const role of [null, 'guest', 'owner', 'admin']) assert.equal((await tenantAction(role, action, { ids: [12], confirmAction: true })).status, role ? 403 : 401);
+    assert.equal(queries.length, 0);
+  });
+  test(`tenant ${action} requires explicit confirmation and a bounded valid selection`, async () => {
+    queries = [];
+    for (const body of [{ ids: [12] }, { ids: [12], confirmAction: 'true' }, ...[undefined, [], ['12'], [0], [-1], [1.5], [Number.MAX_SAFE_INTEGER + 1], Array(101).fill(12)].map(ids => ({ ids, confirmAction: true }))]) {
+      assert.equal((await tenantAction('tenant', action, body)).status, 400);
+    }
+    assert.equal(queries.length, 0);
+  });
+  test(`tenant ${action} returns a conflict for inaccessible or ineligible requests`, async () => {
+    rows = []; queries = [];
+    assert.equal((await tenantAction('tenant', action, { ids: [99], confirmAction: true })).status, 409);
+    assert.equal(queries.length, 1);
+  });
+}
+test('tenant cancellation atomically updates only their pending records and keeps history', async () => {
+  rows = [{ id: '12', tenant_id: 7, status: 'cancelled' }]; queries = [];
+  const response = await tenantAction('tenant', 'cancel', { ids: [12, 13, 12], confirmAction: true });
+  assert.equal(response.status, 200); assert.deepEqual(await response.json(), rows);
+  assert.deepEqual(queries[0].values, [7, [12, 13]]);
+  assert.match(queries[0].sql, /UPDATE visit_requests SET status='cancelled'/);
+  assert.match(queries[0].sql, /tenant_id=\$1 AND id=ANY\(\$2::bigint\[\]\) AND status='pending'/);
+  assert.doesNotMatch(queries[0].sql, /DELETE/);
+});
+test('tenant deletion atomically restricts the selected IDs to their declined/cancelled records', async () => {
+  rows = [{ id: '12' }]; queries = [];
+  const response = await tenantAction('tenant', 'bulk', { ids: [12, 13], confirmAction: true });
+  assert.equal(response.status, 200); assert.deepEqual(await response.json(), rows);
+  assert.deepEqual(queries[0].values, [7, [12, 13]]);
+  assert.match(queries[0].sql, /DELETE FROM visit_requests WHERE tenant_id=\$1 AND id=ANY\(\$2::bigint\[\]\)/);
+  assert.match(queries[0].sql, /status IN \('declined','cancelled'\)/);
+});

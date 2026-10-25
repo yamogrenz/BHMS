@@ -16,6 +16,7 @@
 .visit-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin-bottom: .65rem; font-size: .75rem; }
 .visit-bulk-actions > span { color: #657981; font-size: .75rem; }
 .delete-visit-confirmation .visit-delete-error { padding: .65rem; border-radius: 7px; background: #fff0ed; color: #a03e36; }
+.cancel-visit-confirmation .visit-delete-error { padding:.65rem; border-radius:7px; background:#fff0ed; color:#a03e36; }
 .visit-requests-card .visit-requests-table { border: 1px solid #d8e1e5; border-radius: 9px; }
 .visit-requests-table table { width: 100%; min-width: 860px; border-collapse: collapse; }
 .visit-requests-card .visit-requests-table th { padding: .7rem .8rem; background: #f2f6f8; color: #24323a; font-size: .8rem; text-transform: none; letter-spacing: 0; font-weight: 700; }
@@ -68,6 +69,17 @@
 .visit-requests-card .visit-requests-table thead th { position: sticky; top: 0; z-index: 2; background: #f2f6f8; }
 /* Fit the owner's desktop table to its card instead of enforcing an 860px canvas. */
 @media (min-width:701px) {
+  .app-shell .tenant-visits-table table { min-width:0; table-layout:fixed; }
+  .tenant-visits-table :is(th,td) { padding:.65rem .45rem!important; overflow-wrap:anywhere; }
+  .tenant-visits-table .visit-date { white-space:normal; }
+  .tenant-visits-table th:nth-child(1) { width:5%; }
+  .tenant-visits-table th:nth-child(2) { width:21%; }
+  .tenant-visits-table th:nth-child(3) { width:14%; }
+  .tenant-visits-table th:nth-child(4) { width:20%; }
+  .tenant-visits-table th:nth-child(5) { width:14%; }
+  .tenant-visits-table th:nth-child(6) { width:12%; }
+  .tenant-visits-table th:nth-child(7) { width:14%; }
+  .tenant-visits-table .tenant-visit-view { min-width:0; max-width:100%; white-space:normal; }
   .app-shell .owner-visits-card .visit-requests-table table { min-width:0; width:100%; table-layout:fixed; }
   .owner-visits-card .visit-requests-table :is(th,td) { padding:.65rem .5rem; overflow-wrap:anywhere; font-size:.76rem; }
   .owner-visits-card .visit-requests-table th:nth-child(1) { width:5%; }
@@ -106,5 +118,4 @@
 @media (max-height: 550px) {
   .visits-page .visit-requests-card > .card-heading { display: none; }
   .app-shell .visits-page .visit-filter-bar { margin: 0 0 .5rem; }
-  .visits-page .visit-bulk-actions { margin-bottom: .4rem; }
 }

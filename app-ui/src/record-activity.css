@@ -1,0 +1,5 @@
+/* Unread incoming activity is independent of status and bulk selection. */
+.app-shell .record-unread > td { background: #f0f6ff; }
+.app-shell .record-unread > td:first-child { box-shadow: inset 3px 0 #2b78cd; }
+.app-shell article.record-unread { border-color: #accbf0; box-shadow: inset 3px 0 #2b78cd; background: #f0f6ff; }
+.record-unread :is(.booking-tenant-details,.visit-tenant-link,.tenant-name,.payment-tenant-name,.booking-mobile-info > div:first-child > strong,.visit-mobile-title,.lease-card-tenant > strong)::after { content: '● New'; display: inline-block; margin-left: .4rem; padding: .15rem .35rem; border-radius: 5px; background: #e0edff; color: #236bbb; font: 700 10px/1.3 system-ui,sans-serif; vertical-align: middle; white-space: nowrap; }

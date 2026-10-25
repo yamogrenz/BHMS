@@ -19,7 +19,7 @@
       <colgroup><col class="tenant-col" /><col class="room-col" /><col class="dates-col" /><col class="rate-col" /><col class="due-col" /><col class="payment-col" /><col class="status-col" /><col class="action-col" /></colgroup>
       <thead><tr><th>Tenant</th><th>Room / property</th><th>Start / end</th><th class="lease-amount">Monthly rate</th><th class="lease-due">Payment due</th><th>Payment status</th><th>Lease status</th><th>Actions</th></tr></thead>
       <tbody>@for (lease of filtered(); track lease.id) {
-        <tr class="lease-record" tabindex="0" [attr.aria-label]="'View lease ' + lease.id + ' for ' + (lease.tenant_name || 'Tenant')" (click)="select(lease, $event)" (keydown)="onRecordKey(lease, $event)">
+        <tr class="lease-record" recordActivity="lease" [recordId]="lease.id" tabindex="0" [attr.aria-label]="'View lease ' + lease.id + ' for ' + (lease.tenant_name || 'Tenant')" (click)="select(lease, $event)" (keydown)="onRecordKey(lease, $event)">
           <td><strong class="tenant-name">{{ lease.tenant_name || 'Tenant' }}</strong><small>{{ lease.tenant_email }}</small></td>
           <td><strong>{{ roomName(lease) }}</strong><small>{{ lease.boarding_house_name }}</small></td>
           <td>{{ lease.start_date | date:'mediumDate' }}<small>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</small></td>
@@ -33,7 +33,7 @@
     </table>
     <div class="owner-lease-mobile-cards">
       @for (lease of filtered(); track lease.id) {
-        <article class="lease-mobile-card lease-record" tabindex="0" [attr.aria-label]="'View lease ' + lease.id + ' for ' + (lease.tenant_name || 'Tenant')" (click)="select(lease, $event)" (keydown)="onRecordKey(lease, $event)">
+        <article class="lease-mobile-card lease-record" recordActivity="lease" [recordId]="lease.id" tabindex="0" [attr.aria-label]="'View lease ' + lease.id + ' for ' + (lease.tenant_name || 'Tenant')" (click)="select(lease, $event)" (keydown)="onRecordKey(lease, $event)">
           <header><div><strong>{{ roomName(lease) }}</strong><small>{{ lease.boarding_house_name }}</small></div><span class="lease-pill" [attr.data-state]="lease.status">{{ lease.status.replaceAll('_',' ') | titlecase }}</span></header>
           <div class="lease-card-tenant"><strong>{{ lease.tenant_name || 'Tenant' }}</strong><small>{{ lease.tenant_email }}</small></div>
           <dl class="lease-card-facts">
