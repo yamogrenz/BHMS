@@ -38,6 +38,8 @@ const tenantBrowseOnly = process.argv.includes('--tenant-browse-only');
 const propertyCreateOnly = process.argv.includes('--property-create-only');
 const sidebarCleanupOnly = process.argv.includes('--sidebar-cleanup-only');
 const adminNotificationsOnly = process.argv.includes('--admin-notifications-only');
+const ownerPhotosOnly = process.argv.includes('--owner-photos-only');
+const paymentEditorsOnly = process.argv.includes('--payment-editors-only');
 let browseWaitlistIds=[];
 const tenantBookingDeletionsOnly = process.argv.includes('--tenant-booking-deletions-only');
 let tenantDeletionRows=[],tenantDeletionWrites=[],tenantDeletionCancels=[];
@@ -216,6 +218,8 @@ function responseRecords(url,request = {}) {
     const id = Number(endpoint.split('/').at(-1)); mockInactiveUserIds.add(id); userAccountWrites.push({ id,body:JSON.parse(request.postData) });
     return { ...accounts.find(account => account.id === id),is_active:false };
   }
+  if(ownerPhotosOnly && endpoint.includes('/boarding-houses'))return [{...property,description:'A comfortable boarding house with shared amenities and reliable services. '.repeat(5),rules:'No smoking.\nQuiet hours after 10 PM.\n'+'Please respect shared spaces and register visitors.\n'.repeat(18),permit_images:[tenantPreviewUrl,tenantPreviewUrl+'?property=2']}];
+  if(ownerPhotosOnly && /\/rooms(?:\/mine)?$/.test(endpoint))return rooms.map(room=>({...room,image_urls:[tenantPreviewUrl,tenantPreviewUrl+'?room=2',tenantPreviewUrl+'?room=3']}));
   if (endpoint.endsWith('/messages/conversations')) return request.method === 'POST' ? {id:1} : [{ id: 1, contact_id: 2, contact_name: currentRole === 'owner' ? 'Maria Santos' : owner.full_name, contact_role: currentRole === 'owner' ? 'tenant' : 'owner', last_message: 'Hello! Can I arrange a visit?', unread_count: bookingRecordActionsOnly||sidebarNotificationsOnly?3:0, updated_at: '2026-10-02T08:00:00Z', recipient_last_read_id: 1 }];
   if (endpoint.endsWith('/messages/conversations/1/messages')) return [{ id: 1, sender_id: 2, body: 'Hello! Can I arrange a visit?', created_at: '2026-10-02T08:00:00Z', client_message_id: 'layout-message' }];
   if (endpoint.includes('/messages/')) return [];
@@ -238,7 +242,7 @@ function responseRecords(url,request = {}) {
   if (endpoint.includes('/visits')) return visitDetailsOnly && visitDetailsLong ? visits.map((visit,index)=>index ? visit : {...visit,tenant_name:'Maria Santos With A Longer Registered Full Name',tenant_email:'maria.santos.with.a.long.email.address.for.visit.requests@example.com',boarding_house_name:property.name+' With A Longer Property Name',room_number:'North Wing Premium Room 101',message:'Please share the full viewing information and the included amenities.\n'.repeat(40)+'Full message ends here.'}) : visits;
   if (endpoint.endsWith('/payments/reminders')) return [rentReminder];
   if (endpoint.endsWith('/payments/options')) return [{ booking_id: 1, booking_reference: bookings[0].booking_reference, room_number: '101', boarding_house_name: property.name, monthly_rate: 1500, start_month: '2026-10', gcash_account_name: owner.full_name, gcash_number: '09171234567', gateway_ready: gatewayMode, gateway_test_mode: gatewayMode }, { booking_id: 99, booking_reference: 'BK-reminder-layout', room_number: '109', boarding_house_name: property.name, monthly_rate: 1800, start_month: '2026-10', gateway_ready: true, gateway_test_mode: true }];
-  if (endpoint.endsWith('/payments/settings')) return [{ id: 1, name: property.name, gcash_account_name: owner.full_name, gcash_number: '09171234567' }];
+  if (endpoint.endsWith('/payments/settings')) return [{ id: 1, name: property.name, gcash_account_name: owner.full_name, gcash_number: '09171234567' }, ...(paymentEditorsOnly ? [{id:2,name:'Second property',gcash_account_name:'Second account',gcash_number:'09181234567'}] : [])];
   if (endpoint.endsWith('/payments/merchant-connection')) return { ownerId:1,connected:true,saved:true,source:'owner',mode:'test',verifiedAt:'2026-10-13T12:00:00Z',webhookUrl:'https://test.example/api/payments/webhooks/paymongo/1',canConfigure:true,liveAllowed:false };
   if (/\/payments\/\d+$/.test(endpoint)) return { ...payments[0], proof_image: property.permit_images[0] };
   if (endpoint.includes('/payments')) return ownerRecords('payments', payments);
@@ -371,7 +375,7 @@ async function main() {
       const layout = await evaluate(`(() => {
         const main = document.querySelector('.main-content');
         const shell = document.querySelector('.app-shell');
-        const dialogs = [...document.querySelectorAll('.details-modal,.booking-card,.rules-modal,.public-room-modal,.filter-panel[role="dialog"],.user-action-menu,.admin-property-menu,.toolbar-panel,.lease-editor')];
+        const dialogs = [...document.querySelectorAll('.details-modal,.booking-card,.rules-modal,.public-room-modal,.filter-panel[role="dialog"],.user-action-menu,.admin-property-menu,.toolbar-panel,.lease-editor,.editor-confirmation[open]')];
         return { width: innerWidth, height: innerHeight, documentWidth: document.documentElement.scrollWidth, documentHeight: document.documentElement.scrollHeight,
           mainWidth: main?.clientWidth, mainHeight:main?.clientHeight, mainScrollHeight:main?.scrollHeight, mainOverflow:getComputedStyle(main || document.body).overflow, mainScrollWidth: main?.scrollWidth, shellHeight: shell?.getBoundingClientRect().height,
           outer:[document.body,document.querySelector('app-root'),document.querySelector('app-dashboard-page'),document.querySelector('app-dashboard'),shell,main].filter(Boolean).map(el => ({name:el.tagName,top:el.getBoundingClientRect().top,height:el.getBoundingClientRect().height,scroll:el.scrollHeight,overflow:getComputedStyle(el).overflow})),
@@ -464,6 +468,8 @@ async function main() {
     if(propertyCreateOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[760,700],[600,700],[390,844],[320,568],[844,390]]);
     if(sidebarCleanupOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1024,600],[390,844],[320,568]]);
     if(adminNotificationsOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[390,844],[320,568],[844,390]]);
+    if(ownerPhotosOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[390,844],[320,568],[844,390]]);
+    if(paymentEditorsOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[390,844],[320,568],[844,390]]);
     if(messagesOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1024,768],[390,844],[320,568]]);
     if(tenantVisitActionsOnly && !process.argv.includes('--phone-landscape-only'))screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[701,650],[700,650],[390,844],[320,568],[844,390]]);
     if(tenantLeasesOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[701,650],[700,650],[390,844],[320,568],[844,390]]);
@@ -475,6 +481,99 @@ async function main() {
       overviewMode = 'normal';
       await evaluate(`localStorage.removeItem('bhms:admin:1:users-seen-ids')`);
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 850 });
+      if(ownerPhotosOnly){
+        currentRole='owner';currentTab='properties';
+        await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(owner))});`);
+        await send('Page.navigate',{url:origin+'/dashboard?tab=properties'});await ready('.property-row');
+        const photoCheck=async(selector,parent,label)=>{
+          await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'});document.querySelector(${JSON.stringify(selector)}).click()`);await ready('.room-photo-viewer[open]');
+          const original=await evaluate(`document.querySelector('.photo-viewer-stage img').src`);
+          assert(await evaluate(`(()=>{const d=document.querySelector('.room-photo-viewer'),r=d.getBoundingClientRect();return d.matches(':modal')&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&document.activeElement.classList.contains('photo-viewer-close')})()`),'Photo viewer should fit above all parent content');
+          await check(`${label} large viewer ${width}x${height}`);checks++;
+          if([1920,390,320,844].includes(width))await screenshot(`${label}-viewer-${width}`);
+          await evaluate(`document.querySelector('.room-photo-viewer .photo-next').click()`);await wait(80);
+          assert.notEqual(await evaluate(`document.querySelector('.photo-viewer-stage img').src`),original);
+          await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(100);
+          assert(await evaluate(`!document.querySelector('.room-photo-viewer')&&!!document.querySelector(${JSON.stringify(parent)})&&document.activeElement===document.querySelector(${JSON.stringify(selector)})`),'Escape must preserve the parent and return focus to the selected photo');
+        };
+        await evaluate(`document.querySelector('.property-icon img').click()`);await ready('.owner-property-details');
+        assert(await evaluate(`!document.querySelector('.room-photo-viewer')`),'Clicking a property record photo must open details first, not the enlarged viewer');
+        await check(`Compact property details ${width}x${height}`);checks++;await screenshot(`owner-property-details-${width}`);
+        await evaluate(`document.querySelector('.property-gallery .next').click()`);await wait(60);
+        assert(await evaluate(`document.querySelector('.property-gallery img').src.includes('property=2')`));
+        await photoCheck('.owner-property-details .owner-photo-open','.owner-property-details','owner-property-details');
+        await evaluate(`document.querySelector('.owner-property-actions .mini').click()`);await ready('.property-edit-card');
+        assert(await evaluate(`document.querySelector('.property-edit-card button[type="submit"]').disabled`),'Unchanged property must not be saveable');
+        await evaluate(`document.querySelector('[aria-label="Close property editor"]').click()`);await wait(60);
+        assert(await evaluate(`!document.querySelector('.property-edit-card,.editor-confirmation')`),'An unchanged property closes without a discard prompt');
+        await evaluate(`document.querySelector('.property-row').click()`);await ready('.owner-property-details');
+        await evaluate(`document.querySelector('.owner-property-actions .mini').click()`);await ready('.property-edit-card');
+        await evaluate(`const field=document.querySelector('[name="editPropertyName"]');field.value='Unsaved property name';field.dispatchEvent(new Event('input',{bubbles:true}))`);await wait(100);
+        const scrollInfo=await evaluate(`(()=>{const b=document.querySelector('.property-editor-body'),r=b.getBoundingClientRect();b.scrollTop=0;return{x:r.left+6,y:r.bottom-16,distance:Math.max(20,Math.min(260,r.height-32)),footer:document.querySelector('.property-editor-footer').getBoundingClientRect().top,header:document.querySelector('.property-editor-heading').getBoundingClientRect().top,overflow:b.scrollHeight-b.clientHeight}})()`);
+        assert(scrollInfo.overflow>0,'The complete property fields and photos should overflow the dedicated scroll body');
+        await send('Emulation.setTouchEmulationEnabled',{enabled:width<=850,maxTouchPoints:1});
+        for(let swipe=0;swipe<24;swipe++){
+          const state=await evaluate(`(()=>{const b=document.querySelector('.property-editor-body');return{top:b.scrollTop,bottom:b.scrollTop+b.clientHeight>=b.scrollHeight-2}})()`);
+          if(state.bottom)break;
+          if(width<=850){
+            await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:scrollInfo.x,y:scrollInfo.y,id:1}]});
+            for(let step=1;step<=8;step++){await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:scrollInfo.x,y:scrollInfo.y-scrollInfo.distance*step/8,id:1}]});await wait(25);}
+            await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+          }
+          else await send('Input.dispatchMouseEvent',{type:'mouseWheel',x:scrollInfo.x,y:scrollInfo.y,deltaX:0,deltaY:450});
+          await wait(100);
+          const actualScroll=await evaluate(`(()=>{const b=document.querySelector('.property-editor-body');return{top:b.scrollTop,height:b.clientHeight,scrollHeight:b.scrollHeight,hit:document.elementFromPoint(${scrollInfo.x},${scrollInfo.y})?.className,overflow:getComputedStyle(b).overflowY,touch:getComputedStyle(b).touchAction}})()`);
+          assert(actualScroll.top>state.top,'A real '+(width<=850?'touch swipe':'mouse wheel')+' must scroll the property editor, not just programmatic scrollIntoView: '+JSON.stringify({width,swipe,before:state,...actualScroll,scrollInfo}));
+        }
+        const scrolled=await evaluate(`(()=>{const b=document.querySelector('.property-editor-body'),r=b.getBoundingClientRect(),p=b.querySelector(innerWidth<=700?'.property-photo-add':'[name="editPropertyRules"]').getBoundingClientRect(),f=document.querySelector('.property-editor-footer').getBoundingClientRect(),h=document.querySelector('.property-editor-heading').getBoundingClientRect();return{top:b.scrollTop,bottom:b.scrollTop+b.clientHeight>=b.scrollHeight-2,lastBottom:p.bottom,bodyBottom:r.bottom,bodyTop:r.top,footer:f.top,header:h.top,outerScroll:document.querySelector('.property-edit-card').scrollTop}})()`);
+        assert(scrolled.top>0&&scrolled.bottom&&scrolled.lastBottom<=scrolled.bodyBottom+1&&scrolled.lastBottom>scrolled.bodyTop&&Math.abs(scrolled.footer-scrollInfo.footer)<1&&Math.abs(scrolled.header-scrollInfo.header)<1&&scrolled.outerScroll===0,'The last fields/photo controls must be reachable without moving the fixed editor header or footer: '+JSON.stringify(scrolled));
+        await check(`Property editor native scrolling ${width}x${height}`);checks++;await screenshot(`owner-property-editor-scrolled-${width}`);
+        await evaluate(`document.querySelector('.property-editor-body').scrollTop=0`);await wait(60);
+        await check(`Compact property editor ${width}x${height}`);checks++;await screenshot(`owner-property-editor-${width}`);
+        await photoCheck('.property-edit-photo-grid .editor-photo-open','.property-edit-card','owner-property-editor');
+        assert.equal(await evaluate(`document.querySelector('[name="editPropertyName"]').value`),'Unsaved property name');
+        assert(await evaluate(`!document.querySelector('.property-edit-card button[type="submit"]').disabled`),'Editing a property enables Save');
+        await evaluate(`document.querySelector('.property-edit-card button[type="submit"]').click()`);await ready('.editor-confirmation[open]');
+        await check(`Property editor save confirmation ${width}x${height}`);checks++;
+        assert(await evaluate(`document.querySelector('.editor-confirmation').matches(':modal')&&document.querySelector('.editor-decision-summary').textContent.includes('Property name')&&document.activeElement.classList.contains('editor-keep-editing')`),'Save confirmation must be prominent, list changes and focus Keep editing');
+        if([1920,390,320,844].includes(width))await screenshot(`property-save-confirmation-${width}`);
+        await evaluate(`document.querySelector('.editor-keep-editing').click()`);await wait(60);
+        await evaluate(`document.querySelector('[aria-label="Close property editor"]').click()`);await wait(60);
+        await ready('.editor-confirmation.is-discard[open]');
+        await check(`Property editor discard confirmation ${width}x${height}`);checks++;
+        if([1920,390,320,844].includes(width))await screenshot(`property-discard-confirmation-${width}`);
+        await evaluate(`document.querySelector('.editor-keep-editing').click()`);await wait(60);
+        assert.equal(await evaluate(`document.querySelector('[name="editPropertyName"]').value`),'Unsaved property name','Keep editing preserves the draft');
+        await evaluate(`document.querySelector('[aria-label="Close property editor"]').click()`);await ready('.editor-confirmation[open]');
+        await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(60);
+        assert(await evaluate(`!document.querySelector('.property-edit-card,.editor-confirmation')`),'Explicit discard closes the property draft');
+        currentTab='rooms';await send('Page.navigate',{url:origin+'/dashboard?tab=rooms'});await ready('.owner-room-card');
+        await evaluate(`document.querySelector('.owner-room-card .owner-room-image img').click()`);await ready('.owner-room-details');
+        assert(await evaluate(`!document.querySelector('.room-photo-viewer')`),'Clicking a room record photo must open details first, not the enlarged viewer');
+        await photoCheck('.owner-room-details .owner-photo-open','.owner-room-details','owner-room-details');
+        await evaluate(`document.querySelector('.room-detail-actions .room-edit').click()`);await ready('.room-editor');
+        assert(await evaluate(`document.querySelector('.room-editor button[type="submit"]').disabled`),'Unchanged room must not be saveable');
+        const initialRoomNumber=await evaluate(`document.querySelector('[name="editRoomNumber"]').value`);
+        await evaluate(`const field=document.querySelector('[name="editRoomNumber"]');field.value='Unsaved room';field.dispatchEvent(new Event('input',{bubbles:true}))`);await wait(80);
+        assert(await evaluate(`!document.querySelector('.room-editor button[type="submit"]').disabled`),'A changed room enables Save');
+        await evaluate(`(()=>{const field=document.querySelector('[name="editRoomNumber"]');field.value=${JSON.stringify(initialRoomNumber)};field.dispatchEvent(new Event('input',{bubbles:true}))})()`);await wait(60);
+        assert(await evaluate(`document.querySelector('.room-editor button[type="submit"]').disabled`),'Reverting a room disables Save again');
+        await evaluate(`(()=>{const field=document.querySelector('[name="editRoomNumber"]');field.value='Unsaved room';field.dispatchEvent(new Event('input',{bubbles:true}))})()`);await wait(60);
+        assert(await evaluate(`(()=>{const g=document.querySelector('.editable-photo-grid'),cards=[...g.querySelectorAll('figure')],first=cards[0].getBoundingClientRect(),second=cards[1].getBoundingClientRect(),third=cards[2].getBoundingClientRect();return cards.length===3&&first.left<second.left&&Math.abs(first.top-second.top)<1&&third.top>first.top&&g.scrollHeight<=g.clientHeight+1&&cards.every(card=>{const p=card.querySelector('.editor-photo-open').getBoundingClientRect(),b=card.querySelector('.remove-photo').getBoundingClientRect();return Math.abs(p.height-110)<1&&b.top>=p.bottom-1&&b.width>=p.width-1&&b.height>=38&&card.querySelector('.owner-photo-hint').textContent.includes('View larger')&&card.querySelector('.remove-photo').textContent.trim()==='Remove'})})()`),'Room uploads must match property photos: two columns, full 110px image previews, View larger hints and separate full-width Remove controls');
+        await photoCheck('.editable-photo-grid .editor-photo-open','.room-editor','owner-room-editor');
+        assert.equal(await evaluate(`document.querySelector('[name="editRoomNumber"]').value`),'Unsaved room');
+        await check(`Compact room editor ${width}x${height}`);checks++;await screenshot(`owner-room-editor-${width}`);
+        await evaluate(`document.querySelector('.room-editor button[type="submit"]').click()`);await ready('.editor-confirmation[open]');
+        await check(`Room editor save confirmation ${width}x${height}`);checks++;
+        if([1920,390,320,844].includes(width))await screenshot(`room-save-confirmation-${width}`);
+        await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(80);
+        assert.equal(await evaluate(`document.querySelector('[name="editRoomNumber"]').value`),'Unsaved room');
+        await evaluate(`document.querySelector('.room-editor .modal-close').click()`);await ready('.editor-confirmation.is-discard[open]');
+        await check(`Room editor discard confirmation ${width}x${height}`);checks++;
+        await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(60);
+        assert(await evaluate(`!document.querySelector('.room-editor,.editor-confirmation')`));
+        console.log(`Passed owner property/room thumbnails, compact details, editor photo viewers and draft preservation: ${width}x${height}`);continue;
+      }
       if(adminNotificationsOnly){
         currentRole='admin';currentTab='properties';
         await evaluate(`localStorage.removeItem('bhms:admin:1:activity-v1');localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({...owner,role:'admin'}))});`);
@@ -802,6 +901,7 @@ async function main() {
         if([1920,701,390,320].includes(width))await screenshot(`tenant-visit-details-${width}`);
         assert(await evaluate(`(()=>{const a=document.querySelector('.tenant-visit-details .visit-edit-action'),b=document.querySelector('.tenant-visit-details .visit-cancel-action');return a.nextElementSibling===b&&Math.abs(a.getBoundingClientRect().top-b.getBoundingClientRect().top)<2;})()`),'Edit must be beside Cancel for pending requests');
         await evaluate(`document.querySelector('.visit-edit-action').click()`);await ready('.visit-editor input[name="visitDate"]');
+        assert(await evaluate(`document.querySelector('.editor-save').disabled`),'Unchanged visit requests must not be saveable');
         await check(`tenant visit editor ${width}x${height}`);checks++;
         assert(await evaluate(`(()=>{const dialog=document.querySelector('.visit-editor'),r=dialog.getBoundingClientRect(),f=dialog.querySelector('footer').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&f.bottom<=innerHeight&&dialog.scrollWidth<=dialog.clientWidth+1&&document.querySelector('.visit-details-overlay').hasAttribute('inert');})()`),'Edit form and fixed footer must fit the viewport');
         if([1920,390,320,844].includes(width))await screenshot(`tenant-visit-editor-${width}`);
@@ -809,7 +909,15 @@ async function main() {
         assert(await evaluate(`!document.querySelector('.visit-editor')&&!!document.querySelector('.tenant-visit-details')`),'Escape must close only the editor and discard unsaved changes');assert.equal(tenantVisitEdits.length,0);
         await evaluate(`document.querySelector('.visit-edit-action').click()`);await ready('.visit-editor input[name="visitDate"]');
         await evaluate(`(()=>{for(const [name,value] of [['visitDate','2026-11-02'],['visitTime','10:30'],['visitMessage','Updated viewing request.']]){const input=document.querySelector('[name="'+name+'"]');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}})()`);await wait(80);
-        await evaluate(`document.querySelector('.editor-save').click()`);await wait(200);await ready('.tenant-visit-details .visit-edit-action');
+        await evaluate(`document.querySelector('.editor-close').click()`);await ready('.editor-confirmation.is-discard[open]');
+        await check(`visit draft discard ${width}x${height}`);checks++;
+        await evaluate(`document.querySelector('.editor-keep-editing').click()`);await wait(60);
+        assert.equal(await evaluate(`document.querySelector('[name="visitMessage"]').value`),'Updated viewing request.');
+        await evaluate(`document.querySelector('.editor-save').click()`);await ready('.editor-confirmation[open]');
+        await check(`visit save confirmation ${width}x${height}`);checks++;
+        assert.equal(tenantVisitEdits.length,0,'Opening confirmation must not save a visit');
+        if([1920,390,320,844].includes(width))await screenshot(`visit-save-confirmation-${width}`);
+        await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(200);await ready('.tenant-visit-details .visit-edit-action');
         assert.equal(tenantVisitEdits.length,1);assert(await evaluate(`!document.querySelector('.visit-editor')&&document.querySelector('.tenant-visit-details').textContent.includes('Updated viewing request.')`),'Saving must refresh the full details without changing its pending status');
         await evaluate(`document.querySelector('.tenant-visit-details .visit-cancel-action').click()`);await ready('.cancel-visit-confirmation');
         assert(await evaluate(`(()=>{const button=document.querySelector('.visit-cancel-keep'),r=button.getBoundingClientRect();return document.querySelector('.visit-details-overlay').hasAttribute('inert')&&!!document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.cancel-visit-confirmation');})()`),'The confirmation must appear above the inactive full details card');
@@ -982,13 +1090,15 @@ async function main() {
         if([1440,390,320].includes(width))await screenshot(`room-editor-refined-${width}`);
         await evaluate(`document.querySelector('.room-editor .remove-photo').click()`);
         assert.equal(await evaluate(`document.querySelectorAll('.room-editor .editable-photo-grid figure').length`),1);
-        await evaluate(`document.querySelector('.room-editor form').requestSubmit()`);await ready('.room-editor .save-confirmation-card');
-        await dialogFits('.room-editor','.room-editor-body','.room-editor-footer',`room save confirmation ${width}x${height}`);
+        await evaluate(`document.querySelector('.room-editor form').requestSubmit()`);await ready('.editor-confirmation[open]');
+        await check(`room save confirmation ${width}x${height}`);
         assert.equal(roomEditorWrites.length,0,'Reviewing changes must not write or delete photos');
         await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(80);
-        assert(await evaluate(`!!document.querySelector('.room-editor')&&!document.querySelector('.room-editor .save-confirmation-card')&&document.querySelectorAll('.room-editor .editable-photo-grid figure').length===1`),'Escape from confirmation must preserve local edits');
+        assert(await evaluate(`!!document.querySelector('.room-editor')&&!document.querySelector('.editor-confirmation')&&document.querySelectorAll('.room-editor .editable-photo-grid figure').length===1`),'Escape from confirmation must preserve local edits');
         await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(80);
-        assert(await evaluate(`!document.querySelector('.room-editor')&&!document.querySelector('.app-shell').inert`),'Escape must close the editor');
+        await ready('.editor-confirmation.is-discard[open]');
+        await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(80);
+        assert(await evaluate(`!document.querySelector('.room-editor')&&!document.querySelector('.app-shell').inert`),'Explicit discard must close the editor');
         await evaluate(`document.querySelector('.owner-room-card').click()`);await ready('.owner-room-details');
         assert(await evaluate(`document.querySelector('.gallery-counter').textContent.includes('1 / 2')`),'Cancel must preserve both original photos');
         await evaluate(`document.querySelector('.owner-room-details > .modal-close').click()`);await wait(60);
@@ -1395,10 +1505,16 @@ async function main() {
         await checkLeaseFeedback('.lease-edit-trigger','rgb(213, 229, 221)');
         await checkLeaseFeedback('.lease-payments-trigger','rgb(186, 221, 201)');
         await evaluate(`document.querySelector('.lease-edit-trigger').click()`); await ready('.lease-editor-modal [name="leaseMonthlyRate"]');
+        assert(await evaluate(`document.querySelector('.lease-edit-review').disabled`),'Unchanged lease review must be disabled');
         await check(`edit lease ${width}x${height}`); checks++;
         assert(await evaluate(`innerWidth>700||[...document.querySelectorAll('.lease-editor-modal button')].every(button=>button.getBoundingClientRect().height>=44)`),'Mobile edit actions must remain comfortably tappable');
         assert(await evaluate(`(() => {const modal=document.querySelector('.lease-editor-modal'),body=modal.querySelector('.lease-edit-body'),footer=modal.querySelector('footer').getBoundingClientRect();return document.querySelector('.lease-details-modal').inert&&modal.scrollHeight<=modal.clientHeight+1&&body.clientHeight>0&&footer.bottom<=innerHeight&&document.activeElement.name==='leaseMonthlyRate';})()`),'Lease edit fields must scroll internally and keep actions in view with inert background details');
         await evaluate(`(() => {const field=document.querySelector('[name="leaseMonthlyRate"]');field.value='1800';field.dispatchEvent(new Event('input',{bubbles:true}));})()`); await wait(50);
+        await evaluate(`document.querySelector('.lease-edit-close').click()`);await ready('.editor-confirmation.is-discard[open]');
+        await check(`lease draft discard ${width}x${height}`);checks++;
+        if([1440,390,320,844].includes(width))await screenshot(`lease-discard-confirmation-${width}`);
+        await evaluate(`document.querySelector('.editor-keep-editing').click()`);await wait(60);
+        assert.equal(await evaluate(`document.querySelector('[name="leaseMonthlyRate"]').value`),'1800');
         if([1440,390,320].includes(width))await screenshot(`owner-edit-lease-${width}`);
         await evaluate(`document.querySelector('.lease-edit-review').click()`); await ready('.lease-edit-save');
         await check(`edit lease confirmation ${width}x${height}`); checks++;
@@ -1591,10 +1707,10 @@ async function main() {
         console.log(`PASS ${width}x${height}: owner, tenant and home capacity cards/details`);
         continue;
       }
-      for (const role of bookingsOnly || inventoryViewsOnly || roomsOnly ? ['owner'] : headersOnly || messagesOnly ? ['owner','tenant'] : usersOnly || adminOnly || propertiesOnly || overviewOnly ? ['admin'] : ['owner', 'tenant', 'admin']) {
+      for (const role of paymentEditorsOnly || bookingsOnly || inventoryViewsOnly || roomsOnly ? ['owner'] : headersOnly || messagesOnly ? ['owner','tenant'] : usersOnly || adminOnly || propertiesOnly || overviewOnly ? ['admin'] : ['owner', 'tenant', 'admin']) {
         currentRole = role;
         await evaluate(`localStorage.setItem('bhms_token', 'layout-test'); localStorage.setItem('bhms_user', ${JSON.stringify(JSON.stringify({ ...owner, role }))});`);
-        for (const tab of messagesOnly ? ['messages'] : bookingsOnly ? ['bookings'] : inventoryViewsOnly ? ['properties','rooms'] : roomsOnly ? ['rooms'] : role === 'owner' ? ['overview', 'rooms', 'properties', 'bookings', 'visits', 'leases', 'payments', 'messages'] : role === 'tenant' ? ['overview', 'bookings', 'visits', 'leases', 'payments', 'messages'] : usersOnly ? ['users'] : propertiesOnly ? ['properties'] : overviewOnly ? ['overview'] : ['overview','users','properties']) {
+        for (const tab of paymentEditorsOnly ? ['payments'] : messagesOnly ? ['messages'] : bookingsOnly ? ['bookings'] : inventoryViewsOnly ? ['properties','rooms'] : roomsOnly ? ['rooms'] : role === 'owner' ? ['overview', 'rooms', 'properties', 'bookings', 'visits', 'leases', 'payments', 'messages'] : role === 'tenant' ? ['overview', 'bookings', 'visits', 'leases', 'payments', 'messages'] : usersOnly ? ['users'] : propertiesOnly ? ['properties'] : overviewOnly ? ['overview'] : ['overview','users','properties']) {
           currentTab = tab;
           ownerRecordsMode = role === 'owner' && ['rooms', 'properties', 'leases', 'payments'].includes(tab) ? 'many' : 'normal';
           await send('Page.navigate', { url: `${origin}/dashboard?tab=${tab}${tab === 'messages' ? '&conversation=1' : ''}` });
@@ -2125,12 +2241,14 @@ async function main() {
             assert.equal(await evaluate(`document.querySelectorAll('.property-edit-photo-grid img').length`), 1, 'Adding a property photo must show its preview');
             if ([1440, 390].includes(width)) await screenshot(`edit-property-${width}`);
             await evaluate(`document.querySelector('.property-editor-footer button[type="submit"]').click()`);
-            await ready('.property-edit-card .save-confirmation-card');
+            await ready('.editor-confirmation[open]');
             await check(`property editor confirmation ${width}x${height}`);
-            assert(await evaluate(`(() => { const card = document.querySelector('.property-edit-card').getBoundingClientRect(); const footer = document.querySelector('.property-editor-footer').getBoundingClientRect(); const button = document.querySelector('.property-edit-card .save-confirmation-card button').getBoundingClientRect(); return button.top >= card.top && button.bottom <= footer.top; })()`), 'Property save confirmation must be brought into view above the sticky footer');
-            await evaluate(`document.querySelector('.property-edit-card .save-confirmation-card .mini').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`);
+            assert(await evaluate(`document.querySelector('.editor-confirmation').matches(':modal')`), 'Property save confirmation must be above the editor');
+            await evaluate(`document.querySelector('.editor-keep-editing').click()`);await wait(60);
+            await evaluate(`document.querySelector('[aria-label="Close property editor"]').click()`);await ready('.editor-confirmation.is-discard[open]');
+            await evaluate(`document.querySelector('.editor-confirm-action').click()`);
             await wait(100);
-            assert(!(await evaluate(`Boolean(document.querySelector('.property-edit-card'))`)), 'Escape should dismiss the unsaved property editor');
+            assert(!(await evaluate(`Boolean(document.querySelector('.property-edit-card'))`)), 'Explicit discard should dismiss the unsaved property editor');
             assert.equal(await evaluate(`document.querySelectorAll('.property-row img').length`), 60, 'Cancelling photo edits must keep the saved gallery');
           }
           if (role === 'owner' && tab === 'properties' && width === 390) {
@@ -2282,7 +2400,8 @@ async function main() {
               await ready('.merchant-secret-key');
               await check(`owner merchant configuration ${width}x${height}`); checks++;
               assert(await evaluate(`document.querySelector('.merchant-secret-key').type === 'password' && document.querySelector('.merchant-webhook code').textContent.includes('/paymongo/1')`), 'Owner setup must use private fields and the correct webhook URL');
-              await evaluate(`(() => { const key = document.querySelector('.merchant-secret-key'); key.value = 'sk_test_layoutOwnerKey'; key.dispatchEvent(new Event('input',{ bubbles:true })); const password = document.querySelector('.merchant-password'); password.value = 'Layout test only'; password.dispatchEvent(new Event('input',{ bubbles:true })); document.querySelector('.merchant-ownership input').click(); document.querySelector('.merchant-connect-trigger').click(); })()`);
+              await evaluate(`(() => { const key = document.querySelector('.merchant-secret-key'); key.value = 'sk_test_layoutOwnerKey'; key.dispatchEvent(new Event('input',{ bubbles:true })); const password = document.querySelector('.merchant-password'); password.value = 'Layout test only'; password.dispatchEvent(new Event('input',{ bubbles:true })); document.querySelector('.merchant-ownership input').click(); })()`);await wait(80);
+              await evaluate(`document.querySelector('.merchant-connect-trigger').click()`);
               await ready('.merchant-connect-final');
               await check(`owner merchant connection confirmation ${width}x${height}`); checks++;
               if ([1440,390].includes(width)) await screenshot(`owner-merchant-connect-${width}`);
@@ -2292,10 +2411,28 @@ async function main() {
               await check(`owner merchant disconnect confirmation ${width}x${height}`); checks++;
               await send('Input.dispatchKeyEvent',{ type:'keyDown',key:'Escape',code:'Escape' }); await wait(80);
               await evaluate(`document.querySelector('.payment-modal-close').click()`);
+              await ready('.editor-confirmation.is-discard[open]');
+              await check(`merchant draft discard ${width}x${height}`);checks++;
+              await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(80);
               await evaluate(`document.querySelector('.gcash-settings-trigger').click()`);
               await ready('.payment-flow-modal .payment-form select');
               await check(`owner GCash settings ${width}x${height}`); checks++;
               assert(await evaluate(`document.querySelector('.payment-flow-modal').textContent.includes('Set up GCash payments')`));
+              assert(await evaluate(`document.querySelector('.receiving-account-save').disabled`),'Unchanged receiving accounts must not be saveable');
+              if(paymentEditorsOnly){
+                await evaluate(`(()=>{const field=document.querySelector('.payment-form input');field.value='Unsaved account';field.dispatchEvent(new Event('input',{bubbles:true}));})()`);await wait(60);
+                assert(await evaluate(`!document.querySelector('.receiving-account-save').disabled`));
+                await evaluate(`document.querySelector('.payment-modal-close').click()`);await ready('.editor-confirmation.is-discard[open]');
+                await check(`GCash account discard ${width}x${height}`);checks++;await screenshot(`gcash-discard-confirmation-${width}`);
+                await evaluate(`document.querySelector('.editor-keep-editing').click()`);await wait(60);
+                assert.equal(await evaluate(`document.querySelector('.payment-form input').value`),'Unsaved account');
+                await evaluate(`(()=>{const field=document.querySelector('.payment-form select');field.value='2';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);await ready('.editor-confirmation.is-discard[open]');
+                await evaluate(`document.querySelector('.editor-keep-editing').click()`);await wait(60);
+                assert.equal(await evaluate(`document.querySelector('.payment-form select').value`),'1','Keeping edits restores the original property selection');
+                await evaluate(`(()=>{const field=document.querySelector('.payment-form select');field.value='2';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);await ready('.editor-confirmation.is-discard[open]');
+                await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(60);
+                assert(await evaluate(`document.querySelector('.payment-form select').value==='2'&&document.querySelector('.payment-form input').value==='Second account'&&document.querySelector('.receiving-account-save').disabled`),'Discard before property switch must load a clean record: '+await evaluate(`JSON.stringify({selection:document.querySelector('.payment-form select').value,name:document.querySelector('.payment-form input').value,disabled:document.querySelector('.receiving-account-save').disabled,decision:!!document.querySelector('.editor-confirmation[open]')})`));
+              }
               await evaluate(`document.querySelector('.payment-modal-close').click()`);
             } else {
               await evaluate(`document.querySelector('.pay-room-fee').click()`);
@@ -2394,6 +2531,7 @@ async function main() {
             ownerRecordsMode = 'empty';
             await send('Page.navigate', { url: `${origin}/dashboard?tab=${tab}` });
             await ready(`${recordSelector} ${tab === 'rooms' ? '.owner-room-empty' : '.empty'}`);
+            if(tab === 'payments')await ready('.payment-tools');
             await check(`empty owner ${tab} ${width}x${height}`);
             checks++;
             const empty = await measureRecords();
@@ -2404,7 +2542,7 @@ async function main() {
           }
         }
       }
-      if (bookingsOnly || inventoryViewsOnly || roomsOnly || headersOnly || usersOnly || adminOnly || propertiesOnly || overviewOnly) { console.log(`PASS ${width}x${height}: ${bookingsOnly ? 'owner Bookings' : inventoryViewsOnly ? 'owner inventory Grid/List views' : roomsOnly ? 'room inventory and creation' : headersOnly ? 'owner and tenant headers' : usersOnly ? 'admin Users' : propertiesOnly ? 'admin Properties' : overviewOnly ? 'admin Overview' : 'all admin tabs'}`); continue; }
+      if (paymentEditorsOnly || bookingsOnly || inventoryViewsOnly || roomsOnly || headersOnly || usersOnly || adminOnly || propertiesOnly || overviewOnly) { console.log(`PASS ${width}x${height}: ${paymentEditorsOnly ? 'payment editor drafts' : bookingsOnly ? 'owner Bookings' : inventoryViewsOnly ? 'owner inventory Grid/List views' : roomsOnly ? 'room inventory and creation' : headersOnly ? 'owner and tenant headers' : usersOnly ? 'admin Users' : propertiesOnly ? 'admin Properties' : overviewOnly ? 'admin Overview' : 'all admin tabs'}`); continue; }
       await evaluate(`localStorage.setItem('bhms_user', ${JSON.stringify(JSON.stringify({ ...owner, role: 'tenant' }))});`);
       await send('Page.navigate', { url: origin + '/browse' });
       await ready('.tenant-browse .room-card');

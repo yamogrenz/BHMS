@@ -1,10 +1,19 @@
-import { DeferBlockState, TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { VisitDetailsComponent } from './visit-details.component';
 
 describe('Compact tenant visit details', () => {
-  beforeEach(async () => { await TestBed.configureTestingModule({ imports: [VisitDetailsComponent], providers: [provideHttpClient(), provideHttpClientTesting()] }).compileComponents(); });
+  const show = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'showModal'), close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'close');
+  beforeEach(() => {
+    Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','');}});
+    Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});
+  });
+  afterEach(() => {
+    if(show)Object.defineProperty(HTMLDialogElement.prototype,'showModal',show);else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');
+    if(close)Object.defineProperty(HTMLDialogElement.prototype,'close',close);else Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
+  });
+  beforeEach(async () => { await TestBed.configureTestingModule({ deferBlockBehavior:DeferBlockBehavior.Playthrough, imports: [VisitDetailsComponent], providers: [provideHttpClient(), provideHttpClientTesting()] }).compileComponents(); });
   const visit = { id: 1, room_number: 'Room 101', room_type: 'double', boarding_house_name: 'Main property', owner_id: 44, owner_name: 'Alex Owner', owner_email: 'alex@example.com', status: 'pending', preferred_visit_date: '2026-10-30', preferred_visit_time: '17:52:00', created_at: '2026-10-25T08:00:00Z', message: 'Please share viewing instructions.\nThank you.' };
   it('shows the requested room photos for both tenant and owner details', async () => {
     const fixture = TestBed.createComponent(VisitDetailsComponent); fixture.componentRef.setInput('visit',{...visit,room_image_urls:['https://images.example.test/room.jpg']}); await fixture.whenStable();
@@ -45,6 +54,9 @@ describe('Compact tenant visit details', () => {
     expect(fixture.nativeElement.querySelector('.visit-details-overlay').hasAttribute('inert')).toBe(true);
     const message = fixture.nativeElement.querySelector('textarea'); message.value = 'Updated viewing message'; message.dispatchEvent(new Event('input')); await fixture.whenStable();
     fixture.nativeElement.querySelector('.editor-save').click();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.editor-confirmation[open]')).not.toBeNull();
+    fixture.nativeElement.querySelector('.editor-confirm-action').click();
     TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/visits/mine/1').flush({ ...visit, message: 'Updated viewing message' }); await fixture.whenStable(); fixture.detectChanges();
     expect(changed).toHaveBeenCalledOnce(); expect(fixture.nativeElement.querySelector('.visit-editor')).toBeNull(); expect(fixture.nativeElement.textContent).toContain('Updated viewing message');
     fixture.componentRef.setInput('visit', { ...visit, status: 'approved' }); await fixture.whenStable(); expect(fixture.nativeElement.querySelector('.visit-edit-action')).toBeNull();

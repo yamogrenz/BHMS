@@ -182,14 +182,18 @@
   }
 }
 
+@if (user.role === 'owner') { @defer (when ownerPhotos()) { <app-room-photos #ownerPhotoViewer [viewerOnly]="true" [photos]="ownerPhotos()?.photos" [label]="ownerPhotos()?.label || 'Photos'" [kind]="ownerPhotos()?.kind || 'room'" [allowLocalPreviews]="ownerPhotos()?.previews || false" (viewerClosed)="ownerPhotos.set(null)" /> } }
+@if (editorDecision(); as decision) {
+  @defer (on immediate) {
+    <app-editor-confirmation [decision]="decision" [name]="decision.editor === 'property' ? (editingProperty()?.name || 'Property') : 'Room ' + (editingRoom()?.room_number || '')" [changes]="editorChanges(decision.editor)" [busy]="decision.editor === 'property' ? savingProperty() : savingRoom()" (confirmed)="confirmEditorDecision()" (cancelled)="cancelEditorDecision()" />
+  }
+}
 @if (editingProperty(); as property) {
   <div class="details-overlay property-editor-overlay" (click)="closePropertyEditor()">
     <section class="details-modal property-editor property-edit-card" role="dialog" aria-modal="true" aria-labelledby="property-edit-title" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close property editor" [disabled]="savingProperty()" (click)="closePropertyEditor()">×</button>
-      <p class="eyebrow">EDIT PROPERTY</p>
-      <h2 id="property-edit-title">{{ property.name }}</h2>
-      <p class="property-editor-intro">Manage your listing, house rules, and photos. Changes are applied only after you save.</p>
+      <header class="property-editor-heading"><div><p class="eyebrow">EDIT PROPERTY</p><h2 id="property-edit-title">{{ property.name }}</h2><p class="property-editor-intro">Update your listing, rules and photos. Changes apply after saving.</p></div><button class="modal-close" type="button" aria-label="Close property editor" [disabled]="savingProperty()" (click)="closePropertyEditor()">×</button></header>
       <form class="property-edit-form" (ngSubmit)="requestPropertySave()">
+        <div class="property-editor-body" role="region" aria-label="Editable property information and photos" tabindex="0">
         <fieldset class="property-edit-layout" [disabled]="savingProperty() || readingPropertyPhotos() || confirmingPropertySave()">
           <div class="property-edit-fields">
             <section class="property-edit-section"><h3>Listing details</h3>
@@ -198,8 +202,8 @@
             </section>
             <section class="property-edit-section"><h3>Location &amp; contact</h3>
               <label>Complete address<input name="editPropertyAddress" [(ngModel)]="editPropertyForm.addressLine" required /></label>
-              <div class="modal-field-grid"><label>Barangay<input name="editPropertyBarangay" [(ngModel)]="editPropertyForm.barangay" required /></label><label>Municipality<input name="editPropertyMunicipality" [(ngModel)]="editPropertyForm.municipality" required /></label></div>
-              <div class="modal-field-grid"><label>Province<input name="editPropertyProvince" [(ngModel)]="editPropertyForm.province" required /></label><label>Contact number<input type="tel" name="editPropertyContact" [(ngModel)]="editPropertyForm.contactNumber" /></label></div>
+              <div class="modal-field-grid"><label>Barangay<input name="editPropertyBarangay" [(ngModel)]="editPropertyForm.barangay" required /></label><label>Municipality<input name="editPropertyMunicipality" [ngModel]="editPropertyForm.municipality" readonly aria-readonly="true" /></label></div>
+              <div class="modal-field-grid"><label>Province<input name="editPropertyProvince" [ngModel]="editPropertyForm.province" readonly aria-readonly="true" /></label><label>Contact number<input type="tel" name="editPropertyContact" [(ngModel)]="editPropertyForm.contactNumber" /></label></div>
               <label>Email address<input type="email" name="editPropertyEmail" [(ngModel)]="editPropertyForm.email" /></label>
             </section>
             <section class="property-edit-section"><h3>House rules</h3><label>Property rules and regulations<textarea name="editPropertyRules" [(ngModel)]="editPropertyForm.rules" rows="4" placeholder="No smoking. Quiet hours are 10 PM–6 AM. Visitors must register with the owner."></textarea></label></section>
@@ -209,25 +213,17 @@
             <p>The first photo is your cover. Remove a photo to replace it, or add more below. Keep at least one photo for property verification.</p>
             <div class="property-edit-photo-grid">
               @for (photo of editPropertyPhotos(); track $index; let index = $index) {
-                <figure><img [src]="toImageUrl(photo)" [alt]="'Property photo ' + (index + 1)" />@if (index === 0) { <span class="property-cover-label">Cover photo</span> }<button type="button" class="property-photo-remove" [attr.aria-label]="'Remove property photo ' + (index + 1)" (click)="removeEditPropertyPhoto(index)">Remove</button></figure>
+                <figure><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge property photo ' + (index + 1)" (click)="openOwnerPhotos(editPropertyPhotos(), property.name, 'property', index, $event, true)"><img [src]="toImageUrl(photo)" [alt]="'Property photo ' + (index + 1)" /><span class="owner-photo-hint">View larger ↗</span></button>@if (index === 0) { <span class="property-cover-label">Cover photo</span> }<button type="button" class="property-photo-remove" [attr.aria-label]="'Remove property photo ' + (index + 1)" (click)="removeEditPropertyPhoto(index)">Remove</button></figure>
               } @empty { <p class="property-photos-empty">No photos selected. Add a photo to display your property.</p> }
             </div>
             <label class="property-photo-add"><span>+ Add photos</span><small>JPG, PNG, or WebP · Max 5 MB each</small><input type="file" accept="image/jpeg,image/png,image/webp" multiple [disabled]="editPropertyPhotos().length >= 5" (change)="onEditPropertyPhotosSelected($event)" /></label>
             <small>Photo removals and additions are saved together with your listing details.</small>
           </section>
         </fieldset>
+        </div>
         @if (readingPropertyPhotos()) { <p class="property-editor-status" role="status">Preparing photo previews…</p> }
         @if (propertyEditorError()) { <p class="property-editor-error" role="alert">{{ propertyEditorError() }}</p> }
-        @if (confirmingPropertySave()) {
-          <section class="save-confirmation-card" role="alert">
-            <p><strong>Save these changes?</strong> Your listing details and {{ editPropertyPhotos().length }} photo(s) will replace the current property information.</p>
-            <div class="save-confirmation-actions">
-              <button class="mini" type="button" [disabled]="savingProperty()" (click)="cancelPropertySave()">Keep editing</button>
-              <button class="primary" type="button" [disabled]="savingProperty()" (click)="savePropertyChanges()">{{ savingProperty() ? 'Saving…' : 'Yes, save changes' }}</button>
-            </div>
-          </section>
-        }
-        <div class="modal-actions property-editor-footer"><span>{{ confirmingPropertySave() ? 'Review the confirmation above.' : 'Your changes are not saved yet.' }}</span><button class="mini" type="button" [disabled]="savingProperty()" (click)="closePropertyEditor()">Cancel</button><button class="primary" type="submit" [disabled]="savingProperty() || readingPropertyPhotos() || confirmingPropertySave()">Save property changes</button></div>
+        <div class="modal-actions property-editor-footer"><span>{{ propertyHasChanges() ? 'You have unsaved changes.' : 'No unsaved changes.' }}</span><button class="mini" type="button" [disabled]="savingProperty()" (click)="closePropertyEditor()">Cancel</button><button class="primary" type="submit" [disabled]="!propertyHasChanges() || savingProperty() || readingPropertyPhotos() || !!editorDecision()">Save changes</button></div>
       </form>
     </section>
   </div>
@@ -246,7 +242,7 @@
 @if (editingRoom(); as room) {
   <div class="details-overlay room-editor-overlay" (click)="closeRoomEditor()">
     <section class="details-modal property-editor room-editor" role="dialog" aria-modal="true" aria-labelledby="room-editor-title" aria-describedby="room-editor-intro" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close room editor" (click)="closeRoomEditor()">×</button>
+      <button class="modal-close" type="button" aria-label="Close room editor" [disabled]="savingRoom()" (click)="closeRoomEditor()">×</button>
       <header class="room-editor-heading">
         <p class="eyebrow">ROOM LISTING</p>
         <h2 id="room-editor-title">Edit room · {{ room.room_number }}</h2>
@@ -256,7 +252,7 @@
         <div class="room-editor-body" role="region" aria-label="Editable room information and photos" tabindex="0">
         <p id="room-editor-intro">Update the listing details and photos shown to tenants.</p>
         <div class="room-editor-layout">
-        <fieldset class="room-editor-fields">
+        <fieldset class="room-editor-fields" [disabled]="savingRoom() || confirmingRoomSave()">
           <legend>Room information</legend>
           <div class="room-editor-field-grid">
           <label>Room number<input name="editRoomNumber" [(ngModel)]="editRoomForm.roomNumber" required /></label>
@@ -276,24 +272,24 @@
           </div>
         </fieldset>
         <section class="room-photo-editor" aria-label="Room photo management">
-          <div>
-            <h3>Room photos</h3>
-            <small>Review your photos. Changes apply only after saving.</small>
-          </div>
+          <div class="property-photo-heading"><h3>Room photos</h3><span>{{ editorRoomPhotos(room).length + editRoomPhotoPreviews.length }} photos</span></div>
+          <small>Review your photos. Changes apply only after saving.</small>
           @if (!editorRoomPhotos(room).length && !editRoomPhotoPreviews.length) {
             <p class="room-editor-photos-empty">No photos yet. Add photos to help tenants preview this room.</p>
           }
-          <div class="editable-photo-grid">
-            @for (photo of editorRoomPhotos(room); track photo.fileUrl) {
+          <div class="editable-photo-grid property-edit-photo-grid">
+            @for (photo of editorRoomPhotos(room); track photo.fileUrl; let index = $index) {
               <figure>
-                <img [src]="photo.displayUrl" alt="Current room photo" />
-                <button class="remove-photo" type="button" aria-label="Remove current room photo" (click)="removeExistingRoomPhoto(photo.fileUrl)">×</button>
+                <button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge current room photo ' + (index + 1)" (click)="openOwnerPhotos(editRoomViewerPhotos(room), 'Room ' + room.room_number, 'room', index, $event, true)"><img [src]="photo.displayUrl" [alt]="'Current room photo ' + (index + 1)" /><span class="owner-photo-hint">View larger ↗</span></button>
+                @if (index === 0) { <span class="property-cover-label">Cover photo</span> }
+                <button class="remove-photo property-photo-remove" type="button" [attr.aria-label]="'Remove current room photo ' + (index + 1)" (click)="removeExistingRoomPhoto(photo.fileUrl)">Remove</button>
               </figure>
             }
             @for (preview of editRoomPhotoPreviews; track preview; let index = $index) {
               <figure class="new-photo">
-                <img [src]="preview" [alt]="'New room photo ' + (index + 1)" />
-                <button class="remove-photo" type="button" aria-label="Remove new room photo" (click)="removeNewRoomPhoto(index)">×</button>
+                <button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge new room photo ' + (index + 1)" (click)="openOwnerPhotos(editRoomViewerPhotos(room), 'Room ' + room.room_number, 'room', editorRoomPhotos(room).length + index, $event, true)"><img [src]="preview" [alt]="'New room photo ' + (index + 1)" /><span class="owner-photo-hint">View larger ↗</span></button>
+                @if (!editorRoomPhotos(room).length && index === 0) { <span class="property-cover-label">Cover photo</span> }
+                <button class="remove-photo property-photo-remove" type="button" [attr.aria-label]="'Remove new room photo ' + (index + 1)" (click)="removeNewRoomPhoto(index)">Remove</button>
               </figure>
             }
           </div>
@@ -305,20 +301,12 @@
         </div>
         </div>
         <footer class="room-editor-footer">
-        @if (confirmingRoomSave()) {
-          <section class="save-confirmation-card" role="alert">
-            <p><strong>Save these changes?</strong> The updated room details will replace the current listing information.</p>
-            <div class="save-confirmation-actions">
-              <button class="mini" type="button" (click)="cancelRoomSave()">No, keep editing</button>
-              <button class="primary" type="button" (click)="saveRoomChanges()">Yes, save changes</button>
-            </div>
-          </section>
-        } @else {
+        @if (roomEditorError()) { <p class="room-editor-error" role="alert">{{ roomEditorError() }}</p> }
+          <p class="room-editor-draft-status">{{ roomHasChanges() ? 'You have unsaved changes.' : 'No unsaved changes.' }}</p>
           <div class="modal-actions">
-            <button class="mini" type="button" (click)="closeRoomEditor()">Cancel</button>
-            <button class="primary" type="submit">Save room changes</button>
+            <button class="mini" type="button" [disabled]="savingRoom()" (click)="closeRoomEditor()">Cancel</button>
+            <button class="primary" type="submit" [disabled]="!roomHasChanges() || savingRoom() || !!editorDecision()">Save changes</button>
           </div>
-        }
         </footer>
       </form>
     </section>
@@ -405,23 +393,15 @@
 
 @if ((selectedProperty() && user.role !== 'admin') || selectedRoom()) {
   <div class="details-overlay" (click)="closeDetails()">
-    <section class="details-modal room-details-modal" [class.owner-room-details]="user.role === 'owner' && !!selectedRoom()" [attr.role]="selectedRoom() ? 'dialog' : null" [attr.aria-modal]="selectedRoom() ? 'true' : null" [attr.aria-labelledby]="selectedRoom() ? 'room-details-title' : null" (click)="$event.stopPropagation()">
+    <section class="details-modal room-details-modal" [class.owner-room-details]="user.role === 'owner' && !!selectedRoom()" [class.owner-property-details]="user.role === 'owner' && !!selectedProperty()" role="dialog" aria-modal="true" [attr.aria-labelledby]="selectedRoom() ? 'room-details-title' : 'owner-property-title'" (click)="$event.stopPropagation()">
       <button class="modal-close" type="button" aria-label="Close details" (click)="closeDetails()">×</button>
       @if (selectedProperty(); as property) {
-        <p class="eyebrow">PROPERTY DETAILS</p>
-        <h2>{{ property.name }}</h2>
-        <p>{{ property.description || 'Boarding house property' }}</p>
-        <p>{{ property.barangay }}, {{ property.municipality }}, {{ property.province }}</p>
-        <p>Status: {{ property.status | titlecase }}</p>
-        @if (property.rules) {
-          <section class="property-rules">
-            <h3>Rules and regulations</h3>
-            <p>{{ property.rules }}</p>
-          </section>
-        }
+        <header class="owner-property-heading"><p class="eyebrow">PROPERTY DETAILS</p><h2 id="owner-property-title">{{ property.name }}</h2><span class="badge" [attr.data-status]="property.status">{{ property.status | titlecase }}</span></header>
+        <div class="owner-property-content" role="region" aria-label="Property information and photos" tabindex="0"><div class="owner-property-layout">
+        <div class="owner-property-media">
         @if (propertyImageUrls(property).length) {
           <section class="property-gallery" aria-label="Property photo gallery">
-            <img [src]="propertyImageUrls(property)[propertyPhotoIndex()]" [alt]="property.name + ' photo ' + (propertyPhotoIndex() + 1)" />
+            <button class="owner-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge photo of ' + property.name" (click)="openOwnerPhotos(propertyImageUrls(property), property.name, 'property', propertyPhotoIndex(), $event)"><img [src]="propertyImageUrls(property)[propertyPhotoIndex()]" [alt]="property.name + ' photo ' + (propertyPhotoIndex() + 1)" /><span class="owner-photo-hint">View larger ↗</span></button>
             @if (propertyImageUrls(property).length > 1) {
               <button class="gallery-arrow previous" type="button" aria-label="Previous property photo" (click)="previousPropertyPhoto(property)">‹</button>
               <button class="gallery-arrow next" type="button" aria-label="Next property photo" (click)="nextPropertyPhoto(property)">›</button>
@@ -431,6 +411,13 @@
         } @else {
           <div class="property-gallery property-gallery-empty">No property images uploaded.</div>
         }
+        </div><div class="owner-property-information">
+          <section><h3>Location</h3><p>@if (property.address_line) { {{ property.address_line }}, }{{ property.barangay }}, {{ property.municipality }}, {{ property.province }}</p></section>
+          <section><h3>About this property</h3><p>{{ property.description || 'Boarding house property' }}</p></section>
+          @if (property.contact_number || property.email) { <section><h3>Contact information</h3>@if (property.contact_number) { <p>{{ property.contact_number }}</p> }@if (property.email) { <p>{{ property.email }}</p> }</section> }
+          @if (property.rules) { <section class="property-rules"><h3>Rules and regulations</h3><p>{{ property.rules }}</p></section> }
+        </div></div></div>
+        @if (user.role === 'owner') { <footer class="owner-property-actions"><button class="mini" type="button" (click)="closeDetails(false); updateProperty(property)">Edit property</button><button class="primary" type="button" (click)="closeDetails(false); managePropertyRooms(property)">Manage rooms</button></footer> }
       }
       @if (selectedRoom(); as room) {
         <div class="room-detail-heading">
@@ -447,7 +434,7 @@
         <div class="room-detail-layout">
         @if (roomImageUrls(room).length) {
           <section class="room-gallery" aria-label="Room photo gallery">
-            <img [src]="roomImageUrls(room)[roomPhotoIndex()]" [alt]="'Room ' + room.room_number + ' photo ' + (roomPhotoIndex() + 1)" />
+            <button class="owner-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge photo of room ' + room.room_number" (click)="openOwnerPhotos(roomImageUrls(room), 'Room ' + room.room_number, 'room', roomPhotoIndex(), $event)"><img [src]="roomImageUrls(room)[roomPhotoIndex()]" [alt]="'Room ' + room.room_number + ' photo ' + (roomPhotoIndex() + 1)" /><span class="owner-photo-hint">View larger ↗</span></button>
             @if (roomImageUrls(room).length > 1) {
               <button class="gallery-arrow previous" type="button" aria-label="Previous room photo" (click)="previousRoomPhoto(room)">‹</button>
               <button class="gallery-arrow next" type="button" aria-label="Next room photo" (click)="nextRoomPhoto(room)">›</button>
@@ -1170,7 +1157,7 @@
           </div>
           </app-responsive-filters>
         </div>
-        <app-room-payments [user]="user" [token]="token" [record]="selectedPayment()" (recordClosed)="selectedPayment.set(null)" (changed)="onPaymentSaved($event)" />
+        @defer (on immediate) { <app-room-payments [user]="user" [token]="token" [record]="selectedPayment()" (recordClosed)="selectedPayment.set(null)" (changed)="onPaymentSaved($event)" /> }
         @if (paymentLease(); as lease) { <div class="lease-payment-context" role="status"><span>Payments for <strong>Lease #{{ lease.id }}</strong> &middot; {{ lease.tenant_name }} &middot; {{ lease.room_number }}<small>{{ lease.booking_reference }}</small></span><button class="mini" type="button" (click)="resetFilters('payments')">Show all payments</button></div> }
         <div class="table-wrap payment-records-table">
           <table>
@@ -1243,7 +1230,7 @@
               <p class="rent-approval-note">You must approve each month's payment and complete GCash authorization. No automatic wallet deductions are enabled.</p>
             </section>
           }
-          <app-room-payments [user]="user" [token]="token" [record]="selectedPayment()" [requestedPayment]="requestedRentPayment()" (paymentRequestClosed)="requestedRentPayment.set(null)" (recordClosed)="selectedPayment.set(null)" (changed)="onPaymentSaved($event)" />
+          @defer (on immediate) { <app-room-payments [user]="user" [token]="token" [record]="selectedPayment()" [requestedPayment]="requestedRentPayment()" (paymentRequestClosed)="requestedRentPayment.set(null)" (recordClosed)="selectedPayment.set(null)" (changed)="onPaymentSaved($event)" /> }
           <div class="table-wrap tenant-payment-records">
             <table>
               <thead><tr><th>Room / month</th><th>Method / reference</th><th>Amount</th><th>Submitted</th><th>Status</th><th>Details</th></tr></thead>

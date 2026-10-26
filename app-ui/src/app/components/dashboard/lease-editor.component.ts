@@ -1,13 +1,14 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Component, DestroyRef, ElementRef, Injector, afterNextRender, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, Injector, afterNextRender, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { LeaseRecord } from './lease-records';
+import { EditorConfirmationComponent } from './editor-confirmation.component';
 
 interface LeaseEditDraft { monthlyRate: number | null; depositAmount: number | null; endDate: string; notes: string; }
 @Component({
   selector: 'app-lease-editor',
-  imports: [FormsModule],
+  imports: [FormsModule, EditorConfirmationComponent],
   templateUrl: './lease-editor.component.html',
   styleUrl: './lease-editor.component.css',
 })
@@ -22,6 +23,7 @@ export class LeaseEditorComponent {
   readonly confirming = signal(false);
   readonly saving = signal(false);
   readonly error = signal('');
+  readonly discarding = signal(false);
   original!: LeaseRecord;
   form: LeaseEditDraft = { monthlyRate: null, depositAmount: null, endDate: '', notes: '' };
   pending: LeaseEditDraft | null = null;
@@ -31,6 +33,13 @@ export class LeaseEditorComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (!this.discarding()) this.onKey(event);
+      else if (!document.querySelector('.editor-confirmation[open]')) { event.preventDefault(); event.stopImmediatePropagation(); this.keepEditing(); }
+    };
+    document.addEventListener('keydown', escape, true);
+    this.destroyRef.onDestroy(() => document.removeEventListener('keydown', escape, true));
     afterNextRender(() => {
       this.original = { ...this.lease() };
       this.form = { monthlyRate: Number(this.original.monthly_rate), depositAmount: Number(this.original.deposit_amount ?? 0),
@@ -38,7 +47,21 @@ export class LeaseEditorComponent {
       this.ready.set(true); this.focus('[name="leaseMonthlyRate"]');
     });
   }
-  cancel(): void { if (!this.saving()) this.cancelled.emit(); }
+  draftChanges(): string[] {
+    if (!this.ready()) return [];
+    return [
+      ['Monthly rent', this.form.monthlyRate, Number(this.original.monthly_rate)],
+      ['Security deposit', this.form.depositAmount, Number(this.original.deposit_amount ?? 0)],
+      ['End date', this.form.endDate, this.original.end_date || ''],
+      ['Notes', this.form.notes.trim(), (this.original.notes || '').trim()],
+    ].filter(([,value,original]) => value !== original).map(([label]) => String(label));
+  }
+  hasChanges(): boolean { return this.draftChanges().length > 0; }
+  cancel(): void { if (!this.saving()) { if (this.hasChanges()) this.discarding.set(true); else this.cancelled.emit(); } }
+  keepEditing(): void { this.discarding.set(false); this.focus(this.confirming() ? '.lease-edit-back' : '[name="leaseMonthlyRate"]'); }
+  discard(): void { if (!this.saving()) { this.discarding.set(false); this.cancelled.emit(); } }
+  @HostListener('window:beforeunload', ['$event'])
+  protectDraft(event: BeforeUnloadEvent): void { if (this.hasChanges() || this.saving()) { event.preventDefault(); event.returnValue = ''; } }
   private focus(selector: string): void {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
@@ -84,7 +107,7 @@ export class LeaseEditorComponent {
     });
   }
   onKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.confirming() ? this.back() : this.cancel(); }
+    if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); this.confirming() ? this.back() : this.cancel(); }
     if (event.key !== 'Tab') return;
     const modal = event.currentTarget as HTMLElement;
     const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled)')];

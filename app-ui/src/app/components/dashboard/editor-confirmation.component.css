@@ -1,0 +1,23 @@
+.editor-confirmation { box-sizing:border-box; width:min(440px,calc(100vw - 24px)); max-width:none; max-height:calc(100dvh - 24px); margin:auto; padding:0; overflow:auto; border:1px solid #cddfd8; border-radius:16px; background:#fff; color:#172b31; box-shadow:0 24px 80px #0006; }
+.editor-confirmation::backdrop { background:#061f27b8; }
+.editor-confirmation[open] { display:flex; flex-direction:column; overflow:hidden; }
+.editor-confirmation header { display:flex; flex:0 0 auto; justify-content:space-between; align-items:center; padding:18px 20px 0; }
+.editor-decision-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:12px; background:#e1f2eb; color:#126f68; font:800 24px system-ui; }
+.editor-decision-close { width:40px; height:40px; padding:0; border:0; border-radius:8px; background:#f1f5f3; color:#35574c; font-size:23px; }
+.editor-decision-content { flex:1 1 auto; min-height:0; overflow:auto; padding:16px 20px 20px; }
+.editor-decision-eyebrow { margin:0 0 6px; font-size:10px; font-weight:750; letter-spacing:.08em; color:#36685b; }
+.editor-confirmation h2 { margin:0 0 7px; font-size:22px; line-height:1.3; overflow-wrap:anywhere; }
+.editor-decision-name { margin:0 0 12px; font-size:13px; font-weight:700; overflow-wrap:anywhere; }
+#editor-decision-description { margin:0; font-size:13px; line-height:1.6; color:#405953; }
+.editor-decision-summary { margin-top:16px; padding:12px; border:1px solid #dfebe5; border-radius:9px; background:#f5f9f7; font-size:12px; }
+.editor-decision-summary ul { display:flex; flex-wrap:wrap; gap:6px; padding:0; margin:9px 0 0; list-style:none; }
+.editor-decision-summary li { padding:4px 7px; border-radius:5px; background:#e4eeea; color:#254c40; }
+.editor-confirmation footer { display:flex; flex:0 0 auto; justify-content:flex-end; gap:8px; padding:12px 20px; border-top:1px solid #e0e9e4; background:#f8fbf9; }
+.editor-confirmation footer button { flex:1; min-height:44px; padding:9px 10px; border:1px solid #cddfd6; border-radius:8px; background:#fff; color:#294e43; font:700 12px/1.4 system-ui; cursor:pointer; }
+.editor-confirmation footer .editor-confirm-action { border-color:#126f68; background:#126f68; color:#fff; }
+.editor-confirmation button:hover:not(:disabled) { filter:brightness(.94); }
+.editor-confirmation button:focus-visible { outline:3px solid #6bb8a6; outline-offset:2px; }
+.editor-confirmation button:disabled { opacity:.6; cursor:wait; }
+.is-discard .editor-decision-icon { background:#fff1df; color:#a05619; }
+.is-discard footer .editor-confirm-action { border-color:#b53543; background:#b53543; }
+@media(max-height:500px) { .editor-confirmation header { padding-top:12px; } .editor-decision-content { padding-block:10px; } .editor-decision-summary { margin-top:10px; } }

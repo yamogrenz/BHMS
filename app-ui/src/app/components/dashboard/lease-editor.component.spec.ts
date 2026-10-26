@@ -4,10 +4,20 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LeaseEditorComponent } from './lease-editor.component';
 
 describe('Owner lease editor', () => {
+  const show = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'showModal'), close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'close');
+  beforeEach(() => {
+    Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','');}});
+    Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});
+  });
+  afterEach(() => {
+    if(show)Object.defineProperty(HTMLDialogElement.prototype,'showModal',show);else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');
+    if(close)Object.defineProperty(HTMLDialogElement.prototype,'close',close);else Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
+  });
   let fixture: ComponentFixture<LeaseEditorComponent>, component: LeaseEditorComponent, http: HttpTestingController;
   const lease = { id: 1, booking_id: 11, tenant_id: 2, tenant_name: 'Maria Santos', room_number: '101', boarding_house_name: 'Sunset House', start_date: '2026-01-10', end_date: null, monthly_rate: 1500, deposit_amount: 500, number_of_occupants: 1, capacity: 5, notes: 'Original note', status: 'active', edit_version: 'a'.repeat(32) };
   beforeEach(async () => {
     TestBed.configureTestingModule({ imports: [LeaseEditorComponent], providers: [provideHttpClient(), provideHttpClientTesting()] });
+    await TestBed.compileComponents();
     fixture = TestBed.createComponent(LeaseEditorComponent); component = fixture.componentInstance;
     fixture.componentRef.setInput('lease', lease); fixture.componentRef.setInput('token', 'owner-token'); fixture.componentRef.setInput('today', '2026-10-24');
     http = TestBed.inject(HttpTestingController); await fixture.whenStable();
@@ -28,7 +38,7 @@ describe('Owner lease editor', () => {
   });
   it('Back and Cancel never save changes', () => {
     const cancelled = vi.fn(); component.cancelled.subscribe(cancelled); component.form.notes = 'Changed'; component.review(); component.back();
-    expect(component.confirming()).toBe(false); expect(component.form.notes).toBe('Changed'); component.cancel(); expect(cancelled).toHaveBeenCalledOnce(); expect(http.match(() => true)).toHaveLength(0);
+    expect(component.confirming()).toBe(false); expect(component.form.notes).toBe('Changed'); component.cancel(); expect(component.discarding()).toBe(true); expect(cancelled).not.toHaveBeenCalled(); component.discard(); expect(cancelled).toHaveBeenCalledOnce(); expect(http.match(() => true)).toHaveLength(0);
   });
   it('sends only the reviewed snapshot, authenticated and versioned, once', () => {
     const saved = vi.fn(), busy = vi.fn(); component.saved.subscribe(saved); component.busyChange.subscribe(busy);
@@ -71,6 +81,26 @@ describe('Owner lease editor', () => {
   it('Escape returns from confirmation to editing before closing the editor', () => {
     const cancelled = vi.fn(); component.cancelled.subscribe(cancelled); component.form.notes = 'New'; component.review();
     component.onKey(new KeyboardEvent('keydown', { key: 'Escape' })); expect(component.confirming()).toBe(false); expect(cancelled).not.toHaveBeenCalled();
-    component.onKey(new KeyboardEvent('keydown', { key: 'Escape' })); expect(cancelled).toHaveBeenCalledOnce();
+    component.onKey(new KeyboardEvent('keydown', { key: 'Escape' })); expect(component.discarding()).toBe(true); expect(cancelled).not.toHaveBeenCalled(); component.discard(); expect(cancelled).toHaveBeenCalledOnce();
+  });
+  it('disables review for unchanged values and after reverting each field', async () => {
+    const original={...component.form};
+    expect(fixture.nativeElement.querySelector('.lease-edit-review').disabled).toBe(true);
+    for(const change of [{monthlyRate:1800},{depositAmount:600},{endDate:'2027-01-01'},{notes:'New note'}]) {
+      Object.assign(component.form,change); fixture.changeDetectorRef.markForCheck(); await fixture.whenStable(); expect(component.hasChanges()).toBe(true); expect(fixture.nativeElement.querySelector('.lease-edit-review').disabled).toBe(false);
+      Object.assign(component.form,original); fixture.changeDetectorRef.markForCheck(); await fixture.whenStable(); expect(component.hasChanges()).toBe(false); expect(fixture.nativeElement.querySelector('.lease-edit-review').disabled).toBe(true);
+    }
+    component.form.notes=' Original note '; expect(component.hasChanges()).toBe(false);
+  });
+  it('keeps an edited lease intact until discard is explicitly confirmed', async () => {
+    const cancelled=vi.fn();component.cancelled.subscribe(cancelled);component.form.notes='Unsaved note';component.cancel();await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.editor-confirmation[open]')).not.toBeNull();
+    fixture.nativeElement.querySelector('.editor-keep-editing').click();await fixture.whenStable();expect(component.form.notes).toBe('Unsaved note');expect(cancelled).not.toHaveBeenCalled();
+    component.cancel();await fixture.whenStable();fixture.nativeElement.querySelector('.editor-confirm-action').click();expect(cancelled).toHaveBeenCalledOnce();expect(http.match(()=>true)).toHaveLength(0);
+  });
+  it('closes an untouched lease without a prompt and warns on refresh only for unsaved changes',()=>{
+    const cancelled=vi.fn();component.cancelled.subscribe(cancelled);component.cancel();expect(cancelled).toHaveBeenCalledOnce();expect(component.discarding()).toBe(false);
+    const clean=new Event('beforeunload',{cancelable:true});component.protectDraft(clean as BeforeUnloadEvent);expect(clean.defaultPrevented).toBe(false);
+    component.form.notes='Draft';const dirty=new Event('beforeunload',{cancelable:true});component.protectDraft(dirty as BeforeUnloadEvent);expect(dirty.defaultPrevented).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 :host { display:block; min-width:0; margin-bottom:12px; }
+:host.viewer-only { display:contents; margin:0; }
 :host.photo-preview { display:inline-flex; flex:0 0 48px; width:48px; margin:0; vertical-align:middle; }
 .room-photo-preview { display:grid; place-items:center; width:48px; height:48px; overflow:hidden; border:1px solid #d9e8e0; border-radius:8px; background:#edf5f1; color:#6b9488; }
 .room-photo-preview img { width:100%; height:100%; object-fit:cover; }

@@ -124,9 +124,25 @@ describe('Manual GCash room payments', () => {
     request.flush({ message:'Reconcile pending checkouts first' },{ status:409,statusText:'Conflict' }); expect(panel.error()).toContain('pending'); expect(panel.mode()).toBe('merchant');
   });
   it('clears merchant secrets on closing or logging out and ignores late connection responses', () => {
-    openMerchant(); fillMerchant(); panel.close(); expect(panel.merchantKey).toBe(''); expect(panel.merchantPassword).toBe('');
+    openMerchant(); fillMerchant(); panel.close(); expect(panel.discarding()).toBe(true); panel.discardEdits(); expect(panel.merchantKey).toBe(''); expect(panel.merchantPassword).toBe('');
     openMerchant(); fillMerchant(); panel.requestMerchantConnect(); panel.saveMerchant(); const request = http.expectOne(req => req.method === 'POST'); const changed = vi.spyOn(panel.changed,'emit');
     panel.token = ''; panel.ngOnChanges({ token:new SimpleChange('owner-token','',false) }); request.flush({ ...merchant,connected:true }); expect(changed).not.toHaveBeenCalled(); expect(panel.merchant()).toBeNull();
+  });
+  it('does not save an unchanged receiving account and treats equivalent mobile formats as unchanged',()=>{
+    panel.user={...panel.user,role:'owner'};panel.openSettings();http.expectOne(req=>req.url.endsWith('/settings')).flush([{id:1,name:'Cozy',gcash_account_name:'Owner Account',gcash_number:'09171234567'}]);
+    expect(panel.editChanges()).toEqual([]);panel.requestSettingsSave();panel.saveSettings();expect(panel.confirming()).toBe(false);http.expectNone(()=>true);
+    panel.accountNumber='+63 917 123 4567';panel.accountName=' Owner Account ';expect(panel.editChanges()).toEqual([]);
+    panel.accountName='New owner';expect(panel.editChanges()).toEqual(['Account name']);panel.accountName='Owner Account';expect(panel.editChanges()).toEqual([]);
+  });
+  it('requires discard before closing changed receiving details, and keeps edits on Keep editing',()=>{
+    panel.user={...panel.user,role:'owner'};panel.openSettings();http.expectOne(req=>req.url.endsWith('/settings')).flush([{id:1,name:'Cozy'}]);
+    panel.accountName='Draft account';panel.close();expect(panel.mode()).toBe('settings');expect(panel.discarding()).toBe(true);
+    panel.keepEditing();expect(panel.accountName).toBe('Draft account');expect(panel.discarding()).toBe(false);panel.close();panel.discardEdits();expect(panel.mode()).toBeNull();http.expectNone(()=>true);
+  });
+  it('protects an unsaved receiving account when switching properties and loads the new baseline only after discard',()=>{
+    panel.user={...panel.user,role:'owner'};panel.openSettings();http.expectOne(req=>req.url.endsWith('/settings')).flush([{id:1,name:'First',gcash_account_name:'First owner'},{id:2,name:'Second',gcash_account_name:'Second owner'}]);
+    panel.accountName='Unsaved';panel.requestPropertyChange('2');expect(panel.propertyId).toBe('1');expect(panel.discarding()).toBe(true);panel.keepEditing();expect(panel.accountName).toBe('Unsaved');
+    panel.requestPropertyChange('2');panel.discardEdits();expect(panel.propertyId).toBe('2');expect(panel.accountName).toBe('Second owner');expect(panel.editChanges()).toEqual([]);http.expectNone(()=>true);
   });
   it('does not send any credential request when server setup is incomplete', () => { openMerchant({ ...merchant,canConfigure:false,setupMessage:'Public HTTPS URL missing' }); fillMerchant(); panel.requestMerchantConnect(); expect(panel.confirming()).toBe(false); expect(http.match(() => true)).toHaveLength(0); });
   it('prefers automatic checkout without requiring a manual account number or uploaded receipt', () => { openGateway(); expect(panel.gatewayReady()).toBe(true); expect(panel.manualTransfer()).toBe(false); panel.requestSubmit(); expect(panel.confirming()).toBe(false); panel.requestCheckout(); expect(panel.confirming()).toBe(true); });

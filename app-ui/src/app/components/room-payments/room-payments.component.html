@@ -66,7 +66,7 @@
             <p class="payment-info">Online checkout: <strong>{{ receivingAccount()?.gateway_ready ? (receivingAccount()?.gateway_test_mode ? 'Test mode only' : 'Enabled') : 'Not configured' }}</strong></p>
             <p class="payment-info">Set the receiving account tenants should use for this property. These details are shown before they transfer money. Verify the account name and number carefully.</p>
             <fieldset class="payment-form" [disabled]="busy() || confirming()">
-              <label>Property<select [(ngModel)]="propertyId" (ngModelChange)="onPropertyChange()">@for (account of accounts(); track account.id) { <option [value]="account.id">{{ account.name }}</option> }</select></label>
+              <label>Property<select #receivingProperty [value]="propertyId" (change)="requestPropertyChange(receivingProperty.value); receivingProperty.value = propertyId">@for (account of accounts(); track account.id) { <option [value]="account.id">{{ account.name }}</option> }</select></label>
               <label>Registered GCash account name<input [(ngModel)]="accountName" maxlength="120" placeholder="Name registered on your receiving account" autocomplete="off" /></label>
               <label>GCash mobile number<input type="tel" [(ngModel)]="accountNumber" maxlength="20" placeholder="09XXXXXXXXX or +639XXXXXXXXX" autocomplete="off" /></label>
             </fieldset>
@@ -113,8 +113,8 @@
           <div class="payment-actions"><button class="mini" type="button" [disabled]="busy()" (click)="close()">Close</button>
             @if (mode() === 'pay' && gatewayReady() && !loading()) { <button class="primary payment-checkout-trigger" type="button" [disabled]="busy()" (click)="requestCheckout()">{{ option()?.gateway_test_mode ? 'Test GCash checkout' : 'Pay online with GCash' }}</button> }
             @if (mode() === 'pay' && manualTransfer() && accountReady() && !loading()) { <button class="primary payment-review-submit" type="button" [disabled]="reading()" (click)="requestSubmit()">Review submission</button> }
-            @if (mode() === 'settings' && accounts().length && !loading()) { <button class="primary" type="button" (click)="requestSettingsSave()">Save receiving account</button> }
-            @if (mode() === 'merchant' && merchant() && !loading()) { <button class="primary merchant-connect-trigger" type="button" [disabled]="!merchant()?.canConfigure || busy()" (click)="requestMerchantConnect()">Connect PayMongo</button>@if (merchant()?.connected || merchant()?.saved) { <button class="mini reject merchant-disconnect-trigger" type="button" [disabled]="busy()" (click)="requestMerchantDisconnect()">Disconnect</button> } }
+            @if (mode() === 'settings' && accounts().length && !loading()) { <button class="primary receiving-account-save" type="button" [disabled]="!editChanges().length || busy() || discarding()" (click)="requestSettingsSave()">Save receiving account</button> }
+            @if (mode() === 'merchant' && merchant() && !loading()) { <button class="primary merchant-connect-trigger" type="button" [disabled]="!merchant()?.canConfigure || busy() || !merchantKey.trim()" (click)="requestMerchantConnect()">Connect PayMongo</button>@if (merchant()?.connected || merchant()?.saved) { <button class="mini reject merchant-disconnect-trigger" type="button" [disabled]="busy()" (click)="requestMerchantDisconnect()">Disconnect</button> } }
             @if (mode() === 'details' && canReview()) { <button class="mini reject" type="button" (click)="requestReview('failed')">Decline</button><button class="primary payment-verify-trigger" type="button" (click)="requestReview('paid')">Confirm received payment</button> }
             @if (mode() === 'details' && canCheckGateway()) { <button class="primary payment-provider-check" type="button" [disabled]="busy()" (click)="checkGateway()">{{ busy() ? 'Checking...' : 'Check GCash confirmation' }}</button> }
           </div>
@@ -122,4 +122,7 @@
       </footer>
     </section>
   </div>
+}
+@if (discarding()) {
+  @defer (on immediate) { <app-editor-confirmation [decision]="{editor:mode() === 'settings' ? 'receiving account' : 'merchant connection',action:'discard'}" [name]="mode() === 'settings' ? (receivingAccount()?.name || 'GCash account') : 'Online GCash setup'" [changes]="editChanges()" [busy]="busy()" (cancelled)="keepEditing()" (confirmed)="discardEdits()" /> }
 }

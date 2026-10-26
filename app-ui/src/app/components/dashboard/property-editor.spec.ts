@@ -42,8 +42,24 @@ describe('Property photo editor', () => {
     expect(property.permit_images).toHaveLength(2);
     expect(http.match(() => true)).toHaveLength(0);
     dashboard.closePropertyEditor();
+    expect(dashboard.editorDecision()).toEqual({editor:'property',action:'discard'});dashboard.confirmEditorDecision();
     dashboard.updateProperty(property);
     expect(dashboard.editPropertyPhotos()).toEqual(property.permit_images);
+  });
+  it('defaults the editing location to Kalibo and Aklan without changing the original record before saving', () => {
+    const legacy = {...property,municipality:'Other municipality',province:'Other province'};
+    dashboard.updateProperty(legacy);
+    expect(dashboard.editPropertyForm.municipality).toBe('Kalibo');
+    expect(dashboard.editPropertyForm.province).toBe('Aklan');
+    expect(legacy.municipality).toBe('Other municipality');expect(legacy.province).toBe('Other province');
+    expect(http.match(() => true)).toHaveLength(0);
+  });
+  it('always submits Kalibo and Aklan for the read-only editing location', () => {
+    dashboard.editPropertyForm.municipality='Changed draft';dashboard.editPropertyForm.province='Changed draft';
+    dashboard.editPropertyForm.name='Updated name';dashboard.requestPropertySave();dashboard.savePropertyChanges();
+    const request=http.expectOne(req=>req.method==='PUT');
+    expect(request.request.body).toMatchObject({municipality:'Kalibo',province:'Aklan',barangay:'Estancia',addressLine:'Main Street'});
+    request.flush({message:'Test response preserves draft'},{status:503,statusText:'Unavailable'});
   });
   it('appends previews and resets the picker so the same file can be selected again', async () => {
     const event = select([new File(['photo'], 'photo.png', { type: 'image/png' })]);
@@ -60,6 +76,7 @@ describe('Property photo editor', () => {
   it('ignores a late file read after the editor is closed and reopened', async () => {
     const pending = dashboard.onEditPropertyPhotosSelected(select([new File(['photo'], 'photo.png', { type: 'image/png' })]));
     dashboard.closePropertyEditor();
+    dashboard.confirmEditorDecision();
     dashboard.updateProperty(property);
     readers[0].onload!();
     await pending;
@@ -110,17 +127,20 @@ describe('Property photo editor', () => {
   });
   it('retains the draft after an API failure and allows retry', () => {
     dashboard.removeEditPropertyPhoto(0);
+    dashboard.requestPropertySave();
     dashboard.savePropertyChanges();
     http.expectOne(req => req.method === 'PUT').flush({ message: 'Could not save photos' }, { status: 500, statusText: 'Error' });
     expect(dashboard.savingProperty()).toBe(false);
     expect(dashboard.editingProperty()).not.toBeNull();
     expect(dashboard.editPropertyPhotos()).toEqual(['/uploads/keep.png']);
     expect(dashboard.propertyEditorError()).toContain('Could not save photos');
+    dashboard.requestPropertySave();
     dashboard.savePropertyChanges();
     http.expectOne(req => req.method === 'PUT').flush({ message: 'Still unavailable' }, { status: 500, statusText: 'Error' });
   });
   it('preserves legacy no-photo listings on details-only edits', () => {
     dashboard.updateProperty({ ...property, permit_images: [] });
+    dashboard.editPropertyForm.description='Updated description';dashboard.requestPropertySave();
     dashboard.savePropertyChanges();
     const request = http.expectOne(req => req.method === 'PUT');
     expect(request.request.body.permitImages).toBeUndefined();

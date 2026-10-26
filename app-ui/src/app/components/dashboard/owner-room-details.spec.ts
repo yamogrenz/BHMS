@@ -98,13 +98,13 @@ describe('Owner room details',() => {
     dashboard.updateRoom(room);dashboard.editRoomForm.roomNumber='105';fixture.detectChanges();
     root.querySelector<HTMLButtonElement>('.room-editor [type="submit"]')!.click();fixture.detectChanges();vi.runOnlyPendingTimers();
     expect(dashboard.confirmingRoomSave()).toBe(true);
-    expect(root.querySelector('.room-editor-footer .save-confirmation-card')).not.toBeNull();
-    expect(document.activeElement).toBe(root.querySelector('.save-confirmation-actions .mini'));
+    expect(dashboard.editorDecision()).toEqual({editor:'room',action:'save'});
     dashboard.onNavigationEscape();fixture.detectChanges();vi.runOnlyPendingTimers();
     expect(dashboard.editingRoom()?.id).toBe(room.id);expect(dashboard.confirmingRoomSave()).toBe(false);
     expect(dashboard.editRoomForm.roomNumber).toBe('105');
     expect(TestBed.inject(HttpTestingController).match(()=>true)).toHaveLength(0);
-    dashboard.onNavigationEscape();fixture.detectChanges();expect(dashboard.editingRoom()).toBeNull();
+    dashboard.onNavigationEscape();fixture.detectChanges();expect(dashboard.editorDecision()).toEqual({editor:'room',action:'discard'});expect(dashboard.editingRoom()).not.toBeNull();
+    dashboard.confirmEditorDecision();fixture.detectChanges();expect(dashboard.editingRoom()).toBeNull();
     expect(root.querySelector('.app-shell')?.hasAttribute('inert')).toBe(false);fixture.destroy();
   });
   it('submits the existing room update only from the explicit confirmation action',() => {
@@ -112,7 +112,7 @@ describe('Owner room details',() => {
     dashboard.updateRoom(room);dashboard.editRoomForm.monthlyRate='1800';fixture.detectChanges();
     root.querySelector<HTMLButtonElement>('.room-editor [type="submit"]')!.click();fixture.detectChanges();
     expect(http.match(()=>true)).toHaveLength(0);
-    root.querySelector<HTMLButtonElement>('.room-editor .save-confirmation-actions .primary')!.click();
+    dashboard.confirmEditorDecision();
     const update=http.expectOne('http://localhost:5000/api/rooms/10');
     expect(update.request.method).toBe('PUT');
     expect(update.request.body).toEqual({roomNumber:'101',roomType:'single',description:room.description,monthlyRate:1800,capacity:2,status:'available'});

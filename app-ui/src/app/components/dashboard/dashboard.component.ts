@@ -14,6 +14,8 @@ import {
   SimpleChanges,
   ViewEncapsulation,
   ViewChild,
+  Injector,
+  afterNextRender,
   inject,
   computed,
   effect,
@@ -28,7 +30,8 @@ import { MessagesComponent } from '../messages/messages.component';
 import { MessagingService } from '../../services/messaging.service';
 import { ScrollableTableDirective } from './scrollable-table.directive';
 import { ResponsiveFiltersComponent } from './responsive-filters.component';
-import { RentPaymentRequest, RoomPaymentsComponent } from '../room-payments/room-payments.component';
+import type { RentPaymentRequest } from '../room-payments/room-payments.component';
+import { RoomPaymentsComponent } from '../room-payments/room-payments.component';
 import { AdminOverviewComponent } from './admin-overview.component';
 import { OwnerOverviewComponent } from './owner-overview.component';
 import type { OverviewDestination } from './admin-overview.component';
@@ -56,6 +59,8 @@ import { RoomPhotosComponent } from './room-photos.component';
 import type { VisitRequest } from './visit-request';
 import { KaliboBarangaySelectComponent } from './kalibo-barangay-select.component';
 import { NOTIFICATION_DURATION_MS } from '../../services/transient-message';
+import { EditorConfirmationComponent } from './editor-confirmation.component';
+import type { EditorDecision } from './editor-decision';
 
 interface UserDeletionAccount extends User {
   linkedRecords:string[];
@@ -150,7 +155,7 @@ interface RentReminder {
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, KaliboBarangaySelectComponent],
+  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, KaliboBarangaySelectComponent, EditorConfirmationComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: ['../../app.css', './visit-requests.css', './dashboard-header.css'],
   styles: [
@@ -160,9 +165,7 @@ interface RentReminder {
     `,
     `.account-review{width:min(760px,100%)}.document-thumbnail{cursor:zoom-in}.document-lightbox{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:2rem;background:#071d22e0}.document-lightbox img{max-width:min(1100px,96vw);max-height:90vh;object-fit:contain;border-radius:10px;box-shadow:0 20px 70px #000}.document-close{position:fixed;top:1rem;right:1.25rem;z-index:51;color:#fff;font-size:2rem}`,
     `.property-editor{width:min(680px,100%);padding:1.75rem}.property-editor h2{margin-bottom:.35rem}.property-edit-form{display:grid;gap:.9rem;margin-top:1.3rem}.property-edit-form label{display:grid;gap:.4rem;color:#19323a;font-size:.8rem;font-weight:800}.property-edit-form input,.property-edit-form textarea{width:100%;box-sizing:border-box;border:1px solid #d6e1e0;border-radius:9px;padding:.7rem .8rem;color:#183039;font:inherit;background:#fff}.property-edit-form textarea{resize:vertical;min-height:84px}.modal-field-grid{display:grid;grid-template-columns:1fr 1fr;gap:.9rem}.modal-actions{display:flex;justify-content:flex-end;gap:.7rem;margin-top:.35rem}.modal-actions .primary{width:auto;padding:.7rem 1.15rem}@media(max-width:540px){.property-editor{padding:1.35rem}.modal-field-grid{grid-template-columns:1fr}.modal-actions{flex-direction:column-reverse}.modal-actions .primary,.modal-actions .mini{width:100%}}`,
-    `.save-confirmation{border:1px solid #b9e4da;border-radius:10px;padding:.9rem 1rem;background:#effaf6;color:#153d38}.save-confirmation p{margin:0 0 .75rem;color:#24534d}.save-confirmation-actions{display:flex;justify-content:flex-end;gap:.65rem}.property-success-toast{position:fixed;right:1.25rem;bottom:1.25rem;z-index:60;display:flex;align-items:flex-start;gap:.8rem;width:min(390px,calc(100vw - 2.5rem));padding:1rem;background:#163e3b;color:#fff;border-radius:12px;box-shadow:0 16px 44px #0004}.property-success-toast strong{display:block;margin-bottom:.15rem}.property-success-toast p{margin:0;color:#d5f0e9;font-size:.84rem}.property-success-toast button{margin-left:auto;border:0;background:transparent;color:#fff;font-size:1.4rem;line-height:1}@media(max-width:540px){.save-confirmation-actions{flex-direction:column-reverse}.save-confirmation-actions .mini,.save-confirmation-actions .primary{width:100%}}`,
-    `.property-editor-stack{display:flex;flex-direction:column;gap:.8rem;width:min(680px,100%);max-height:90vh;overflow:auto}.property-editor-stack .property-editor{width:100%;max-height:none;box-sizing:border-box}.save-confirmation-card{width:100%;box-sizing:border-box;border:1px solid #9ed7c8;border-radius:12px;padding:1rem 1.1rem;background:#fff;box-shadow:0 15px 40px #001d1a55;color:#153d38}.save-confirmation-card p{margin:0 0 .85rem;color:#24534d}.save-confirmation-card strong{color:#113c36}`,
-    `.property-editor .save-confirmation-card{position:absolute;top:50%;left:50%;z-index:5;width:min(500px,calc(100% - 2.5rem));transform:translate(-50%,-50%);border:1px solid #70cdb9;border-radius:14px;padding:1.2rem;background:#fff;box-shadow:0 20px 60px #001f1a66}`,
+    `.property-success-toast{position:fixed;right:1.25rem;bottom:1.25rem;z-index:60;display:flex;align-items:flex-start;gap:.8rem;width:min(390px,calc(100vw - 2.5rem));padding:1rem;background:#163e3b;color:#fff;border-radius:12px;box-shadow:0 16px 44px #0004}.property-success-toast strong{display:block;margin-bottom:.15rem}.property-success-toast p{margin:0;color:#d5f0e9;font-size:.84rem}.property-success-toast button{margin-left:auto;border:0;background:transparent;color:#fff;font-size:1.4rem;line-height:1}`,
     `@keyframes card-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}`,
     `.dashboard-add-button{width:auto;padding:.65rem 1rem}.creation-modal{width:min(580px,100%);padding:1.75rem;animation:card-in .18s ease-out}.creation-modal.form-card form{margin-top:1.25rem}.creation-modal .modal-close{background:#eef4f3;border-radius:7px;font-size:1.2rem;line-height:1.2}.creation-modal textarea{width:100%;box-sizing:border-box}`,
     `.property-creation-modal{width:min(860px,100%);padding:2.25rem}.property-creation-modal h3{margin:0 0 .35rem;font-size:1.45rem}.property-creation-modal>p{margin:0;color:#4e5f64;font-size:.93rem}.property-creation-form{display:grid;gap:1rem;margin-top:1.3rem}.property-creation-form label{display:grid;gap:.4rem;color:#172f35;font-size:.84rem;font-weight:800}.property-creation-form input,.property-creation-form select{width:100%;box-sizing:border-box;min-height:48px;border:1px solid #ccd9d8;border-radius:10px;padding:.7rem .85rem;background:#fff;color:#1a3036;font:inherit}.property-creation-form input:focus,.property-creation-form select:focus{outline:3px solid #c5e8e2;border-color:#167a72}.property-creation-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.contact-number-field{display:flex;gap:.65rem;align-items:center}.country-code{display:grid;place-items:center;min-height:48px;padding:0 .85rem;border:1px solid #ccd9d8;border-radius:10px;background:#f0f5f4;color:#29454a;font-weight:800}.permit-dropzone{position:relative;grid-template-columns:auto 1fr;align-items:center;min-height:92px;padding:1rem;border:2px dashed #3c817a!important;border-radius:12px;background:#edf8f6;color:#153d38;cursor:pointer}.permit-dropzone input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}.permit-file-icon{display:grid;place-items:center;width:42px;height:50px;border-radius:8px;background:#fff;color:#17786f;font-size:1.55rem}.permit-dropzone strong{font-size:.88rem}.permit-dropzone em{color:#117269;font-style:normal}.permit-dropzone small{color:#61777a;font-size:.74rem;font-weight:600}.permit-preview-strip{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:-.35rem}.permit-preview-strip img{width:68px;height:56px;object-fit:cover;border:1px solid #c7e1dc;border-radius:7px;background:#edf5f3}.permit-count{margin-top:-.6rem;color:#345c59;font-size:.78rem;font-weight:700}.property-submit{width:100%;margin-top:.25rem;padding:.85rem 1rem;font-size:1rem}@media(max-width:600px){.property-creation-modal{padding:1.5rem}.property-creation-grid{grid-template-columns:1fr}.contact-number-field{gap:.45rem}.permit-dropzone{min-height:80px}}`,
@@ -182,6 +185,27 @@ interface RentReminder {
   encapsulation: ViewEncapsulation.None,
 })
 export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
+  private readonly photoInjector = inject(Injector);
+  private ownerPhotoViewer?: RoomPhotosComponent;
+  @ViewChild('ownerPhotoViewer') set registerOwnerPhotoViewer(viewer: RoomPhotosComponent | undefined) {
+    this.ownerPhotoViewer = viewer; if (viewer) this.queueOwnerPhotoOpen();
+  }
+  readonly ownerPhotos = signal<{photos: string[]; label: string; kind: 'room' | 'property'; previews: boolean; index: number; event: Event; opener?: HTMLElement} | null>(null);
+  openOwnerPhotos(photos: readonly string[], label: string, kind: 'room' | 'property', index: number, event: Event, previews = true): void {
+    event.stopPropagation();
+    if (this.user.role !== 'owner' || !photos.length) return;
+    const opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+    this.ownerPhotoViewer?.closeViewer();
+    this.ownerPhotos.set({photos: [...photos], label, kind, previews, index, event, opener});
+    if (this.ownerPhotoViewer) this.queueOwnerPhotoOpen();
+  }
+  private queueOwnerPhotoOpen(): void {
+    const selection = this.ownerPhotos(); if (!selection) return;
+    afterNextRender(() => {
+      if (this.user.role === 'owner' && this.ownerPhotos() === selection) this.ownerPhotoViewer?.openAt(selection.index, selection.event, selection.opener);
+    }, {injector: this.photoInjector});
+  }
+  editRoomViewerPhotos(room: Room): string[] { return [...this.editorRoomPhotos(room).map(photo => photo.displayUrl), ...this.editRoomPhotoPreviews]; }
   readonly defaultRoomFilters = defaultRoomInventoryFilters;
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -339,6 +363,48 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private accountDocumentTrigger?: HTMLElement;
   private accountDetailsTimer?: ReturnType<typeof setTimeout>;
   readonly editingProperty = signal<Property | null>(null);
+  readonly editorDecision = signal<EditorDecision | null>(null);
+  readonly savingRoom = signal(false);
+  readonly roomEditorError = signal('');
+  private propertyEditInitial: Record<string, string | number> | null = null;
+  private roomEditInitial: Record<string, string | number> | null = null;
+  private editorSessionVersion = 0;
+  private propertyDraftValues(): Record<string, string | number> {
+    return {...this.editPropertyForm, name:this.editPropertyForm.name.trim(), addressLine:this.editPropertyForm.addressLine.trim(), barangay:this.editPropertyForm.barangay.trim()};
+  }
+  private roomDraftValues(): Record<string, string | number> {
+    return {...this.editRoomForm, roomNumber:this.editRoomForm.roomNumber.trim(), monthlyRate:Number(this.editRoomForm.monthlyRate), capacity:Number(this.editRoomForm.capacity)};
+  }
+  editorChanges(editor: 'property' | 'room'): string[] {
+    const initial = editor === 'property' ? this.propertyEditInitial : this.roomEditInitial;
+    if (!initial) return [];
+    const current = editor === 'property' ? this.propertyDraftValues() : this.roomDraftValues();
+    const labels: Record<string,string> = editor === 'property'
+      ? {name:'Property name',description:'Description',addressLine:'Address',barangay:'Barangay',contactNumber:'Contact number',email:'Email',rules:'House rules'}
+      : {roomNumber:'Room number',roomType:'Room type',description:'Description',monthlyRate:'Monthly rate',capacity:'Capacity',status:'Status'};
+    const changes = Object.keys(labels).filter(key => current[key] !== initial[key]).map(key => labels[key]);
+    if (editor === 'property' ? this.propertyPhotosChanged() || this.readingPropertyPhotos() : this.removedRoomPhotoUrls.length || this.editRoomPhotos.length || this.editRoomPhotoPreviews.length) changes.push('Photos');
+    return changes;
+  }
+  propertyHasChanges(): boolean { return !!this.editingProperty() && this.editorChanges('property').length > 0; }
+  roomHasChanges(): boolean { return !!this.editingRoom() && this.editorChanges('room').length > 0; }
+  cancelEditorDecision(): void {
+    if (this.savingProperty() || this.savingRoom()) return;
+    const editor = this.editorDecision()?.editor;
+    this.editorDecision.set(null); this.confirmingPropertySave.set(false); this.confirmingRoomSave.set(false);
+    if (editor === 'property') this.queuePropertyEditorFocus('.property-editor-footer button');
+    else this.focusRoomDetailsControl('.room-editor-footer button');
+  }
+  confirmEditorDecision(): void {
+    const decision = this.editorDecision(); if (!decision || this.savingProperty() || this.savingRoom()) return;
+    if (decision.action === 'discard') {
+      if (decision.editor === 'property') this.closePropertyEditor(true); else this.closeRoomEditor(true);
+    } else if (decision.editor === 'property') this.savePropertyChanges(); else this.saveRoomChanges();
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protectEditorDraft(event: BeforeUnloadEvent): void {
+    if (this.propertyHasChanges() || this.roomHasChanges() || this.savingProperty() || this.savingRoom()) { event.preventDefault(); event.returnValue = ''; }
+  }
   readonly editPropertyPhotos = signal<string[]>([]);
   readonly propertyEditorError = signal('');
   readonly readingPropertyPhotos = signal(false);
@@ -426,6 +492,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['token'] || changes['user']) {
+      this.editorSessionVersion++; this.editorDecision.set(null); this.editingProperty.set(null); this.editingRoom.set(null);
+      this.savingProperty.set(false); this.savingRoom.set(false); this.propertyEditInitial = this.roomEditInitial = null;
+      this.propertyPhotoReadVersion++; this.readingPropertyPhotos.set(false);
+      this.ownerPhotoViewer?.closeViewer(); this.ownerPhotos.set(null);
       this.sidebarBadges.restore(`${this.user.role}:${this.user.id}`);
       this.activity.restore(`${this.user.role}:${this.user.id}`);
       this.ownerRoomFilters.set(defaultRoomInventoryFilters());
@@ -490,6 +560,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.editorSessionVersion++;
     this.visitActionVersion++;
     if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
     this.ownerPropertyDeleteVersion++; if (this.ownerPropertyDeleteTimer) clearTimeout(this.ownerPropertyDeleteTimer);
@@ -536,13 +607,14 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   @HostListener('document:keydown.escape')
   onNavigationEscape(): void {
+    if (this.editorDecision()) { this.cancelEditorDecision(); return; }
     if (this.visitPendingCancelIds().length) { this.cancelVisitCancellation(); return; }
     if (this.visitPendingDeleteIds().length) { this.cancelVisitDelete(); return; }
     if (this.propertyPendingDelete()) { this.cancelPropertyDelete(); return; }
     if (this.selectedDocument()) { this.closeDocument(); return; }
     if (this.showAddRoomCard()) { this.closeAddRoom(); return; }
     if (this.editingRoom()) { if (this.confirmingRoomSave()) this.cancelRoomSave(); else this.closeRoomEditor(); return; }
-    if (this.user.role === 'owner' && this.selectedRoom()) { this.closeDetails(); return; }
+    if (this.user.role === 'owner' && (this.selectedRoom() || this.selectedProperty())) { this.closeDetails(); return; }
     if (this.adminPropertyAction()) { this.cancelAdminPropertyAction(); return; }
     if (this.adminPropertyMenu()) { this.closeAdminPropertyMenu(true); return; }
     if (this.user.role === 'admin' && this.selectedProperty()) { this.closeDetails(); return; }
@@ -573,7 +645,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   trapPropertyEditorFocus(event: KeyboardEvent): void {
     if (event.key !== 'Tab' || !this.editingProperty()) return;
     const card = document.querySelector('.property-edit-card');
-    const controls = [...(card?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)') ?? [])].filter(control => control.getClientRects().length);
+    const controls = [...(card?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]') ?? [])].filter(control => control.getClientRects().length);
     const first = controls[0], last = controls.at(-1);
     if (!first || !last) return;
     if (!card?.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first.focus(); }
@@ -1743,6 +1815,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   updateProperty(property: Property): void {
     if (this.savingProperty()) return;
+    this.editorDecision.set(null);
     this.propertyEditorTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.propertyPhotoReadVersion++;
     this.readingPropertyPhotos.set(false);
@@ -1754,18 +1827,21 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       description: property.description ?? '',
       addressLine: property.address_line ?? '',
       barangay: property.barangay,
-      municipality: property.municipality ?? 'Kalibo',
-      province: property.province ?? 'Aklan',
+      municipality: 'Kalibo',
+      province: 'Aklan',
       contactNumber: property.contact_number ?? '',
       email: property.email ?? '',
       rules: property.rules ?? '',
     };
     this.editingProperty.set(property);
+    this.propertyEditInitial = this.propertyDraftValues();
     this.queuePropertyEditorFocus('input[name="editPropertyName"]');
   }
 
-  closePropertyEditor(): void {
+  closePropertyEditor(discard = false): void {
     if (this.savingProperty()) return;
+    if (!discard && this.propertyHasChanges()) { this.confirmingPropertySave.set(false); this.editorDecision.set({editor:'property',action:'discard'}); return; }
+    this.editorDecision.set(null); this.propertyEditInitial = null;
     this.propertyPhotoReadVersion++;
     this.readingPropertyPhotos.set(false);
     this.editPropertyPhotos.set([]);
@@ -1777,7 +1853,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   requestPropertySave(): void {
-    if (this.savingProperty() || this.readingPropertyPhotos()) return;
+    if (!this.propertyHasChanges() || this.savingProperty() || this.readingPropertyPhotos()) return;
     this.propertyEditorError.set('');
     if (!this.editPropertyForm.name.trim() || !this.editPropertyForm.addressLine.trim() || !this.editPropertyForm.barangay.trim()) {
       this.propertyEditorError.set('Property name, address, and barangay are required.');
@@ -1789,7 +1865,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     if (!this.confirmingPropertySave()) {
       this.confirmingPropertySave.set(true);
-      this.queuePropertyEditorFocus('.save-confirmation-card button');
+      this.editorDecision.set({editor:'property',action:'save'});
     }
   }
 
@@ -1797,7 +1873,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (this.propertyEditorUiTimer) clearTimeout(this.propertyEditorUiTimer);
     this.propertyEditorUiTimer = setTimeout(() => {
       const control = document.querySelector<HTMLElement>(`.property-edit-card ${selector}`);
-      control?.scrollIntoView?.({ block: selector.includes('save-confirmation') ? 'center' : 'nearest' });
+      control?.scrollIntoView?.({ block: 'nearest' });
       control?.focus();
     });
   }
@@ -1840,20 +1916,19 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
   }
 
-  cancelPropertySave(): void {
-    this.confirmingPropertySave.set(false);
-  }
-
   savePropertyChanges(): void {
     const property = this.editingProperty();
-    if (!property || this.savingProperty() || this.readingPropertyPhotos()) return;
+    if (!property || !this.propertyHasChanges() || !this.confirmingPropertySave() || this.editorDecision()?.action !== 'save' || this.savingProperty() || this.readingPropertyPhotos()) return;
     this.requestPropertySave();
     if (this.propertyEditorError()) return;
     this.savingProperty.set(true);
+    const session = this.editorSessionVersion;
     this.http.put<Property>(
       `${this.api}/boarding-houses/${property.id}`,
       {
         ...this.editPropertyForm,
+        municipality: 'Kalibo',
+        province: 'Aklan',
         name: this.editPropertyForm.name.trim(),
         addressLine: this.editPropertyForm.addressLine.trim(),
         barangay: this.editPropertyForm.barangay.trim(),
@@ -1862,14 +1937,15 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       { headers: this.headers() },
     ).subscribe({
       next: (updated) => {
+        if (session !== this.editorSessionVersion) return;
         this.savingProperty.set(false);
         this.properties.update(properties => properties.map(item => item.id === property.id ? updated : item));
         if (this.selectedProperty()?.id === property.id) { this.selectedProperty.set(updated); this.propertyPhotoIndex.set(0); }
         this.showPropertySuccess('Property changes saved successfully.');
-        this.closePropertyEditor();
+        this.closePropertyEditor(true);
         this.load();
       },
-      error: (error) => { this.savingProperty.set(false); this.confirmingPropertySave.set(false); this.propertyEditorError.set(error.error?.message ?? 'Could not update property. Your changes have been kept so you can retry.'); },
+      error: (error) => { if (session !== this.editorSessionVersion) return; this.savingProperty.set(false); this.editorDecision.set(null); this.confirmingPropertySave.set(false); this.propertyEditorError.set(error.error?.message ?? 'Could not update property. Your changes have been kept so you can retry.'); this.queuePropertyEditorFocus('.property-editor-footer button'); },
     });
   }
 
@@ -1953,7 +2029,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   viewProperty(property:Property,event?:Event): void {
     if (this.user.role === 'admin') this.activity.open('property', Number(property.id));
+    if (this.user.role === 'owner') this.ownerRoomDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.selectedRoom.set(null); this.propertyPhotoIndex.set(0); this.selectedProperty.set(property);
+    if (this.user.role === 'owner') this.focusRoomDetailsControl('.owner-property-details > .modal-close');
     if (this.user.role === 'admin') { this.adminPropertyDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined; this.closeAdminPropertyMenu(); this.focusAdminPropertyControl('.admin-property-details-close'); }
   }
   adminPropertyBarangays(): { value:string;label:string }[] {
@@ -2114,7 +2192,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   closeDetails(restoreFocus = true): void {
     const restore = restoreFocus && this.user.role === 'admin' && !!this.selectedProperty();
-    const restoreRoom = restoreFocus && this.user.role === 'owner' && !!this.selectedRoom();
+    const restoreRoom = restoreFocus && this.user.role === 'owner' && !!(this.selectedRoom() || this.selectedProperty());
     if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
     if (restore) { this.selectedDocument.set(null); this.closeAdminPropertyMenu(); }
     this.selectedProperty.set(null); this.selectedRoom.set(null); this.propertyPhotoIndex.set(0); this.roomPhotoIndex.set(0);
@@ -2128,8 +2206,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   @HostListener('document:keydown',['$event'])
   trapOwnerRoomDetailsFocus(event:KeyboardEvent): void {
-    if (event.key !== 'Tab' || this.user.role !== 'owner' || (!this.selectedRoom() && !this.editingRoom() && !this.showAddRoomCard())) return;
-    const modal = document.querySelector<HTMLElement>(this.showAddRoomCard() ? '.add-room-card' : this.editingRoom() ? '.room-editor' : '.owner-room-details');
+    if (event.key !== 'Tab' || this.user.role !== 'owner' || (!this.selectedRoom() && !this.selectedProperty() && !this.editingRoom() && !this.showAddRoomCard()) || this.editingProperty()) return;
+    const modal = document.querySelector<HTMLElement>(this.showAddRoomCard() ? '.add-room-card' : this.editingRoom() ? '.room-editor' : this.selectedProperty() ? '.owner-property-details' : '.owner-room-details');
     const controls = [...(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]') || [])].filter(control => control.getClientRects().length);
     const first = controls[0],last = controls.at(-1);
     if (!first) return;
@@ -2181,6 +2259,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
   }
   updateRoom(room: Room): void {
+    if (this.savingRoom()) return;
+    this.editorDecision.set(null); this.roomEditorError.set('');
     if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.owner-room-card')) this.ownerRoomDetailsTrigger = document.activeElement;
     this.confirmingRoomSave.set(false);
     this.editRoomForm = {
@@ -2195,10 +2275,14 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.editRoomPhotoPreviews = [];
     this.removedRoomPhotoUrls = [];
     this.editingRoom.set(room);
+    this.roomEditInitial = this.roomDraftValues();
     this.focusRoomDetailsControl('.room-editor .modal-close');
   }
 
-  closeRoomEditor(): void {
+  closeRoomEditor(discard = false): void {
+    if (this.savingRoom()) return;
+    if (!discard && this.roomHasChanges()) { this.confirmingRoomSave.set(false); this.editorDecision.set({editor:'room',action:'discard'}); return; }
+    this.editorDecision.set(null); this.roomEditInitial = null; this.roomEditorError.set('');
     this.confirmingRoomSave.set(false);
     this.editRoomPhotoPreviews.forEach((preview) => URL.revokeObjectURL(preview));
     this.editRoomPhotos = [];
@@ -2210,22 +2294,23 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   requestRoomSave(): void {
+    if (!this.roomHasChanges() || this.savingRoom()) return;
     if (!this.editRoomForm.roomNumber.trim() || !this.editRoomForm.monthlyRate || !this.editRoomForm.capacity) {
       this.fail('Room number, monthly rate, and capacity are required.');
       return;
     }
     this.confirmingRoomSave.set(true);
-    this.focusRoomDetailsControl('.room-editor .save-confirmation-actions .mini');
+    this.roomEditorError.set(''); this.editorDecision.set({editor:'room',action:'save'});
   }
 
   cancelRoomSave(): void {
-    this.confirmingRoomSave.set(false);
-    this.focusRoomDetailsControl('.room-editor [type="submit"]');
+    this.cancelEditorDecision();
   }
 
   saveRoomChanges(): void {
     const room = this.editingRoom();
-    if (!room) return;
+    if (!room || !this.roomHasChanges() || !this.confirmingRoomSave() || this.editorDecision()?.action !== 'save' || this.savingRoom()) return;
+    this.savingRoom.set(true); const session = this.editorSessionVersion;
     this.http.put(
       `${this.api}/rooms/${room.id}`,
       {
@@ -2238,12 +2323,16 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       },
       { headers: this.headers() },
     ).subscribe({
-      next: () => this.syncEditedRoomPhotos(room),
-      error: (error) => this.fail(error.error?.message ?? 'Could not update room.'),
+      next: () => { if (session === this.editorSessionVersion) this.syncEditedRoomPhotos(room, session); },
+      error: (error) => { if (session === this.editorSessionVersion) this.roomSaveFailed(error.error?.message ?? 'Could not update room. Your changes have been kept.'); },
     });
   }
 
-  private syncEditedRoomPhotos(room: Room): void {
+  private roomSaveFailed(message: string): void {
+    this.savingRoom.set(false); this.confirmingRoomSave.set(false); this.editorDecision.set(null); this.roomEditorError.set(message);
+    this.focusRoomDetailsControl('.room-editor-footer button');
+  }
+  private syncEditedRoomPhotos(room: Room, session: number): void {
     const requests = [
       ...this.removedRoomPhotoUrls.map((fileUrl) =>
         this.http.delete(`${this.api}/images/room/${room.id}`, { headers: this.headers(), body: { fileUrl } }),
@@ -2259,8 +2348,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       }),
     ];
     const finish = () => {
+      if (session !== this.editorSessionVersion) return;
+      this.savingRoom.set(false);
       this.showRoomSuccess('Room changes and photos saved successfully.');
-      this.closeRoomEditor();
+      this.closeRoomEditor(true);
       this.load();
     };
     if (!requests.length) {
@@ -2269,7 +2360,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     forkJoin(requests).subscribe({
       next: finish,
-      error: (error) => this.fail(error.error?.message ?? 'Room details were saved, but photo changes could not be completed.'),
+      error: (error) => { if (session === this.editorSessionVersion) this.roomSaveFailed(error.error?.message ?? 'Room details were saved, but photo changes could not be completed. Your photo draft has been kept.'); },
     });
   }
 

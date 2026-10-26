@@ -22,7 +22,10 @@
     </div>
     <footer class="lease-detail-actions">
       @if (confirming()) { <button class="mini lease-edit-back" type="button" [disabled]="saving()" (click)="back()">Back to editing</button><button class="mini approve lease-edit-save" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Saving...' : 'Yes, save changes' }}</button> }
-      @else { <button class="mini" type="button" (click)="cancel()">Cancel</button><button class="mini approve lease-edit-review" type="button" [disabled]="!ready()" (click)="review()">Review changes</button> }
+      @else { <button class="mini" type="button" (click)="cancel()">Cancel</button><button class="mini approve lease-edit-review" type="button" [disabled]="!ready() || !hasChanges() || saving() || discarding()" (click)="review()">Review changes</button> }
     </footer>
   </section>
 </div>
+@if (discarding()) {
+  @defer (on immediate) { <app-editor-confirmation [decision]="{editor:'lease',action:'discard'}" [name]="'Lease #' + lease().id" [changes]="draftChanges()" [busy]="saving()" (cancelled)="keepEditing()" (confirmed)="discard()" /> }
+}

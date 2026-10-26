@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { User } from '../../models';
+import { EditorConfirmationComponent } from '../dashboard/editor-confirmation.component';
 
 export interface PaymentRecord {
   id: number | string; booking_id?: number | string; amount: number | string;
@@ -28,7 +29,7 @@ interface GatewayResult { attemptId: string; paymentId: number; paymentStatus: s
 interface MerchantConnection { ownerId: number; connected: boolean; saved: boolean; source?: 'owner' | 'server' | null; mode?: 'live' | 'test' | null; webhookUrl?: string | null; canConfigure: boolean; setupMessage?: string | null; verifiedAt?: string | null; liveAllowed: boolean; }
 
 @Component({
-  selector: 'app-room-payments', imports: [CommonModule, FormsModule],
+  selector: 'app-room-payments', imports: [CommonModule, FormsModule, EditorConfirmationComponent],
   templateUrl: './room-payments.component.html', styleUrl: './room-payments.component.css',
 })
 export class RoomPaymentsComponent implements OnChanges, OnDestroy {
@@ -47,6 +48,8 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   readonly reading = signal(false);
   readonly error = signal('');
   readonly copied = signal(false);
+  readonly discarding = signal(false);
+  private nextPropertyId: string | null = null;
   readonly options = signal<PaymentOption[]>([]);
   readonly accounts = signal<ReceivingAccount[]>([]);
   readonly details = signal<PaymentRecord | null>(null);
@@ -70,6 +73,7 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['token'] || changes['user']) {
       this.version++; this.readerVersion++; this.mode.set(null); this.busy.set(false); this.reading.set(false);
+      this.discarding.set(false); this.nextPropertyId = null;
       this.details.set(null); this.proof.set(''); this.options.set([]); this.accounts.set([]);
       this.clearMerchantSecrets(); this.merchant.set(null);
     }
@@ -90,6 +94,7 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   private start(mode: 'pay' | 'settings' | 'merchant' | 'details'): number {
     this.trigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.mode.set(mode); this.loading.set(true); this.error.set(''); this.confirming.set(false);
+    this.discarding.set(false); this.nextPropertyId = null;
     this.reviewAction.set(null); this.copied.set(false); this.focus('.payment-modal-close');
     this.merchantAction.set(null);
     this.monthlyPaymentApproved = false;
@@ -100,8 +105,10 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
     if (this.focusTimer) clearTimeout(this.focusTimer);
     this.focusTimer = setTimeout(() => document.querySelector<HTMLElement>(selector)?.focus(), 0);
   }
-  close(): void {
+  close(discard = false): void {
     if (this.busy()) return;
+    if (!discard && this.editChanges().length) { this.nextPropertyId = null; this.discarding.set(true); return; }
+    this.discarding.set(false); this.nextPropertyId = null;
     const wasDetails = this.mode() === 'details';
     const wasRequestedPayment = this.mode() === 'pay' && !!this.requestedPayment;
     this.version++; this.readerVersion++; this.mode.set(null); this.reading.set(false);
@@ -113,6 +120,32 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
     if (wasRequestedPayment) this.paymentRequestClosed.emit();
   }
   private clearMerchantSecrets(): void { this.merchantKey = ''; this.merchantPassword = ''; this.merchantOwnershipConfirmed = false; }
+  private mobileNumber(value: string): string { return value.replace(/[\s-]/g, '').replace(/^\+?63/, '0'); }
+  editChanges(): string[] {
+    if (this.loading()) return [];
+    if (this.mode() === 'merchant') return this.merchantKey || this.merchantPassword || this.merchantOwnershipConfirmed ? ['Merchant credentials'] : [];
+    if (this.mode() !== 'settings') return [];
+    const account = this.receivingAccount();
+    if (!account) return [];
+    return [
+      ['Account name',this.accountName.trim(),(account.gcash_account_name || '').trim()],
+      ['Mobile number',this.mobileNumber(this.accountNumber),this.mobileNumber(account.gcash_number || '')],
+    ].filter(([,value,original]) => value !== original).map(([label]) => label);
+  }
+  keepEditing(): void { this.discarding.set(false); this.nextPropertyId = null; this.focus('.payment-modal-close'); }
+  discardEdits(): void {
+    if (this.busy()) return;
+    const next = this.nextPropertyId;
+    if (next !== null) { this.keepEditing(); this.propertyId = next; this.onPropertyChange(); }
+    else this.close(true);
+  }
+  requestPropertyChange(id: string): void {
+    if (this.busy() || this.confirming() || String(id) === this.propertyId) return;
+    if (this.editChanges().length) { this.nextPropertyId = String(id); this.discarding.set(true); }
+    else { this.propertyId = String(id); this.onPropertyChange(); }
+  }
+  @HostListener('window:beforeunload', ['$event'])
+  protectEditDraft(event: BeforeUnloadEvent): void { if (this.editChanges().length) { event.preventDefault(); event.returnValue = ''; } }
   openMerchant(): void {
     if (this.user.role !== 'owner' || this.busy()) return;
     const version = this.start('merchant'); this.clearMerchantSecrets(); this.merchant.set(null);
@@ -276,16 +309,16 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
     this.accountName = account?.gcash_account_name ?? ''; this.accountNumber = account?.gcash_number ?? ''; this.confirming.set(false);
   }
   requestSettingsSave(): void {
-    if (this.busy()) return;
-    const number = this.accountNumber.replace(/[\s-]/g, '').replace(/^\+?63/, '0');
+    if (this.busy() || !this.editChanges().length || this.mode() !== 'settings') return;
+    const number = this.mobileNumber(this.accountNumber);
     if (!this.propertyId || this.accountName.trim().length < 2 || this.accountName.trim().length > 120 || !/^09\d{9}$/.test(number)) { this.error.set('Enter the registered GCash account name and a valid Philippine mobile number.'); return; }
     this.error.set(''); this.accountNumber = number; this.confirming.set(true); this.focus('.payment-confirm-cancel');
   }
   saveSettings(): void {
-    if (this.busy() || !this.confirming() || this.mode() !== 'settings') return;
+    if (this.busy() || !this.confirming() || !this.editChanges().length || this.mode() !== 'settings') return;
     const version = this.version; this.busy.set(true); this.error.set('');
     this.http.put<ReceivingAccount>(`${this.api}/settings/${this.propertyId}`, { accountName: this.accountName.trim(), accountNumber: this.accountNumber }, { headers: this.headers() }).subscribe({
-      next: account => { if (version === this.version) { this.busy.set(false); this.close(); this.changed.emit(`GCash receiving account saved for ${account.name}.`); } },
+      next: account => { if (version === this.version) { this.busy.set(false); this.close(true); this.changed.emit(`GCash receiving account saved for ${account.name}.`); } },
       error: error => { if (version === this.version) { this.busy.set(false); this.error.set(error.error?.message ?? 'Could not save the receiving account.'); } },
     });
   }

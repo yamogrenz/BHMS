@@ -48,6 +48,27 @@ describe('Room photo previews and galleries', () => {
   it('uses a legacy booking thumbnail when no photo list was returned', async () => {
     const fixture = await create(); fixture.componentRef.setInput('photos',[]); fixture.componentRef.setInput('fallback',photos[0]); await fixture.whenStable(); expect(fixture.componentInstance.current()).toBe(photos[0]); expect(fixture.nativeElement.querySelector('.photo-next')).toBeNull();
   });
+  it('opens a standalone property viewer at the selected photo without rendering another gallery', async () => {
+    const fixture = await create(), root = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('viewerOnly',true); fixture.componentRef.setInput('kind','property'); await fixture.whenStable();
+    const opener = document.createElement('button'); document.body.append(opener);
+    try {
+      fixture.componentInstance.openAt(1,new Event('click'),opener); await fixture.whenStable();
+      expect(root.querySelector('.room-photo-gallery')).toBeNull();
+      expect(root.querySelector('.room-photo-viewer')?.getAttribute('aria-label')).toContain('Larger property photos');
+      expect(root.querySelector('.photo-viewer-stage img')?.getAttribute('src')).toBe(photos[1]);
+      root.querySelector<HTMLButtonElement>('.photo-viewer-close')!.click(); await fixture.whenStable();
+      expect(document.activeElement).toBe(opener);
+    } finally {opener.remove(); fixture.destroy();}
+  });
+  it('allows local editor previews only when explicitly enabled, and still rejects unsafe sources', async () => {
+    const fixture = await create(), gallery = fixture.componentInstance;
+    const raster = 'data:image/png;base64,aGVsbG8=', blob = `blob:${window.location.origin}/local-preview`;
+    fixture.componentRef.setInput('photos',[raster,blob,'data:image/svg+xml;base64,aGVsbG8=','javascript:alert(1)','blob:https://other.example/id']); await fixture.whenStable();
+    expect(gallery.urls()).toEqual([]);
+    fixture.componentRef.setInput('allowLocalPreviews',true); await fixture.whenStable(); expect(gallery.urls()).toEqual([raster,blob]);
+    fixture.destroy();
+  });
   it('opens the chosen photo in a modal viewer and restores focus when it closes', async () => {
     const fixture = await create(), root = fixture.nativeElement as HTMLElement;
     fixture.componentInstance.move(1); await fixture.whenStable(); root.querySelector<HTMLButtonElement>('.photo-open')!.click(); await fixture.whenStable();
