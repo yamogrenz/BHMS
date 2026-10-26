@@ -2,6 +2,7 @@ import { CurrencyPipe, DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output } from '@angular/core';
 import type { TenantBookingRecord } from './tenant-bookings.component';
 import { canDeleteBooking } from './booking-lifecycle';
+import { RoomPhotosComponent } from './room-photos.component';
 
 export interface OwnerBookingDetails extends TenantBookingRecord {
   tenant_id?: number;
@@ -12,7 +13,7 @@ export interface OwnerBookingDetails extends TenantBookingRecord {
 
 @Component({
   selector: 'app-owner-booking-details',
-  imports: [CurrencyPipe, DatePipe, TitleCasePipe],
+  imports: [CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
   templateUrl: './owner-booking-details.component.html',
   styleUrl: './owner-booking-details.component.css',
 })

@@ -1,0 +1,11 @@
+/* Full listings stay discoverable, but are visually secondary to open rooms. */
+.browse-page .room-card.is-full{background:#f7f8f7;border-color:#cdd5d0}
+.browse-page .room-card.is-full .photo img{filter:grayscale(1);opacity:.6}
+.browse-page .room-card .full-room-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.browse-page .room-card footer>button{min-height:44px}
+.browse-page .room-card .waitlist{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:0;padding:6px 8px;border:1px solid #116d67;border-radius:8px;background:#116d67;color:#fff;font:inherit;font-size:11px;font-weight:700;line-height:1.25;cursor:pointer;transition:background .15s,border-color .15s}
+.browse-page .waitlist svg{flex:0 0 16px;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.browse-page .room-card .waitlist:hover:not(:disabled){background:#095a55;border-color:#095a55}
+.browse-page .room-card .waitlist:focus-visible{outline:2px solid #116d67;outline-offset:2px}
+.browse-page .room-card .waitlist:disabled{background:#e7e9e7;border-color:#d6dcd7;color:#6d786e;cursor:not-allowed}
+.browse-page .full-room-actions .book:disabled{background:#e7e9e7;border-color:#d6dcd7;color:#6d786e}

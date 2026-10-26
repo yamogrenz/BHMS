@@ -1,11 +1,11 @@
 :host { display: block; width: 100%; min-width: 0; }
 .capacity-summary { display: grid; gap: 3px; min-width: 0; font-variant-numeric: tabular-nums; }
 .capacity-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
-.capacity-heading .room-capacity-value { display: block; margin: 0; color: #203b32; font-size: .8rem; line-height: 1; white-space: nowrap; }
+.capacity-heading .room-capacity-value { display: block; margin: 0; color: var(--room-capacity-text, #203b32); font-size: .8rem; line-height: 1; white-space: nowrap; }
 .capacity-pill { flex: 0 0 auto; padding: 1px 5px; border-radius: 5px; background: #dbf0e1; color: #246740; font-size: .58rem; font-style: normal; font-weight: 700; line-height: 1.2; }
 .capacity-track { height: 5px; min-width: 0; overflow: hidden; border-radius: 999px; background: #dfede7; }
 .capacity-fill { height: 100%; border-radius: inherit; background: #45ad76; }
-.capacity-summary .room-capacity-caption { margin: 0; padding: 0; background: none; color: #52665d; font-size: .59rem; font-weight: 500; line-height: 1.15; text-align: right; overflow-wrap: anywhere; }
+.capacity-summary .room-capacity-caption { margin: 0; padding: 0; background: none; color: var(--room-capacity-text, #52665d); font-size: .59rem; font-weight: 500; line-height: 1.15; text-align: right; overflow-wrap: anywhere; }
 [data-capacity-state='partial'] .capacity-pill { background: #fff0d7; color: #885619; }
 [data-capacity-state='full'] .capacity-pill { background: #f9dce0; color: #a32e40; }
 /* Fill represents occupied slots: vacant is empty and full is a red warning. */

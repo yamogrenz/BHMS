@@ -1,12 +1,14 @@
 <div class="dashboard-toolbar" aria-label="Dashboard shortcuts">
   @if (openPanel()) { <button class="toolbar-backdrop" type="button" tabindex="-1" aria-label="Close dashboard menu" (click)="close()"></button> }
   <div class="toolbar-buttons">
+    @if (user.role !== 'admin') {
     <button class="toolbar-circle" type="button" aria-label="Open apps and shortcuts" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'apps'" [class.is-active]="openPanel() === 'apps'" (click)="toggle('apps')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="5" height="5" rx="1.5"/><rect x="9.5" y="3" width="5" height="5" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.5"/><rect x="3" y="9.5" width="5" height="5" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.5"/><rect x="16" y="9.5" width="5" height="5" rx="1.5"/><rect x="3" y="16" width="5" height="5" rx="1.5"/><rect x="9.5" y="16" width="5" height="5" rx="1.5"/><rect x="16" y="16" width="5" height="5" rx="1.5"/></g></svg>
     </button>
+    }
     <button class="toolbar-circle" type="button" aria-label="Open messages" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'messages'" [class.is-active]="openPanel() === 'messages'" (click)="toggle('messages')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8 16l-1 4 4.5-1.5A10 10 0 1 0 12 2Z"/><path d="m6.5 14 4-4 3 2.5 4-3.5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      @if (messaging.unreadCount()) { <span class="toolbar-message-count">{{ messaging.unreadCount() > 99 ? '99+' : messaging.unreadCount() }}</span> }
+      @if (user.role !== 'admin' && messaging.unreadCount()) { <span class="toolbar-message-count">{{ messaging.unreadCount() > 99 ? '99+' : messaging.unreadCount() }}</span> }
     </button>
     <button class="toolbar-circle" type="button" [attr.aria-label]="'Open notifications, ' + unreadCount() + ' unread'" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'notifications'" [class.is-active]="openPanel() === 'notifications'" (click)="toggle('notifications')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a2 2 0 0 0-2 2v.3A6 6 0 0 0 6 10v4l-2 3v1h16v-1l-2-3v-4a6 6 0 0 0-4-5.7V4a2 2 0 0 0-2-2Zm-3 18a3 3 0 0 0 6 0H9Z"/></svg>
@@ -28,11 +30,19 @@
         }
         @case ('messages') {
           <h2>Messages</h2>
+          @if (user.role === 'admin') {
+            <div class="toolbar-coming-soon" role="status">
+              <span class="coming-soon-label">Coming soon</span>
+              <strong>Admin messaging is on the way</strong>
+              <p>Messaging for administrators will be available in a future update.</p>
+            </div>
+          } @else {
           @if (messaging.inboxError()) { <p class="toolbar-empty">{{ messaging.inboxError() }}</p> }
           @for (chat of messaging.conversations().slice(0, 5); track chat.id) {
             <button class="toolbar-chat-preview" type="button" (click)="openConversation(chat.id)"><span><strong>{{ chat.contact_name }}</strong><small>{{ chat.last_message || 'Start the conversation' }}</small></span>@if (chat.unread_count) { <b>{{ chat.unread_count }}</b> }</button>
           } @empty { <p class="toolbar-empty">No conversations yet. Start a message from your inbox.</p> }
           <button class="toolbar-account-action" type="button" (click)="openTab('messages')">Open messages</button>
+          }
         }
         @case ('notifications') {
           <div class="notification-heading"><h2>Notifications</h2><button type="button" class="mark-all-read" [disabled]="!unreadCount()" (click)="markAllRead()">Mark all as read</button></div>

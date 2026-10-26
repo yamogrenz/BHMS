@@ -21,6 +21,34 @@ describe('Owner leases list and manual creation', () => {
     component.tenantEmail = ' maria@example.com '; component.roomId = '3'; component.selectRoom();
     component.startDate = '2026-10-10'; component.termsConfirmed = true;
   }
+  it('shows action feedback outside the card layout with an accessible dismiss button', async () => {
+    component.showSuccess('Lease added successfully.'); await fixture.whenStable();
+    const root=fixture.nativeElement as HTMLElement, toast=root.querySelector('.lease-feedback')!;
+    expect(toast.querySelector('[role=status]')?.textContent).toBe('Lease added successfully.');
+    expect(toast.closest('.owner-leases-card')).toBeNull();
+    expect(root.querySelector('.owner-leases-card>.lease-success')).toBeNull();
+    expect(root.querySelector('.owner-leases-card>.lease-invitation-notice')).toBeNull();
+    toast.querySelector<HTMLButtonElement>('[aria-label="Close notification"]')!.click();await fixture.whenStable();expect(root.querySelector('.lease-feedback')).toBeNull();
+  });
+  it('auto-dismisses success after ten seconds, resets its timer and cleans up on destruction', () => {
+    vi.useFakeTimers();
+    try {
+      component.showSuccess('Lease added.');vi.advanceTimersByTime(9000);expect(component.success()).toBe('Lease added.');
+      component.showSuccess('Invitation sent.');vi.advanceTimersByTime(9000);expect(component.success()).toBe('Invitation sent.');
+      vi.advanceTimersByTime(1000);expect(component.success()).toBe('');
+      component.showSuccess('Another lease added.');expect(vi.getTimerCount()).toBe(1);fixture.destroy();expect(vi.getTimerCount()).toBe(0);
+    } finally {vi.useRealTimers();}
+  });
+  it('allows immediate X-button dismissal of email-delivery warnings', async () => {
+    component.showSuccess('Lease saved.');component.deliveryWarning.set('Invitation could not be sent. Do not create another lease.');await fixture.whenStable();
+    const root=fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.lease-feedback-warning [role=alert]')?.textContent).toContain('Do not create another lease');
+    component.success.set('');await fixture.whenStable();expect(root.querySelector('.lease-feedback [role=alert]')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.lease-feedback-close')!.click();await fixture.whenStable();expect(component.deliveryWarning()).toBe('');expect(root.querySelector('.lease-feedback')).toBeNull();
+  });
+  it('automatically dismisses delivery warnings after ten seconds too',()=>{
+    vi.useFakeTimers();try{component.deliveryWarning.set('Invitation could not be sent.');vi.advanceTimersByTime(9999);expect(component.deliveryWarning()).toContain('could not be sent');vi.advanceTimersByTime(1);expect(component.deliveryWarning()).toBe('');}finally{vi.useRealTimers();}
+  });
   it('emphasizes the room, tenant, payment schedule and real current-month status', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.card-heading .dashboard-add-button')?.textContent).toContain('Add lease');

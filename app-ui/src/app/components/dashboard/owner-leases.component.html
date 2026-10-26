@@ -3,8 +3,6 @@
     <div><h3>Leases</h3><p>Manage tenancy agreements and monthly rent at a glance.</p></div>
     <button type="button" class="primary dashboard-add-button" (click)="openEditor($event)">+ Add lease</button>
   </div>
-  @if (success()) { <p class="lease-success" role="status">{{ success() }}</p> }
-  @if (deliveryWarning()) { <p class="lease-invitation-notice" role="alert">{{ deliveryWarning() }}</p> }
   <app-responsive-filters title="Lease filters" [summary]="summary()" [searchable]="true" (resetRequested)="reset()">
     <div class="lease-filter-bar">
       <label>Search leases<input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Tenant, room or reference…" /></label>
@@ -47,6 +45,12 @@
     </div>
   </div>
 </section>
+@if (success() || deliveryWarning()) {
+  <div class="lease-feedback" [class.lease-feedback-warning]="!!deliveryWarning()">
+    <div>@if (success()) { <p class="lease-success" role="status" aria-atomic="true">{{ success() }}</p> }@if (deliveryWarning()) { <p class="lease-invitation-notice" role="alert">{{ deliveryWarning() }}</p> }</div>
+    <button type="button" class="lease-feedback-close" aria-label="Close notification" (click)="dismissFeedback()">&times;</button>
+  </div>
+}
 @if (editorOpen()) {
   <div class="lease-editor-backdrop" (click)="closeEditor()">
     <form class="lease-editor lease-create-form" role="dialog" aria-modal="true" aria-labelledby="add-lease-title" aria-describedby="add-lease-description" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()" (keydown)="editorKey($event)" (ngSubmit)="save()">

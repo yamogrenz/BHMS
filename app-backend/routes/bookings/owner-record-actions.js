@@ -1,5 +1,6 @@
 const { positiveId } = require('../payments/payment-fields');
 const {occupancyJoin,occupancyFields}=require('../rooms/room-occupancy');
+const unleasedReservationSlots=require('../rooms/unleased-reservations');
 
 // A whole selection succeeds or none of it does. Never cascade billing history.
 module.exports = (db, action) => async (req, res) => {
@@ -41,6 +42,15 @@ module.exports = (db, action) => async (req, res) => {
       if(inventory.length!==roomIds.length || inventory.some(room=>room.status!=='available' ||
         records.filter(record=>Number(record.room_id)===Number(room.id)).reduce((total,record)=>total+Number(record.number_of_occupants),0)>Number(room.available_slots)))
         return await reject(409,'There are not enough available slots for this selection. Review the rooms before approving. Nothing was changed.');
+      for(const room of inventory) {
+        const requested=records.filter(record=>Number(record.room_id)===Number(room.id));
+        const start=requested.reduce((date,record)=>new Date(record.move_in_date)<new Date(date)?record.move_in_date:date,requested[0].move_in_date);
+        const end=requested.some(record=>!record.move_out_date)?null:requested.reduce((date,record)=>new Date(record.move_out_date)>new Date(date)?record.move_out_date:date,requested[0].move_out_date);
+        const reserved=await unleasedReservationSlots(client,room.id,start,end);
+        const occupants=requested.reduce((total,record)=>total+Number(record.number_of_occupants),0), available=Number(room.available_slots);
+        if(room.available_slots==null || !Number.isSafeInteger(available) || reserved===null || !Number.isSafeInteger(occupants) || occupants<1 || occupants>available-reserved)
+          return await reject(409,'There are not enough available slots for this selection after accepted reservations. The requests remain pending. Nothing was changed.');
+      }
       const linked=(await client.query('SELECT 1 FROM leases WHERE booking_id=ANY($1::bigint[]) LIMIT 1',[ids])).rows;
       if(linked.length)return await reject(409,'A selected pending booking already has a lease. Resolve it first. Nothing was changed.');
     }

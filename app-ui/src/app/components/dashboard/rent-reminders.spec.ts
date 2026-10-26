@@ -11,6 +11,7 @@ describe('Tenant monthly rent reminders',() => {
   const navigate = vi.fn();
   const reminder = { id:'11:2026-10',reminder_key:'11:2026-10-20:150000:week',booking_id:11,lease_id:1,rent_month:'2026-10',due_date:'2026-10-20',days_until_due:6,room_number:'101',boarding_house_name:'Cozy House',amount:1500,remaining_amount:1500,status:'unpaid' as const,can_pay:true,message:'Your room fee is due in 6 days. Review and approve your GCash payment.',payment_id:null as number | null,payment_provider:null as string | null,has_unallocated_payments:false };
   beforeEach(() => {
+    localStorage.removeItem('bhms:tenant:2:activity-v1');
     vi.useFakeTimers(); navigate.mockClear();
     TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:2,role:'tenant',full_name:'Maria',email:'maria@example.com' }; dashboard.token = 'tenant-token'; http = TestBed.inject(HttpTestingController);

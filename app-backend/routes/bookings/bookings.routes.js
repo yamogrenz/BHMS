@@ -12,6 +12,8 @@ const router = express.Router();
 const ref = () => `BK-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 const { positiveId } = require('../payments/payment-fields');
 const reviewBooking = require('./booking-review')(db);
+const deleteTenantBookings = require('./tenant-deletions')(db);
+router.post('/mine/deletions', authenticateToken, deleteTenantBookings);
 router.post('/owner-cancellations', authenticateToken, require('./owner-cancellations')(db));
 router.post('/owner-deletions', authenticateToken, require('./owner-record-actions')(db,'delete'));
 router.post('/owner-reviews', authenticateToken, require('./owner-record-actions')(db,'review'));
@@ -46,6 +48,7 @@ router.get('/', authenticateToken, async (req, res) => {
   try {
     let query = `SELECT b.*,r.room_number,r.room_type,bh.name AS boarding_house_name,bh.owner_id,
       (SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS room_thumbnail,
+      ARRAY(SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 5) AS room_image_urls,
       COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,u.email AS tenant_email,u.phone_number AS tenant_phone FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN users u ON u.id=b.tenant_id`;
     let values = [];
     if (!isAdmin(req.user)) {
@@ -159,6 +162,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
   }
 });
 router.delete('/:id', authenticateToken, async (req, res) => {
+  if (req.user.role === 'tenant') return deleteTenantBookings(req,res);
   const id = positiveId(req.params.id) ? Number(req.params.id) : null;
   if (!id) return res.status(400).json({ message: 'Invalid booking id.' });
   try {

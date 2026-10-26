@@ -5,7 +5,6 @@ import { SignupComponent } from './auth/signup/signup.component';
 import { AuthShellComponent } from './components/auth-shell/auth-shell.component';
 import { DashboardPageComponent } from './components/dashboard-page/dashboard-page.component';
 import { HomeComponent } from './components/home/home.component';
-import { TenantBrowsePageComponent } from './components/tenant-browse-page/tenant-browse-page.component';
 import { AuthSessionService } from './services/auth-session.service';
 
 const signedInGuard: CanActivateFn = () => {
@@ -41,7 +40,7 @@ export const routes: Routes = [
   },
   {
     path: 'browse',
-    component: TenantBrowsePageComponent,
+    loadComponent: () => import('./components/tenant-browse-page/tenant-browse-page.component').then(m => m.TenantBrowsePageComponent),
     canActivate: [tenantGuard],
     title: 'Browse rooms | BHMS',
   },

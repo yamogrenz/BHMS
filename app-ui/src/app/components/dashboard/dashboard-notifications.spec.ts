@@ -40,7 +40,7 @@ describe('Dashboard request notifications', () => {
       ],
     });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent());
-    dashboard.user = owner;
+    dashboard.user = owner; dashboard.activity.restore('owner:1');
     dashboard.token = 'owner-token';
     http = TestBed.inject(HttpTestingController);
   });
@@ -59,6 +59,11 @@ describe('Dashboard request notifications', () => {
     refresh(); refresh([{ ...booking(10), booking_reference: 'LS-1234', status: 'confirmed' }]);
     expect(dashboard.dashboardAlerts()).toEqual([]);
     expect(dashboard.notice()).not.toContain('New booking');
+  });
+  it('does not notify or highlight an owner-created lease on refresh', () => {
+    dashboard['setData']('leases',[]);
+    dashboard['setData']('leases',[{id:11,booking_id:22,booking_reference:'LS-OWNER',room_number:'102',boarding_house_name:'Main',start_date:'2026-10-28',monthly_rate:2000,status:'active'}]);
+    expect(dashboard.leases()).toHaveLength(1);expect(dashboard.dashboardAlerts()).toEqual([]);expect(dashboard.activity.isNew('lease',11)).toBe(false);
   });
   it('excludes sandbox gateway records from rent totals and incoming owner alerts', () => {
     refresh(); refresh([],[],[{ ...payment(1), payment_provider: 'paymongo', gateway_livemode: false }]);
@@ -198,7 +203,7 @@ describe('Dashboard request notifications', () => {
     expect(http.match(() => true)).toHaveLength(0);
     refresh([], [visit(1)]);
     dashboard.toggleVisitSelection(1);
-    dashboard.user = { ...owner, role: 'tenant' };
+    dashboard.user = { ...owner, role: 'tenant' }; dashboard.activity.restore('tenant:1');
     dashboard.requestSelectedVisitsDelete();
     dashboard.confirmVisitDelete();
     expect(dashboard.visitPendingDeleteIds()).toEqual([]);
@@ -258,10 +263,10 @@ describe('Dashboard request notifications', () => {
   });
 
   it('keeps automatic tenant booking updates in the bell without a banner', () => {
-    dashboard.user = {...owner, role: 'tenant'}; refresh([booking(1)]);
+    dashboard.user = {...owner, role: 'tenant'}; dashboard.activity.restore('tenant:1'); refresh([booking(1)]);
     refresh([{...booking(1), status: 'confirmed'}]);
     expect(dashboard.notice()).toBe(''); expect(dashboard.dashboardAlerts()[0].tab).toBe('bookings');
-    expect(dashboard.dashboardAlerts()[0].message).toContain('status was updated');
+    expect(dashboard.dashboardAlerts()[0].message).toContain('Owner update');
   });
 
   it('does not duplicate alerts on repeated refreshes or different database ID types', () => {
@@ -317,14 +322,14 @@ describe('Dashboard request notifications', () => {
   });
 
   it('does not send owner request alerts to tenants', () => {
-    dashboard.user = { ...owner, role: 'tenant' };
+    dashboard.user = { ...owner, role: 'tenant' }; dashboard.activity.restore('tenant:1');
     refresh();
     refresh([booking(2)]);
     expect(dashboard.dashboardAlerts().some((alert) => alert.target)).toBe(false);
   });
 
   it('links booking status updates to bookings regardless of the currently open tab', () => {
-    dashboard.user = { ...owner, role: 'tenant' };
+    dashboard.user = { ...owner, role: 'tenant' }; dashboard.activity.restore('tenant:1');
     dashboard.page.set('properties');
     refresh([booking(1)]);
     refresh([{ ...booking(1), status: 'confirmed' }]);
@@ -334,13 +339,12 @@ describe('Dashboard request notifications', () => {
     expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'bookings' } }));
   });
 
-  it('keeps a general notification linked to the tab where it originated', () => {
-    dashboard.user = { ...owner, role: 'tenant' };
+  it('keeps tenant self-action confirmations transient and out of the notification bell', () => {
+    dashboard.user = { ...owner, role: 'tenant' }; dashboard.activity.restore('tenant:1');
     dashboard.page.set('payments');
     dashboard.showNotice('Payment updated.');
     dashboard.page.set('rooms');
-    dashboard.openDashboardAlert(dashboard.dashboardAlerts()[0]);
-    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { tab: 'payments' } }));
+    expect(dashboard.notice()).toBe('Payment updated.');expect(dashboard.dashboardAlerts()).toEqual([]);
   });
 
   it('keeps owner action confirmations and errors out of the bell while showing transient messages', () => {
@@ -349,7 +353,9 @@ describe('Dashboard request notifications', () => {
       expect(dashboard.notice()).toBe(message);
       expect(dashboard.dashboardAlerts()).toEqual([]);
     }
-    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(9999);
+    expect(dashboard.notice()).toBe('Payment updated.');
+    vi.advanceTimersByTime(1);
     expect(dashboard.notice()).toBe('');
   });
 
@@ -407,7 +413,7 @@ describe('Dashboard request notifications', () => {
     for (const request of http.match(() => true)) request.flush(request.request.url.endsWith('/payments') ? [payment(2)] : []);
     refresh([], [], [payment(2)]);
     expect(dashboard.dashboardAlerts()).toEqual([]);
-    dashboard.user = { ...owner, role: 'tenant' };
+    dashboard.user = { ...owner, role: 'tenant' }; dashboard.activity.restore('tenant:1');
     refresh([], [], [payment(2), payment(3)]);
     expect(dashboard.dashboardAlerts()).toEqual([]);
   });
@@ -441,8 +447,8 @@ describe('Dashboard request notifications', () => {
   });
 
   it('allows tenants to open their booking alerts but not owner-only tabs', () => {
-    dashboard.user = { ...owner, role: 'tenant' };
-    dashboard.showNotice('Booking updated.', true, 'bookings');
+    dashboard.user = { ...owner, role: 'tenant' }; dashboard.activity.restore('tenant:1');
+    dashboard.activity.add('Owner approved your booking.',{type:'booking',recordId:1},'bookings');
     dashboard.openDashboardAlert(dashboard.dashboardAlerts()[0]);
     expect(navigate).toHaveBeenCalledOnce();
     dashboard.openDashboardAlert({ id: 2, message: 'Room updated.', createdAt: '', tab: 'rooms' });
@@ -536,7 +542,11 @@ describe('Tenant visit request dashboard', () => {
     expect(root.querySelector('.visit-bulk-actions')).toBeNull();
     expect(root.querySelector('.tenant-visits-card .card-heading')).toBeNull();
     expect(root.querySelector('.tenant-visits-card .visit-record-controls')).not.toBeNull();
-    root.querySelector<HTMLButtonElement>('.tenant-visits-table table .tenant-visit-view')!.click();
+    for (const block of await harness.fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+    harness.detectChanges();
+    root.querySelector<HTMLButtonElement>('.tenant-visits-table table .visit-tenant-link')!.click();
+    harness.detectChanges();
+    for (const block of await harness.fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
     harness.detectChanges();
     expect(root.querySelector('.visit-details-modal')!.textContent).toContain(record.message);
     expect(root.querySelector('.visit-details-modal')!.textContent).toContain(record.owner_email);

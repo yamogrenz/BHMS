@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockState, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { DashboardComponent } from './dashboard.component';
@@ -20,6 +20,10 @@ describe('Owner visit request details', () => {
   const create = () => {
     const fixture = TestBed.createComponent(DashboardComponent); fixture.componentRef.setInput('user',{ id:1,role:'owner',full_name:'Owner',email:'owner@example.com' }); fixture.detectChanges();
     fixture.componentInstance.visitRequests.set([visit]); fixture.detectChanges(); return fixture;
+  };
+  const renderDetails = async (fixture: ReturnType<typeof create>) => {
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+    fixture.detectChanges();
   };
   it('opens details from the desktop Actions cell or mobile action area, without changing status', () => {
     const fixture=create(), dashboard=fixture.componentInstance, root=fixture.nativeElement as HTMLElement;
@@ -45,9 +49,10 @@ describe('Owner visit request details', () => {
     }
     expect(update.mock.calls).toEqual([[[1],'approved'],[[1],'declined'],[[1],'approved'],[[1],'declined']]); fixture.destroy();
   });
-  it('opens a labelled dialog with compact content regions and all original request facts', () => {
+  it('opens a labelled dialog with compact content regions and all original request facts', async () => {
     const fixture=create(), root=fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLElement>('.visit-mobile-title')!.click(); fixture.detectChanges();
+    await renderDetails(fixture);
     const dialog=root.querySelector('.owner-visit-details')!;
     expect(dialog.getAttribute('role')).toBe('dialog'); expect(dialog.getAttribute('aria-labelledby')).toBe('visit-details-title');
     expect(dialog.querySelector('.visit-detail-contact')?.textContent).toBe(visit.tenant_email);
@@ -58,25 +63,29 @@ describe('Owner visit request details', () => {
     expect(dialog.querySelector('.visit-detail-footer')?.textContent).toContain('Approve visit');
     expect(dialog.querySelector('.visit-detail-footer')?.textContent).toContain('Decline visit'); fixture.destroy();
   });
-  it('preserves long messages and wraps full tenant contact information without trimming it', () => {
+  it('preserves long messages and wraps full tenant contact information without trimming it', async () => {
     const fixture=create(), long={...visit,tenant_email:'maria.santos.with.a.long.email.address.for.visit.requests@example.com',message:'Please share all viewing information.\n'.repeat(50)+'Full message ends here.'};
     fixture.componentInstance.viewVisitRequest(long); fixture.detectChanges(); const root=fixture.nativeElement as HTMLElement;
+    await renderDetails(fixture);
     expect(root.querySelector('.visit-detail-contact')?.textContent).toBe(long.tenant_email);
     expect(root.querySelector('.owner-visit-details .booking-notes p')?.textContent).toBe(long.message); fixture.destroy();
   });
-  it.each(['room 101','Room 101','Bedspace r7'])('does not duplicate room prefixes for %s', room_number => {
+  it.each(['room 101','Room 101','Bedspace r7'])('does not duplicate room prefixes for %s', async room_number => {
     const fixture=create(); fixture.componentInstance.viewVisitRequest({...visit,room_number}); fixture.detectChanges();
+    await renderDetails(fixture);
     const room=(fixture.nativeElement as HTMLElement).querySelector('.visit-detail-room strong')!.textContent!;
     expect(room).toContain(room_number); expect(room.toLowerCase()).not.toContain('room room'); expect(room).not.toContain('Room Bedspace'); fixture.destroy();
   });
-  it.each([['09:30','9:30 AM'],['14:00:00','2:00 PM'],['00:00:00','12:00 AM'],['12:00:00','12:00 PM'],['23:45:00','11:45 PM'],[undefined,'Not specified']])('formats preferred time %s as %s', (time,expected) => {
+  it.each([['09:30','9:30 AM'],['14:00:00','2:00 PM'],['00:00:00','12:00 AM'],['12:00:00','12:00 PM'],['23:45:00','11:45 PM'],[undefined,'Not specified']])('formats preferred time %s as %s', async (time,expected) => {
     const fixture=create(); fixture.componentInstance.viewVisitRequest({...visit,preferred_visit_time:time}); fixture.detectChanges();
+    await renderDetails(fixture);
     expect((fixture.nativeElement as HTMLElement).querySelector('.visit-detail-time strong')?.textContent).toBe(expected); fixture.destroy();
   });
-  it('keeps missing-information fallbacks and hides decision actions for processed requests', () => {
+  it('keeps missing-information fallbacks and hides decision actions for processed requests', async () => {
     const fixture=create(), dashboard=fixture.componentInstance;
     for(const status of ['approved','declined']) {
       dashboard.viewVisitRequest({...visit,status,message:'',preferred_visit_date:undefined,preferred_visit_time:undefined}); fixture.detectChanges();
+      await renderDetails(fixture);
       const dialog=(fixture.nativeElement as HTMLElement).querySelector('.owner-visit-details')!;
       expect(dialog.querySelector('.visit-detail-decision-actions')).toBeNull(); expect(dialog.querySelector('.visit-detail-message-actions')).not.toBeNull();
       expect(dialog.textContent).toContain('Not specified'); expect(dialog.textContent).toContain('No additional message was provided.');
@@ -84,8 +93,9 @@ describe('Owner visit request details', () => {
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.visit-details-modal > .modal-close')!.click(); fixture.detectChanges();
     expect(dashboard.selectedVisitRequest()).toBeNull(); fixture.destroy();
   });
-  it('retains the existing action handlers and disabled state during approval', () => {
+  it('retains the existing action handlers and disabled state during approval', async () => {
     const fixture=create(), dashboard=fixture.componentInstance; dashboard.viewVisitRequest(visit); fixture.detectChanges();
+    await renderDetails(fixture);
     const approve=vi.spyOn(dashboard,'updateVisitStatus').mockImplementation(()=>{}), message=vi.spyOn(dashboard,'messageTenant').mockImplementation(()=>{});
     const root=fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLButtonElement>('.visit-detail-message-actions button')!.click(); expect(message).toHaveBeenCalledWith(2);

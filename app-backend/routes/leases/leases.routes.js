@@ -8,6 +8,8 @@ const { validDate, withBilling } = require('./lease-billing');
 const { bcrypt } = require('../../auth');
 const { lockEmail, issueInvitation, deliverInvitation, rateLimit } = require('../../services/tenant-invitations');
 const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
+const unleasedReservationSlots = require('../rooms/unleased-reservations');
+const {wakeWaitlistWorkers}=require('../../services/room-waitlist');
 const router = express.Router();
 const editVersion = "md5(jsonb_build_array(l.status,l.start_date,l.end_date,l.monthly_rate,b.deposit_amount,b.number_of_occupants,b.notes)::text)";
 // Date-only values must not shift a day when serialized in a different timezone.
@@ -81,14 +83,12 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     const occupancy = (await client.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [room.id])).rows[0];
     if (!occupancy || !Number.isSafeInteger(Number(occupancy.available_slots)) || Number(occupancy.available_slots) < 1)
       return await reject(409, 'This room has no available slots. Refresh and choose another room.');
-    // Active/invited leases are already counted above. Keep unprocessed and
-    // unlinked reservations protected by the existing date-overlap policy.
-    const overlap = await client.query(`SELECT 1 FROM bookings b WHERE b.room_id=$1
-      AND b.status IN ('pending','confirmed','checked_in') AND b.move_in_date < COALESCE($3::date,'infinity')
-      AND COALESCE(b.move_out_date,'infinity') > $2::date
-      AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.booking_id=b.id AND l.room_id=b.room_id
-        AND l.status IN ('active','pending_verification') AND b.status IN ('confirmed','checked_in'))`, [Number(roomId), startDate, endDate]);
-    if (overlap.rowCount) return await reject(409, 'This room has a booking reservation for those dates. Resolve it before adding another lease.');
+    // Pending requests do not reserve slots and must remain pending. Active and
+    // invited leases are already counted above; accepted unlinked bookings use
+    // only their own slots, not the entire shared room.
+    const reserved = await unleasedReservationSlots(client, room.id, startDate, endDate);
+    if (reserved === null || Number(occupancy.available_slots) - reserved < 1)
+      return await reject(409, 'This room has no available slots after its accepted reservations. Refresh and choose another room.');
     let tenant = (await client.query('SELECT id,role,is_active,account_status FROM users WHERE lower(email)=lower($1) FOR UPDATE', [tenantEmail.trim()])).rows[0];
     if (!tenant) {
       const passwordHash=await bcrypt.hash(randomBytes(32).toString('base64url'),12);
@@ -170,6 +170,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     const result = withBilling(updated);
     await client.query('COMMIT');
     res.json(result);
+    wakeWaitlistWorkers();
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     res.status(500).json({ message: 'Could not save the lease. No changes were saved.' });
@@ -302,6 +303,7 @@ router.post('/:id/end', authenticateToken, async (req, res) => {
     const updated = await client.query(`${leaseSelect} WHERE l.id=$1`, [id]);
     await client.query('COMMIT');
     res.json(withBilling(updated.rows[0]));
+    wakeWaitlistWorkers();
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     res.status(500).json({ message: 'Could not end the lease. No changes were saved.' });

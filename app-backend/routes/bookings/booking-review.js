@@ -1,4 +1,6 @@
 const { positiveId } = require('../payments/payment-fields');
+const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
+const unleasedReservationSlots = require('../rooms/unleased-reservations');
 
 // Reviewing a request and creating its lease must share the inventory lock with
 // cancellation: a late confirmation must never create an active cancelled lease.
@@ -19,6 +21,18 @@ module.exports = db => async (req, res) => {
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ($3::boolean OR bh.owner_id=$2)
       FOR UPDATE OF b`,values)).rows[0];
     if(!booking || Number(booking.room_id)!==Number(room.id) || booking.status!=='pending')return await reject(409,'This booking changed before the action was saved. Refresh the record before continuing.');
+    if(status==='confirmed') {
+      // Add lease may consume a slot while this request stays pending. Recheck
+      // after the same room lock so approval cannot overbook the remaining slot.
+      const inventory=(await client.query(`SELECT r.status,${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`,[room.id])).rows[0];
+      const reserved=await unleasedReservationSlots(client,room.id,booking.move_in_date,booking.move_out_date);
+      const occupants=Number(booking.number_of_occupants), available=Number(inventory?.available_slots);
+      if(!inventory || inventory.status!=='available' || inventory.available_slots==null || !Number.isSafeInteger(available) ||
+        reserved===null || !Number.isSafeInteger(occupants) || occupants<1 || occupants>available-reserved)
+        return await reject(409,'There are not enough available slots to approve this booking. The request remains pending.');
+      const linked=(await client.query('SELECT 1 FROM leases WHERE booking_id=$1 LIMIT 1',[booking.id])).rows;
+      if(linked.length)return await reject(409,'This pending booking already has a lease. Resolve it before approving.');
+    }
     const updated=await client.query("UPDATE bookings SET status=$2,notes=COALESCE($3,notes),updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING *",[booking.id,status,notes??null]);
     if(updated.rowCount!==1)throw Error('Review count mismatch');
     if(status==='confirmed')await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate)

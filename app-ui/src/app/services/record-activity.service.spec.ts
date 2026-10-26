@@ -10,7 +10,7 @@ describe('Account-scoped record activity', () => {
   });
   afterEach(() => { vi.restoreAllMocks(); localStorage.removeItem(key); localStorage.removeItem(otherKey); });
 
-  it.each<ActivityKind>(['booking', 'visit', 'payment', 'lease'])('baselines historical %s records and highlights subsequent arrivals until opened', kind => {
+  it.each<ActivityKind>(['booking', 'visit', 'payment'])('baselines historical %s records and highlights subsequent arrivals until opened', kind => {
     activity.observe(kind, [record(1)]); expect(activity.alerts()).toEqual([]);
     activity.observe(kind, [record(1), record(2)]);
     expect(activity.isNew(kind, 1)).toBe(false); expect(activity.isNew(kind, 2)).toBe(true);
@@ -33,8 +33,39 @@ describe('Account-scoped record activity', () => {
     activity.restore('owner:98765'); expect(activity.isNew('visit', 1)).toBe(true);
   });
   it('does not duplicate refreshed, temporarily missing, or string-typed record IDs', () => {
-    activity.observe('lease', []); activity.observe('lease', [record('2'), record(2)]); activity.observe('lease', []);
-    activity.observe('lease', [record(2)]); expect(activity.alerts()).toHaveLength(1);
+    activity.observe('booking', []); activity.observe('booking', [record('2'), record(2)]); activity.observe('booking', []);
+    activity.observe('booking', [record(2)]); expect(activity.alerts()).toHaveLength(1);
+  });
+  it('never labels owner-created leases or local action feedback as incoming tenant activity', () => {
+    activity.observe('lease', []);
+    activity.observe('lease', [{...record(1),booking_reference:'LS-OWNER',status:'active'},{...record(2),booking_reference:'BK-ACCEPTED',status:'active'}]);
+    activity.add('Lease added successfully.',{type:'lease',recordId:1},'leases');
+    activity.add('Room added successfully.',undefined,'rooms');
+    expect(activity.alerts()).toEqual([]); expect(activity.isNew('lease',1)).toBe(false);
+  });
+  it('removes old owner-action and lease alerts on restore without clearing incoming tenant history or read flags', () => {
+    const target = (type: 'lease'|'booking'|'visit'|'payment',recordId:number) => ({type,recordId});
+    const alerts = [
+      {id:1,message:'New lease for Maria',target:target('lease',1)},
+      {id:2,message:'Room added.',tab:'rooms'},
+      {id:3,message:'New booking from Maria',target:target('booking',2),read:false},
+      {id:4,message:'New visit request from Maria',target:target('visit',3),read:true},
+      {id:5,message:'New payment from Maria',target:target('payment',4),read:false},
+    ].map(alert=>({...alert,createdAt:'2026-10-25T12:00:00Z'}));
+    localStorage.setItem(otherKey,JSON.stringify({alerts,known:{booking:{'2':'pending'}}}));
+    activity.restore('owner:98766');
+    expect(activity.alerts().map(alert=>alert.id)).toEqual([3,4,5]); expect(activity.alerts()[1].read).toBe(true);
+    expect(JSON.parse(localStorage.getItem(otherKey)!).alerts).toEqual(activity.alerts());
+    activity.observe('booking',[record(2)]); expect(activity.alerts()).toHaveLength(3);
+  });
+  it('preserves tenant lease and payment-reminder notifications', () => {
+    const tenantKey='bhms:tenant:98765:activity-v1'; localStorage.removeItem(tenantKey);
+    try {
+      activity.restore('tenant:98765');activity.observe('lease',[]);activity.observe('lease',[{...record(1),status:'active',booking_reference:'LS-OWNER'}]);
+      activity.add('Rent due soon.',{type:'rent_due',recordId:1,rentMonth:'2026-10'},'payments');
+      expect(activity.alerts()).toHaveLength(2);
+      const restored=new RecordActivityService();restored.restore('tenant:98765');expect(restored.alerts()).toEqual(activity.alerts());
+    } finally {localStorage.removeItem(tenantKey);}
   });
   it('keeps other records unread and retains all history after marking everything read', () => {
     activity.observe('booking', []); activity.observe('visit', []);
@@ -74,5 +105,61 @@ describe('Account-scoped record activity', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('blocked'); });
     activity.restore('owner:98766'); activity.observe('visit', []); activity.observe('visit', [record(1)]);
     activity.open('visit', 1); expect(activity.alerts()[0].read).toBe(true);
+  });
+});
+
+describe('Tenant incoming owner updates', () => {
+  const key='bhms:tenant:88771:activity-v1';let activity:RecordActivityService;
+  const booking={id:1,status:'pending',room_number:'103',boarding_house_name:'Main'};
+  beforeEach(()=>{localStorage.removeItem(key);activity=new RecordActivityService();activity.restore('tenant:88771');});
+  afterEach(()=>localStorage.removeItem(key));
+  it('does not notify tenants about their own submissions, cancellations, deletions or edit confirmations',()=>{
+    activity.observe('booking',[]);activity.observe('booking',[booking]);activity.observe('booking',[{...booking,status:'cancelled'}]);activity.observe('booking',[]);
+    activity.observe('visit',[]);activity.observe('visit',[booking]);activity.observe('visit',[{...booking,status:'cancelled'}]);
+    activity.add('Booking cancelled.',undefined,'bookings');activity.add('Request deleted.',undefined,'visits');
+    expect(activity.alerts()).toEqual([]);
+  });
+  it.each(['confirmed','rejected','checked_in','completed'])('retains record-specific owner booking decisions: %s',status=>{
+    activity.observe('booking',[booking]);activity.observe('booking',[{...booking,status}]);
+    expect(activity.alerts()).toHaveLength(1);expect(activity.alerts()[0].target).toEqual({type:'booking',recordId:1});expect(activity.alerts()[0].message).toContain('Owner update');
+    activity.observe('booking',[{...booking,status}]);expect(activity.alerts()).toHaveLength(1);
+    const restored=new RecordActivityService();restored.restore('tenant:88771');expect(restored.alerts()).toEqual(activity.alerts());
+  });
+  it('notifies approved and declined visits, not tenant cancellations',()=>{
+    activity.observe('visit',[booking,{...booking,id:2},{...booking,id:3}]);
+    activity.observe('visit',[{...booking,status:'approved'},{...booking,id:2,status:'declined'},{...booking,id:3,status:'cancelled'}]);
+    expect(activity.alerts().map(alert=>alert.target?.recordId).sort()).toEqual([1,2]);
+  });
+  it('does not miss owner decisions made before the tenant next polls the request',()=>{
+    activity.observe('booking',[]);activity.observe('visit',[]);
+    activity.observe('booking',[{...booking,status:'confirmed'},{...booking,id:2,status:'cancelled'},{...booking,id:3}]);
+    activity.observe('visit',[{...booking,status:'approved'}]);
+    expect(activity.alerts().map(alert=>alert.target?.type).sort()).toEqual(['booking','visit']);
+  });
+  it('notifies owner verification and receipt records, not self-submitted transfers or sandbox payments',()=>{
+    const payment={...booking,payment_status:'pending',submitted_by_role:'tenant'};
+    activity.observe('payment',[]);activity.observe('payment',[payment]);expect(activity.alerts()).toEqual([]);
+    activity.observe('payment',[{...payment,payment_status:'paid'}]);expect(activity.alerts()).toHaveLength(1);
+    activity.observe('payment',[{...payment,payment_status:'paid'},{...payment,id:2,payment_status:'paid',submitted_by_role:'owner'},{...payment,id:3,payment_status:'paid',submitted_by_role:'owner',gateway_livemode:false}]);
+    expect(activity.alerts()).toHaveLength(2);
+  });
+  it('notifies owner-created leases and ending/reactivation, but not the tenant claiming an invitation',()=>{
+    activity.observe('lease',[{...booking,status:'pending_verification'}]);activity.observe('lease',[{...booking,status:'active'}]);expect(activity.alerts()).toEqual([]);
+    activity.observe('lease',[{...booking,status:'active'},{...booking,id:2,status:'active',booking_reference:'LS-MANUAL'}]);expect(activity.alerts()).toHaveLength(1);
+    activity.observe('lease',[{...booking,status:'ended'}]);expect(activity.alerts()).toHaveLength(2);
+    activity.observe('lease',[{...booking,status:'active'}]);expect(activity.alerts()).toHaveLength(3);
+  });
+  it('does not duplicate an owner-entered lease as a new booking notification',()=>{
+    activity.observe('booking',[]);activity.observe('lease',[]);
+    const manual={...booking,status:'active',booking_reference:'LS-OWNER'};
+    activity.observe('booking',[{...manual,status:'confirmed'}]);activity.observe('lease',[manual]);
+    expect(activity.alerts()).toHaveLength(1);expect(activity.alerts()[0].target?.type).toBe('lease');
+  });
+  it('removes unattributed legacy self-action messages while preserving targeted owner updates and their read flags',()=>{
+    localStorage.setItem(key,JSON.stringify({known:{},alerts:[
+      {id:1,message:'A booking status was updated.',tab:'bookings',createdAt:'2026-10-25T12:00:00Z'},
+      {id:2,message:'Owner approved your booking',target:{type:'booking',recordId:1},createdAt:'2026-10-25T12:00:00Z',read:true},
+    ]}));
+    const restored=new RecordActivityService();restored.restore('tenant:88771');expect(restored.alerts().map(alert=>alert.id)).toEqual([2]);expect(restored.alerts()[0].read).toBe(true);
   });
 });

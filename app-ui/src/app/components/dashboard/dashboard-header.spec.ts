@@ -53,7 +53,8 @@ describe('Compact owner and tenant dashboard header', () => {
       fixture.componentRef.setInput('user',{ id:1,full_name:'Alex Example',email:'alex@example.com',role }); fixture.detectChanges();
       const root = fixture.nativeElement as HTMLElement;
       expect(root.querySelector('.member-dashboard-header')).toBeNull();
-      expect(root.querySelector('app-dashboard-toolbar')).toBeNull();
+      if (role === 'admin') expect(root.querySelector('.admin-account-header app-dashboard-toolbar')).not.toBeNull();
+      else expect(root.querySelector('app-dashboard-toolbar')).toBeNull();
       expect(root.querySelector(role === 'admin' ? '.admin-page-title' : '.profile')).not.toBeNull();
       fixture.destroy();
     }

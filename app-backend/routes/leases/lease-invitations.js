@@ -2,6 +2,7 @@ const express = require('express');
 const { authenticateToken } = require('../../auth');
 const { positiveId } = require('../payments/payment-fields');
 const { validEmail, lockEmail, issueInvitation, deliverInvitation, mailConfigured, invitationError, rateLimit } = require('../../services/tenant-invitations');
+const {wakeWaitlistWorkers}=require('../../services/room-waitlist');
 module.exports=(db,leaseSelect)=>{
   const router=express.Router();
   router.get('/tenant-status',authenticateToken,rateLimit(60,60000),async(req,res)=>{
@@ -54,7 +55,7 @@ module.exports=(db,leaseSelect)=>{
       await client.query(`UPDATE rooms SET status='available' WHERE id=$1 AND status='occupied'
         AND NOT EXISTS(SELECT 1 FROM leases WHERE room_id=$1 AND status IN ('active','pending_verification'))
         AND NOT EXISTS(SELECT 1 FROM bookings WHERE room_id=$1 AND status IN ('pending','confirmed','checked_in'))`,[record.room_id]);
-      await client.query('COMMIT');res.json({id:record.id,status:'cancelled'});
+      await client.query('COMMIT');res.json({id:record.id,status:'cancelled'});wakeWaitlistWorkers();
     } catch(error){if(client)await client.query('ROLLBACK');res.status(error.status||500).json({message:error.status?error.message:'Could not cancel the invitation. No changes were saved.'});}
     finally{client?.release();}
   });

@@ -8,6 +8,7 @@
       <button type="button" class="modal-close owner-booking-close" aria-label="Close booking details" (click)="close()">&times;</button>
     </header>
     <div class="owner-booking-body">
+      <app-room-photos [photos]="record.room_image_urls" [fallback]="record.room_thumbnail" [label]="roomName()" [recordId]="record.id" />
       <div class="owner-booking-property"><strong>{{ roomName() }}@if (record.room_type) { <span>{{ record.room_type | titlecase }}</span> }</strong><p>{{ record.boarding_house_name || 'Property not recorded' }}</p><small>Ref: {{ record.booking_reference }}</small></div>
       <dl class="owner-booking-metrics">
         <div><dt>Monthly rate</dt><dd>{{ record.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div>

@@ -1,0 +1,4 @@
+.tenant-visits-table th:last-child { text-align:center; }
+.visit-action-overlay { z-index:45!important; }
+.visit-room-summary { display:flex; align-items:center; gap:8px; min-width:0; }
+.visit-room-summary>div,.visit-room-summary>strong { min-width:0; overflow-wrap:anywhere; }

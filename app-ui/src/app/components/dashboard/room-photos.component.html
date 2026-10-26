@@ -1,0 +1,26 @@
+@if (preview()) {
+  <span class="room-photo-preview" aria-hidden="true">
+    @if (current(); as photo) { <img [src]="photo" alt="" loading="lazy" (error)="imageFailed(photo)" /> }
+    @else { <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m3 11 9-8 9 8M5 9v12h14V9M9 21v-7h6v7" /></svg> }
+  </span>
+} @else {
+  <section class="room-photo-gallery" [attr.aria-label]="'Room photos for ' + label()">
+    @if (current(); as photo) {
+      <div class="room-photo-stage"><button class="photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'View larger photo of ' + label()" (click)="openViewer($event)"><img [src]="photo" [alt]="label() + ', photo ' + (currentIndex()+1) + ' of ' + urls().length" (error)="imageFailed(photo)" /><span class="photo-open-hint">View larger &#8599;</span></button>
+        @if (urls().length > 1) { <button class="photo-previous" type="button" aria-label="Previous room photo" (click)="move(-1)">&#8249;</button><button class="photo-next" type="button" aria-label="Next room photo" (click)="move(1)">&#8250;</button><span class="photo-count" aria-live="polite">{{ currentIndex()+1 }} / {{ urls().length }}</span> }
+      </div>
+      @if (urls().length > 1) { <div class="room-photo-options" aria-label="Choose a room photo">@for (url of urls(); track url; let i = $index) { <button type="button" [attr.aria-label]="'Show room photo ' + (i+1)" [attr.aria-pressed]="i === currentIndex()" (click)="index.set(i)"><img [src]="url" alt="" loading="lazy" (error)="imageFailed(url)" /></button> }</div> }
+    } @else { <div class="room-photos-empty">Room photos unavailable</div> }
+  </section>
+}
+@if (enlarged()) {
+  <dialog #viewer class="room-photo-viewer" [attr.aria-label]="'Larger room photos for ' + label()" (click)="backdrop($event)" (cancel)="$event.preventDefault(); closeViewer()">
+    <header><div><strong>{{ label() }}</strong><span aria-live="polite">Photo {{ currentIndex()+1 }} of {{ urls().length }}</span></div><button class="photo-viewer-close" type="button" aria-label="Close enlarged room photo" (click)="closeViewer()">&times;</button></header>
+    <div class="photo-viewer-stage">
+      @if (current(); as photo) { <img [src]="photo" [alt]="label() + ', enlarged photo ' + (currentIndex()+1)" (error)="imageFailed(photo)" /> }
+      @else { <p>Room photos unavailable</p> }
+      @if (urls().length > 1) { <button class="photo-previous" type="button" aria-label="Previous enlarged room photo" (click)="move(-1)">&#8249;</button><button class="photo-next" type="button" aria-label="Next enlarged room photo" (click)="move(1)">&#8250;</button> }
+    </div>
+    @if (urls().length > 1) { <footer class="room-photo-options">@for (url of urls(); track url; let i = $index) { <button type="button" [attr.aria-label]="'View enlarged room photo ' + (i+1)" [attr.aria-pressed]="i === currentIndex()" (click)="index.set(i)"><img [src]="url" alt="" (error)="imageFailed(url)" /></button> }</footer> }
+  </dialog>
+}

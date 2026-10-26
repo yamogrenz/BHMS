@@ -39,6 +39,10 @@ before(async()=>{
     return originalFetch(target,options);
   };
   const app=express();app.use(express.json());app.use('/leases',require('../routes/leases/leases.routes'));app.use('/auth',require('../routes/auth/auth.routes'));
+  const {authenticateToken}=require('../auth');
+  app.put('/bookings/:id',authenticateToken,require('../routes/bookings/booking-review')(db));
+  app.post('/bookings/owner-reviews',authenticateToken,require('../routes/bookings/owner-record-actions')(db,'review'));
+  app.post('/bookings/mine/deletions',authenticateToken,require('../routes/bookings/tenant-deletions')(db));
   server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});url=`http://127.0.0.1:${server.address().port}`;
 });
 after(async()=>{if(server)await new Promise(resolve=>server.close(resolve));globalThis.fetch=originalFetch;for(const name of envNames){if(originalEnv[name]===undefined)delete process.env[name];else process.env[name]=originalEnv[name];}if(client)client.release();await pool.end();});
@@ -72,5 +76,57 @@ test('real PostgreSQL: invite, reserve, resend, claim, end/delete, and cancellat
   await json(await request(`/leases/${unclaimed.id}/invitation/cancel`,{confirmCancel:true}),200);assert.equal(await slots(2),1);
   await json(await request('/auth/tenant-invitations/preview',{token:cancelledToken},'POST',false),410);
   assert.equal((await client.query('SELECT status FROM leases WHERE id=$1',[unclaimed.id])).rows[0].status,'cancelled');assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM payments')).rows[0].count,0);
+  assert.equal(sqlErrors.length,0,JSON.stringify(sqlErrors));
+});
+
+test('real PostgreSQL: same-day pending requests remain unchanged as manual leases consume available slots',async()=>{
+  const tenants=(await client.query(`INSERT INTO pg_temp.users(full_name,email,password_hash,role)
+    VALUES('Tenant A','capacity-a@example.test','unused','tenant'),('Tenant B','capacity-b@example.test','unused','tenant') RETURNING id,email`)).rows;
+  const room=(await client.query("INSERT INTO pg_temp.rooms(boarding_house_id,room_number,room_type,status,capacity,monthly_rate) VALUES(1,'Shared capacity test','double','available',2,2000) RETURNING id")).rows[0];
+  const pending=[];
+  for(const tenant of tenants)pending.push((await client.query(`INSERT INTO pg_temp.bookings(booking_reference,room_id,tenant_id,move_in_date,number_of_occupants,monthly_rate,deposit_amount,status,notes)
+    VALUES($1,$2,$3,'2026-10-01',1,2000,0,'pending','Keep the original request') RETURNING *`,['BK-PENDING-'+tenant.id,room.id,tenant.id])).rows[0]);
+  const body={roomId:room.id,startDate:'2026-10-01',monthlyRate:2000,depositAmount:0,termsConfirmed:true};
+  const first=await json(await request('/leases',{...body,tenantEmail:tenants[0].email}),201);
+  assert.equal(first.status,'active');assert(!pending.some(record=>record.id===first.booking_id));assert.equal(await slots(room.id),1);
+  // The other tenant's pending request on the same day also does not block the remaining slot.
+  await json(await request('/leases',{...body,tenantEmail:tenants[1].email}),201);assert.equal(await slots(room.id),0);
+  await json(await request('/leases',{...body,tenantEmail:tenants[0].email}),409);
+  await json(await request(`/bookings/${pending[0].id}`,{status:'confirmed'},'PUT'),409);
+  await json(await request('/bookings/owner-reviews',{confirmAction:true,status:'confirmed',bookings:pending.map(record=>({id:record.id,expectedStatus:'pending'}))}),409);
+  const after=(await client.query('SELECT * FROM pg_temp.bookings WHERE id=ANY($1::integer[]) ORDER BY id',[pending.map(record=>record.id)])).rows;
+  assert.deepEqual(after,pending);assert.equal((await client.query('SELECT COUNT(*)::integer AS count FROM pg_temp.leases WHERE room_id=$1',[room.id])).rows[0].count,2);
+  assert.equal(sqlErrors.length,0,JSON.stringify(sqlErrors));
+});
+
+test('real PostgreSQL: unlinked accepted bookings use only their own capacity and linked leases are not counted twice',async()=>{
+  const tenants=(await client.query("SELECT id,email FROM pg_temp.users WHERE email IN ('capacity-a@example.test','capacity-b@example.test') ORDER BY email")).rows;
+  const room=(await client.query("INSERT INTO pg_temp.rooms(boarding_house_id,room_number,room_type,status,capacity,monthly_rate) VALUES(1,'Accepted reservation test','double','available',2,2000) RETURNING id")).rows[0];
+  await client.query(`INSERT INTO pg_temp.bookings(booking_reference,room_id,tenant_id,move_in_date,number_of_occupants,monthly_rate,status)
+    VALUES('BK-LEGACY-ACCEPTED',$1,$2,'2026-10-01',1,2000,'confirmed')`,[room.id,tenants[0].id]);
+  const body={roomId:room.id,tenantEmail:tenants[1].email,startDate:'2026-10-01',monthlyRate:2000,depositAmount:0,termsConfirmed:true};
+  await json(await request('/leases',body),201);
+  const blocked=await json(await request('/leases',body),409);assert.match(blocked.message,/accepted reservations/);
+  assert.equal((await client.query('SELECT COUNT(*)::integer AS count FROM pg_temp.leases WHERE room_id=$1',[room.id])).rows[0].count,1);
+  assert.equal(sqlErrors.length,0,JSON.stringify(sqlErrors));
+});
+
+test('real PostgreSQL: tenant deletion removes only confirmed final requests and protects every linked history row',async()=>{
+  const tenant=(await client.query("INSERT INTO pg_temp.users(full_name,email,password_hash,role) VALUES('Delete test tenant','delete-test@example.test','unused','tenant') RETURNING id")).rows[0];
+  const created=[];
+  for(const [index,status] of ['cancelled','rejected','cancelled','cancelled'].entries())created.push((await client.query(`INSERT INTO pg_temp.bookings(booking_reference,room_id,tenant_id,move_in_date,number_of_occupants,monthly_rate,status)
+    VALUES($1,1,$2,'2026-10-01',1,1500,$3) RETURNING id,status`,['DELETE-TEST-'+index,tenant.id,status])).rows[0]);
+  await client.query("INSERT INTO pg_temp.payments(booking_id,amount,payment_for,payment_status) VALUES($1,1500,'rent','failed')",[created[2].id]);
+  await client.query("INSERT INTO pg_temp.leases(booking_id,tenant_id,owner_id,room_id,start_date,monthly_rate,status) VALUES($1,$2,1,1,'2026-10-01',1500,'cancelled')",[created[3].id,tenant.id]);
+  const remove=bookings=>fetch(url+'/bookings/mine/deletions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${jwt.sign({sub:tenant.id,role:'tenant'},process.env.JWT_SECRET)}`},body:JSON.stringify({confirmDeletion:true,bookings:bookings.map(row=>({id:row.id,expectedStatus:row.status}))})});
+  const beforeSlots=await slots(1);
+  await json(await remove([created[0],created[2]]),409);
+  await json(await remove([created[0],created[3]]),409);
+  assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM pg_temp.bookings WHERE id=ANY($1::integer[])',[created.map(row=>row.id)])).rows[0].count,4);
+  await json(await remove(created.slice(0,2)),200);
+  const left=(await client.query('SELECT id FROM pg_temp.bookings WHERE id=ANY($1::integer[]) ORDER BY id',[created.map(row=>row.id)])).rows;
+  assert.deepEqual(left.map(row=>row.id),created.slice(2).map(row=>row.id));assert.equal(await slots(1),beforeSlots);
+  assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM pg_temp.payments WHERE booking_id=$1',[created[2].id])).rows[0].count,1);
+  assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM pg_temp.leases WHERE booking_id=$1',[created[3].id])).rows[0].count,1);
   assert.equal(sqlErrors.length,0,JSON.stringify(sqlErrors));
 });

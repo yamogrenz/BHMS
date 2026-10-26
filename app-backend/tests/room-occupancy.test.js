@@ -55,6 +55,15 @@ test('keeps public property approval and property filtering', async () => {
   assert.match(queries[0].sql, /bh.status='approved' AND r.boarding_house_id=\$1/);
   assert.deepEqual(queries[0].values, ['3']);
 });
+
+test('public room cards include property location fields without a separate property request', async () => {
+  await fetch(url);
+  const sql=queries[0].sql;
+  for(const field of ['address_line','barangay','municipality','province']) {
+    assert(sql.slice(0,sql.indexOf('FROM rooms')).includes(`bh.${field}`));
+    assert(sql.slice(sql.indexOf('GROUP BY')).includes(`bh.${field}`));
+  }
+});
 test('owner inventory is scoped to the authenticated owner', async () => {
   await fetch(url + '/mine', { headers: headers('owner') });
   assert.match(queries[0].sql, /WHERE bh.owner_id = \$1/);

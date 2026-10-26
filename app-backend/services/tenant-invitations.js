@@ -62,4 +62,4 @@ function rateLimit(limit, windowMs) {
     next();
   };
 }
-module.exports = { tokenHash, validToken, validEmail, lockEmail, issueInvitation, deliverInvitation, sendInvitation, mailConfigured, invitationError, rateLimit };
+module.exports = { tokenHash, validToken, validEmail, lockEmail, issueInvitation, deliverInvitation, sendInvitation, mailConfigured, publicOrigin, invitationError, rateLimit };

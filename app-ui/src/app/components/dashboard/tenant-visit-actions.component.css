@@ -1,0 +1,13 @@
+:host { display:block; min-width:0; }
+.tenant-visit-actions { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; max-width:124px; margin-inline:auto; }
+.visit-no-actions { width:100%; text-align:center; color:#81938c; font-size:13px; }
+.mini { min-width:0; max-width:100%; min-height:36px; margin:0; padding:7px 10px; border:1px solid #cbded5; border-radius:7px; background:#edf5f0; color:#265a48; font:inherit; font-size:11px; font-weight:650; line-height:1.4; white-space:normal; cursor:pointer; }
+.visit-danger { background:#fff; border-color:#e6cbd0; color:#a53343; }
+.mini:hover:not(:disabled) { background:#dceee5; }
+.visit-danger:hover:not(:disabled) { background:#fbe6e8; }
+button:focus-visible { outline:2px solid #16766d; outline-offset:2px; }
+button:disabled { opacity:.55; cursor:not-allowed; }
+@media(max-width:700px) {
+  .tenant-visit-actions { display:flex; max-width:none; padding:9px 10px; border-top:1px solid #e0e9e5; }
+  .mini { flex:1; min-height:44px; font-size:12px; }
+}

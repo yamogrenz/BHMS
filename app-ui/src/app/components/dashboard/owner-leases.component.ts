@@ -8,6 +8,7 @@ import { ResponsiveFiltersComponent } from './responsive-filters.component';
 import { ScrollableTableDirective } from './scrollable-table.directive';
 import { roomCapacityLabel, roomCapacityState } from '../../services/room-capacity';
 import { RecordActivityDirective } from './record-activity.directive';
+import { transientMessage } from '../../services/transient-message';
 
 interface LeaseRoom {
   id: number; boarding_house_id?: number; boarding_house_name?: string; room_number: string;
@@ -60,8 +61,8 @@ export class OwnerLeasesComponent {
   readonly editorOpen = signal(false);
   readonly saving = signal(false);
   readonly error = signal('');
-  readonly success = signal('');
-  readonly deliveryWarning = signal('');
+  readonly success = transientMessage();
+  readonly deliveryWarning = transientMessage();
   readonly inviteBusy = signal<number|null>(null);
   readonly cancelInvite = signal<LeaseRecord|null>(null);
   readonly inviteCancelling = signal(false);
@@ -81,6 +82,14 @@ export class OwnerLeasesComponent {
   termsConfirmed = false;
   private trigger?: HTMLElement;
   private lookupVersion=0;
+
+  constructor() { this.destroyRef.onDestroy(() => this.dismissFeedback()); }
+  showSuccess(message: string): void {
+    this.success.set(message);
+  }
+  dismissFeedback(): void {
+    this.success.set(''); this.deliveryWarning.set('');
+  }
 
   reset(): void { this.search.set(''); this.status.set('all'); this.property.set('all'); this.roomFilter.set('all'); }
   roomKey(lease: LeaseRecord): string {
@@ -116,7 +125,7 @@ export class OwnerLeasesComponent {
     this.trigger = event.currentTarget as HTMLElement;
     this.roomId = ''; this.tenantEmail = ''; this.startDate = ''; this.endDate = '';
     this.monthlyRate = null; this.depositAmount = 0; this.notes = ''; this.termsConfirmed = false;
-    this.error.set(''); this.success.set(''); this.deliveryWarning.set(''); this.tenantLookup.set(null); this.editorOpen.set(true);
+    this.error.set(''); this.showSuccess(''); this.deliveryWarning.set(''); this.tenantLookup.set(null); this.editorOpen.set(true);
     afterNextRender(() => { if (this.editorOpen()) this.host.nativeElement.querySelector<HTMLElement>('#lease-tenant-email')?.focus(); }, { injector: this.injector });
   }
   closeEditor(): void {
@@ -139,10 +148,10 @@ export class OwnerLeasesComponent {
   }
   resendInvitation(lease:LeaseRecord,event:Event):void {
     event.stopPropagation();if(this.inviteBusy()!==null || lease.status!=='pending_verification') return;
-    const token=this.token();this.inviteBusy.set(lease.id);this.deliveryWarning.set('');this.success.set('');
+    const token=this.token();this.inviteBusy.set(lease.id);this.deliveryWarning.set('');this.showSuccess('');
     this.http.post<{invitation:{delivery_status:string}}>(`http://localhost:5000/api/leases/${lease.id}/invitation`,{},{headers:new HttpHeaders({Authorization:`Bearer ${token}`})})
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:result=>{this.inviteBusy.set(null);if(token!==this.token())return;
-        const sent=result.invitation.delivery_status==='sent';this.success.set(sent?'Invitation sent. The tenant can finish registration from their email.':'The lease remains saved as Pending verification.');
+        const sent=result.invitation.delivery_status==='sent';this.showSuccess(sent?'Invitation sent. The tenant can finish registration from their email.':'The lease remains saved as Pending verification.');
         if(!sent)this.deliveryWarning.set('Invitation could not be sent. Check Resend configuration and try again. Do not create another lease.');
         this.created.emit({...lease,invitation_delivery_status:result.invitation.delivery_status});
       },error:error=>{this.inviteBusy.set(null);if(token===this.token())this.deliveryWarning.set(error.error?.message || 'Could not resend the invitation. The lease is unchanged.');}});
@@ -157,7 +166,7 @@ export class OwnerLeasesComponent {
     const lease=this.cancelInvite(),token=this.token();if(!lease || this.inviteCancelling())return;
     this.inviteCancelling.set(true);this.inviteCancelError.set('');
     this.http.post(`http://localhost:5000/api/leases/${lease.id}/invitation/cancel`,{confirmCancel:true},{headers:new HttpHeaders({Authorization:`Bearer ${token}`})})
-      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:()=>{this.inviteCancelling.set(false);this.cancelInvite.set(null);if(token!==this.token())return;this.deliveryWarning.set('');this.success.set('Invitation cancelled. Reserved slots were released; lease history was kept.');this.created.emit({...lease,status:'cancelled'});},error:error=>{this.inviteCancelling.set(false);if(token===this.token())this.inviteCancelError.set(error.error?.message||'Could not cancel the invitation. No changes were saved.');}});
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:()=>{this.inviteCancelling.set(false);this.cancelInvite.set(null);if(token!==this.token())return;this.deliveryWarning.set('');this.showSuccess('Invitation cancelled. Reserved slots were released; lease history was kept.');this.created.emit({...lease,status:'cancelled'});},error:error=>{this.inviteCancelling.set(false);if(token===this.token())this.inviteCancelError.set(error.error?.message||'Could not cancel the invitation. No changes were saved.');}});
   }
   save(): void {
     if (this.saving()) return;
@@ -178,9 +187,9 @@ export class OwnerLeasesComponent {
         next: lease => { this.saving.set(false); if (sessionToken !== this.token()) { this.closeEditor(); return; } this.reset(); this.closeEditor();
           this.deliveryWarning.set('');
           if(lease.status==='pending_verification'){
-            this.success.set(lease.invitation?.delivery_status==='sent'?'Lease saved as Pending verification. An invitation was sent to the tenant.':'Lease saved as Pending verification.');
+            this.showSuccess(lease.invitation?.delivery_status==='sent'?'Lease saved as Pending verification. An invitation was sent to the tenant.':'Lease saved as Pending verification.');
             if(lease.invitation?.delivery_status!=='sent')this.deliveryWarning.set('Invitation could not be sent. Configure Resend, then use Resend invitation on this lease. Do not create another lease.');
-          } else this.success.set('Lease added successfully. The tenant can now view it in My leases.'); this.created.emit(lease); },
+          } else this.showSuccess('Lease added successfully. The tenant can now view it in My leases.'); this.created.emit(lease); },
         error: error => { this.saving.set(false); if (sessionToken !== this.token()) { this.closeEditor(); return; } this.error.set(error.error?.message || 'Could not add the lease. Please try again.');
           afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('.lease-create-error')?.focus(), { injector: this.injector }); },
       });

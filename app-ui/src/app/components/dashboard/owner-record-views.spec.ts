@@ -35,11 +35,34 @@ describe('Owner inventory view controls',() => {
     root.querySelector<HTMLButtonElement>('.owner-view-toggle [aria-label="Grid view"]')!.click(); fixture.detectChanges();
     expect(root.querySelector('[data-view="grid"]')).not.toBeNull(); fixture.destroy();
   });
+  it('requires a barangay and permit photo, then submits the selected barangay with the property details',async()=>{
+    const fixture=create(),dashboard=fixture.componentInstance,root=fixture.nativeElement as HTMLElement,http=TestBed.inject(HttpTestingController);
+    dashboard.showAddPropertyCard.set(true);fixture.detectChanges();await fixture.whenStable();
+    expect(root.querySelector<HTMLButtonElement>('.property-submit')!.disabled).toBe(true);
+    Object.assign(dashboard.propertyForm,{name:'New Property',addressLine:'12 Main Street'});dashboard.permitImages=['data:image/png;base64,aGVsbG8='];
+    fixture.changeDetectorRef.markForCheck();fixture.detectChanges();await fixture.whenStable();expect(root.querySelector<HTMLButtonElement>('.property-submit')!.disabled).toBe(true);
+    root.querySelector<HTMLButtonElement>('.barangay-trigger')!.click();fixture.detectChanges();
+    root.querySelectorAll<HTMLElement>('.barangay-option')[13].click();fixture.detectChanges();await fixture.whenStable();
+    expect(dashboard.propertyForm.barangay).toBe('Pook');expect(root.querySelector<HTMLButtonElement>('.property-submit')!.disabled).toBe(false);
+    root.querySelector<HTMLButtonElement>('.property-submit')!.click();fixture.detectChanges();
+    const request=http.expectOne(req=>req.method==='POST'&&req.url.endsWith('/boarding-houses'));
+    expect(request.request.body).toMatchObject({name:'New Property',addressLine:'12 Main Street',barangay:'Pook',municipality:'Kalibo',province:'Aklan',permitImages:dashboard.permitImages});
+    request.flush({message:'Test failure preserves draft'},{status:503,statusText:'Unavailable'});fixture.detectChanges();
+    expect(dashboard.propertyForm.barangay).toBe('Pook');root.querySelector<HTMLButtonElement>('.property-create-cancel')!.click();fixture.detectChanges();expect(root.querySelector('.compact-property-create')).toBeNull();fixture.destroy();
+  });
   it('keeps the two tabs independent and restores each owner’s saved choice',() => {
     localStorage.setItem(key('properties'),'list'); const fixture = create(),dashboard = fixture.componentInstance;
     expect(dashboard.ownerPropertyView()).toBe('list'); expect(dashboard.ownerRoomView()).toBe('grid'); dashboard.setOwnerRecordView('rooms','list');
     expect(localStorage.getItem(key('rooms'))).toBe('list'); dashboard.setOwnerRecordView('properties','grid'); expect(dashboard.ownerRoomView()).toBe('list');
     fixture.componentRef.setInput('user',{ ...owner,id:43 }); fixture.detectChanges(); expect(dashboard.ownerPropertyView()).toBe('grid'); expect(dashboard.ownerRoomView()).toBe('grid'); fixture.destroy();
+  });
+  for(const role of ['tenant','owner','admin'] as const) it(`removes the sidebar footer for ${role} and keeps account-menu sign-out`,()=>{
+    const fixture=create(),root=fixture.nativeElement as HTMLElement,logout=vi.fn();fixture.componentInstance.logoutRequested.subscribe(logout);
+    fixture.componentRef.setInput('user',{...owner,role});fixture.detectChanges();
+    expect(root.querySelector('.sidebar-bottom,.sidebar .role-card,.sidebar .logout')).toBeNull();expect(root.querySelector('.sidebar')?.textContent).not.toContain('Role permissions active');
+    const profile=root.querySelector<HTMLButtonElement>('[aria-label="Open account menu"]');expect(profile).not.toBeNull();profile!.click();fixture.detectChanges();
+    const signout=root.querySelector<HTMLButtonElement>('.toolbar-signout');expect(signout).not.toBeNull();signout!.click();expect(logout).toHaveBeenCalledOnce();
+    if(role==='admin')expect(root.querySelectorAll('.toolbar-buttons .toolbar-circle')).toHaveLength(3);fixture.destroy();
   });
   it('ignores invalid stored values and remains usable when storage is unavailable',() => {
     localStorage.setItem(key('properties'),'invalid'); const fixture = create(),dashboard = fixture.componentInstance; expect(dashboard.ownerPropertyView()).toBe('grid');

@@ -12,6 +12,7 @@ import { ActivityKind, RecordActivityService } from '../../services/record-activ
 export class RecordActivityDirective {
   readonly recordActivity = input.required<ActivityKind>();
   readonly recordId = input.required<number>();
+  readonly recordActivityEnabled = input(true);
   private readonly activity = inject(RecordActivityService);
-  readonly unread = computed(() => this.activity.isNew(this.recordActivity(), this.recordId()));
+  readonly unread = computed(() => this.recordActivityEnabled() && this.activity.isNew(this.recordActivity(), Number(this.recordId())));
 }

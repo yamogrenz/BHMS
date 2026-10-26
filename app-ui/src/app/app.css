@@ -175,8 +175,7 @@ select:focus {
 .primary,
 .secondary,
 .mini,
-.text-button,
-.logout {
+.text-button {
   border: 0;
   border-radius: 9px;
   transition: 0.2s ease;
@@ -203,8 +202,7 @@ select:focus {
   font-size: 0.78rem;
   text-align: center;
 }
-.form-message,
-.notice {
+.form-message {
   color: #9b3e32;
   background: #fff2ef;
   padding: 0.75rem 0.9rem;
@@ -277,38 +275,6 @@ select:focus {
   color: #175651;
   font-weight: 800;
 }
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 0.8rem 0.3rem 0;
-  border-top: 1px solid #315a5d;
-}
-.role-card {
-  display: flex;
-  gap: 0.55rem;
-  align-items: flex-start;
-  padding: 0.9rem 0.45rem;
-}
-.role-card small {
-  display: block;
-  color: #91b3b1;
-  font-size: 0.68rem;
-  margin-top: 0.2rem;
-}
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 99px;
-  background: #61d0a5;
-  margin-top: 0.35rem;
-}
-.logout {
-  background: transparent;
-  color: #bdd2d1;
-  padding: 0.7rem 0.45rem;
-}
-.logout:hover {
-  color: #fff;
-}
 .main-content {
   min-width: 0;
   padding: 2.5rem clamp(1.25rem, 4vw, 4.2rem);
@@ -349,24 +315,6 @@ select:focus {
   place-items: center;
   font-weight: 900;
   text-transform: uppercase;
-}
-.notice {
-  margin-bottom: 1rem;
-  color: #175e59;
-  background: #e1f4ef;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.notice button {
-  flex: 0 0 auto;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 1.25rem;
-  line-height: 1;
-  padding: 0.1rem;
 }
 .loading-bar {
   height: 3px;
@@ -660,8 +608,7 @@ code {
   .logo {
     padding: 0.2rem;
   }
-  .nav-label,
-  .sidebar-bottom {
+  .nav-label {
     display: none;
   }
   .sidebar nav {

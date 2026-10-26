@@ -1,52 +1,45 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Component, Input, OnDestroy, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, Input, OnChanges, OnDestroy, SimpleChanges, afterNextRender, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MessagingService } from '../../services/messaging.service';
 import { ResponsiveFiltersComponent } from '../dashboard/responsive-filters.component';
 import { RoomCapacityComponent } from '../dashboard/room-capacity.component';
-interface Room {
-  id: number;
-  owner_id?: number;
-  room_number: string;
-  room_type: string;
-  monthly_rate: number;
-  capacity: number;
-  status: string;
-  boarding_house_name?: string;
-  gender_restriction?: string;
-  amenities?: string[];
-  available_slots?: number;
-  leased_occupants?: number;
-  description?: string;
-  image_urls?: string[];
-  property_rules?: string;
-}
+import { roomCapacityState } from '../../services/room-capacity';
+import { BrowseRoom as Room, browseRoomLocation } from './browse-room';
+import { BrowseRoomDetailsComponent } from './browse-room-details.component';
+import { RoomWaitlistService } from './room-waitlist.service';
+import { transientMessage } from '../../services/transient-message';
 @Component({
   selector: 'app-tenant-browse',
   standalone: true,
-  imports: [CommonModule, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent],
+  imports: [CommonModule, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, BrowseRoomDetailsComponent],
   templateUrl: './tenant-browse.component.html',
-  styleUrl: './tenant-browse.component.css',
-  styles: [`
-    .booking-request-card{width:min(960px,100%);padding:clamp(1.35rem,3vw,2.4rem);border-radius:18px}.booking-request-card .eyebrow{margin:0;color:#54716f}.booking-request-card h2{padding-right:2rem;font-size:clamp(1.35rem,3vw,2rem);letter-spacing:-.035em}.booking-request-card>p{max-width:600px;margin:0 0 .3rem}.booking-request-card form{margin-top:.4rem}.booking-form-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:2.4rem;padding:1.35rem 0}.booking-form-grid section{gap:.7rem}.booking-form-grid h3{padding-bottom:.65rem;border-bottom:1px solid #e1e9e7;color:#52706d}.booking-request-card label{gap:.45rem;margin:0;font-size:.85rem}.booking-request-card input,.booking-request-card select,.booking-request-card textarea{min-height:48px;border-color:#c9d8d5;border-radius:10px}.booking-request-card input[type=number]{padding-right:.35rem}.booking-request-card textarea{min-height:132px}.field-help{margin-top:-.2rem;color:#718285;font-size:.72rem;font-weight:600}.capacity-warning{margin-top:-.2rem;color:#a4483f;font-size:.72rem;font-weight:800}.open-ended-note{margin:.1rem 0!important;padding:.75rem .85rem;border-radius:9px;background:#eef7f5;color:#226860;font-size:.8rem!important}.tenant-rules{min-height:100%}.purpose-field{margin:.4rem 0 1.5rem}.purpose-field strong{font-size:.85rem}.purpose-field button{padding:.55rem .8rem;transition:background .15s ease,color .15s ease}.purpose-field button:hover{background:#d4e9e5}.purpose-field button.active:hover{background:#0d5e58}.rules-confirmation{display:grid;gap:.7rem;padding:.85rem;border-radius:10px;background:#f2f8f6}.rules-confirmation div{display:grid;gap:.2rem}.rules-confirmation small{color:#5c7374;font-size:.76rem}.rules-disclosure{display:flex;align-items:center;justify-content:space-between;width:100%;border:1px solid #a8d7ce;border-radius:8px;padding:.6rem .7rem;background:#fff;color:#176b65;font:inherit;font-size:.78rem;font-weight:800;cursor:pointer}.rules-disclosure span{font-size:1.1rem}.rules-modal-overlay{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:1rem;background:#102f37b8}.rules-modal{position:relative;width:min(620px,100%);max-height:80vh;overflow:auto;padding:1.8rem;border-radius:15px;background:#fff;box-shadow:0 25px 80px #0005}.rules-modal h2{margin:.35rem 2rem .8rem 0}.rules-modal-content{max-height:42vh;overflow:auto;padding:1rem;border-radius:10px;background:#f3f8f6;color:#29454a;white-space:pre-line;line-height:1.55}.rules-modal-actions{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:1rem}.rules-modal-actions button{padding:.7rem 1rem}.terms-checkbox{display:flex!important;align-items:center;gap:.85rem!important;color:#1c2f34!important;font-size:.93rem!important;font-weight:500!important;cursor:pointer}.terms-checkbox input{width:32px!important;height:32px!important;min-height:0!important;margin:0;accent-color:#176f67;cursor:pointer}.terms-checkbox em{color:#177e88;font-style:normal}.terms-link{padding:0!important;border:0!important;background:none!important;color:#177e88!important;font:inherit!important;font-weight:inherit!important;text-decoration:none;cursor:pointer}.terms-link:hover{text-decoration:underline}.booking-request-card .booking-actions{justify-content:flex-end;gap:.7rem;margin-top:0;padding-top:1.1rem;border-top:1px solid #e1e9e7}.booking-request-card .booking-actions button{min-width:146px;padding:.78rem 1rem}@media(max-width:700px){.booking-request-card{padding:1.4rem}.booking-form-grid{grid-template-columns:1fr;gap:1rem;padding:1rem 0}.booking-form-grid section+section{padding:1.25rem 0 0;border-top:1px solid #dbe5e3;border-left:0}.rules-modal-actions{align-items:stretch;flex-direction:column}.rules-modal-actions button{width:100%}}
-  `],
+  styleUrls: ['./tenant-browse.component.css','./full-room.css','./browse-feedback.css','./request-cards.css','./browse-text.css'],
+  providers:[RoomWaitlistService],
 })
-export class TenantBrowseComponent implements OnDestroy {
+export class TenantBrowseComponent implements OnDestroy, OnChanges {
+  readonly waitlist = inject(RoomWaitlistService);
   private readonly router = inject(Router);
   private readonly messaging = inject(MessagingService);
+  private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly injector = inject(Injector);
+  private roomOpener?: HTMLElement;
+  private requestOpener?: HTMLElement;
   private http = inject(HttpClient);
   private api = 'http://localhost:5000/api';
   @Input({ required: true }) token = '';
   rooms = signal<Room[]>([]);
   saved = signal<number[]>(JSON.parse(localStorage.getItem('bhms_saved_rooms') || '[]'));
   selected = signal<Room | null>(null);
-  photoIndex = signal(0);
   query = '';
   maxPrice = '';
-  restriction = 'all';
-  notice = signal('');
+  barangay = '';
+  readonly location = browseRoomLocation;
+  notice = transientMessage();
+  loading = signal(false);
+  loaded = signal(false);
   bookingRoom = signal<Room | null>(null);
   visitRoom = signal<Room | null>(null);
   preferredVisitDate = '';
@@ -68,18 +61,28 @@ export class TenantBrowseComponent implements OnDestroy {
       if (document.visibilityState === 'visible') this.load();
     }, 5_000);
   }
+  ngOnChanges(changes:SimpleChanges):void{if(changes['token'])this.waitlist.connect(this.token);}
   ngOnDestroy(): void {
     if (this.refreshTimer) clearInterval(this.refreshTimer);
   }
   load() {
+    if (this.loading()) return;
+    this.loading.set(true);
     this.http
       .get<Room[]>(this.api + '/rooms')
       .subscribe({
         next: (r) => {
-          const availableRooms = r.filter((x) => x.status === 'available');
+          this.loading.set(false);
+          this.loaded.set(true);
+          // PostgreSQL BIGSERIAL IDs arrive as strings. Keep UI selection,
+          // waitlist membership and response checks on one numeric ID type.
+          const availableRooms = r.map(room=>({...room,id:Number(room.id),
+            owner_id:Number.isSafeInteger(Number(room.owner_id)) && Number(room.owner_id)>0 ? Number(room.owner_id) : undefined}))
+            .filter(room=>Number.isSafeInteger(room.id) && room.id>0)
+            .filter(room=>room.status === 'available' || room.status === 'occupied' && this.isFull(room));
           const nextSnapshot = new Set(availableRooms.map((room) => room.id));
           if (this.hasRoomSnapshot) {
-            const newRoomCount = availableRooms.filter((room) => !this.roomSnapshot.has(room.id)).length;
+            const newRoomCount = availableRooms.filter((room) => !this.isFull(room) && !this.roomSnapshot.has(room.id)).length;
             if (newRoomCount) {
               this.notice.set(newRoomCount === 1 ? 'A new room is now available.' : `${newRoomCount} new rooms are now available.`);
             }
@@ -87,29 +90,46 @@ export class TenantBrowseComponent implements OnDestroy {
           this.hasRoomSnapshot = true;
           this.roomSnapshot = nextSnapshot;
           this.rooms.set(availableRooms);
+          this.waitlist.refresh();
           const selected = this.selected();
           if (selected) {
             const updated = availableRooms.find((room) => room.id === selected.id);
             if (updated) {
               this.selected.set(updated);
-              this.photoIndex.set(Math.min(this.photoIndex(), Math.max(this.photos(updated).length - 1, 0)));
             } else this.closeRoom();
           }
         },
-        error: () => this.notice.set('Could not load rooms.'),
+        error: () => { this.loading.set(false); this.loaded.set(true); this.notice.set('Could not load rooms. Retrying automatically.'); },
       });
   }
   filtered() {
     return this.rooms().filter(
       (r) =>
-        (!this.query ||
-          `${r.room_type} ${r.boarding_house_name || ''}`
+        (!this.query.trim() ||
+          `${r.room_number} ${r.room_type} ${r.boarding_house_name || ''} ${r.description || ''} ${this.location(r)}`
             .toLowerCase()
-            .includes(this.query.toLowerCase())) &&
+            .includes(this.query.trim().toLowerCase())) &&
         (!this.maxPrice || r.monthly_rate <= +this.maxPrice) &&
-        (this.restriction === 'all' || (r.gender_restriction || 'mixed') === this.restriction),
+        (!this.barangay || this.barangayKey(r.barangay) === this.barangayKey(this.barangay)),
     );
   }
+  backToDashboard(): void { void this.router.navigate(['/dashboard'], {queryParams: {tab: 'overview'}}); }
+  resetFilters(): void { this.query = ''; this.maxPrice = ''; this.barangay = ''; }
+  hasFilters(): boolean { return !!(this.query.trim() || this.maxPrice || this.barangay); }
+  private barangayKey(value?: string | null): string { return (value || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+  barangays(): string[] {
+    const locations = new Map<string, string>();
+    // Preserve the selected option if a background refresh removes its last listing.
+    if (this.barangay) locations.set(this.barangayKey(this.barangay), this.barangay);
+    for (const room of this.rooms()) {
+      const label = room.barangay?.trim().replace(/\s+/g, ' ');
+      if (label && !locations.has(this.barangayKey(label))) locations.set(this.barangayKey(label), label);
+    }
+    return [...locations.values()].sort((a, b) => a.localeCompare(b));
+  }
+  roomName(room: Room): string { return /^room\b/i.test(room.room_number.trim()) ? room.room_number.trim() : `Room ${room.room_number}`; }
+  availability(room: Room): string { const {available} = roomCapacityState(room); return available === null ? 'Check availability' : available === 0 ? 'Full' : available === 1 ? '1 slot open' : `${available} slots open`; }
+  isFull(room: Room): boolean { return roomCapacityState(room).available === 0; }
   toggle(r: Room) {
     const n = this.saved().includes(r.id)
       ? this.saved().filter((x) => x !== r.id)
@@ -118,6 +138,8 @@ export class TenantBrowseComponent implements OnDestroy {
     localStorage.setItem('bhms_saved_rooms', JSON.stringify(n));
   }
   book(r: Room) {
+    if (this.isFull(r)) { this.notice.set('This room is currently full. Choose a room with an available slot.'); return; }
+    this.prepareRequestFocus(r, 'book');
     this.bookingRoom.set(r);
     this.moveInDate = '';
     this.lengthOfStayMonths = '';
@@ -126,11 +148,12 @@ export class TenantBrowseComponent implements OnDestroy {
     this.bookingNotes = '';
     this.houseRulesAccepted = false;
   }
-  cancelBooking(): void { this.bookingRoom.set(null); this.moveInDate = ''; this.lengthOfStayMonths = ''; this.leaseDurationType = 'fixed'; this.primaryPurpose = 'student'; this.bookingNotes = ''; this.houseRulesAccepted = false; this.showRulesModal = false; }
+  cancelBooking(): void { this.bookingRoom.set(null); this.moveInDate = ''; this.lengthOfStayMonths = ''; this.leaseDurationType = 'fixed'; this.primaryPurpose = 'student'; this.bookingNotes = ''; this.houseRulesAccepted = false; this.showRulesModal = false; this.restoreRequestFocus(); }
   submitBooking(): void {
     const room = this.bookingRoom();
     if (!room || !this.moveInDate || (this.leaseDurationType === 'fixed' && !this.lengthOfStayMonths)) { this.notice.set('Choose your move-in date and length of stay first.'); return; }
-    if (room.capacity < 1) { this.notice.set('This room has no capacity for a tenant.'); return; }
+    const latest = this.rooms().find(record => record.id === room.id);
+    if (room.capacity < 1 || latest && this.isFull(latest)) { this.notice.set('This room is currently full. Choose a room with an available slot.'); return; }
     if (!this.houseRulesAccepted) { this.notice.set('Please agree to the property rules before booking.'); return; }
     this.http
       .post(
@@ -144,6 +167,8 @@ export class TenantBrowseComponent implements OnDestroy {
       });
   }
   requestVisit(r: Room): void {
+    if(this.isFull(r)){this.notice.set('Visits are unavailable while this room is fully booked. Join its waitlist for an availability email.');return;}
+    this.prepareRequestFocus(r, 'visit');
     this.visitRoom.set(r);
     this.preferredVisitDate = '';
     this.preferredVisitTime = '';
@@ -161,6 +186,7 @@ export class TenantBrowseComponent implements OnDestroy {
     this.preferredVisitDate = '';
     this.preferredVisitTime = '';
     this.visitMessage = '';
+    this.restoreRequestFocus();
   }
   submitVisitRequest(): void {
     const room = this.visitRoom();
@@ -168,6 +194,8 @@ export class TenantBrowseComponent implements OnDestroy {
       this.notice.set('Choose your preferred visit date and time first.');
       return;
     }
+    const latest=this.rooms().find(record=>record.id===room.id);
+    if(this.isFull(latest || room)){this.notice.set('This room is fully booked. Visits are currently unavailable.');return;}
     this.http.post(this.api + '/visits', {
       roomId: room.id,
       preferredVisitDate: this.preferredVisitDate,
@@ -182,18 +210,50 @@ export class TenantBrowseComponent implements OnDestroy {
     this.requestVisit(room);
     this.cancelBooking();
   }
-  openRulesModal(): void { this.showRulesModal = true; }
-  closeRulesModal(): void { this.showRulesModal = false; }
-  agreeToHouseRules(): void { this.houseRulesAccepted = true; this.showRulesModal = false; }
+  openRulesModal(): void { this.showRulesModal = true; this.focusRequestControl('.rules-modal .modal-close'); }
+  closeRulesModal(): void { this.showRulesModal = false; this.focusRequestControl('.booking-request-card .terms-link'); }
+  agreeToHouseRules(): void { this.houseRulesAccepted = true; this.closeRulesModal(); }
+  private prepareRequestFocus(room: Room, action: 'book' | 'visit'): void {
+    if (!this.bookingRoom() && !this.visitRoom()) {
+      this.requestOpener = document.activeElement instanceof HTMLElement && document.activeElement.closest('.room-card')
+        ? document.activeElement : this.element.nativeElement.querySelector<HTMLElement>(`[data-room-id="${room.id}"] .${action}`) || undefined;
+    }
+    this.focusRequestControl('.request-card .modal-close');
+  }
+  private focusRequestControl(selector: string): void {
+    afterNextRender(() => this.element.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {injector:this.injector});
+  }
+  private restoreRequestFocus(): void {
+    afterNextRender(() => { if (!this.bookingRoom() && !this.visitRoom() && !this.selected() && this.requestOpener?.isConnected) this.requestOpener.focus(); }, {injector:this.injector});
+  }
+  @HostListener('document:keydown', ['$event'])
+  onRequestKey(event: KeyboardEvent): void {
+    if (!this.bookingRoom() && !this.visitRoom()) return;
+    if (event.key === 'Escape') {
+      event.preventDefault(); event.stopPropagation();
+      if (this.showRulesModal) this.closeRulesModal(); else if (this.bookingRoom()) this.cancelBooking(); else this.cancelVisitRequest();
+    }
+    if (event.key !== 'Tab') return;
+    const card = this.element.nativeElement.querySelector<HTMLElement>(this.showRulesModal ? '.rules-modal' : '.request-card');
+    const controls = [...(card?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)') || [])];
+    const first = controls[0], last = controls.at(-1); if (!first || !last) return;
+    if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); }
+    else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
   imageSrc(r: Room): string | null {
     const image = r.image_urls?.[0];
     return image ? (image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`) : null;
   }
-  openRoom(r: Room): void { this.photoIndex.set(0); this.selected.set(r); }
-  closeRoom(): void { this.selected.set(null); this.photoIndex.set(0); }
-  photos(r: Room): string[] { return (r.image_urls ?? []).map((image) => image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`); }
-  previousPhoto(r: Room): void { const photos = this.photos(r); if (photos.length) this.photoIndex.update((index) => (index - 1 + photos.length) % photos.length); }
-  nextPhoto(r: Room): void { const photos = this.photos(r); if (photos.length) this.photoIndex.update((index) => (index + 1) % photos.length); }
+  openRoom(r: Room): void {
+    this.roomOpener = document.activeElement instanceof HTMLElement && document.activeElement.closest('.room-card')
+      ? document.activeElement : this.element.nativeElement.querySelector<HTMLElement>(`[data-room-id="${r.id}"] h3 button`) || undefined;
+    this.selected.set(r);
+  }
+  closeRoom(restoreFocus = true): void {
+    this.selected.set(null);
+    if(restoreFocus) afterNextRender(() => { if(this.roomOpener?.isConnected && !this.selected() && !this.bookingRoom() && !this.visitRoom()) this.roomOpener.focus(); },{injector:this.injector});
+  }
   other() {
     const r = this.selected();
     return r

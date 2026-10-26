@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, SimpleChange } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockState, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
 import { DashboardComponent } from './dashboard.component';
@@ -9,20 +9,82 @@ import { MessagingService } from '../../services/messaging.service';
 
 describe('Tenant visit selection and confirmed bulk actions', () => {
   let fixture: ComponentFixture<DashboardComponent>, dashboard: DashboardComponent, http: HttpTestingController;
-  const rows = ['pending', 'approved', 'declined', 'cancelled'].map((status, i) => ({ id: i + 1, tenant_id: 912, status, room_number: `10${i}`, boarding_house_id: 1, boarding_house_name: 'Main', owner_name: 'Alex', created_at: '2026-10-25T08:00:00Z' }));
+  const rows = ['pending', 'approved', 'declined', 'cancelled'].map((status, i) => ({ id: i + 1, tenant_id: 912, status, room_number: `10${i}`, boarding_house_id: 1, boarding_house_name: 'Main', owner_id: 44, owner_name: 'Alex', created_at: '2026-10-25T08:00:00Z' }));
   beforeEach(async () => {
     vi.useFakeTimers(); localStorage.removeItem('bhms:tenant:912:activity-v1');
     TestBed.configureTestingModule({ imports: [DashboardComponent], providers: [provideHttpClient(), provideHttpClientTesting(),
       { provide: Router, useValue: { navigate: vi.fn() } }, { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ tab: 'visits' })) } },
-      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
+      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal(''), startConversation: vi.fn(() => of(55)) } },
     ] });
     await TestBed.compileComponents(); fixture = TestBed.createComponent(DashboardComponent);
     fixture.componentRef.setInput('user', { id: 912, role: 'tenant', full_name: 'Maria', email: 'maria@example.com' }); fixture.detectChanges();
     dashboard = fixture.componentInstance; dashboard.token = 'tenant-token'; dashboard['setData']('visits', rows); fixture.detectChanges();
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+    fixture.detectChanges();
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { fixture.destroy(); http.verify(); vi.useRealTimers(); });
   const flushPoll = (visits = rows) => { for (const req of http.match(() => true)) req.flush(req.request.url.endsWith('/visits') ? visits : []); };
+  it('shows room thumbnails on desktop and mobile visit records without intercepting record clicks', async () => {
+    dashboard['setData']('visits',[{...rows[0],room_image_urls:['https://images.example.test/room.jpg']}]); fixture.detectChanges();
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete); fixture.detectChanges();
+    for (const selector of ['.tenant-visits-table tbody tr','.tenant-visit-mobile-list article']) {
+      const img = fixture.nativeElement.querySelector(selector+' .room-photo-preview img') as HTMLImageElement;
+      expect(img.src).toContain('/room.jpg'); img.click(); expect(dashboard.selectedVisitRequest()?.id).toBe(rows[0].id); dashboard.closeVisitRequestDetails(); fixture.detectChanges();
+    }
+  });
+  it('groups the visit heading and its supporting description like the booking heading', () => {
+    const copy = fixture.nativeElement.querySelector('.tenant-visits-card .visit-heading-copy');
+    expect(copy.querySelector('h3').textContent).toBe('Visit requests'); expect(copy.querySelector('p').textContent).toContain('Your room viewings');
+  });
+  it('keeps compact action feedback dismissible and live-announced without clearing bell history', () => {
+    dashboard.showNotice('1 visit request cancelled. History was kept.'); fixture.detectChanges();
+    const notice = fixture.nativeElement.querySelector('.main-content > .notice');
+    expect(notice.getAttribute('role')).toBe('status'); expect(notice.getAttribute('aria-atomic')).toBe('true');
+    expect(notice.textContent).toContain('History was kept.'); const alerts = dashboard.dashboardAlerts().length;
+    notice.querySelector('button[aria-label="Close notification"]').click(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.notice')).toBeNull(); expect(dashboard.dashboardAlerts()).toHaveLength(alerts);
+    dashboard.showNotice('Another update'); fixture.detectChanges(); vi.advanceTimersByTime(10000); flushPoll(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.notice')).toBeNull();
+  });
+  it('names the column Actions and shows only eligible actions on every desktop and mobile record', () => {
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('thead th:last-child')?.textContent).toBe('Actions');
+    for (const selector of ['.tenant-visits-table tbody tr', '.tenant-visit-mobile-list article']) {
+      const records = root.querySelectorAll(selector);
+      expect(records[0].querySelector('.visit-cancel-action')).not.toBeNull();
+      expect(records[1].querySelector('.visit-cancel-action,.visit-delete-action')).toBeNull();
+      expect(records[2].querySelector('.visit-delete-action')).not.toBeNull();
+      expect(records[3].querySelector('.visit-delete-action')).not.toBeNull();
+      expect([...records].every(record => !record.querySelector('.tenant-visit-view'))).toBe(true);
+    }
+  });
+  it('opens details from the room button and messages the saved owner account, not the tenant', async () => {
+    fixture.nativeElement.querySelector('.tenant-visits-table tbody .visit-tenant-link').click(); fixture.detectChanges();
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete); fixture.detectChanges();
+    fixture.nativeElement.querySelector('.visit-message-owner').click();
+    expect(TestBed.inject(MessagingService).startConversation).toHaveBeenCalledWith(44);
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/dashboard'], { queryParams: { tab: 'messages', conversation: 55 } });
+    expect(dashboard.selectedVisitRequest()).toBeNull();
+  });
+  it('opens a single-record cancellation without changing other checkbox selections or sending a request', () => {
+    dashboard.toggleVisitSelection(3);
+    fixture.nativeElement.querySelector('.tenant-visits-table tbody .visit-cancel-action').click(); fixture.detectChanges();
+    expect(dashboard.visitPendingCancelIds()).toEqual([1]); expect([...dashboard.selectedVisitIds()]).toEqual([3]);
+    expect(dashboard.selectedVisitRequest()).toBeNull(); expect(http.match(() => true)).toHaveLength(0);
+  });
+  it('opens single-record deletion from the compact details footer above its inactive details card', async () => {
+    dashboard.viewVisitRequest(rows[2]); fixture.detectChanges();
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.tenant-visit-details .visit-detail-footer .visit-delete-action')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.tenant-visit-details .visit-delete-action')!.click(); fixture.detectChanges();
+    expect(dashboard.visitPendingDeleteIds()).toEqual([3]); expect(root.querySelector('.visit-details-overlay')?.hasAttribute('inert')).toBe(true);
+    expect(root.querySelector('.delete-visit-confirmation')).not.toBeNull(); expect(http.match(() => true)).toHaveLength(0);
+    dashboard.cancelVisitDelete(); fixture.detectChanges();
+    expect(root.querySelector('.visit-details-overlay')?.hasAttribute('inert')).toBe(false); expect(dashboard.selectedVisitRequest()?.id).toBe(3);
+  });
 
   it('renders the title, desktop/mobile checkboxes and eligible top-right actions without owner approval', () => {
     const root = fixture.nativeElement as HTMLElement;

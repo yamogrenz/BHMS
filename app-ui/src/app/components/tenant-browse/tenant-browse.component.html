@@ -1,23 +1,62 @@
-<main class="tenant-browse">
-  <header><div><p class="eyebrow">TENANT DISCOVER</p><h1>Find a room that fits.</h1><span>Compare verified Kalibo properties.</span></div><button type="button" (click)="load()">Refresh</button></header>
-  <app-responsive-filters title="Room browsing filters" [summary]="'Restriction: ' + (restriction === 'all' ? 'All' : restriction) + (maxPrice ? ' / Max: PHP ' + maxPrice : '') + (query ? ' / Search: ' + query : '')" [searchable]="true" (resetRequested)="query = ''; maxPrice = ''; restriction = 'all'"><div class="filters"><label>Search<input type="search" placeholder="Search rooms or properties" [(ngModel)]="query" /></label><label>Monthly budget<input type="number" min="0" placeholder="Max PHP / month" [(ngModel)]="maxPrice" /></label><label>Restriction<select [(ngModel)]="restriction"><option value="all">All restrictions</option><option value="female">Female only</option><option value="male">Male only</option><option value="mixed">Mixed</option></select></label></div></app-responsive-filters>
-  @if (notice()) { <div class="notice">{{ notice() }}</div> }
-  <div class="inventory-heading"><h2>Room inventory</h2><p>{{ filtered().length }} available rooms matched to your filters.</p></div>
-  <section class="room-grid">@for (r of filtered(); track r.id) { <article class="room-card" (click)="openRoom(r)"><div class="photo">@if (imageSrc(r); as imageSrc) { <img [src]="imageSrc" [alt]="'Photo of room ' + r.room_number" /> } @else { <span>Home</span><small>No room photo</small> }<b>Available</b></div><div class="card-body"><small>{{ r.boarding_house_name || 'Verified property' }}</small><h3>{{ r.room_type | titlecase }} · Room {{ r.room_number }}</h3><p>{{ r.description || 'Comfortable room available for move-in.' }}</p><div class="room-stats"><span>Available slots:<app-room-capacity [room]="r" /></span><span>Monthly rate<strong>PHP {{ r.monthly_rate | number }}</strong></span></div><footer><button class="visit" type="button" (click)="$event.stopPropagation(); requestVisit(r)">Request visit</button><button class="book" type="button" (click)="$event.stopPropagation(); book(r)">Book room</button></footer></div></article> } @empty { <p>No rooms match your filters.</p> }</section>
+<main class="tenant-browse browse-page" [attr.inert]="selected() || bookingRoom() || visitRoom() ? '' : null">
+  <div class="browse-container">
+    <nav class="browse-navigation" aria-label="Browse navigation">
+      <span class="browse-brand"><span aria-hidden="true">B</span> BHMS <small>Tenant discovery</small></span>
+      <button class="browse-back" type="button" (click)="backToDashboard()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18" /></svg>Back to dashboard</button>
+    </nav>
+    <app-responsive-filters title="Room browsing filters" [summary]="(query ? query + ' · ' : '') + (maxPrice ? 'Up to ₱' + maxPrice + ' · ' : '') + (barangay || 'All barangays')" [searchable]="true" (resetRequested)="resetFilters()">
+      <div class="browse-filter-grid">
+        <label class="browse-search">Search rooms<input type="search" placeholder="Room, property, or keyword…" [(ngModel)]="query" /></label>
+        <label>Monthly budget <span>(PHP)</span><input type="number" min="0" inputmode="decimal" placeholder="No maximum" [(ngModel)]="maxPrice" /></label>
+        <label>Barangay location<select class="browse-barangay" [(ngModel)]="barangay"><option value="">All barangays</option>@for (location of barangays(); track location) { <option [value]="location">{{ location }}</option> }</select></label>
+      </div>
+    </app-responsive-filters>
+    <div class="inventory-heading">
+      <div><h2>Explore rooms <span class="browse-result-count">{{ filtered().length }}</span></h2><p>{{ hasFilters() ? 'Matching your search and preferences.' : 'Room availability is based on current lease occupancy.' }}</p></div>
+      @if (hasFilters()) { <button class="browse-clear" type="button" (click)="resetFilters()">Clear filters</button> }
+    </div>
+    <section class="room-grid browse-room-grid" aria-label="Rooms" [attr.aria-busy]="loading()">
+      @for (r of filtered(); track r.id) {
+        <article class="room-card" [class.is-full]="isFull(r)" [attr.data-room-id]="r.id" (click)="openRoom(r)">
+          <button class="photo" type="button" [attr.aria-label]="'View ' + roomName(r) + ' at ' + (r.boarding_house_name || 'this property')" (click)="$event.stopPropagation(); openRoom(r)">
+            @if (imageSrc(r); as imageSrc) { <img [src]="imageSrc" [alt]="'Photo of ' + roomName(r)" loading="lazy" /> } @else { <span class="browse-photo-placeholder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7" /></svg><small>No photo available</small></span> }
+            <b class="browse-availability" [class.is-full]="isFull(r)">{{ availability(r) }}</b>
+          </button>
+          <div class="card-body">
+            <small class="browse-property" [title]="r.boarding_house_name || 'Property'">{{ r.boarding_house_name || 'Property' }}</small>
+            <h3><button type="button" (click)="$event.stopPropagation(); openRoom(r)">{{ roomName(r) }} <span>· {{ r.room_type | titlecase }}</span></button></h3>
+            <p class="browse-location" [title]="location(r)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg><span>{{ location(r) }}</span></p>
+            <p class="browse-description">{{ r.description || 'View room details and contact the owner to learn more.' }}</p>
+            <div class="room-stats"><div><span>Available slots</span><app-room-capacity [room]="r" /></div><div class="browse-rate"><span>Monthly rent</span><strong>{{ r.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-2' }}</strong><small>/ month</small></div></div>
+            <footer [class.full-room-actions]="isFull(r)" [attr.aria-label]="isFull(r) ? 'Fully booked. Waitlist sends one email to your account; no room is reserved.' : null">
+              @if (isFull(r)) { <button class="book" type="button" disabled>Fully Booked</button><button class="waitlist" type="button" [disabled]="!waitlist.ready() || waitlist.busy().has(r.id)" [attr.aria-pressed]="waitlist.joined().has(r.id)" (click)="$event.stopPropagation(); waitlist.toggle(r.id)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg><span>{{ waitlist.busy().has(r.id) ? 'Saving…' : waitlist.joined().has(r.id) ? 'Leave waitlist' : 'Notify me when available' }}</span></button> }
+              @else { <button class="visit" type="button" (click)="$event.stopPropagation(); requestVisit(r)">Request visit</button><button class="book" type="button" (click)="$event.stopPropagation(); book(r)">Book room</button> }
+            </footer>
+          </div>
+        </article>
+      } @empty {
+        <div class="browse-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg><h3>{{ !loaded() ? 'Finding rooms…' : hasFilters() ? 'No matching rooms' : 'No rooms to show yet' }}</h3><p>{{ !loaded() ? 'Checking the latest room availability.' : hasFilters() ? 'Try another keyword, budget, or barangay.' : 'Check back soon for new room listings.' }}</p>@if (hasFilters()) { <button class="visit" type="button" (click)="resetFilters()">Clear filters</button> }</div>
+      }
+    </section>
+  </div>
 </main>
+@if (notice() || waitlist.feedback()) {
+  <div class="browse-feedback-stack" aria-label="Browse notifications">
+    @if (notice()) { <div class="browse-feedback-notice" role="status"><span>{{ notice() }}</span><button type="button" aria-label="Dismiss message" (click)="notice.set('')">×</button></div> }
+    @if (waitlist.feedback()) { <div class="browse-feedback-notice waitlist-feedback" role="status"><span>{{ waitlist.feedback() }}</span><button type="button" aria-label="Dismiss room alert message" (click)="waitlist.feedback.set('')">×</button></div> }
+  </div>
+}
 
 @if (visitRoom(); as room) {
   <div class="booking-overlay" (click)="cancelVisitRequest()">
-    <section class="booking-card visit-request-card" role="dialog" aria-modal="true" aria-labelledby="visit-request-title" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close visit request form" (click)="cancelVisitRequest()">×</button>
-      <p class="eyebrow">REQUEST A VISIT</p>
-      <h2 id="visit-request-title">{{ room.room_type | titlecase }} · Room {{ room.room_number }}</h2>
-      <p>Share your preferred viewing time and a note for the property owner.</p>
-      <form class="visit-request-form" (ngSubmit)="submitVisitRequest()">
-        <label>Preferred visit date<input type="date" name="preferredVisitDate" [(ngModel)]="preferredVisitDate" required /></label>
-        <label>Preferred visit time<input type="time" name="preferredVisitTime" [(ngModel)]="preferredVisitTime" required /></label>
-        <label>Message to owner <span>(optional)</span><textarea name="visitMessage" [(ngModel)]="visitMessage" rows="4" maxlength="1000" placeholder="Let the owner know your preferred schedule or any questions about the room."></textarea></label>
-        <div class="booking-actions"><button class="visit" type="button" (click)="cancelVisitRequest()">Cancel</button><button class="book" type="submit">Send visit request</button></div>
+    <section class="booking-card request-card visit-request-card" role="dialog" aria-modal="true" aria-labelledby="visit-request-title" (click)="$event.stopPropagation()">
+      <header class="request-heading"><div><p class="eyebrow">PLAN A VIEWING</p><h2 id="visit-request-title">Visit request</h2><p>Choose a time that works for you. The owner will confirm.</p></div><button class="modal-close" type="button" aria-label="Close visit request form" (click)="cancelVisitRequest()">×</button></header>
+      <form #visitForm="ngForm" class="visit-request-form request-form" (ngSubmit)="visitForm.valid && submitVisitRequest()">
+        <div class="request-body">
+          <div class="request-room-summary"><div><strong>{{ roomName(room) }} <span>· {{ room.room_type | titlecase }}</span></strong><span>{{ room.boarding_house_name || 'Property' }}</span><small>{{ location(room) }}</small></div><div class="request-room-rent"><span>Monthly rent</span><strong>{{ room.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-2' }}</strong></div></div>
+          <section class="request-section"><h3>Preferred schedule <small>* Required</small></h3><div class="request-field-row"><label>Visit date <span aria-hidden="true">*</span><input type="date" name="preferredVisitDate" [(ngModel)]="preferredVisitDate" required /></label><label>Visit time <span aria-hidden="true">*</span><input type="time" name="preferredVisitTime" [(ngModel)]="preferredVisitTime" required /></label></div><label>Message to owner <span>(optional)</span><textarea name="visitMessage" [(ngModel)]="visitMessage" rows="3" maxlength="1000" placeholder="Questions about the room or your preferred viewing arrangements…"></textarea></label><p class="request-note">Sending a visit request does not reserve the room.</p></section>
+        </div>
+        <footer class="booking-actions request-actions"><button class="visit" type="button" (click)="cancelVisitRequest()">Cancel</button><button class="book" type="submit" [disabled]="visitForm.invalid">Send visit request</button></footer>
       </form>
     </section>
   </div>
@@ -25,15 +64,17 @@
 
 @if (bookingRoom(); as room) {
   <div class="booking-overlay" (click)="cancelBooking()">
-    <section class="booking-card booking-request-card" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close booking form" (click)="cancelBooking()">×</button>
-      <p class="eyebrow">BOOK ROOM</p><h2>{{ room.room_type | titlecase }} · Room {{ room.room_number }}</h2><p>Provide your details to send a booking request.</p>
-      <form (ngSubmit)="submitBooking()">
-        <div class="booking-form-grid">
-          <section><h3>Leasing details</h3><label>Move-in date<input type="date" name="moveInDate" [(ngModel)]="moveInDate" required /></label><label>Lease duration<select name="leaseDurationType" [(ngModel)]="leaseDurationType"><option value="fixed">Fixed duration</option><option value="open_ended">Open ended</option></select></label>@if (leaseDurationType === 'fixed') { <label>Length of stay (months)<input type="number" name="lengthOfStay" [(ngModel)]="lengthOfStayMonths" min="1" step="1" inputmode="numeric" placeholder="Enter number of months" required /><small class="field-help">Enter the number of months.</small></label> } @else { <p class="open-ended-note">Open ended lease — no move-out date will be set.</p> }<label>Special request message<textarea name="bookingNotes" [(ngModel)]="bookingNotes" rows="4" placeholder="Enter any special requests, dietary needs, or preferences here... (optional)"></textarea></label></section>
-          <section class="tenant-rules"><h3>Tenant &amp; rules</h3><p class="field-help">Each booking is for 1 tenant.</p><div class="purpose-field"><strong>Primary purpose</strong><div><button type="button" [class.active]="primaryPurpose === 'student'" (click)="primaryPurpose = 'student'">Student</button><button type="button" [class.active]="primaryPurpose === 'working_professional'" (click)="primaryPurpose = 'working_professional'">Working professional</button><button type="button" [class.active]="primaryPurpose === 'other'" (click)="primaryPurpose = 'other'">Other</button></div></div><section class="rules-confirmation"><label class="terms-checkbox"><input type="checkbox" name="rulesAccepted" [(ngModel)]="houseRulesAccepted" required /><span>I read and agree to <button class="terms-link" type="button" (click)="openRulesModal()">boarding house rules and regulations</button></span></label></section></section>
+    <section class="booking-card request-card booking-request-card" role="dialog" aria-modal="true" aria-labelledby="booking-request-title" [attr.inert]="showRulesModal ? '' : null" (click)="$event.stopPropagation()">
+      <header class="request-heading"><div><p class="eyebrow">PLAN YOUR MOVE</p><h2 id="booking-request-title">Booking request</h2><p>Send your move-in plans for the owner's review. No payment is taken.</p></div><button class="modal-close" type="button" aria-label="Close booking form" (click)="cancelBooking()">×</button></header>
+      <form #bookingForm="ngForm" class="request-form" (ngSubmit)="bookingForm.valid && submitBooking()">
+        <div class="request-body">
+          <div class="request-room-summary"><div><strong>{{ roomName(room) }} <span>· {{ room.room_type | titlecase }}</span></strong><span>{{ room.boarding_house_name || 'Property' }}</span><small>{{ location(room) }}</small></div><div class="request-room-rent"><span>Monthly rent</span><strong>{{ room.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-2' }}</strong></div></div>
+          <div class="booking-form-grid">
+            <section class="request-section"><h3>Move-in details <small>* Required</small></h3><div class="request-field-row"><label>Move-in date <span aria-hidden="true">*</span><input type="date" name="moveInDate" [(ngModel)]="moveInDate" required /></label><label>Lease duration<select name="leaseDurationType" [(ngModel)]="leaseDurationType"><option value="fixed">Fixed duration</option><option value="open_ended">Open ended</option></select></label></div>@if (leaseDurationType === 'fixed') { <label>Length of stay <span>(months) *</span><input type="number" name="lengthOfStay" [(ngModel)]="lengthOfStayMonths" min="1" step="1" inputmode="numeric" placeholder="Number of months" required /></label> } @else { <p class="open-ended-note">Open ended — no move-out date is set.</p> }<label>Special requests <span>(optional)</span><textarea name="bookingNotes" [(ngModel)]="bookingNotes" rows="3" placeholder="Anything you would like the owner to know…"></textarea></label></section>
+            <section class="request-section tenant-rules"><h3>Tenant &amp; house rules</h3><p class="request-tenant-note">This request is for <strong>1 tenant</strong>.</p><div class="purpose-field"><strong id="booking-purpose-label">Primary purpose</strong><div role="group" aria-labelledby="booking-purpose-label"><button type="button" [class.active]="primaryPurpose === 'student'" [attr.aria-pressed]="primaryPurpose === 'student'" (click)="primaryPurpose = 'student'">Student</button><button type="button" [class.active]="primaryPurpose === 'working_professional'" [attr.aria-pressed]="primaryPurpose === 'working_professional'" (click)="primaryPurpose = 'working_professional'">Working professional</button><button type="button" [class.active]="primaryPurpose === 'other'" [attr.aria-pressed]="primaryPurpose === 'other'" (click)="primaryPurpose = 'other'">Other</button></div></div><div class="rules-confirmation"><button class="terms-link" type="button" (click)="openRulesModal()">Read boarding house rules <span aria-hidden="true">↗</span></button><label class="terms-checkbox"><input type="checkbox" name="rulesAccepted" [(ngModel)]="houseRulesAccepted" required /><span>I have read and agree to the property rules.</span></label></div><p class="request-note">The owner reviews your request before confirming your booking.</p></section>
+          </div>
         </div>
-        <div class="booking-actions"><button class="visit" type="button" (click)="requestVisitFromBooking(room)">Request visit</button><button class="book" type="submit">Send booking request</button></div>
+        <footer class="booking-actions request-actions"><button class="visit request-switch" type="button" (click)="requestVisitFromBooking(room)">Request visit instead</button><button class="book" type="submit" [disabled]="bookingForm.invalid">Send booking request</button></footer>
       </form>
     </section>
   </div>
@@ -51,22 +92,5 @@
 }
 
 @if (selected(); as room) {
-  <div class="room-details-overlay" (click)="closeRoom()">
-    <section class="room-details-card" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close room details" (click)="closeRoom()">×</button>
-      <p class="eyebrow">ROOM DETAILS</p><h2>{{ room.room_type | titlecase }} · Room {{ room.room_number }}</h2>
-      <p>{{ room.description || 'Comfortable room available for move-in.' }}</p>
-      @if (photos(room).length) {
-        <div class="detail-gallery"><img [src]="photos(room)[photoIndex()]" [alt]="'Room photo ' + (photoIndex() + 1)" />
-          @if (photos(room).length > 1) { <button class="gallery-arrow prev" type="button" (click)="previousPhoto(room)">Previous</button><button class="gallery-arrow next" type="button" (click)="nextPhoto(room)">Next</button><span>{{ photoIndex() + 1 }} / {{ photos(room).length }}</span> }
-        </div>
-      } @else { <div class="detail-gallery empty-gallery">No room photos uploaded.</div> }
-      <div class="detail-stats"><span>Property<strong>{{ room.boarding_house_name || 'Verified property' }}</strong></span><span>Available slots:<app-room-capacity [room]="room" /></span><span>Monthly rate<strong>PHP {{ room.monthly_rate | number }}</strong></span></div>
-      <div class="booking-actions">
-        <button class="visit" type="button" (click)="messageOwner(room)">Message owner</button>
-        <button class="visit" type="button" (click)="requestVisit(room); closeRoom()">Request visit</button>
-        <button class="book" type="button" (click)="book(room); closeRoom()">Book room</button>
-      </div>
-    </section>
-  </div>
+  <app-browse-room-details [room]="room" [waitlisted]="waitlist.joined().has(room.id)" [waitlistBusy]="waitlist.busy().has(room.id)" [waitlistReady]="waitlist.ready()" (waitlistRequested)="waitlist.toggle($event.id)" (closed)="closeRoom()" (messageRequested)="messageOwner($event)" (visitRequested)="requestVisit($event); closeRoom(false)" (bookRequested)="book($event); closeRoom(false)" />
 }

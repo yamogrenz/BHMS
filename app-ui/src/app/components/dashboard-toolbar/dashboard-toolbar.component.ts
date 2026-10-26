@@ -10,7 +10,7 @@ export interface DashboardAlert {
   createdAt: string;
   tab?: string;
   read?: boolean;
-  target?: { type: 'booking' | 'visit' | 'payment' | 'lease'; recordId: number } | { type:'rent_due'; recordId:number; rentMonth:string };
+  target?: { type: 'booking' | 'visit' | 'payment' | 'lease' | 'user' | 'property'; recordId: number } | { type:'rent_due'; recordId:number; rentMonth:string };
 }
 
 @Component({
@@ -53,7 +53,7 @@ export class DashboardToolbarComponent implements OnChanges {
   }
   markRead(ids: number[]): void { this.readIds.update(read => new Set([...read, ...ids])); this.alertsRead.emit(ids); }
   markAllRead(): void { this.markRead(this.alerts.filter(alert => this.isUnread(alert)).map(alert => alert.id)); }
-  alertIcon(alert: DashboardAlert): string { return ({booking: '▣', visit: '◷', payment: '₱', lease: '⌂', rent_due: '₱'} as Record<string,string>)[alert.target?.type || ''] || '●'; }
+  alertIcon(alert: DashboardAlert): string { return ({booking: '▣', visit: '◷', payment: '₱', lease: '⌂', rent_due: '₱', user: '♙', property: '⌂'} as Record<string,string>)[alert.target?.type || ''] || '●'; }
   openTab(id: string): void { this.close(); this.tabRequested.emit(id); }
   openAlert(alert: DashboardAlert): void { this.markRead([alert.id]); this.close(); this.alertRequested.emit(alert); }
   openConversation(id: number): void { this.close(); this.router.navigate(['/dashboard'], { queryParams: { tab: 'messages', conversation: id } }); }

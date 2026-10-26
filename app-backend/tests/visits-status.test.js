@@ -118,7 +118,7 @@ async function list(role) {
 }
 test('tenants can only fetch visit requests they sent, with the property owner details', async () => {
   queries = [];
-  rows = [{ id: '12', tenant_id: 7, owner_name: 'Alex Owner', owner_email: 'alex@example.com' }];
+  rows = [{ id: '12', tenant_id: 7, owner_id: 44, owner_name: 'Alex Owner', owner_email: 'alex@example.com' }];
   const response = await list('tenant');
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), rows);
@@ -126,6 +126,9 @@ test('tenants can only fetch visit requests they sent, with the property owner d
   assert.match(queries[0].sql, /WHERE vr\.tenant_id = \$1/);
   assert.doesNotMatch(queries[0].sql, /OR vr\.tenant_id/);
   assert.match(queries[0].sql, /AS owner_name/);
+  assert.match(queries[0].sql, /bh\.owner_id/);
+  assert.match(queries[0].sql, /to_char\(vr\.preferred_visit_date, 'YYYY-MM-DD'\) AS preferred_visit_date/);
+  assert.match(queries[0].sql, /ARRAY\(SELECT i\.file_url FROM images i WHERE i\.room_id=r\.id AND i\.image_type='room' ORDER BY i\.created_at DESC,i\.id DESC LIMIT 5\) AS room_image_urls/);
 });
 test('owner lists remain restricted to requests for their properties', async () => {
   queries = [];
@@ -180,4 +183,48 @@ test('tenant deletion atomically restricts the selected IDs to their declined/ca
   assert.deepEqual(queries[0].values, [7, [12, 13]]);
   assert.match(queries[0].sql, /DELETE FROM visit_requests WHERE tenant_id=\$1 AND id=ANY\(\$2::bigint\[\]\)/);
   assert.match(queries[0].sql, /status IN \('declined','cancelled'\)/);
+});
+
+const editBody = () => ({ preferredVisitDate: '2026-11-02', preferredVisitTime: '10:30', message: ' Updated viewing request. ', expected: { preferredVisitDate: '2026-10-30', preferredVisitTime: '17:52:00', message: 'Original request' } });
+async function edit(role, id, body = editBody()) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (role) headers.Authorization = `Bearer ${jwt.sign({ sub: 7, role }, process.env.JWT_SECRET)}`;
+  return fetch(url.replace('/status', `/mine/${id}`), { method: 'PATCH', headers, body: JSON.stringify(body) });
+}
+test('editing a visit requires authentication and the tenant role', async () => {
+  queries = [];
+  for (const role of [null, 'owner', 'admin', 'guest']) assert.equal((await edit(role, 12)).status, role ? 403 : 401);
+  assert.equal(queries.length, 0);
+});
+test('visit edits validate IDs, real dates, times, message limits and the original snapshot', async () => {
+  queries = [];
+  for (const id of [0, -1, 'invalid', '1.5', Number.MAX_SAFE_INTEGER + 1]) assert.equal((await edit('tenant', id)).status, 400);
+  for (const change of [
+    { preferredVisitDate: '2026-02-30' }, { preferredVisitDate: '2025-02-29' }, { preferredVisitTime: '24:00' },
+    { preferredVisitTime: '12:99' }, { message: 'x'.repeat(1001) }, { message: null },
+    { expected: undefined }, { expected: {} }, { expected: { ...editBody().expected, preferredVisitDate: 'invalid' } },
+  ]) assert.equal((await edit('tenant', 12, { ...editBody(), ...change })).status, 400);
+  assert.equal(queries.length, 0);
+});
+test('visit edits atomically restrict ownership, pending status and original values; ignore protected fields', async () => {
+  queries = []; rows = [{ id: '12', status: 'pending', message: 'Updated viewing request.' }];
+  const response = await edit('tenant', 12, { ...editBody(), status: 'approved', tenantId: 99, roomId: 99 });
+  assert.equal(response.status, 200); assert.deepEqual(await response.json(), rows[0]);
+  assert.equal(queries.length, 1);
+  assert.deepEqual(queries[0].values, ['2026-11-02', '10:30', 'Updated viewing request.', 12, 7, '2026-10-30', '17:52:00', 'Original request']);
+  assert.match(queries[0].sql, /SET preferred_visit_date=\$1, preferred_visit_time=\$2, message=\$3/);
+  assert.match(queries[0].sql, /id=\$4 AND tenant_id=\$5 AND status='pending'/);
+  assert.match(queries[0].sql, /RETURNING \*, to_char\(preferred_visit_date, 'YYYY-MM-DD'\) AS preferred_visit_date/);
+  for (const [column, param] of [['preferred_visit_date', 6], ['preferred_visit_time', 7], ['message', 8]]) assert.match(queries[0].sql, new RegExp(`${column} IS NOT DISTINCT FROM \\$${param}`));
+});
+test('stale, non-pending and inaccessible visit edits return a conflict without an unrestricted fallback', async () => {
+  queries = []; rows = [];
+  const response = await edit('tenant', 12);
+  assert.equal(response.status, 409); assert.match((await response.json()).message, /no longer pending/);
+  assert.equal(queries.length, 1);
+});
+test('visit editing supports previously empty fields and clearing an optional message', async () => {
+  queries = []; rows = [{ id: '12', status: 'pending', message: null }];
+  assert.equal((await edit('tenant', 12, { ...editBody(), message: '  ', expected: { preferredVisitDate: null, preferredVisitTime: null, message: null } })).status, 200);
+  assert.deepEqual(queries[0].values.slice(2), [null, 12, 7, null, null, null]);
 });

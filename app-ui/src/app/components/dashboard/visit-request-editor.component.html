@@ -1,0 +1,17 @@
+<div class="visit-editor-overlay" (click)="cancel()">
+  <section class="visit-editor" role="dialog" aria-modal="true" aria-labelledby="visit-editor-title" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()">
+    <header><div><p>UPDATE YOUR VISIT</p><h2 id="visit-editor-title">Edit request</h2><small>{{ visit().boarding_house_name }} · {{ visit().room_number }}</small></div><button class="editor-close" type="button" aria-label="Close request editor" [disabled]="saving()" (click)="cancel()">&times;</button></header>
+    <form (ngSubmit)="save()">
+      <div class="visit-editor-body">
+        <p class="editor-hint">Update your preferred schedule and message. The room, property and request status stay unchanged.</p>
+        @if (visit().status !== 'pending') { <p class="editor-error" role="alert">This request is no longer pending and cannot be edited. Close the editor to view its current status.</p> }
+        <fieldset [disabled]="saving() || !ready() || conflict() || visit().status !== 'pending'">
+          <div class="editor-schedule"><label>Preferred date<input type="date" name="visitDate" [(ngModel)]="date" required /></label><label>Preferred time<input type="time" name="visitTime" [(ngModel)]="time" required /></label></div>
+          <label>Message to owner <span>(optional)</span><textarea name="visitMessage" [(ngModel)]="message" rows="4" maxlength="1000" placeholder="Anything the owner should know about your visit…"></textarea><small>{{ message.length }} / 1,000 characters</small></label>
+        </fieldset>
+        @if (error()) { <p class="editor-error" role="alert">{{ error() }}</p> }
+      </div>
+      <footer><button type="button" [disabled]="saving()" (click)="cancel()">Discard changes</button><button class="editor-save" type="submit" [disabled]="saving() || !ready() || conflict() || visit().status !== 'pending'">{{ saving() ? 'Saving…' : 'Save changes' }}</button></footer>
+    </form>
+  </section>
+</div>

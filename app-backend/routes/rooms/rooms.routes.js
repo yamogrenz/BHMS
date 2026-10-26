@@ -2,7 +2,9 @@ const express = require('express');
 const { authenticateToken, authorize } = require('../../auth');
 const { db, idParam, isHouseOwner, getRoomWithOwner, isAdmin } = require('../helpers');
 const router = express.Router();
+router.use(require('./waitlist.routes')(db));
 const { occupancyJoin, occupancyFields } = require('./room-occupancy');
+const {wakeWaitlistWorkers}=require('../../services/room-waitlist');
 const duplicateRoomNumber = (error) => error.code === '23505' && error.constraint === 'rooms_boarding_house_id_room_number_key';
 const roomNumberConflict = (res) => res.status(409).json({ code: 'DUPLICATE_ROOM_NUMBER', field: 'roomNumber', message: 'This property already has a room with that room number. Choose a different room number or edit the existing room.' });
 
@@ -11,6 +13,7 @@ router.get('/', async (req, res) => {
   try {
     const r = await db.query(
       `SELECT r.*, ${occupancyFields}, bh.name AS boarding_house_name, bh.rules AS property_rules, bh.owner_id,
+              bh.address_line, bh.barangay, bh.municipality, bh.province,
               COALESCE(array_agg(i.file_url ORDER BY i.created_at DESC, i.id DESC)
                 FILTER (WHERE i.file_url IS NOT NULL), ARRAY[]::text[]) AS image_urls
        FROM rooms r
@@ -18,7 +21,7 @@ router.get('/', async (req, res) => {
        ${occupancyJoin}
        LEFT JOIN images i ON i.room_id=r.id AND i.image_type='room'
        WHERE bh.status='approved' ${boardingHouseId ? 'AND r.boarding_house_id=$1' : ''}
-       GROUP BY r.id, bh.name, bh.rules, bh.owner_id, occupancy.leased_occupants
+       GROUP BY r.id, bh.name, bh.rules, bh.owner_id, bh.address_line, bh.barangay, bh.municipality, bh.province, occupancy.leased_occupants
        ORDER BY r.monthly_rate`,
       boardingHouseId ? [boardingHouseId] : [],
     );
@@ -154,6 +157,7 @@ router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req,
       ],
     );
     res.json(r.rows[0]);
+    wakeWaitlistWorkers();
   } catch (e) {
     if (duplicateRoomNumber(e)) return roomNumberConflict(res);
     res.status(500).json({ message: e.message });

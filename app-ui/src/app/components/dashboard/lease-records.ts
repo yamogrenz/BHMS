@@ -1,5 +1,5 @@
 export interface LeaseRecord {
-  id: number; booking_id?: number; tenant_id?: number; room_id?: number;
+  id: number; booking_id?: number; tenant_id?: number; owner_id?: number; room_id?: number;
   room_number: string; boarding_house_name: string; room_type?: string;
   start_date: string; end_date?: string | null; monthly_rate: number; status: string;
   tenant_name?: string; tenant_email?: string; tenant_phone?: string;

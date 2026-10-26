@@ -63,7 +63,15 @@ app-responsive-filters { margin-bottom: .4rem !important; }
 @media (max-width: 850px) { .lease-delete-button { min-height: 40px; } }
 .lease-record:focus-visible { outline: 2px solid #16847d; outline-offset: -2px; }
 .lease-payment-warning { color: #8a5c17 !important; }
-.lease-success { margin: 0 0 .5rem; padding: .6rem; border-radius: 7px; background: #e1f4e9; color: #245e41; font-size: .8rem; }
+.lease-feedback { position:fixed; right:40px; bottom:max(24px,env(safe-area-inset-bottom)); z-index:23; display:flex; align-items:center; gap:8px; box-sizing:border-box; width:min(360px,calc(100vw - 32px)); max-height:35dvh; overflow:auto; margin:0; padding:.65rem; border:1px solid #c5dfd7; border-left:3px solid #16766d; border-radius:7px; background:#e4f4eb; color:#32664c; box-shadow:0 6px 24px #153d3c26; font-size:.77rem; line-height:1.5; }
+.lease-feedback>div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.lease-feedback .lease-success,.lease-feedback .lease-invitation-notice { margin:0; padding:0; border:0; background:none; color:inherit; font:inherit; }
+.lease-feedback .lease-invitation-notice { margin-top:.3rem; }
+.lease-feedback-warning { border-color:#e6d7b2; border-left-color:#aa731e; background:#fff8e8; color:#755321; }
+:host .lease-feedback-close { flex:0 0 40px; width:40px; min-height:40px; margin:0; padding:0; border:0; border-radius:6px; background:transparent; color:inherit; font-size:22px; cursor:pointer; }
+:host .lease-feedback-close:is(:hover,:active) { background:#d5e9de; }
+:host .lease-feedback-close:focus-visible { outline:2px solid #16766d; outline-offset:-2px; }
+@media(max-width:480px) { .lease-feedback { right:16px; bottom:max(16px,env(safe-area-inset-bottom)); } }
 .lease-editor-backdrop { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 12px; background: #183a42a6; }
 .lease-editor { display: flex; flex-direction: column; width: min(660px,100%); max-height: calc(100dvh - 24px); min-height: 0; margin: 0; padding: 0; border: 1px solid #d7e4e0; border-radius: 15px; overflow: hidden; background: #fff; box-shadow: 0 16px 65px #122c453b; color: #19393c; }
 .lease-editor > header, .lease-editor > footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: .5rem; padding: .8rem 1rem; }

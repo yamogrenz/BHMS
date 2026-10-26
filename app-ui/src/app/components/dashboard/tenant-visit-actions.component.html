@@ -1,0 +1,5 @@
+<div class="tenant-visit-actions" role="group" [attr.aria-label]="'Actions for visit request ' + visit().id">
+  @if (visit().status === 'pending') { <button class="mini visit-danger visit-cancel-action" type="button" [disabled]="busy()" (click)="$event.stopPropagation(); cancelRequested.emit()">Cancel request</button> }
+  @if (visit().status === 'declined' || visit().status === 'cancelled') { <button class="mini visit-danger visit-delete-action" type="button" [disabled]="busy()" (click)="$event.stopPropagation(); deleteRequested.emit()">Delete request</button> }
+  @if (visit().status === 'approved') { <span class="visit-no-actions" aria-label="No actions available">—</span> }
+</div>

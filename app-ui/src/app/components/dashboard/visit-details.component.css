@@ -1,0 +1,54 @@
+:host { display: contents; }
+.details-overlay { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:12px; background:#102f37aa; }
+.details-modal { position:relative; box-sizing:border-box; background:#fff; color:#234145; box-shadow:0 18px 65px #173b3529; }
+.modal-close { position:absolute; cursor:pointer; }
+.booking-detail-grid > span { display:grid; }
+button { cursor:pointer; }
+button:disabled { opacity:.55; cursor:not-allowed; }
+.tenant-visit-details { display:flex; flex-direction:column; width:min(620px,100%); max-height:calc(100dvh - 24px); min-height:0; padding:0; overflow:hidden; border:1px solid #d8e5e0; border-radius:14px; }
+.tenant-visit-details > .modal-close { z-index:2; top:10px; right:10px; display:grid; place-items:center; width:44px; height:44px; padding:0; border:1px solid #d8e5e0; border-radius:9px; background:#fff; color:#43685e; font-size:24px; }
+.tenant-visit-details > .visit-detail-header { display:block; padding:16px 68px 14px 18px; border-bottom:1px solid #e0e9e5; background:#f5faf8; }
+.tenant-visit-details .visit-detail-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.tenant-visit-details .eyebrow { margin:0; font-size:10px; letter-spacing:.08em; }
+.tenant-visit-details .badge { display:inline-flex; padding:4px 8px; border-radius:20px; font-size:11px; }
+.badge[data-status='pending'] { background:#ffedd5; color:#9a3412; }
+.badge[data-status='approved'] { background:#ddf3e7; color:#28644b; }
+.badge[data-status='declined'] { background:#fbe6e8; color:#a3414b; }
+.badge[data-status='cancelled'] { background:#e8edf0; color:#536770; }
+.tenant-visit-details h2 { margin:6px 0 3px; font-size:20px; line-height:1.25; overflow-wrap:anywhere; }
+.tenant-visit-details .visit-detail-contact { margin:0; font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+.tenant-visit-details > .visit-detail-body { display:block; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:14px 18px; }
+.tenant-visit-details .booking-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 0 12px; }
+.tenant-visit-details .booking-detail-grid > span { display:grid; align-content:start; min-width:0; gap:4px; padding:10px; border:1px solid #e0e9e5; border-radius:8px; background:#fff; }
+.tenant-visit-details .booking-detail-grid :is(.visit-detail-property,.visit-detail-tenant,.visit-detail-email,.visit-detail-status) { display:none; }
+.tenant-visit-details .visit-detail-owner { grid-column:1/-1; }
+.tenant-visit-details .booking-detail-grid :is(small,em) { color:#6b8177; font-size:11px; font-style:normal; line-height:1.45; overflow-wrap:anywhere; }
+.tenant-visit-details .booking-detail-grid strong { color:#26493b; font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+.tenant-visit-details .booking-notes { margin:0; padding:12px; border:1px solid #e0e9e5; border-radius:8px; background:#f7faf9; }
+.tenant-visit-details .booking-notes > strong { font-size:12px; }
+.tenant-visit-details .booking-notes p { margin:6px 0 0; font-size:13px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+.tenant-visit-details .visit-detail-hint { margin:10px 0 0; font-size:12px; line-height:1.5; color:#527465; }
+.tenant-visit-details > .visit-detail-footer { display:flex; justify-content:flex-end; flex:0 0 auto; gap:8px; padding:12px 18px; border-top:1px solid #e0e9e5; background:#f7faf9; }
+.tenant-visit-details .visit-detail-footer .mini { min-height:40px; margin:0; padding:8px 14px; border:1px solid #cbded5; border-radius:8px; background:#edf5f0; color:#265a48; font:inherit; font-size:12px; font-weight:650; }
+.tenant-visit-details .visit-detail-footer .visit-danger { border-color:#e6cbd0; background:#fff; color:#a53343; }
+.tenant-visit-details .visit-detail-footer .visit-message-owner { margin-left:auto; }
+.tenant-visit-details button:hover:not(:disabled) { background:#dceee5; }
+.tenant-visit-details .visit-detail-footer .visit-danger:hover:not(:disabled) { background:#fbe6e8; }
+.tenant-visit-details button:focus-visible { outline:2px solid #16766d; outline-offset:2px; }
+@media(max-width:700px) {
+  .visit-details-overlay { padding:8px; }
+  .tenant-visit-details { max-height:calc(100dvh - 16px); }
+  .tenant-visit-details > .visit-detail-header { padding:12px 64px 12px 14px; }
+  .tenant-visit-details h2 { font-size:18px; }
+  .tenant-visit-details > .visit-detail-body { padding:12px 14px; }
+  .tenant-visit-details .booking-detail-grid { gap:8px; }
+  .tenant-visit-details .booking-detail-grid > span { padding:8px; }
+  .tenant-visit-details .booking-detail-grid strong { font-size:12px; }
+  .tenant-visit-details > .visit-detail-footer { padding:10px 14px max(10px,env(safe-area-inset-bottom)); }
+  .tenant-visit-details .visit-detail-footer .mini { flex:1; min-width:0; min-height:44px; }
+  .tenant-visit-details .visit-detail-footer .visit-message-owner { flex:0 1 auto; }
+}
+@media(max-width:420px) {
+  .tenant-visit-details .visit-detail-footer:has(.visit-edit-action) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .tenant-visit-details .visit-detail-footer:has(.visit-edit-action) .visit-message-owner { grid-column:1/-1; justify-self:end; margin:0; }
+}

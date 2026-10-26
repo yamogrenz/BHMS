@@ -1,4 +1,7 @@
 /* Compact admin-only workspace. Owner and tenant dashboard spacing is unchanged. */
+.app-shell .main-content.admin-dashboard>.admin-account-header{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:12px;flex:0 0 auto;min-height:40px;margin:0 0 8px;padding:0}
+.admin-account-header app-dashboard-toolbar{margin-left:auto}
+.admin-account-header .admin-page-title{min-width:0;margin:0}
 .sidebar .nav-item .users-nav-badge { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: auto; min-width: 22px; height: 22px; box-sizing: border-box; margin-left: auto; padding: 0 .4rem; border-radius: 999px; background: #c5343d; color: #fff; font-size: .72rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
 .app-shell .main-content.admin-dashboard { padding: .75rem; font-size: .82rem; }
 .admin-page-title { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

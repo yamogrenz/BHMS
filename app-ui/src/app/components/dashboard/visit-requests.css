@@ -50,20 +50,14 @@
 .owner-visits-card .visit-row-actions .visit-decline:is(:hover,:active):not(:disabled) { background:#fae9eb; border-color:#d7aaaf; }
 .owner-visits-card .visit-row-actions button:focus-visible { outline:2px solid #16766d; outline-offset:2px; }
 .visit-no-actions { color: #9baab1; }
-.tenant-visits-card .card-heading { flex: 0 0 auto; }
 .tenant-visits-table .visit-request-record { cursor: pointer; }
 .tenant-visits-table .visit-request-record:hover td { background: #f0f8f6; }
 .tenant-visits-table td small { display: block; margin-top: .2rem; color: #71847d; font-size: .72rem; }
-.tenant-visit-view { color: #176c61; }
 
 /* Keep the page controls still; only the records area scrolls. */
 .app-shell .main-content.visits-page { display: flex; flex-direction: column; overflow: hidden; }
-.visits-page > .dashboard-page-header,
-.visits-page > .notice { flex: 0 0 auto; }
+.visits-page > .dashboard-page-header { flex: 0 0 auto; }
 .app-shell .visits-page .visit-requests-card { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
-.visit-requests-card > .card-heading,
-.visit-requests-card > .visit-filter-bar,
-.visit-requests-card > .visit-bulk-actions { flex: 0 0 auto; }
 .app-shell .visits-page .visit-requests-table { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .visit-requests-card .visit-requests-table table { border-collapse: separate; border-spacing: 0; }
 .visit-requests-card .visit-requests-table thead th { position: sticky; top: 0; z-index: 2; background: #f2f6f8; }
@@ -79,7 +73,6 @@
   .tenant-visits-table th:nth-child(5) { width:14%; }
   .tenant-visits-table th:nth-child(6) { width:12%; }
   .tenant-visits-table th:nth-child(7) { width:14%; }
-  .tenant-visits-table .tenant-visit-view { min-width:0; max-width:100%; white-space:normal; }
   .app-shell .owner-visits-card .visit-requests-table table { min-width:0; width:100%; table-layout:fixed; }
   .owner-visits-card .visit-requests-table :is(th,td) { padding:.65rem .5rem; overflow-wrap:anywhere; font-size:.76rem; }
   .owner-visits-card .visit-requests-table th:nth-child(1) { width:5%; }
@@ -111,11 +104,8 @@
 @media (max-width: 700px) {
   .app-shell .visits-page .visit-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: .3rem 0 .65rem; }
   .app-shell .visits-page .visit-filter-bar .visit-search { grid-column: 1 / -1; }
-  .app-shell .visits-page .card-heading { padding-bottom: .5rem; }
-  .visits-page .card-heading p { display: none; }
   .visits-page .visit-bulk-actions { gap: .4rem; font-size: .75rem; }
 }
 @media (max-height: 550px) {
-  .visits-page .visit-requests-card > .card-heading { display: none; }
   .app-shell .visits-page .visit-filter-bar { margin: 0 0 .5rem; }
 }

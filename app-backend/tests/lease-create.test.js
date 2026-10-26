@@ -6,7 +6,7 @@ const originalSecret = process.env.JWT_SECRET;
 const originalResendKey=process.env.RESEND_API_KEY;
 delete process.env.RESEND_API_KEY; // Never send a real email from route tests.
 process.env.JWT_SECRET = 'manual-lease-test-secret';
-let queries, room, tenant, conflict, failInsert, released, createdValues, placeholder, invitationValues, availableSlots;
+let queries, room, tenant, failInsert, released, createdValues, placeholder, invitationValues, availableSlots, reservedOccupants, pendingBookings, serializeRoom, roomQueue;
 let testClock=Date.now();
 // Each independent case gets a fresh rate-limit window without changing production limits.
 beforeEach(()=>{testClock+=3600001;mock.method(Date,'now',()=>testClock);});
@@ -18,14 +18,22 @@ const query = async (sql, values) => {
   if (sql.includes('FROM users WHERE')) return { rows: tenant ? [tenant] : [] };
   if (sql.startsWith('INSERT INTO users')) {placeholder=values;tenant={id:2,role:'tenant',is_active:false,account_status:'pending_invitation'};return {rows:[tenant]};}
   if (sql.startsWith('INSERT INTO tenant_lease_invitations')) {invitationValues=values;return {rows:[{id:41,expires_at:'2030-01-01T00:00:00Z'}]};}
-  if (sql.startsWith('SELECT 1 FROM bookings')) return { rows: [], rowCount: conflict ? 1 : 0 };
+  if (sql.includes('AS reserved_occupants')) return { rows: [{reserved_occupants:reservedOccupants}] };
   if (sql.startsWith('INSERT INTO bookings')) { createdValues = values; return { rows: [{ id: 21 }] }; }
-  if (sql.startsWith('INSERT INTO leases')) { if (failInsert) throw new Error('Insert failed'); return { rows: [{ id: 31 }] }; }
+  if (sql.startsWith('INSERT INTO leases')) { if (failInsert) throw new Error('Insert failed'); if(serializeRoom)availableSlots--; return { rows: [{ id: 31 }] }; }
   if (sql.startsWith('SELECT l.*')) return { rows: [{ id: 31, tenant_id:2,tenant_email:'maria@example.com',room_number:'101',boarding_house_name:'Sunset House',booking_id: 21, start_date: '2026-10-01', monthly_rate: 1500, status: tenant?.account_status==='pending_invitation'?'pending_verification':'active', booking_status: 'confirmed', rent_payments: [] }] };
   return { rows: [], rowCount: 1 };
 };
 require.cache[require.resolve('../routes/helpers')] = { id: require.resolve('../routes/helpers'), filename: require.resolve('../routes/helpers'), loaded: true,
-  exports: { db: { query, connect: async () => ({ query, release: () => released++ }) }, isAdmin: user => user.role === 'admin' } };
+  exports: { db: { query, connect: async () => {
+    let unlock;
+    return {query:async(sql,values)=>{
+      if(serializeRoom && sql.includes('FOR UPDATE OF r,bh')) {
+        const previous=roomQueue;roomQueue=new Promise(resolve=>unlock=resolve);await previous;
+      }
+      return query(sql,values);
+    },release:()=>{released++;unlock?.();}};
+  } }, isAdmin: user => user.role === 'admin' } };
 let server, url;
 before(async () => {
   const app = express(); app.use(express.json()); app.use('/leases', require('../routes/leases/leases.routes'));
@@ -33,7 +41,7 @@ before(async () => {
   url = `http://127.0.0.1:${server.address().port}/leases`;
 });
 after(async () => { await new Promise(resolve => server.close(resolve)); if (originalSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = originalSecret; if(originalResendKey===undefined)delete process.env.RESEND_API_KEY;else process.env.RESEND_API_KEY=originalResendKey; });
-beforeEach(() => { queries = []; room = { id: 3, property_status: 'approved', status: 'available', capacity: 5 }; availableSlots=4; tenant = { id: 2,role:'tenant',is_active:true,account_status:'active' }; conflict = failInsert = false; released = 0;placeholder=null;invitationValues=null; });
+beforeEach(() => { queries = []; room = { id: 3, property_status: 'approved', status: 'available', capacity: 5 }; availableSlots=4; reservedOccupants=0; pendingBookings=[];serializeRoom=false;roomQueue=Promise.resolve();tenant = { id: 2,role:'tenant',is_active:true,account_status:'active' }; failInsert = false; released = 0;placeholder=null;invitationValues=null; });
 const body = { roomId: 3, tenantEmail: ' Maria@example.com ', startDate: '2026-10-01', endDate: null, monthlyRate: '1500.00', depositAmount: '1500.00', numberOfOccupants: 1, notes: ' Agreed terms ', termsConfirmed: true };
 const create = (changes = {}, role = 'owner') => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ role, sub: 7 }, process.env.JWT_SECRET)}` }, body: JSON.stringify({ ...body, ...changes }) });
 test('owner creates a linked confirmed booking and lease atomically, using server identity and no payment', async () => {
@@ -75,12 +83,42 @@ test('an unregistered email creates an unclaimed placeholder and pending lease, 
 });
 test('reuses an existing pending profile instead of creating another tenant',async()=>{tenant={id:2,role:'tenant',is_active:false,account_status:'pending_invitation'};const response=await create();assert.equal(response.status,201);assert.equal((await response.json()).status,'pending_verification');assert.equal(placeholder,null);});
 test('does not turn another role into a tenant or an active lease',async()=>{tenant.role='owner';assert.equal((await create()).status,409);assert(!queries.some(item=>item.sql.startsWith('INSERT')));});
-test('protects overlapping unprocessed or unlinked bookings without writes', async () => {
-  conflict = true; assert.equal((await create()).status, 409);
-  const overlap = queries.find(item => item.sql.startsWith('SELECT 1 FROM bookings'));
-  assert.match(overlap.sql, /'pending','confirmed','checked_in'/); assert.deepEqual(overlap.values, [3, '2026-10-01', null]);
-  assert.match(overlap.sql,/NOT EXISTS.*SELECT 1 FROM leases/s);assert.match(overlap.sql,/l.status IN \('active','pending_verification'\) AND b.status IN \('confirmed','checked_in'\)/);
-  assert(!queries.some(item => item.sql.startsWith('INSERT'))); assert.equal(queries.at(-1).sql, 'ROLLBACK');
+for(const tenantId of [2,99])test(`same-day pending requests for tenant ${tenantId} do not block a lease or change the request`,async()=>{
+  pendingBookings=[{id:12,room_id:3,tenant_id:tenantId,status:'pending',move_in_date:body.startDate,move_out_date:null,number_of_occupants:1}];
+  const before=structuredClone(pendingBookings);availableSlots=1;
+  assert.equal((await create()).status,201);assert.deepEqual(pendingBookings,before);
+  const reservations=queries.find(item=>item.sql.includes('AS reserved_occupants'));
+  assert.match(reservations.sql,/b.status IN \('confirmed','checked_in'\)/);assert(!reservations.sql.includes("'pending'"));
+  assert.deepEqual(reservations.values,[3,body.startDate,null]);
+  assert(!queries.some(item=>/^(UPDATE|DELETE).*bookings/.test(item.sql)));
+  assert.equal(queries.filter(item=>item.sql.startsWith('INSERT INTO bookings')).length,1);assert.match(createdValues[0],/^LS-/);
+});
+
+test('accepted unlinked bookings reserve their own slots rather than blocking the whole shared room',async()=>{
+  availableSlots=2;reservedOccupants=1;assert.equal((await create()).status,201);
+  const reservations=queries.find(item=>item.sql.includes('AS reserved_occupants'));
+  assert.match(reservations.sql,/SUM\(b.number_of_occupants\)/);assert.match(reservations.sql,/NOT EXISTS.*SELECT 1 FROM leases/s);
+  assert.match(reservations.sql,/l.status IN \('active','pending_verification'\)/);
+  assert.match(reservations.sql,/b.move_in_date < COALESCE\(\$3::date,'infinity'\)/);
+  assert.match(reservations.sql,/COALESCE\(b.move_out_date,'infinity'\) > \$2::date/);
+});
+
+for(const count of [2,3,null,-1,'invalid'])test(`accepted reservations with occupied or unknown inventory (${count}) prevent overbooking`,async()=>{
+  availableSlots=2;reservedOccupants=count;assert.equal((await create()).status,409);
+  assert(!queries.some(item=>item.sql.startsWith('INSERT')));assert.equal(queries.at(-1).sql,'ROLLBACK');
+});
+
+test('pending requests do not bypass a full room',async()=>{
+  availableSlots=0;pendingBookings=[{id:12,status:'pending',move_in_date:body.startDate}];const before=structuredClone(pendingBookings);
+  assert.equal((await create()).status,409);assert.deepEqual(pendingBookings,before);assert(!queries.some(item=>item.sql.startsWith('INSERT')));
+});
+
+test('competing manual leases recheck capacity after the room lock and only one gets the last slot',async()=>{
+  serializeRoom=true;room.capacity=1;availableSlots=1;
+  const responses=await Promise.all([create(),create({tenantEmail:'other@example.com'})]);
+  assert.deepEqual(responses.map(response=>response.status).sort(),[201,409]);assert.equal(availableSlots,0);
+  assert.equal(queries.filter(item=>item.sql.startsWith('INSERT INTO leases')).length,1);
+  assert.equal(queries.filter(item=>item.sql==='COMMIT').length,1);assert.equal(queries.filter(item=>item.sql==='ROLLBACK').length,1);assert.equal(released,2);
 });
 test('checks remaining inventory after locking the room and allows its final free slot',async()=>{
   availableSlots=1;assert.equal((await create()).status,201);assert.equal(createdValues[5],1);

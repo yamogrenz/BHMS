@@ -12,6 +12,10 @@
 .app-shell .visits-page .visit-requests-card .visit-record-controls { flex-direction:column; align-items:stretch; gap:.65rem; }
 .visit-requests-card .visit-record-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:.5rem; min-height:44px; }
 .visit-requests-card .visit-record-heading h3 { min-width:0; margin:0; font-size:1rem; line-height:1.25; }
+.app-shell .visits-page .tenant-visits-card { padding:.85rem; }
+.visit-heading-copy { min-width:0; }
+.visit-heading-copy p { margin:3px 0 0; color:#71828a; font-size:.75rem; line-height:1.4; }
+@media(max-width:850px) { .visit-heading-copy p { display:none; } }
 .visit-requests-card .visit-record-controls .visit-bulk-actions { align-self:flex-end; justify-content:flex-end; flex-wrap:nowrap; min-width:0; max-width:100%; }
 .visit-requests-card .visit-bulk-actions .booking-bulk-button { white-space:nowrap; }
 .app-shell .visit-requests-card .visit-record-controls app-responsive-filters { flex:initial; order:0; width:100%; max-width:none; margin:0; }
@@ -25,8 +29,9 @@
 }
 /* Tenant filters retain their search/status/property ordering. */
 @media (min-width: 701px) {
-  .app-shell .tenant-visits-card .visit-record-controls .filter-panel-content .visit-filter-bar { grid-template-columns: minmax(0, 1.45fr) repeat(2, minmax(0, 1fr)); }
+  .app-shell .tenant-visits-card .visit-record-controls .filter-panel-content .visit-filter-bar { grid-template-columns: minmax(0, 1.45fr) repeat(2, minmax(0, 1fr)); padding:.65rem; border:1px solid #dce7e3; border-radius:9px; background:#f7faf9; }
 }
+.app-shell .tenant-visits-card .filter-mobile-bar { background:#f7faf9; border:1px solid #dce7e3; }
 .app-shell .payment-summary-and-filters { margin-block: .5rem .85rem; }
 .app-shell .payment-summary-and-filters app-responsive-filters { margin: 0; }
 @media (min-width: 1280px) {

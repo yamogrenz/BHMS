@@ -1,0 +1,7 @@
+/* Same compact action-feedback treatment as tenant bookings and dashboard. */
+.browse-feedback-stack{position:fixed;right:40px;bottom:max(24px,env(safe-area-inset-bottom));z-index:55;display:grid;gap:8px;width:min(360px,calc(100vw - 32px));max-height:40dvh;overflow:auto;overscroll-behavior:contain}
+.browse-feedback-notice{display:flex;align-items:center;gap:10px;margin:0;padding:8px 10px 8px 14px;border:1px solid #c5dfd7;border-left:3px solid #16766d;border-radius:10px;background:#e4f4eb;color:#32664c;box-shadow:0 6px 24px #153d3c26;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.browse-feedback-notice>span{flex:1;min-width:0}
+.browse-feedback-notice>button{flex:0 0 40px;width:40px;min-height:40px;padding:0;border:0;border-radius:7px;background:transparent;color:inherit;font-size:22px;line-height:1;cursor:pointer}
+.browse-feedback-notice>button:hover{background:#dceee6}
+@media(max-width:480px){.browse-feedback-stack{right:16px;bottom:max(16px,env(safe-area-inset-bottom))}}

@@ -1,0 +1,53 @@
+import { DeferBlockState, TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { VisitDetailsComponent } from './visit-details.component';
+
+describe('Compact tenant visit details', () => {
+  beforeEach(async () => { await TestBed.configureTestingModule({ imports: [VisitDetailsComponent], providers: [provideHttpClient(), provideHttpClientTesting()] }).compileComponents(); });
+  const visit = { id: 1, room_number: 'Room 101', room_type: 'double', boarding_house_name: 'Main property', owner_id: 44, owner_name: 'Alex Owner', owner_email: 'alex@example.com', status: 'pending', preferred_visit_date: '2026-10-30', preferred_visit_time: '17:52:00', created_at: '2026-10-25T08:00:00Z', message: 'Please share viewing instructions.\nThank you.' };
+  it('shows the requested room photos for both tenant and owner details', async () => {
+    const fixture = TestBed.createComponent(VisitDetailsComponent); fixture.componentRef.setInput('visit',{...visit,room_image_urls:['https://images.example.test/room.jpg']}); await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.room-photo-stage img').getAttribute('src')).toContain('/room.jpg');
+    fixture.componentRef.setInput('owner',true); await fixture.whenStable(); expect(fixture.nativeElement.querySelector('.owner-visit-details .room-photo-gallery')).not.toBeNull();
+  });
+  it.each(['pending', 'approved', 'declined', 'cancelled'])('shows complete facts and only the permitted %s action', async status => {
+    const fixture = TestBed.createComponent(VisitDetailsComponent); fixture.componentRef.setInput('visit', { ...visit, status }); await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement, dialog = root.querySelector('.tenant-visit-details')!;
+    expect(dialog.getAttribute('role')).toBe('dialog'); expect(dialog.querySelector('h2')?.textContent).toBe('Room 101');
+    for (const text of ['Main property', 'Alex Owner', 'alex@example.com', 'Oct 30, 2026', '5:52 PM', visit.message]) expect(dialog.textContent).toContain(text);
+    expect(dialog.querySelector('.visit-cancel-action') !== null).toBe(status === 'pending');
+    expect(dialog.querySelector('.visit-edit-action') !== null).toBe(status === 'pending');
+    expect(dialog.querySelector('.visit-delete-action') !== null).toBe(['declined', 'cancelled'].includes(status));
+    expect(dialog.querySelector('.visit-detail-decision-actions')).toBeNull(); expect(dialog.querySelector('.visit-detail-close')).toBeNull();
+    expect(dialog.querySelector('.visit-detail-footer')?.lastElementChild?.classList.contains('visit-message-owner')).toBe(true); expect(dialog.querySelectorAll('.modal-close')).toHaveLength(1);
+    fixture.componentRef.setInput('busy', true); fixture.detectChanges();
+    expect([...root.querySelectorAll<HTMLButtonElement>('.visit-cancel-action,.visit-delete-action')].every(button => button.disabled)).toBe(true);
+  });
+  it('emits an action request without performing a mutation, keeps messages intact and closes accessibly', async () => {
+    const fixture = TestBed.createComponent(VisitDetailsComponent); fixture.componentRef.setInput('visit', visit); await fixture.whenStable();
+    const cancel = vi.fn(), close = vi.fn(), message = vi.fn(); fixture.componentInstance.cancelRequested.subscribe(cancel); fixture.componentInstance.closed.subscribe(close); fixture.componentInstance.messageRequested.subscribe(message);
+    fixture.nativeElement.querySelector('.visit-cancel-action').click(); expect(cancel).toHaveBeenCalledOnce(); expect(fixture.componentInstance.visit()).toEqual(visit);
+    fixture.nativeElement.querySelector('.visit-message-owner').click(); expect(message).toHaveBeenCalledWith(44);
+    fixture.nativeElement.querySelector('.modal-close').click(); expect(close).toHaveBeenCalledOnce();
+    fixture.componentRef.setInput('inactive', true); fixture.detectChanges(); expect(fixture.nativeElement.querySelector('.visit-details-overlay').hasAttribute('inert')).toBe(true);
+  });
+  it('disables messaging when a legacy response has no owner ID instead of guessing a recipient', async () => {
+    const fixture = TestBed.createComponent(VisitDetailsComponent); fixture.componentRef.setInput('visit', { ...visit, owner_id: undefined }); await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.visit-message-owner').disabled).toBe(true);
+  });
+  it('opens the editor beside Cancel, then displays the saved values and requests a list refresh', async () => {
+    const fixture = TestBed.createComponent(VisitDetailsComponent); fixture.componentRef.setInput('visit', visit); fixture.componentRef.setInput('token', 'tenant-token'); await fixture.whenStable();
+    const changed = vi.fn(); fixture.componentInstance.changed.subscribe(changed);
+    const button = fixture.nativeElement.querySelector('.visit-edit-action'); expect(button.nextElementSibling.classList.contains('visit-cancel-action')).toBe(true); button.click(); fixture.detectChanges();
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.visit-details-overlay').hasAttribute('inert')).toBe(true);
+    const message = fixture.nativeElement.querySelector('textarea'); message.value = 'Updated viewing message'; message.dispatchEvent(new Event('input')); await fixture.whenStable();
+    fixture.nativeElement.querySelector('.editor-save').click();
+    TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/visits/mine/1').flush({ ...visit, message: 'Updated viewing message' }); await fixture.whenStable(); fixture.detectChanges();
+    expect(changed).toHaveBeenCalledOnce(); expect(fixture.nativeElement.querySelector('.visit-editor')).toBeNull(); expect(fixture.nativeElement.textContent).toContain('Updated viewing message');
+    fixture.componentRef.setInput('visit', { ...visit, status: 'approved' }); await fixture.whenStable(); expect(fixture.nativeElement.querySelector('.visit-edit-action')).toBeNull();
+    TestBed.inject(HttpTestingController).verify();
+  });
+});

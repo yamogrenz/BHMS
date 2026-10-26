@@ -40,12 +40,10 @@ body .app-shell { width: 100%; height: 100vh; height: 100dvh; min-height: 0; gri
 .app-shell .table-wrap { max-width: 100%; margin: 0; overflow: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .app-shell .table-wrap td { overflow-wrap: anywhere; }
 .app-shell .table-wrap.table-overflows::before { content: 'Scroll ↔ to see all columns'; display: block; position: sticky; left: 0; padding: .6rem .5rem; color: #526f72; background: #f3f8f7; font-size: .75rem; }
-.app-shell .notice { overflow-wrap: anywhere; }
-.app-shell .notice button { min-width: 36px; min-height: 36px; }
 
 /* Chat uses the remaining space rather than a fixed minimum page height. */
 .app-shell .main-content.messages-page { display: flex; flex-direction: column; overflow: hidden; }
-.app-shell .messages-page > header, .app-shell .messages-page > .notice { flex: 0 0 auto; }
+.app-shell .messages-page > header { flex: 0 0 auto; }
 .app-shell .messages-page > app-messages { flex: 1; min-height: 0; }
 .app-shell .messages-page .messenger { height: 100%; min-height: 0; }
 .app-shell .chat-thread-heading > div { min-width: 0; overflow-wrap: anywhere; }
@@ -93,11 +91,9 @@ body .login-shell .login-card { min-width: 0; max-width: min(480px, 100%); }
   .mobile-navigation-backdrop { display: block; position: fixed; inset: 0; z-index: 24; border: 0; background: #0b252966; }
   .app-shell .sidebar-navigation { display: none; position: absolute; top: calc(100% + .4rem); left: .75rem; right: .75rem; max-height: calc(100vh - 85px); max-height: calc(100dvh - 85px); overflow: auto; padding: .9rem; border: 1px solid #416366; border-radius: 12px; background: #16343b; box-shadow: 0 12px 35px #0d2c3540; }
   .app-shell .sidebar-navigation.is-open { display: flex; }
-  .app-shell .sidebar .nav-label, .app-shell .sidebar .sidebar-bottom { display: block; }
+  .app-shell .sidebar .nav-label { display: block; }
   .app-shell .sidebar nav { display: grid; gap: .3rem; overflow: visible; margin: 0; padding: 0; }
   .app-shell .sidebar .nav-item { width: 100%; min-height: 44px; padding: .7rem .8rem; font-size: .9rem; white-space: normal; }
-  .app-shell .sidebar-bottom { margin-top: 1rem; }
-  .app-shell .sidebar .logout { min-height: 44px; width: 100%; text-align: left; }
   .app-shell .main-content { padding: 1rem; }
   .app-shell .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   body .login-shell { grid-template-columns: minmax(0, 1fr); }

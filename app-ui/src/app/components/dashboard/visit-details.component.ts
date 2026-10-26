@@ -1,0 +1,42 @@
+import { CommonModule } from '@angular/common';
+import { Component, ElementRef, afterNextRender, computed, effect, input, output, signal, viewChild } from '@angular/core';
+import type { VisitRequest } from './visit-request';
+import { VisitRequestEditorComponent } from './visit-request-editor.component';
+import { RoomPhotosComponent } from './room-photos.component';
+
+@Component({
+  selector: 'app-visit-details', imports: [CommonModule, VisitRequestEditorComponent, RoomPhotosComponent],
+  templateUrl: './visit-details.component.html', styleUrl: './visit-details.component.css',
+})
+export class VisitDetailsComponent {
+  readonly visit = input.required<VisitRequest>();
+  readonly token = input('');
+  readonly owner = input(false);
+  readonly busy = input(false);
+  readonly inactive = input(false);
+  readonly closed = output<void>();
+  readonly messageRequested = output<number>();
+  readonly statusRequested = output<'approved' | 'declined'>();
+  readonly cancelRequested = output<void>();
+  readonly deleteRequested = output<void>();
+  readonly changed = output<void>();
+  readonly editing = signal(false);
+  private readonly savedVisit = signal<VisitRequest | null>(null);
+  readonly currentVisit = computed(() => {
+    const visit = this.visit(), saved = this.savedVisit();
+    return saved?.id === visit.id ? {...visit, preferred_visit_date:saved.preferred_visit_date, preferred_visit_time:saved.preferred_visit_time, message:saved.message} : visit;
+  });
+  private readonly closeControl = viewChild<ElementRef<HTMLButtonElement>>('closeControl');
+  constructor() {
+    afterNextRender(() => this.closeControl()?.nativeElement.focus());
+    effect(() => {
+      const visit = this.visit(), saved = this.savedVisit();
+      if (saved && (saved.id !== visit.id || saved.preferred_visit_date === visit.preferred_visit_date && saved.preferred_visit_time === visit.preferred_visit_time && saved.message === visit.message)) this.savedVisit.set(null);
+    });
+  }
+  onEdited(visit: VisitRequest): void { this.savedVisit.set(visit); this.editing.set(false); this.changed.emit(); }
+  roomName(): string {
+    const number = this.visit().room_number;
+    return /^(room|bedspace)\b/i.test(number) ? number : `Room ${number}`;
+  }
+}
