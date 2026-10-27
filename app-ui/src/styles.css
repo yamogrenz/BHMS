@@ -1,51 +1,25 @@
-/* You can add global styles to this file, and also import other style files */
-@import './responsive.css';
-@import './filters.css';
-@import './booking-cards.css';
-@import './bulk-record-actions.css';
-@import './owner-bookings-desktop.css';
-@import './owner-records.css';
-@import './owner-room-details.css';
-@import './owner-room-editor.css';
-@import './record-activity.css';
-@import './tenant-visit-actions.css';
-@import './dashboard-notice.css';
-@import './owner-visit-details.css';
-@import './property-editor.css';
-@import './owner-property-details.css';
-@import './property-create.css';
-@import './lease-records.css';
-@import './users-records.css';
-@import './account-details.css';
-@import './admin-dashboard.css';
-@import './admin-properties.css';
-@import './admin-overview.css';
-
-/* Do not leave an empty scrollbar strip beside short/empty table headers. */
-.app-shell .main-content :is(.content-card, .tenant-bookings-card) :is(.table-wrap, .users-records, .tenant-booking-records) {
-  scrollbar-gutter: auto;
-}
-
-button,
-[role='button'],
-input[type='button'],
-input[type='submit'],
-input[type='reset'],
-a[href],
-.clickable,
-.clickable-row {
-  cursor: pointer;
-}
-
-button:disabled,
-input:disabled,
-select:disabled,
-textarea:disabled {
-  cursor: not-allowed;
-}
-
-/* Keep native number steppers only for capacity fields (Add/Edit room). */
-input[type='number']:not([name$='capacity' i]) { appearance: textfield; }
-input[type='number']:not([name$='capacity' i])::-webkit-inner-spin-button,
-input[type='number']:not([name$='capacity' i])::-webkit-outer-spin-button { appearance: none; margin: 0; }
+/* Global style entry. Preserve this order: later rules intentionally override earlier ones.
+   Feature-owned files below remain global; component CSS stays in its component folder. */
+@import './styles/base/responsive.css';
+@import './styles/shared/filters.css';
+@import './app/components/dashboard/bookings/styles/booking-cards.css';
+@import './styles/shared/bulk-record-actions.css';
+@import './app/components/dashboard/bookings/styles/owner-bookings-desktop.css';
+@import './app/components/dashboard/layout/owner-records.css';
+@import './app/components/dashboard/rooms/styles/owner-room-details.css';
+@import './app/components/dashboard/rooms/styles/owner-room-editor.css';
+@import './styles/shared/record-activity.css';
+@import './app/components/dashboard/visits/styles/tenant-visit-actions.css';
+@import './app/components/dashboard/layout/dashboard-notice.css';
+@import './app/components/dashboard/visits/styles/owner-visit-details.css';
+@import './app/components/dashboard/properties/styles/property-editor.css';
+@import './app/components/dashboard/properties/styles/owner-property-details.css';
+@import './app/components/dashboard/properties/styles/property-create.css';
+@import './app/components/dashboard/leases/styles/lease-records.css';
+@import './app/components/dashboard/users/styles/users-records.css';
+@import './app/components/dashboard/users/styles/account-details.css';
+@import './app/components/dashboard/layout/admin-dashboard.css';
+@import './app/components/dashboard/properties/styles/admin-properties.css';
+@import './app/components/dashboard/overview/admin/admin-overview.css';
+@import './styles/shared/interaction-overrides.css';
 

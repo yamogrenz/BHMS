@@ -625,26 +625,7 @@
 }
 <div class="app-shell" [attr.inert]="(user.role === 'owner' && (selectedRoom() || editingRoom() || showAddRoomCard())) || propertyPendingDelete() || ownerReview() || pendingUserDeletion() || selectedAccount() || selectedDocument() || adminPropertyAction() || (user.role === 'admin' && selectedProperty()) ? '' : null">
   @if (mobileNavigationOpen()) { <button class="mobile-navigation-backdrop" type="button" tabindex="-1" aria-label="Close navigation menu" (click)="closeMobileNavigation()"></button> }
-  <aside class="sidebar">
-    <div class="sidebar-heading">
-      <div class="logo"><span class="logo-icon">B</span><span>BHMS</span></div>
-      <button #navigationToggle class="mobile-navigation-toggle" type="button" aria-controls="dashboard-navigation" [attr.aria-expanded]="mobileNavigationOpen()" (click)="mobileNavigationOpen.set(!mobileNavigationOpen())"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>{{ mobileNavigationOpen() ? 'Close' : 'Menu' }}</button>
-    </div>
-    <div id="dashboard-navigation" class="sidebar-navigation" [class.is-open]="mobileNavigationOpen()">
-    <p class="nav-label">WORKSPACE</p>
-    <nav aria-label="Dashboard navigation">
-      @for (item of nav(); track item.id) {
-        <button class="nav-item" type="button" [class.active]="page() === item.id" [attr.aria-current]="page() === item.id ? 'page' : null" (click)="go(item.id)">
-          <span>{{ item.icon }}</span
-          >{{ item.label }}
-          @let count = sidebarCount(item.id);
-          @if (count > 0) { <span class="users-nav-badge" role="status" aria-live="polite" aria-atomic="true" [attr.aria-label]="count + (item.id === 'users' ? ' new users' : item.id === 'messages' ? ' new messages' : ' new items')">{{ count }}</span> }
-        </button>
-      }
-      @if (user.role === 'tenant') { <button class="nav-item" type="button" (click)="mobileNavigationOpen.set(false); browseRequested.emit()"><span aria-hidden="true">⌂</span>Browse rooms</button> }
-    </nav>
-    </div>
-  </aside>
+  <aside class="sidebar" dashboardSidebar [items]="sidebarItems()" [page]="page()" [userRole]="user.role" [(open)]="mobileNavigationOpen" (navigationRequested)="go($event)" (browseRequested)="mobileNavigationOpen.set(false); browseRequested.emit()"></aside>
   <main class="main-content" [class.member-dashboard]="user.role === 'owner' || user.role === 'tenant'" [class.messages-page]="page() === 'messages'" [class.visits-page]="page() === 'visits' && (user.role === 'owner' || user.role === 'tenant')" [class.owner-bookings-page]="page() === 'bookings' && user.role === 'owner'" [class.owner-records-page]="user.role === 'owner' && ['properties', 'rooms', 'payments', 'leases'].includes(page())" [class.users-records-page]="page() === 'users' && user.role === 'admin'" [class.admin-dashboard]="user.role === 'admin'" [class.admin-overview-page]="user.role === 'admin' && page() === 'overview'" [class.admin-records-page]="user.role === 'admin' && page() !== 'overview'" [attr.inert]="mobileNavigationOpen() ? '' : null">
     @if (user.role === 'admin') { <header class="admin-account-header"><h1 class="admin-page-title">{{ page() | titlecase }}</h1><app-dashboard-toolbar [user]="user" [alerts]="dashboardAlerts()" (alertsRead)="activity.read($event)" (alertRequested)="openDashboardAlert($event)" (tabRequested)="go($event)" (logoutRequested)="logoutRequested.emit()" /></header> } @else if (user.role === 'owner' || user.role === 'tenant') {
     <header class="dashboard-page-header member-dashboard-header" aria-label="Dashboard shortcuts">
@@ -671,84 +652,7 @@
           <app-owner-overview [properties]="properties()" [rooms]="rooms()" [payments]="payments()" [leases]="leases()" [bookings]="bookings()" [visits]="visitRequests()" [sources]="ownerOverviewSources()" [now]="ownerOverviewNow()" (navigateRequested)="go($event)" />
         }
       } @else {
-      <section class="intro">
-        <div>
-          <h2>
-            {{
-              user.role === 'tenant'
-                ? 'Your stay, at a glance.'
-                : 'System activity, at a glance.'
-            }}
-          </h2>
-          <p>Data is loaded from your permitted BHMS API endpoints.</p>
-        </div>
-        <button class="secondary" (click)="load()">↻ Refresh data</button>
-      </section>
-      <section class="metric-grid">
-        @if (user.role === 'tenant') {
-          <article class="metric blue">
-            <span>◷</span>
-            <p>My bookings</p>
-            <strong>{{ bookings().length }}</strong
-            ><small>{{ activeBookingCount() }} active</small>
-          </article>
-          <article class="metric teal">
-            <span>₱</span>
-            <p>Payment records</p>
-            <strong>{{ payments().length }}</strong
-            ><small>View payment history</small>
-          </article>
-          <article class="metric violet">
-            <span>✓</span>
-            <p>Active stays</p>
-            <strong>{{ activeBookingCount() }}</strong
-            ><small>Confirmed or checked in</small>
-          </article>
-        }
-      </section>
-      <section class="content-card">
-        <div class="card-heading">
-          <div>
-            <h3>Recent bookings</h3>
-            <p>Records available under your account permissions.</p>
-          </div>
-          <button class="text-button" (click)="go('bookings')">View all →</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Reference</th>
-                <th>Property / Room</th>
-                <th>Move-in</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (booking of bookings().slice(0, 5); track booking.id) {
-                <tr>
-                  <td>
-                    <strong>{{ booking.booking_reference }}</strong>
-                  </td>
-                  <td>
-                    {{ booking.boarding_house_name }} <small>Room {{ booking.room_number }}</small>
-                  </td>
-                  <td>{{ booking.move_in_date | date: 'mediumDate' }}</td>
-                  <td>
-                    <span class="badge" [attr.data-status]="booking.status">{{
-                      booking.status | titlecase
-                    }}</span>
-                  </td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="4" class="empty">No booking records yet.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <app-tenant-overview [role]="user.role" [bookings]="bookings()" [paymentCount]="payments().length" (refreshRequested)="load()" (navigateRequested)="go($event)" />
       }
     }
     @if (page() === 'properties') {

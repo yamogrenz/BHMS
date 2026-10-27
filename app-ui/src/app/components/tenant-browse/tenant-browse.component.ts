@@ -4,8 +4,8 @@ import { Component, ElementRef, HostListener, Injector, Input, OnChanges, OnDest
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MessagingService } from '../../services/messaging.service';
-import { ResponsiveFiltersComponent } from '../dashboard/responsive-filters.component';
-import { RoomCapacityComponent } from '../dashboard/room-capacity.component';
+import { ResponsiveFiltersComponent } from '../dashboard/shared/responsive-filters/responsive-filters.component';
+import { RoomCapacityComponent } from '../dashboard/rooms/room-capacity/room-capacity.component';
 import { roomCapacityState } from '../../services/room-capacity';
 import { BrowseRoom as Room, browseRoomLocation } from './browse-room';
 import { BrowseRoomDetailsComponent } from './browse-room-details.component';

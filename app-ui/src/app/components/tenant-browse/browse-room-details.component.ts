@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { RoomCapacityComponent } from '../dashboard/room-capacity.component';
-import { RoomPhotosComponent } from '../dashboard/room-photos.component';
+import { RoomCapacityComponent } from '../dashboard/rooms/room-capacity/room-capacity.component';
+import { RoomPhotosComponent } from '../dashboard/shared/room-photos/room-photos.component';
 import { roomCapacityState } from '../../services/room-capacity';
 import { BrowseRoom, browseRoomLocation } from './browse-room';
 

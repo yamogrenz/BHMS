@@ -1,0 +1,29 @@
+/* Final shared interaction overrides. Imported after the feature styles. */
+
+/* Do not leave an empty scrollbar strip beside short/empty table headers. */
+.app-shell .main-content :is(.content-card, .tenant-bookings-card) :is(.table-wrap, .users-records, .tenant-booking-records) {
+  scrollbar-gutter: auto;
+}
+
+button,
+[role='button'],
+input[type='button'],
+input[type='submit'],
+input[type='reset'],
+a[href],
+.clickable,
+.clickable-row {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+/* Keep native number steppers only for capacity fields (Add/Edit room). */
+input[type='number']:not([name$='capacity' i]) { appearance: textfield; }
+input[type='number']:not([name$='capacity' i])::-webkit-inner-spin-button,
+input[type='number']:not([name$='capacity' i])::-webkit-outer-spin-button { appearance: none; margin: 0; }

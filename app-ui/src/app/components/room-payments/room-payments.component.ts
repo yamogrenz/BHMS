@@ -3,7 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { User } from '../../models';
-import { EditorConfirmationComponent } from '../dashboard/editor-confirmation.component';
+import { EditorConfirmationComponent } from '../dashboard/shared/editor-confirmation/editor-confirmation.component';
 
 export interface PaymentRecord {
   id: number | string; booking_id?: number | string; amount: number | string;

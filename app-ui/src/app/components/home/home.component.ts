@@ -4,8 +4,8 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthSessionService } from '../../services/auth-session.service';
-import { ResponsiveFiltersComponent } from '../dashboard/responsive-filters.component';
-import { RoomCapacityComponent } from '../dashboard/room-capacity.component';
+import { ResponsiveFiltersComponent } from '../dashboard/shared/responsive-filters/responsive-filters.component';
+import { RoomCapacityComponent } from '../dashboard/rooms/room-capacity/room-capacity.component';
 
 interface Property {
   id: number;

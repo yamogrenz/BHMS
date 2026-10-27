@@ -1,0 +1,78 @@
+<section class="intro">
+  <div>
+    <h2>
+      {{
+        role() === 'tenant'
+          ? 'Your stay, at a glance.'
+          : 'System activity, at a glance.'
+      }}
+    </h2>
+    <p>Data is loaded from your permitted BHMS API endpoints.</p>
+  </div>
+  <button class="secondary" (click)="refreshRequested.emit()">↻ Refresh data</button>
+</section>
+<section class="metric-grid">
+  @if (role() === 'tenant') {
+    <article class="metric blue">
+      <span>◷</span>
+      <p>My bookings</p>
+      <strong>{{ bookings().length }}</strong
+      ><small>{{ activeBookingCount() }} active</small>
+    </article>
+    <article class="metric teal">
+      <span>₱</span>
+      <p>Payment records</p>
+      <strong>{{ paymentCount() }}</strong
+      ><small>View payment history</small>
+    </article>
+    <article class="metric violet">
+      <span>✓</span>
+      <p>Active stays</p>
+      <strong>{{ activeBookingCount() }}</strong
+      ><small>Confirmed or checked in</small>
+    </article>
+  }
+</section>
+<section class="content-card">
+  <div class="card-heading">
+    <div>
+      <h3>Recent bookings</h3>
+      <p>Records available under your account permissions.</p>
+    </div>
+    <button class="text-button" (click)="navigateRequested.emit('bookings')">View all →</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Reference</th>
+          <th>Property / Room</th>
+          <th>Move-in</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (booking of bookings().slice(0, 5); track booking.id) {
+          <tr>
+            <td>
+              <strong>{{ booking.booking_reference }}</strong>
+            </td>
+            <td>
+              {{ booking.boarding_house_name }} <small>Room {{ booking.room_number }}</small>
+            </td>
+            <td>{{ booking.move_in_date | date: 'mediumDate' }}</td>
+            <td>
+              <span class="badge" [attr.data-status]="booking.status">{{
+                booking.status | titlecase
+              }}</span>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="4" class="empty">No booking records yet.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>

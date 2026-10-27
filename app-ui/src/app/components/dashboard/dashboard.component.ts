@@ -28,136 +28,55 @@ import { User } from '../../models';
 import { DashboardAlert, DashboardToolbarComponent } from '../dashboard-toolbar/dashboard-toolbar.component';
 import { MessagesComponent } from '../messages/messages.component';
 import { MessagingService } from '../../services/messaging.service';
-import { ScrollableTableDirective } from './scrollable-table.directive';
-import { ResponsiveFiltersComponent } from './responsive-filters.component';
+import { ScrollableTableDirective } from './shared/scrollable-table/scrollable-table.directive';
+import { ResponsiveFiltersComponent } from './shared/responsive-filters/responsive-filters.component';
 import type { RentPaymentRequest } from '../room-payments/room-payments.component';
 import { RoomPaymentsComponent } from '../room-payments/room-payments.component';
-import { AdminOverviewComponent } from './admin-overview.component';
-import { OwnerOverviewComponent } from './owner-overview.component';
-import type { OverviewDestination } from './admin-overview.component';
-import { OverviewSource, OverviewSources } from './admin-overview.data';
-import { RoomCapacityComponent } from './room-capacity.component';
+import { AdminOverviewComponent } from './overview/admin/admin-overview.component';
+import { OwnerOverviewComponent } from './overview/owner/owner-overview.component';
+import type { OverviewDestination } from './overview/admin/admin-overview.component';
+import { OverviewSource, OverviewSources } from './overview/admin/admin-overview.data';
+import { RoomCapacityComponent } from './rooms/room-capacity/room-capacity.component';
 import { roomCapacityState } from '../../services/room-capacity';
-import { RoomInventoryFiltersComponent } from './room-inventory-filters.component';
-import { defaultRoomInventoryFilters, filterRoomInventory, RoomInventoryFilters } from './room-inventory-filters';
-import { OwnerLeasesComponent } from './owner-leases.component';
-import { LeaseRecord as Lease } from './lease-records';
-import { LeaseReactivateComponent } from './lease-reactivate.component';
-import { LeaseEditorComponent } from './lease-editor.component';
-import { TenantBookingsComponent } from './tenant-bookings.component';
-import { TenantLeasesComponent } from './tenant-leases.component';
-import { OwnerBookingDetailsComponent } from './owner-booking-details.component';
-import { canDeleteBooking, canSelectBooking } from './booking-lifecycle';
-import { OwnerBookingActionsComponent } from './owner-booking-actions.component';
-import type { BookingActionResult } from './owner-booking-actions.component';
-import { SidebarBadgeState, RecordBadgeTab } from './sidebar-badge-state';
+import { RoomInventoryFiltersComponent } from './rooms/room-inventory-filters/room-inventory-filters.component';
+import { defaultRoomInventoryFilters, filterRoomInventory, RoomInventoryFilters } from './rooms/room-inventory-filters/room-inventory-filters';
+import { OwnerLeasesComponent } from './leases/owner-leases/owner-leases.component';
+import { LeaseRecord as Lease } from './leases/lease-records';
+import { LeaseReactivateComponent } from './leases/lease-reactivate/lease-reactivate.component';
+import { LeaseEditorComponent } from './leases/lease-editor/lease-editor.component';
+import { TenantBookingsComponent } from './bookings/tenant-bookings/tenant-bookings.component';
+import { TenantLeasesComponent } from './leases/tenant-leases/tenant-leases.component';
+import { OwnerBookingDetailsComponent } from './bookings/owner-booking-details/owner-booking-details.component';
+import { canDeleteBooking, canSelectBooking } from './bookings/booking-lifecycle';
+import { OwnerBookingActionsComponent } from './bookings/owner-booking-actions/owner-booking-actions.component';
+import type { BookingActionResult } from './bookings/owner-booking-actions/owner-booking-actions.component';
+import { SidebarBadgeState, RecordBadgeTab } from './layout/notifications/sidebar-badge-state';
 import { RecordActivityService } from '../../services/record-activity.service';
-import { RecordActivityDirective } from './record-activity.directive';
-import { VisitDetailsComponent } from './visit-details.component';
-import { TenantVisitActionsComponent } from './tenant-visit-actions.component';
-import { RoomPhotosComponent } from './room-photos.component';
-import type { VisitRequest } from './visit-request';
-import { KaliboBarangaySelectComponent } from './kalibo-barangay-select.component';
+import { RecordActivityDirective } from './shared/record-activity/record-activity.directive';
+import { VisitDetailsComponent } from './visits/visit-details/visit-details.component';
+import { TenantVisitActionsComponent } from './visits/tenant-visit-actions/tenant-visit-actions.component';
+import { RoomPhotosComponent } from './shared/room-photos/room-photos.component';
+import type { VisitRequest } from './visits/visit-request';
+import { KaliboBarangaySelectComponent } from './shared/kalibo-barangay-select/kalibo-barangay-select.component';
 import { NOTIFICATION_DURATION_MS } from '../../services/transient-message';
-import { EditorConfirmationComponent } from './editor-confirmation.component';
-import type { EditorDecision } from './editor-decision';
+import { EditorConfirmationComponent } from './shared/editor-confirmation/editor-confirmation.component';
+import type { EditorDecision } from './shared/editor-confirmation/editor-decision';
+import { DashboardSidebarComponent } from './layout/sidebar/dashboard-sidebar.component';
+import type { DashboardNavItem } from './layout/sidebar/dashboard-sidebar.component';
+import { TenantOverviewComponent } from './overview/tenant/tenant-overview.component';
 
-interface UserDeletionAccount extends User {
-  linkedRecords:string[];
-  linkedRecordCounts?:Record<string,number>;
-}
-
-interface Booking {
-  id: number;
-  tenant_id?: number;
-  booking_reference: string;
-  room_number: string;
-  boarding_house_name: string;
-  move_in_date: string;
-  move_out_date?: string;
-  monthly_rate: number;
-  status: string;
-  tenant_name?: string;
-  tenant_email?: string;
-  tenant_phone?: string;
-  number_of_occupants?: number;
-  length_of_stay_months?: number;
-  primary_purpose?: string;
-  notes?: string;
-  house_rules_accepted?: boolean;
-  created_at?: string;
-}
-interface Property {
-  id: number;
-  name: string;
-  description?: string;
-  address_line?: string;
-  barangay: string;
-  municipality: string;
-  province: string;
-  status: string;
-  owner_name?: string;
-  owner_email?: string;
-  owner_phone_number?: string;
-  room_count?: number | string;
-  available_room_count?: number | string;
-  pending_booking_count?: number | string;
-  created_at?: string;
-  permit_images?: string[];
-  contact_number?: string;
-  email?: string;
-  rules?: string;
-  latitude?: number;
-  longitude?: number;
-}
-type AdminPropertyActionKind = 'approve' | 'reject' | 'activate' | 'deactivate' | 'delete';
-interface AdminPropertyDeletionCheck { property:Property;canDelete:boolean;linkedRecordCounts:Record<string,number|string>; }
-interface Room {
-  id: number;
-  boarding_house_id?: number;
-  room_number: string;
-  boarding_house_name?: string;
-  monthly_rate: number;
-  capacity: number;
-  available_slots?: number;
-  leased_occupants?: number;
-  status: string;
-  description?: string;
-  room_type?: string;
-  image_urls?: string[];
-  property_amenities?: string[];
-}
-interface Payment {
-  payment_provider?: string;
-  gateway_livemode?: boolean | null;
-  id: number;
-  booking_id?: number | string;
-  amount: number;
-  payment_for: string;
-  payment_method?: string;
-  payment_status: string;
-  created_at: string;
-  paid_at?: string;
-  room_number?: string;
-  boarding_house_name?: string;
-  tenant_name?: string;
-  tenant_email?: string;
-  submitted_by_role?: 'tenant' | 'owner' | 'admin' | null;
-  rent_month?: string; reference_number?: string; booking_reference?: string;
-  gcash_account_name?: string; gcash_number?: string; review_note?: string; reviewed_at?: string;
-}
-interface RentReminder {
-  id: string; reminder_key: string; booking_id: number; lease_id: number; rent_month: string; due_date: string;
-  room_number: string; boarding_house_name: string; booking_reference?: string; amount: number; remaining_amount: number;
-  days_until_due: number; status:'unpaid' | 'pending' | 'partial'; can_pay:boolean; message:string;
-  payment_id:number | null; payment_provider:string | null; has_unallocated_payments:boolean;
-}
+import type { UserDeletionAccount } from './users/user-deletion-account';
+import type { Booking } from './bookings/booking';
+import type { Property, AdminPropertyActionKind, AdminPropertyDeletionCheck } from './properties/property';
+import type { Room } from './rooms/room';
+import type { Payment } from './payments/payment';
+import type { RentReminder } from './payments/rent-reminder';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, KaliboBarangaySelectComponent, EditorConfirmationComponent],
+  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, KaliboBarangaySelectComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent],
   templateUrl: './dashboard.component.html',
-  styleUrls: ['../../app.css', './visit-requests.css', './dashboard-header.css'],
+  styleUrls: ['../../app.css', './visits/visit-requests.css', './layout/dashboard-header.css'],
   styles: [
     `
       .main-content:has(> app-tenant-bookings, > app-tenant-leases) { display:flex; flex-direction:column; overflow:hidden; }
@@ -222,7 +141,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly ownerPropertyView = signal<'grid' | 'list'>('grid');
   readonly ownerRoomView = signal<'grid' | 'list'>('grid');
   readonly mobileNavigationOpen = signal(false);
-  @ViewChild('navigationToggle') private navigationToggle?: ElementRef<HTMLButtonElement>;
+  @ViewChild(DashboardSidebarComponent) private sidebar?: DashboardSidebarComponent;
   readonly loading = signal(false);
   readonly adminOverviewSources = signal<OverviewSources>({ users:'loading',properties:'loading' });
   readonly ownerOverviewSources = signal<Record<string, 'loading' | 'ready' | 'error'>>({});
@@ -603,7 +522,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   closeMobileNavigation(): void {
     this.mobileNavigationOpen.set(false);
-    this.navigationToggle?.nativeElement.focus();
+    this.sidebar?.focusToggle();
   }
   @HostListener('document:keydown.escape')
   onNavigationEscape(): void {
@@ -689,7 +608,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       { id: 'properties', label: 'Properties', icon: '⌂' },
     ];
   }
-  activeBookingCount(): number { return this.bookings().filter(booking => ['confirmed', 'checked_in'].includes(booking.status)).length; }
+  sidebarItems(): DashboardNavItem[] { return this.nav().map(item => ({...item,count:this.sidebarCount(item.id)})); }
   filterSummary(kind: 'visits' | 'bookings' | 'leases' | 'payments' | 'users' | 'properties'): string {
     const label = (value: string) => value === 'all' ? 'All' : value.replaceAll('_', ' ');
     let parts: string[];
