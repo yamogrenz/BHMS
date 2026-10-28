@@ -7,6 +7,8 @@
     "start": "node src/server.js",
     "db:setup": "node scripts/database/setup-database.js",
     "db:migrate-payments": "node scripts/database/migrate-tenant-payments.js",
+    "db:migrate-platform-payments": "node scripts/database/migrate-platform-payments.js",
+    "db:migrate-maintenance": "node scripts/database/migrate-maintenance.js",
     "db:migrate-notifications": "node scripts/database/migrate-payment-notifications.js",
     "db:migrate-waitlist": "node scripts/database/migrate-room-waitlist.js",
     "db:seed-admin": "node scripts/database/seed-admin.js",

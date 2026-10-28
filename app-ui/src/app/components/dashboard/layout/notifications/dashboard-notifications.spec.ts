@@ -27,7 +27,7 @@ describe('Dashboard request notifications', () => {
   }
 
   beforeEach(() => {
-    for (const account of ['owner:1', 'owner:2', 'tenant:1']) localStorage.removeItem(`bhms:${account}:activity-v1`);
+    for (const account of ['owner:1', 'owner:2', 'tenant:1']) { localStorage.removeItem(`bhms:${account}:activity-v1`); localStorage.removeItem(`bhms:${account}:sidebar-seen-v1`); }
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 9, 2, 12));
     navigate.mockClear();
@@ -51,6 +51,23 @@ describe('Dashboard request notifications', () => {
     vi.useRealTimers();
   });
 
+
+  it('polls maintenance on other pages, counts new pending records, and routes its bell alert', () => {
+    dashboard.sidebarBadges.restore('owner:1'); dashboard.page.set('overview');
+    refresh(); dashboard.load();
+    const requests=http.match(()=>true);
+    expect(requests.some(request=>request.request.url.endsWith('/maintenance'))).toBe(true);
+    for(const request of requests) request.flush(request.request.url.endsWith('/maintenance') ? [{id:61,status:'pending',title:'Broken light',tenant_name:'Maria',room_number:'101',property_name:'Main'}] : []);
+    expect(dashboard.sidebarCount('maintenance')).toBe(1);
+    const alert=dashboard.dashboardAlerts().find(alert=>alert.target?.type==='maintenance')!;
+    expect(alert.message).toContain('Broken light'); expect(dashboard.activity.isNew('maintenance',61)).toBe(true);
+    dashboard.go('maintenance'); expect(dashboard.sidebarCount('maintenance')).toBe(0);
+    expect(dashboard.activity.isNew('maintenance',61)).toBe(true);
+    dashboard.openDashboardAlert(alert);
+    expect(dashboard.requestedMaintenanceRecord()?.id).toBe(61);
+    expect(dashboard.activity.isNew('maintenance',61)).toBe(false);
+    dashboard.onMaintenanceRecordOpened(61); expect(dashboard.requestedMaintenanceRecord()).toBeNull();
+  });
   it('does not treat the initial records as newly received requests', () => {
     refresh([booking(1)], [visit(1)]);
     expect(dashboard.dashboardAlerts()).toEqual([]);

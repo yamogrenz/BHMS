@@ -1,8 +1,8 @@
 @if (view === 'choice') {
   <div class="login-heading">
-    <p class="eyebrow">JOIN BHMS</p>
-    <h2>How will you use BHMS?</h2>
-    <p>Choose your account type to get the right signup form.</p>
+    <p class="eyebrow">JOIN KALIrent</p>
+    <h2>Create your account</h2>
+    <p>Choose how you’ll use KALIrent.</p>
   </div>
   <div class="role-options">
     <button type="button" class="role-option" (click)="chooseRole('tenant')">
@@ -27,8 +27,8 @@
     <p>
       {{
         isOwner
-          ? 'Submit your identity documents first. Property details and rooms are set up after admin approval.'
-          : 'Join the Kalibo boarding house workspace.'
+          ? 'Verify your identity to start listing properties.'
+          : 'Find and book your next room in Kalibo.'
       }}
     </p>
   </div>
@@ -38,31 +38,31 @@
       ><span [class.current]="step() === 2">2</span>
     </div>
   }
-  <form (ngSubmit)="isOwner && step() === 1 ? next() : submit()" #ngForm="ngForm">
+  <form [class.verification-step]="isOwner && step() === 2" (ngSubmit)="isOwner && step() === 1 ? next() : submit()" #ngForm="ngForm">
     @if (!isOwner || step() === 1) {
       <label
         >Full name<input
-          name="fullName"
+          name="fullName" autocomplete="name"
           [(ngModel)]="form.fullName"
           required
           placeholder="Juan Dela Cruz" /></label
       ><label
         >Email<input
           type="email"
-          name="email"
+          name="email" autocomplete="email"
           [(ngModel)]="form.email"
           required
           placeholder="you@example.com" /></label
       ><label
-        >Verified mobile number<input
-          name="phoneNumber"
+        >Mobile number<input
+          name="phoneNumber" type="tel" autocomplete="tel"
           [(ngModel)]="form.phoneNumber"
           required
           placeholder="09XX XXX XXXX" /></label
       ><label
         >Password<span class="password-field"><input
           [type]="showPassword ? 'text' : 'password'"
-          name="password"
+          name="password" autocomplete="new-password"
           [(ngModel)]="form.password"
           minlength="8"
           required
@@ -80,7 +80,7 @@
     @if (isOwner && step() === 2) {
       <div class="step-copy">
         <strong>Identity & business verification</strong
-        ><span>Owners remain on hold until an administrator approves these documents.</span>
+        ><span>Your ID and a permit, clearance, or ownership proof need admin approval.</span>
       </div>
       <label
         >Government-issued ID<input
@@ -91,7 +91,7 @@
           required
         /><small>{{ governmentIdImage ? 'ID ready to submit' : 'Required' }}</small></label
       ><label
-        >Business permits, barangay clearance, or ownership proof<input
+        >Business documents<input
           type="file"
           accept="image/*"
           name="businessDocuments"
@@ -102,7 +102,7 @@
       >
     }
     @if (errorMessage) {
-      <p class="form-message">{{ errorMessage }}</p>
+      <p class="form-message" role="alert">{{ errorMessage }}</p>
     }
     @if (isOwner && step() === 2) {
       <button type="button" class="secondary-button" (click)="previous()">Back</button>

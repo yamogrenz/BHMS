@@ -68,10 +68,13 @@ The stylesheet checks require the sibling `app-ui` dependencies. Browser checks 
 
 These are explicit maintenance commands, not part of startup or testing:
 
+`npm run db:migrate-maintenance` adds the maintenance request and update-history tables.
+
 | Command                                 | Action                                                  |
 | --------------------------------------- | ------------------------------------------------------- |
 | `npm run db:setup`                      | Apply schema and the setup script's existing migrations |
 | `npm run db:migrate-payments`           | Apply tenant payment and owner gateway migrations       |
+| `npm run db:migrate-platform-payments`  | Add platform linked-owner payment tables                |
 | `npm run db:migrate-notifications`      | Apply payment submitter tracking migration              |
 | `npm run db:migrate-waitlist`           | Apply availability waitlist migration                   |
 | `npm run db:seed-admin`                 | Create or update the seeded administrator               |
@@ -84,6 +87,7 @@ Database scripts change the configured database. The retry job can send real ema
 - [Bookings and cancellation](docs/BOOKING-CANCELLATIONS.md)
 - [Dashboard notifications](docs/DASHBOARD-NOTIFICATIONS.md)
 - [GCash gateway](docs/GCASH-GATEWAY.md)
+- [Maintenance requests](docs/MAINTENANCE-REQUESTS.md)
 - [Owner overview](docs/OWNER-OVERVIEW-REPORTS.md)
 - [Room availability waitlist](docs/ROOM-WAITLIST.md)
 - [Tenant lease invitations](docs/TENANT-LEASE-INVITATIONS.md)

@@ -28,6 +28,16 @@ app.use('/uploads', express.static(uploadsDirectory));
 app.use('/uploads/room', express.static(path.join(uploadsDirectory, 'other')));
 // Permit photos are submitted as base64 data URLs during property application.
 app.post(
+  '/api/payments/webhooks/paymongo/platform',
+  express.raw({ type: 'application/json', limit: '1mb' }),
+  require('./features/payments/linked-accounts').platformWebhook,
+);
+app.post(
+  '/api/payments/webhooks/paymongo/linked/:ownerId/:mode',
+  express.raw({ type: 'application/json', limit: '1mb' }),
+  require('./features/payments/gateway.routes.js').linkedWebhook,
+);
+app.post(
   '/api/payments/webhooks/paymongo/:ownerId',
   express.raw({ type: 'application/json', limit: '1mb' }),
   require('./features/payments/gateway.routes.js').webhook,
@@ -56,6 +66,7 @@ app.use('/api/images', imageRoutes);
 app.use('/api/leases', leaseRoutes);
 app.use('/api/visits', visitRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/maintenance', require('./features/maintenance/maintenance.routes'));
 
 app.use((req, res) => {
   res.status(404).json({ message: 'Route not found.' });

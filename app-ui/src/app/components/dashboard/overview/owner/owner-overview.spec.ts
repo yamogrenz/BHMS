@@ -95,7 +95,7 @@ describe('Owner overview interface', () => {
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report'), click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     fixture.componentInstance.download(); expect(create).not.toHaveBeenCalled();
     fixture.componentRef.setInput('sources', ready); fixture.detectChanges(); fixture.componentInstance.download();
-    expect(create).toHaveBeenCalledOnce(); expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('BHMS-collections-2026-10.csv');
+    expect(create).toHaveBeenCalledOnce(); expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('KALIrent-collections-2026-10.csv');
     create.mockRestore(); click.mockRestore();
   });
 });

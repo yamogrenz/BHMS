@@ -114,7 +114,7 @@ export function buildOwnerReport(
 export function ownerReportCsv(report: ReturnType<typeof buildOwnerReport>, month: string): string {
   const cell = (value: string | number) => '"' + String(value).replace(/^[\s=+@-]/, "'$&").replace(/"/g, '""') + '"';
   const rows = [
-    ['BHMS collection report', month], ['Scope', 'Verified paid records; test payments excluded. Not a profit or tax statement.'],
+    ['KALIrent collection report', month], ['Scope', 'Verified paid records; test payments excluded. Not a profit or tax statement.'],
     ['Property', 'Rooms', 'Available slots', 'Total slots', 'Rent (PHP)', 'Other collections (PHP)', 'Deposits collected (PHP)'],
     ...report.byProperty.map(p => [p.name, p.rooms, p.available ?? 'Unknown', p.total ?? 'Unknown', p.rent.toFixed(2), p.other.toFixed(2), p.deposits.toFixed(2)]),
     ['Portfolio totals', report.rooms, report.capacityComplete ? report.available : 'Unknown', report.capacityComplete ? report.total : 'Unknown', report.rent.toFixed(2), report.other.toFixed(2), report.deposits.toFixed(2)],

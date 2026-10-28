@@ -1,0 +1,636 @@
+<section
+  class="maintenance-card maintenance-layout"
+  [class.maintenance-owner]="user.role === 'owner'"
+  [class.maintenance-tenant]="user.role === 'tenant'"
+  aria-labelledby="maintenance-heading"
+>
+  <header class="maintenance-heading">
+    <div>
+      <h2 id="maintenance-heading">
+        @if (user.role === 'tenant') {
+          <span class="maintenance-title-wide">My maintenance requests</span
+          ><span class="maintenance-title-compact">Maintenance</span>
+        } @else {
+          <span class="maintenance-title-wide">Maintenance requests</span
+          ><span class="maintenance-title-compact">Maintenance</span>
+        }
+      </h2>
+      <p>
+        {{
+          user.role === 'tenant'
+            ? 'Report room issues and track repairs.'
+            : 'Review tenant issues and track repairs.'
+        }}
+      </p>
+    </div>
+    <div class="maintenance-tools">
+      <span
+        class="maintenance-record-count"
+        [attr.aria-label]="filtered().length + ' of ' + requests().length + ' requests'"
+        >{{ filtered().length }} / {{ requests().length }}</span
+      >
+      @if (user.role === 'tenant') {
+        <button
+          class="maintenance-primary maintenance-create-trigger"
+          type="button"
+          [disabled]="busy()"
+          (click)="openCreate()"
+          aria-label="New maintenance request"
+        >
+          <span class="maintenance-title-wide">+ New request</span
+          ><span class="maintenance-title-compact">+ Request</span>
+        </button>
+      }
+    </div>
+  </header>
+  <app-responsive-filters
+    title="Maintenance filters"
+    [searchable]="true"
+    [summary]="filterSummary()"
+    (resetRequested)="resetFilters()"
+  >
+    <div class="maintenance-filters">
+      <label
+        >Search requests<input
+          type="search"
+          [ngModel]="search()"
+          (ngModelChange)="search.set($event)"
+          placeholder="Issue, room, property, or name…" /></label
+      ><label
+        >Status<select [ngModel]="status()" (ngModelChange)="status.set($event)">
+          <option value="all">All statuses</option>
+          @for (item of statuses; track item) {
+            <option [value]="item">{{ label(item) }}</option>
+          }
+        </select></label
+      ><label
+        >Priority<select [ngModel]="priorityFilter()" (ngModelChange)="priorityFilter.set($event)">
+          <option value="all">All priorities</option>
+          @for (item of priorities; track item) {
+            <option [value]="item">{{ label(item) }}</option>
+          }
+        </select></label
+      >
+    </div>
+  </app-responsive-filters>
+  @if (listError()) {
+    <p class="maintenance-error" role="alert">
+      {{ listError() }} <button type="button" (click)="load()">Retry</button>
+    </p>
+  }
+  <div class="maintenance-record-toolbar">
+    <div class="maintenance-summary" aria-label="Request summary">
+      <span
+        ><strong>{{ pendingCount() }}</strong> Pending</span
+      ><span
+        ><strong>{{ progressCount() }}</strong> In progress</span
+      ><span
+        ><strong>{{ resolvedCount() }}</strong> Resolved</span
+      >
+    </div>
+    <span class="maintenance-auto-update"><i aria-hidden="true"></i>Live updates</span>
+  </div>
+  <div
+    class="maintenance-list"
+    [attr.aria-busy]="loading()"
+    tabindex="0"
+    role="region"
+    aria-label="Maintenance requests. Scroll for more records."
+  >
+    <div class="maintenance-table-heading" aria-hidden="true">
+      <span>Issue / request</span><span>Room / property</span
+      ><span class="maintenance-submitted-column">Submitted</span
+      ><span class="maintenance-priority-column">Priority</span><span>Status</span
+      ><span>Actions</span>
+    </div>
+    @if (loading() && !requests().length) {
+      <p class="maintenance-empty" role="status">Loading maintenance requests…</p>
+    } @else {
+      <div role="list">
+        @for (request of filtered(); track request.id) {
+          <article
+            class="maintenance-record"
+            recordActivity="maintenance"
+            [recordId]="request.id"
+            [recordActivityEnabled]="user.role === 'owner'"
+            [attr.data-status]="request.status"
+            role="listitem"
+            tabindex="0"
+            aria-haspopup="dialog"
+            (keydown)="recordKey($event, request.id)"
+            (click)="openRequest(request.id)"
+            [attr.aria-label]="'Open request #' + request.id + ': ' + request.title"
+          >
+            <span class="maintenance-record-main maintenance-request-cell"
+              ><strong
+                >{{ request.title }}
+                @if (user.role === 'owner' && activity.isNew('maintenance', request.id)) {
+                  <span class="record-new-badge">New</span>
+                }</strong
+              ><small
+                >#{{ request.id }} · {{ label(request.category) }}
+                @if (request.photo_count) {
+                  · {{ request.photo_count }} {{ request.photo_count === 1 ? 'photo' : 'photos' }}
+                }</small
+              ><span class="maintenance-small-screen-date">{{
+                request.created_at | date: 'MMM d, y'
+              }}</span></span
+            >
+            <span class="maintenance-record-room"
+              ><strong>{{ request.room_number }}</strong
+              ><span>{{ request.property_name }}</span>
+              @if (user.role === 'owner') {
+                <small class="maintenance-record-tenant">Tenant: {{ request.tenant_name }}</small>
+              }
+            </span>
+            <span class="maintenance-record-submitted"
+              ><strong>{{ request.created_at | date: 'MMM d, y' }}</strong
+              ><small>{{ request.created_at | date: 'h:mm a' }}</small></span
+            >
+            <span class="maintenance-record-priority"
+              ><span class="maintenance-priority" [attr.data-priority]="request.priority"
+                >{{ label(request.priority)
+                }}<span class="maintenance-mobile-label"> priority</span></span
+              ></span
+            >
+            <span class="maintenance-record-state"
+              ><span class="maintenance-status" [attr.data-status]="request.status">{{
+                label(request.status)
+              }}</span
+              ><span class="maintenance-mid-priority"
+                >{{ label(request.priority) }} priority</span
+              ></span
+            >
+            <span class="maintenance-record-action">
+              @if (user.role === 'owner' && (request.status === 'pending' || request.status === 'in_progress')) {
+                <button
+                  class="maintenance-owner-review"
+                  type="button"
+                  [disabled]="busy() || modalLoading()"
+                  [attr.aria-label]="'Review request #' + request.id"
+                  (click)="openReview(request, $event)"
+                >
+                  Review request
+                </button>
+              } @else if (request.status === 'pending') {
+                <button
+                  class="maintenance-row-cancel"
+                  type="button"
+                  [disabled]="busy() || modalLoading()"
+                  [attr.aria-label]="'Cancel request #' + request.id"
+                  (click)="openCancellation(request, $event)"
+                >
+                  Cancel request
+                </button>
+              } @else {
+                <span class="maintenance-no-action" aria-hidden="true">—</span>
+              }
+            </span>
+          </article>
+        } @empty {
+          <div class="maintenance-empty">
+            <strong>{{
+              requests().length ? 'No matching requests' : 'No maintenance requests yet'
+            }}</strong>
+            <p>
+              {{
+                requests().length
+                  ? 'Try another search or filter.'
+                  : user.role === 'tenant'
+                    ? 'Report an issue in your leased room using New request.'
+                    : 'Requests from tenants in your properties will appear here.'
+              }}
+            </p>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>
+@if (mode()) {
+  <dialog
+    #requestDialog
+    class="maintenance-dialog maintenance-layout"
+    [class.maintenance-owner]="user.role === 'owner'"
+    [class.maintenance-tenant]="user.role === 'tenant'"
+    [class.maintenance-detail-dialog]="mode() === 'detail'"
+    [class.maintenance-review-dialog]="reviewing()"
+    [attr.aria-busy]="busy() || modalLoading()"
+    aria-labelledby="maintenance-dialog-title"
+    (cancel)="onDialogCancel($event)"
+    (click)="backdrop($event)"
+  >
+    <header class="maintenance-dialog-header">
+      <div>
+        <small>{{
+          mode() === 'create'
+            ? 'ROOM CARE'
+            : reviewing()
+              ? 'UPDATE REQUEST'
+              : 'REQUEST #' + (selected()?.id || '')
+        }}</small>
+        <h2 id="maintenance-dialog-title">
+          {{
+            mode() === 'create'
+              ? 'New maintenance request'
+              : reviewing()
+                ? 'Update maintenance request'
+                : selected()?.title || 'Maintenance request'
+          }}
+        </h2>
+      </div>
+      <button
+        class="maintenance-close"
+        type="button"
+        aria-label="Close maintenance request"
+        [disabled]="busy()"
+        (click)="close()"
+      >
+        ×
+      </button>
+    </header>
+    <div class="maintenance-dialog-body">
+      <app-room-photos
+        #attachmentViewer
+        [viewerOnly]="true"
+        [allowLocalPreviews]="true"
+        [photos]="mode() === 'create' ? photos() : selected()?.photos || []"
+        [label]="selected()?.title || title || 'Maintenance issue'"
+      />
+      @if (modalLoading()) {
+        <p role="status">Loading request information…</p>
+      }
+      @if (mode() === 'create' && !modalLoading()) {
+        @if (rooms().length) {
+          <form id="maintenance-create-form" class="maintenance-form" (ngSubmit)="submit()">
+            <fieldset [disabled]="busy()">
+              <label
+                >Room / property<select
+                  class="maintenance-room"
+                  name="leaseId"
+                  [(ngModel)]="leaseId"
+                  required
+                >
+                  @for (room of rooms(); track room.lease_id) {
+                    <option [value]="room.lease_id">
+                      {{ room.room_number }} · {{ room.property_name }}
+                    </option>
+                  }
+                </select></label
+              >
+              <label
+                >Issue title<input
+                  class="maintenance-title"
+                  name="title"
+                  [(ngModel)]="title"
+                  minlength="3"
+                  maxlength="120"
+                  required
+                  placeholder="e.g., Leaking bathroom faucet"
+              /></label>
+              <div class="maintenance-field-grid">
+                <label
+                  >Category<select name="category" [(ngModel)]="category">
+                    @for (item of categories; track item) {
+                      <option [value]="item">{{ label(item) }}</option>
+                    }
+                  </select></label
+                ><label
+                  >Priority<select name="priority" [(ngModel)]="priority">
+                    @for (item of priorities; track item) {
+                      <option [value]="item">{{ label(item) }}</option>
+                    }
+                  </select></label
+                >
+              </div>
+              <label
+                >What needs attention?<textarea
+                  class="maintenance-description"
+                  name="description"
+                  [(ngModel)]="description"
+                  minlength="10"
+                  maxlength="2000"
+                  rows="3"
+                  required
+                  placeholder="Describe the issue, its location, and when it started."
+                ></textarea
+                ><small>{{ description.length }} / 2,000 characters</small></label
+              >
+              <section class="maintenance-upload" aria-labelledby="maintenance-photos-heading">
+                <div class="maintenance-upload-heading">
+                  <h3 id="maintenance-photos-heading">Issue photos <span>(optional)</span></h3>
+                  <small>{{ photos().length }} / 3</small>
+                </div>
+                <p id="maintenance-photo-help">
+                  JPG, PNG or WebP · up to 2 MB each. Shared with your owner.
+                </p>
+                @if (photos().length) {
+                  <div class="maintenance-photo-grid">
+                    @for (photo of photos(); track $index; let index = $index) {
+                      <div class="maintenance-photo-tile">
+                        <button
+                          type="button"
+                          class="maintenance-photo-open"
+                          [attr.aria-label]="'View issue photo ' + (index + 1)"
+                          (click)="attachmentViewer.openAt(index, $event)"
+                        >
+                          <img [src]="photo" [alt]="'Issue photo ' + (index + 1)" /><span
+                            >View larger ↗</span
+                          >
+                        </button>
+                        <button
+                          type="button"
+                          class="maintenance-photo-remove"
+                          [disabled]="readingPhotos()"
+                          [attr.aria-label]="'Remove issue photo ' + (index + 1)"
+                          (click)="removePhoto(index)"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+                @if (photos().length < 3) {
+                  <label
+                    class="maintenance-photo-picker"
+                    [class.is-disabled]="busy() || readingPhotos()"
+                  >
+                    <input
+                      class="maintenance-photo-input"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      [disabled]="busy() || readingPhotos()"
+                      aria-label="Add issue photos"
+                      aria-describedby="maintenance-photo-help"
+                      (change)="addPhotos($event)"
+                    />
+                    <span>{{ readingPhotos() ? 'Preparing photos…' : '+ Add issue photos' }}</span>
+                  </label>
+                }
+                @if (photoError()) {
+                  <p class="maintenance-error" role="alert">{{ photoError() }}</p>
+                }
+              </section>
+              <p class="maintenance-hint">
+                Your request will be sent to the owner of the selected property.
+              </p>
+            </fieldset>
+          </form>
+        } @else {
+          <div class="maintenance-empty">
+            <strong>No eligible leased room</strong>
+            <p>
+              You can send a request once your active tenancy has started. Contact your owner if
+              your lease needs updating.
+            </p>
+          </div>
+        }
+      }
+      @if (selected(); as request) {
+        @if (reviewing()) {
+          <h3 class="maintenance-review-title">{{ request.title }}</h3>
+        }
+        <div class="maintenance-detail-tags">
+          <span class="maintenance-status" [attr.data-status]="request.status">{{
+            label(request.status)
+          }}</span
+          ><span class="maintenance-priority" [attr.data-priority]="request.priority"
+            >{{ label(request.priority) }} priority</span
+          ><span>{{ label(request.category) }}</span>
+        </div>
+        <dl class="maintenance-detail-grid">
+          <div>
+            <dt>Room / property</dt>
+            <dd>
+              <strong>{{ request.room_number }}</strong
+              ><span class="maintenance-detail-property">{{ request.property_name }}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>{{ user.role === 'owner' ? 'Tenant' : 'Property owner' }}</dt>
+            <dd>{{ user.role === 'owner' ? request.tenant_name : request.owner_name }}</dd>
+          </div>
+          @if (!reviewing()) {
+            <div>
+              <dt>Submitted</dt>
+              <dd>{{ request.created_at | date: 'MMM d, y · h:mm a' }}</dd>
+            </div>
+            <div>
+              <dt>Last updated</dt>
+              <dd>{{ request.updated_at | date: 'MMM d, y · h:mm a' }}</dd>
+            </div>
+          }
+        </dl>
+        @if (reviewing()) {
+          <details class="maintenance-review-context">
+            <summary>Reported issue</summary>
+            <p>{{ request.description }}</p>
+          </details>
+        }
+        <div class="maintenance-detail-layout">
+          <div class="maintenance-detail-content">
+            <section class="maintenance-description-block">
+              <h3>Reported issue</h3>
+              <p>{{ request.description }}</p>
+            </section>
+            @if (request.photos?.length) {
+              <section class="maintenance-issue-photos" aria-label="Attached issue photos">
+                <h3>
+                  Issue photos
+                  <span class="maintenance-photo-count">({{ request.photos!.length }})</span>
+                </h3>
+                <div class="maintenance-photo-grid">
+                  @for (photo of request.photos; track $index; let index = $index) {
+                    <button
+                      type="button"
+                      class="maintenance-photo-open"
+                      [attr.aria-label]="'View issue photo ' + (index + 1)"
+                      (click)="attachmentViewer.openAt(index, $event)"
+                    >
+                      <img
+                        [src]="photo"
+                        [alt]="'Reported issue, photo ' + (index + 1)"
+                        loading="lazy"
+                      /><span>View larger ↗</span>
+                    </button>
+                  }
+                </div>
+              </section>
+            }
+          </div>
+          <div class="maintenance-detail-activity">
+            @if (
+              user.role === 'tenant' && !request.owner_response && request.status === 'pending'
+            ) {
+              <section class="maintenance-awaiting">
+                <span class="maintenance-awaiting-icon" aria-hidden="true">◷</span>
+                <div>
+                  <h3>Awaiting owner response</h3>
+                  <p>Your request has been sent. You can follow its progress here.</p>
+                </div>
+              </section>
+            }
+            @if (request.owner_response) {
+              <section class="maintenance-owner-response">
+                <h3>Latest owner response</h3>
+                <p>{{ request.owner_response }}</p>
+              </section>
+            }
+            @if (changedElsewhere()) {
+              <div class="maintenance-stale" role="status">
+                This request has a newer update.<button
+                  type="button"
+                  (click)="reloadDetails()"
+                  [disabled]="busy()"
+                >
+                  Load latest details
+                </button>
+              </div>
+            }
+            @if (canUpdate() && reviewing()) {
+              <fieldset class="maintenance-form maintenance-owner-form" [disabled]="busy()">
+                <legend>Update this request</legend>
+                <label
+                  >Status<select class="maintenance-update-status" [(ngModel)]="editStatus">
+                    <option [value]="request.status">{{ label(request.status) }}</option>
+                    @if (request.status === 'pending') {
+                      <option value="in_progress">In progress</option>
+                      <option value="resolved">Resolved</option>
+                      <option value="declined">Declined</option>
+                    } @else {
+                      <option value="resolved">Resolved</option>
+                    }
+                  </select></label
+                ><label
+                  >Response to tenant{{ editStatus === 'declined' ? ' (required)' : ' (optional)'
+                  }}<textarea
+                    class="maintenance-owner-note"
+                    [(ngModel)]="ownerNote"
+                    rows="3"
+                    maxlength="1000"
+                    placeholder="Share the repair plan, progress, or reason for declining."
+                  ></textarea
+                  ><small>{{ ownerNote.length }} / 1,000 characters</small></label
+                >
+              </fieldset>
+            }
+            <section class="maintenance-history">
+              <h3>Update history</h3>
+              <ol>
+                @for (event of request.events || []; track event.id) {
+                  <li>
+                    <span class="maintenance-history-dot" aria-hidden="true"></span>
+                    <div>
+                      <strong>{{
+                        event.from_status === event.to_status
+                          ? 'Response added'
+                          : label(event.to_status)
+                      }}</strong
+                      ><small
+                        >{{ event.actor_name }} · {{ label(event.actor_role) }} ·
+                        {{ event.created_at | date: 'MMM d, y · h:mm a' }}</small
+                      >
+                      @if (event.note) {
+                        <p>{{ event.note }}</p>
+                      }
+                    </div>
+                  </li>
+                }
+              </ol>
+            </section>
+          </div>
+        </div>
+      }
+    </div>
+    <footer class="maintenance-dialog-footer">
+      @if (error()) {
+        <p class="maintenance-error" role="alert">{{ error() }}</p>
+      }
+
+      <div class="maintenance-actions">
+        @if (reviewing()) {
+          <button
+            type="button"
+            class="maintenance-secondary maintenance-review-details"
+            [disabled]="busy()"
+            (click)="reviewing.set(false)"
+          >
+            Full request details
+          </button>
+        }
+        <button class="maintenance-secondary" type="button" [disabled]="busy()" (click)="close()">
+          {{ mode() === 'create' || reviewing() ? 'Cancel' : 'Close' }}
+        </button>
+        @if (mode() === 'create' && rooms().length) {
+          <button
+            class="maintenance-primary maintenance-submit"
+            type="submit"
+            form="maintenance-create-form"
+            [disabled]="!canSubmit()"
+          >
+            {{ busy() ? 'Sending…' : 'Send request' }}
+          </button>
+        }
+        @if (canUpdate() && !reviewing()) {
+          <button
+            class="maintenance-primary maintenance-open-update"
+            type="button"
+            [disabled]="busy()"
+            (click)="reviewing.set(true)"
+          >
+            Update request
+          </button>
+        }
+        @if (canUpdate() && reviewing()) {
+          <button
+            class="maintenance-primary maintenance-save"
+            type="button"
+            [disabled]="busy() || !validUpdate()"
+            (click)="requestSave()"
+          >
+            {{ busy() ? 'Saving…' : 'Save update' }}
+          </button>
+        }
+        @if (user.role === 'tenant' && selected()?.status === 'pending') {
+          <button
+            class="maintenance-danger maintenance-cancel-trigger"
+            type="button"
+            [disabled]="busy()"
+            (click)="requestCancel()"
+          >
+            Cancel request
+          </button>
+        }
+      </div>
+    </footer>
+  </dialog>
+}
+@if (cancelling() && selected(); as request) {
+  <app-maintenance-cancel-confirmation
+    [request]="request"
+    [busy]="busy()"
+    [error]="error()"
+    (cancelled)="dismissCancellation()"
+    (confirmed)="update(true)"
+  />
+}
+@if (decision(); as action) {
+  <app-editor-confirmation
+    [decision]="{ editor: 'maintenance request', action: action }"
+    [name]="selected()?.title || title || 'New maintenance request'"
+    [changes]="action === 'save' ? changes() : ['Unsaved request information']"
+    [busy]="busy()"
+    (cancelled)="decision.set(null); reloadAfterDiscard.set(false)"
+    (confirmed)="confirmDecision()"
+  />
+}
+@if (success()) {
+  <div class="maintenance-toast" role="status" aria-live="polite">
+    <span>{{ success() }}</span
+    ><button type="button" aria-label="Dismiss maintenance notification" (click)="success.set('')">
+      ×
+    </button>
+  </div>
+}

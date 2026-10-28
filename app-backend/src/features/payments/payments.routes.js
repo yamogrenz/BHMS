@@ -4,7 +4,7 @@ const { db, getBookingWithAccess, canAccessBooking, isAdmin } = require('../../s
 const { columns, joins, details, positiveId, cents } = require('./payment-fields');
 const router = express.Router();
 router.use(require('./rent-reminders.routes.js').router);
-router.use('/merchant-connection', require('./merchant-settings.routes.js'));
+router.use('/merchant-connection', require('./linked-accounts.routes.js'));
 router.use('/gateway', require('./gateway.routes.js').router);
 router.use(require('./tenant-payments.routes.js'));
 router.get('/', authenticateToken, async (req, res) => {

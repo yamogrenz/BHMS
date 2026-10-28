@@ -1,3 +1,4 @@
+import { BrandLogoComponent } from '../../../brand-logo/brand-logo.component';
 import { Component, ElementRef, input, model, output, viewChild } from '@angular/core';
 import type { User } from '../../../../models';
 
@@ -5,6 +6,7 @@ export interface DashboardNavItem { id: string; label: string; icon: string; cou
 
 @Component({
   selector: 'aside[dashboardSidebar]',
+  imports: [BrandLogoComponent],
   templateUrl: './dashboard-sidebar.component.html',
 })
 export class DashboardSidebarComponent {

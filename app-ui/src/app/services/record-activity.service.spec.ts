@@ -10,13 +10,38 @@ describe('Account-scoped record activity', () => {
   });
   afterEach(() => { vi.restoreAllMocks(); localStorage.removeItem(key); localStorage.removeItem(otherKey); });
 
-  it.each<ActivityKind>(['booking', 'visit', 'payment'])('baselines historical %s records and highlights subsequent arrivals until opened', kind => {
+  it.each<ActivityKind>(['booking', 'visit', 'payment', 'maintenance'])('baselines historical %s records and highlights subsequent arrivals until opened', kind => {
     activity.observe(kind, [record(1)]); expect(activity.alerts()).toEqual([]);
     activity.observe(kind, [record(1), record(2)]);
     expect(activity.isNew(kind, 1)).toBe(false); expect(activity.isNew(kind, 2)).toBe(true);
     expect(activity.alerts()).toHaveLength(1); expect(activity.alerts()[0].message).toContain('Maria');
     activity.open(kind, 2);
     expect(activity.isNew(kind, 2)).toBe(false); expect(activity.alerts()).toHaveLength(1); expect(activity.alerts()[0].read).toBe(true);
+  });
+
+  it('routes incoming maintenance once, preserves it across reloads, and ignores owner status updates', () => {
+    const request={id:41,status:'pending',title:'Leaking tap',tenant_name:'Maria',room_number:'101',property_name:'Garden House'};
+    activity.observe('maintenance',[]); activity.observe('maintenance',[request]);
+    expect(activity.alerts()[0].target).toEqual({type:'maintenance',recordId:41});
+    expect(activity.alerts()[0].tab).toBe('maintenance');
+    expect(activity.alerts()[0].message).toContain('Leaking tap');
+    expect(activity.alerts()[0].message).toContain('Garden House');
+    activity.observe('maintenance',[{...request,status:'resolved'}]);
+    expect(activity.alerts()).toHaveLength(1);
+    const restored=new RecordActivityService(); restored.restore('owner:98765');
+    expect(restored.isNew('maintenance',41)).toBe(true);
+    restored.open('maintenance',41);
+    expect(restored.alerts()[0].read).toBe(true);
+    restored.observe('maintenance',[request]); expect(restored.alerts()).toHaveLength(1);
+  });
+  it('does not add maintenance self-action alerts to tenant accounts', () => {
+    const tenantKey='bhms:tenant:98765:activity-v1'; localStorage.removeItem(tenantKey);
+    try {
+      activity.restore('tenant:98765'); activity.observe('maintenance',[]);
+      activity.observe('maintenance',[{...record(1),title:'Broken light'}]);
+      activity.observe('maintenance',[{...record(1),status:'cancelled'}]);
+      expect(activity.alerts()).toEqual([]);
+    } finally { localStorage.removeItem(tenantKey); }
   });
   it('preserves history, read flags and new arrivals while away across reloads', () => {
     activity.observe('booking', []); activity.observe('booking', [record(1), record(2)]); activity.open('booking', 1);

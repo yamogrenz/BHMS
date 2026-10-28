@@ -1,7 +1,7 @@
 <main class="tenant-browse browse-page" [attr.inert]="selected() || bookingRoom() || visitRoom() ? '' : null">
   <div class="browse-container">
     <nav class="browse-navigation" aria-label="Browse navigation">
-      <span class="browse-brand"><span aria-hidden="true">B</span> BHMS <small>Tenant discovery</small></span>
+      <span class="browse-brand"><app-brand-logo /> <small>Tenant discovery</small></span>
       <button class="browse-back" type="button" (click)="backToDashboard()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18" /></svg>Back to dashboard</button>
     </nav>
     <app-responsive-filters title="Room browsing filters" [summary]="(query ? query + ' · ' : '') + (maxPrice ? 'Up to ₱' + maxPrice + ' · ' : '') + (barangay || 'All barangays')" [searchable]="true" (resetRequested)="resetFilters()">

@@ -49,7 +49,7 @@ export class OwnerOverviewComponent {
   download(): void {
     if (!this.reportReady() || this.refreshing()) return;
     const url = URL.createObjectURL(new Blob([ownerReportCsv(this.data(), this.month())], {type: 'text/csv;charset=utf-8;'}));
-    const link = document.createElement('a'); link.href = url; link.download = `BHMS-collections-${this.month()}.csv`; link.click();
+    const link = document.createElement('a'); link.href = url; link.download = `KALIrent-collections-${this.month()}.csv`; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 }

@@ -1,3 +1,4 @@
+import { automaticRefresh } from '../../services/automatic-refresh';
 import { CommonModule } from '@angular/common';
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +17,7 @@ export class MessagesComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly subscriptions = new Subscription();
-  private timer?: ReturnType<typeof setInterval>;
+  private stopAutoRefresh?: () => void;
   private epoch = 0;
   private lastFetchedId = 0;
   private lastReadId = 0;
@@ -64,11 +65,9 @@ export class MessagesComponent implements OnInit, OnDestroy {
       this.jumpVisible.set(false);
       if (selected) this.fetchMessages(true);
     }));
-    this.timer = setInterval(() => {
-      if (document.visibilityState === 'visible') this.fetchMessages();
-    }, 5000);
+    this.stopAutoRefresh = automaticRefresh(() => this.fetchMessages());
   }
-  ngOnDestroy(): void { this.epoch++; this.contactEpoch++; this.subscriptions.unsubscribe(); if (this.timer) clearInterval(this.timer); }
+  ngOnDestroy(): void { this.epoch++; this.contactEpoch++; this.subscriptions.unsubscribe(); this.stopAutoRefresh?.(); }
   filteredChats(): Conversation[] {
     const query = this.query.trim().toLowerCase();
     return this.chat.conversations().filter((chat) => `${chat.contact_name} ${chat.last_message ?? ''}`.toLowerCase().includes(query));

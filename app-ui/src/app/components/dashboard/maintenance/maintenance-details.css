@@ -1,0 +1,258 @@
+/* Native dialog keeps its actions visible, with a single scrollable content area. */
+.maintenance-dialog.maintenance-layout > .maintenance-dialog-header {
+  padding: 12px 16px;
+  margin: 0;
+  align-items: flex-start;
+}
+.maintenance-dialog.maintenance-layout h2 {
+  font-size: 1.08rem;
+  line-height: 1.4;
+}
+.maintenance-dialog.maintenance-layout .maintenance-dialog-header small {
+  font-size: 0.64rem;
+}
+.maintenance-dialog.maintenance-layout.maintenance-detail-dialog {
+  width: min(940px, calc(100vw - 32px));
+}
+.maintenance-layout.maintenance-detail-dialog .maintenance-dialog-body {
+  padding: 14px 16px;
+}
+.maintenance-layout.maintenance-detail-dialog .maintenance-detail-tags {
+  margin: 0 0 10px;
+  gap: 6px;
+  font-size: 0.76rem;
+}
+.maintenance-layout .maintenance-detail-grid {
+  grid-template-columns: 1.4fr 1fr 1.1fr 1.1fr;
+  margin: 0 0 14px;
+  padding: 11px 12px;
+  gap: 12px;
+}
+.maintenance-layout .maintenance-detail-grid dt {
+  font-size: 0.69rem;
+  margin-bottom: 4px;
+}
+.maintenance-layout .maintenance-detail-grid dd {
+  font-size: 0.77rem;
+  line-height: 1.45;
+  font-weight: 500;
+}
+.maintenance-detail-property {
+  display: block;
+  font-weight: 400;
+}
+.maintenance-layout .maintenance-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.maintenance-detail-content,
+.maintenance-detail-activity {
+  min-width: 0;
+}
+.maintenance-layout .maintenance-detail-activity {
+  border-left: 1px solid #e1e9e5;
+  padding-left: 18px;
+}
+.maintenance-layout .maintenance-description-block {
+  margin-bottom: 14px;
+}
+.maintenance-layout .maintenance-description-block p,
+.maintenance-layout .maintenance-history p,
+.maintenance-layout .maintenance-owner-response p {
+  font-size: 0.81rem;
+  line-height: 1.6;
+}
+.maintenance-layout .maintenance-issue-photos {
+  margin-bottom: 0;
+}
+.maintenance-layout.maintenance-detail-dialog .maintenance-photo-grid {
+  margin: 0;
+  gap: 7px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.maintenance-layout.maintenance-detail-dialog .maintenance-photo-open {
+  height: auto;
+  aspect-ratio: 4/3;
+}
+.maintenance-layout .maintenance-owner-response {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+}
+.maintenance-dialog.maintenance-layout h3 {
+  font-size: 0.83rem;
+}
+.maintenance-layout .maintenance-history li {
+  position: relative;
+  gap: 9px;
+  padding-bottom: 14px;
+}
+.maintenance-layout .maintenance-history li:last-child {
+  padding-bottom: 0;
+}
+.maintenance-layout .maintenance-history li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: #dbe9e2;
+}
+.maintenance-layout .maintenance-history small {
+  font-size: 0.69rem;
+  margin: 3px 0;
+}
+.maintenance-awaiting {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #eadfc7;
+  border-radius: 8px;
+  background: #fffaf0;
+  margin-bottom: 14px;
+}
+.maintenance-awaiting-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+  color: #8a5c12;
+}
+.maintenance-awaiting h3 {
+  margin: 0 0 4px;
+  font-size: 0.8rem;
+}
+.maintenance-awaiting p {
+  font-size: 0.76rem;
+  line-height: 1.5;
+  margin: 0;
+}
+.maintenance-layout .maintenance-dialog-footer {
+  padding: 10px 16px;
+}
+.maintenance-layout .maintenance-dialog-footer button {
+  min-height: 40px;
+  font-size: 0.8rem;
+}
+@media (max-width: 760px) {
+  .maintenance-layout .maintenance-detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .maintenance-layout .maintenance-detail-activity {
+    border-left: 0;
+    border-top: 1px solid #e1e9e5;
+    padding: 14px 0 0;
+  }
+  .maintenance-layout .maintenance-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .maintenance-layout.maintenance-detail-dialog .maintenance-photo-open {
+    max-height: 150px;
+  }
+}
+
+@media (max-width: 450px) {
+  .maintenance-dialog.maintenance-layout.maintenance-detail-dialog {
+    width: calc(100vw - 20px);
+    max-height: calc(100dvh - 20px);
+    border-radius: 12px;
+  }
+  .maintenance-dialog.maintenance-layout > .maintenance-dialog-header,
+  .maintenance-layout.maintenance-detail-dialog .maintenance-dialog-body {
+    padding: 12px;
+  }
+  .maintenance-layout .maintenance-dialog-footer {
+    padding: 10px 12px;
+  }
+  .maintenance-layout .maintenance-detail-grid {
+    padding: 10px;
+  }
+  .maintenance-layout .maintenance-dialog-header h2 {
+    font-size: 1rem;
+  }
+  .maintenance-layout.maintenance-detail-dialog .maintenance-photo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .maintenance-layout .maintenance-photo-open span {
+    font-size: 0.65rem;
+    padding: 2px 3px;
+  }
+}
+.maintenance-owner .maintenance-owner-form {
+  padding-top: 0;
+  margin-bottom: 14px;
+}
+.maintenance-owner .maintenance-owner-form legend {
+  padding: 0;
+  margin: 0 0 10px;
+}
+.maintenance-owner .maintenance-owner-form label:last-child {
+  margin-bottom: 0;
+}
+
+/* Review opens a focused update card; the record itself opens the full report. */
+.maintenance-dialog.maintenance-layout.maintenance-review-dialog {
+  width: min(600px, calc(100vw - 24px));
+}
+.maintenance-review-dialog .maintenance-review-title {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.maintenance-review-dialog .maintenance-detail-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 12px;
+}
+.maintenance-review-context {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border: 1px solid #dce7e2;
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+.maintenance-review-context summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.maintenance-review-context p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.maintenance-review-dialog .maintenance-detail-layout {
+  display: block;
+}
+.maintenance-review-dialog .maintenance-detail-content,
+.maintenance-review-dialog .maintenance-history {
+  display: none;
+}
+.maintenance-review-dialog .maintenance-detail-activity {
+  border: 0;
+  padding: 0;
+}
+.maintenance-review-dialog .maintenance-owner-form {
+  margin-bottom: 0;
+}
+.maintenance-review-dialog .maintenance-owner-note {
+  min-height: 100px;
+}
+.maintenance-review-dialog .maintenance-review-details {
+  margin-right: auto;
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: #176c60;
+  font-size: 0.76rem;
+  text-decoration: underline;
+}
+@media (max-width: 450px) {
+  .maintenance-review-dialog .maintenance-review-details {
+    flex-basis: 100%;
+    min-height: 30px;
+  }
+}

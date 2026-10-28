@@ -1,0 +1,38 @@
+.booking-modal,.public-room-modal { position:fixed; margin:auto; border:1px solid var(--line); border-radius:14px; padding:0; color:#172822; background:#fff; box-shadow:0 18px 70px #08291d40; max-width:calc(100vw - 24px); max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); }
+.booking-modal::backdrop,.public-room-modal::backdrop { background:#102f37a6; }
+.modal-close { display:grid; place-items:center; width:36px; min-height:36px; padding:0; border:1px solid var(--line); border-radius:7px; background:#f5f8f6; color:#234c3b; font-size:1.3rem; }
+.modal-close:hover { background:#e4eee7; }
+.booking-modal { width:430px; padding:28px; text-align:center; overflow:auto; }
+.booking-modal>.modal-close { position:absolute; right:12px; top:12px; }
+.signup-prompt-icon { display:grid; place-items:center; width:48px; height:48px; margin:0 auto 14px; border-radius:12px; background:#e3efe5; color:var(--teal); font-size:2rem; }
+.booking-modal h2 { margin:8px 0 12px; font-size:1.4rem; line-height:1.25; letter-spacing:-.025em; }
+#signup-prompt-copy { color:#334c3d; font-size:.84rem; line-height:1.65; }
+.guest-modal-actions { display:grid; gap:7px; margin-top:20px; }
+.guest-modal-actions button { padding:10px 12px; border:1px solid transparent; border-radius:7px; font-size:.78rem; font-weight:700; }
+.modal-link { background:#edf5ef; color:#235449; }
+.modal-link:hover { background:#ddebe0; }
+.public-room-modal { width:680px; }
+.public-room-modal[open] { display:flex; flex-direction:column; }
+.public-modal-header { display:flex; flex:0 0 auto; justify-content:space-between; align-items:start; gap:16px; padding:16px 18px; border-bottom:1px solid var(--line); background:#f5f8f6; }
+.public-modal-header>div { min-width:0; }
+.public-modal-header h2 { margin:4px 0; font-size:1.2rem; overflow-wrap:anywhere; }
+.public-modal-header h2 span { font-size:.85rem; font-weight:500; }
+.public-modal-header>div>p:last-child { font-size:.75rem; overflow-wrap:anywhere; }
+.public-modal-header>.modal-close { flex-shrink:0; }
+.public-modal-body { min-height:0; overflow:auto; overscroll-behavior:contain; padding:16px 18px; }
+.public-gallery { position:relative; display:grid; place-items:center; min-height:120px; overflow:hidden; border:1px solid var(--line); border-radius:9px; background:#edf3ee; }
+.public-photo-open { position:relative; display:block; width:100%; padding:0; border:0; border-radius:0; background:transparent; cursor:zoom-in; }
+.public-photo-open:hover { background:#e0ebe4; }
+.public-photo-open:focus-visible { outline:3px solid #14796c; outline-offset:-3px; }
+.public-photo-hint { position:absolute; left:9px; bottom:8px; padding:4px 7px; border-radius:5px; background:#183e30db; color:#fff; font-size:.68rem; }
+.public-gallery img { display:block; width:100%; height:clamp(150px,32vh,280px); object-fit:contain; }
+.public-gallery-arrow { position:absolute; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:36px; min-height:40px; padding:0; border:1px solid #d5e1d8; border-radius:7px; background:#fffffff2; color:#245440; font-size:1.8rem; }
+.public-gallery-arrow:hover { background:#e3eee5; }
+.public-gallery-arrow.left { left:9px; }.public-gallery-arrow.right { right:9px; }
+.public-gallery>span { position:absolute; right:9px; bottom:8px; padding:4px 7px; border-radius:5px; background:#183e30db; color:#fff; font-size:.68rem; }
+.empty-gallery { color:#40594a; font-size:.8rem; }
+.public-room-location { margin-top:12px; font-size:.78rem; font-weight:650; line-height:1.5; }
+.public-room-description { margin:9px 0 14px; font-size:.82rem; line-height:1.6; white-space:pre-line; overflow-wrap:anywhere; }
+.public-detail-stats { padding:12px; border:1px solid var(--line); border-radius:8px; background:#f4f8f5; }
+.public-modal-actions { display:flex; justify-content:flex-end; flex:0 0 auto; gap:8px; padding:12px 18px; border-top:1px solid var(--line); background:#fafcfb; }
+.public-modal-actions button { min-width:120px; }

@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { finalize, timeout } from 'rxjs';
 
 @Component({
   selector: 'app-signup',
@@ -10,10 +11,12 @@ import { Router } from '@angular/router';
   imports: [FormsModule],
   templateUrl: './signup.component.html',
   styleUrl: './signup.component.css',
+  host: { '[class.signup-form]':"view === 'form'", '[class.owner-verification]':'isOwner && step() === 2' },
 })
 export class SignupComponent {
   showPassword = false;
   private readonly http = inject(HttpClient);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly router = inject(Router);
   form = { fullName: '', email: '', password: '', phoneNumber: '', role: 'tenant' };
   view: 'choice' | 'form' = 'choice';
@@ -26,6 +29,7 @@ export class SignupComponent {
 
   chooseRole(role: 'tenant' | 'owner'): void {
     this.form.role = role;
+    this.step.set(1);
     this.view = 'form';
     this.errorMessage = '';
   }
@@ -91,6 +95,7 @@ export class SignupComponent {
     Promise.all(files.map((file) => this.fileToImage(file))).then((images) => {
       this.businessDocuments = images;
       this.errorMessage = '';
+      this.changeDetector.markForCheck();
     });
   }
   private readImage(event: Event, done: (image: string) => void): void {
@@ -99,7 +104,7 @@ export class SignupComponent {
       this.errorMessage = 'Choose an image smaller than 5 MB.';
       return;
     }
-    this.fileToImage(file).then(done);
+    this.fileToImage(file).then(image=>{ done(image); this.changeDetector.markForCheck(); });
   }
   private fileToImage(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
@@ -115,7 +120,7 @@ export class SignupComponent {
     this.errorMessage = '';
     if (this.form.role === 'owner' && (!this.governmentIdImage || !this.businessDocuments.length)) {
       this.loading = false;
-      this.errorMessage = 'Upload your business permit before submitting.';
+      this.errorMessage = 'Upload a government-issued ID and at least one business document.';
       return;
     }
     this.http
@@ -126,6 +131,7 @@ export class SignupComponent {
         businessDocuments: this.businessDocuments,
         onboardingProfile: {},
       })
+      .pipe(timeout({first:15_000}),finalize(()=>{ this.loading=false; this.changeDetector.markForCheck(); }))
       .subscribe({
         next: () => {
           this.loading = false;
@@ -133,7 +139,7 @@ export class SignupComponent {
         },
         error: (error) => {
           this.loading = false;
-          this.errorMessage = error.error?.message ?? 'Unable to create account.';
+          this.errorMessage = error.name === 'TimeoutError' ? 'The request took too long. Please try again.' : error.error?.message ?? 'Unable to create account.';
         },
       });
   }

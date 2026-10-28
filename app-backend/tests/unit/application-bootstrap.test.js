@@ -37,7 +37,7 @@ test('the exported app keeps private API mounts and the JSON 404 response', asyn
     const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
   });
   const origin = `http://127.0.0.1:${server.address().port}`;
-  for (const route of ['users', 'bookings', 'leases', 'messages', 'images', 'payments']) {
+  for (const route of ['users', 'bookings', 'leases', 'messages', 'images', 'payments', 'maintenance']) {
     const response = await fetch(`${origin}/api/${route}`);
     assert.equal(response.status, 401, route);
   }

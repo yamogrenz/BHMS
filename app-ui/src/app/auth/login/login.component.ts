@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { finalize, timeout } from 'rxjs';
 import { Router } from '@angular/router';
@@ -15,6 +15,7 @@ import { AuthSessionService } from '../../services/auth-session.service';
 })
 export class LoginComponent {
   private readonly http = inject(HttpClient);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly router = inject(Router);
   private readonly session = inject(AuthSessionService);
   form = { email: '', password: '' };
@@ -34,6 +35,7 @@ export class LoginComponent {
         timeout({ first: 10000 }),
         finalize(() => {
           this.loading = false;
+          this.changeDetector.markForCheck();
         }),
       )
       .subscribe({

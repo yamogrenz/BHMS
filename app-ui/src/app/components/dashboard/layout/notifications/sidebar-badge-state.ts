@@ -1,9 +1,9 @@
 import { signal } from '@angular/core';
 import type { Conversation } from '../../../../services/messaging.service';
 
-export type RecordBadgeTab = 'bookings'|'visits'|'payments';
-interface SeenState { bookings:string[]; visits:string[]; payments:string[]; messages:Record<string,{count:number;marker:string}>; }
-const empty=():SeenState=>({bookings:[],visits:[],payments:[],messages:{}});
+export type RecordBadgeTab = 'bookings'|'visits'|'payments'|'maintenance';
+interface SeenState { bookings:string[]; visits:string[]; payments:string[]; maintenance:string[]; messages:Record<string,{count:number;marker:string}>; }
+const empty=():SeenState=>({bookings:[],visits:[],payments:[],maintenance:[],messages:{}});
 const marker=(chat:Conversation)=>JSON.stringify([chat.last_message_at || chat.updated_at,chat.last_sender_id]);
 
 // Sidebar acknowledgement is separate from request status and chat read receipts.
@@ -17,7 +17,7 @@ export class SidebarBadgeState {
     try {
       const stored=JSON.parse(localStorage.getItem(key)??'null');
       if(stored && ['bookings','visits','payments'].every(tab=>Array.isArray(stored[tab]) && stored[tab].every((id:unknown)=>typeof id==='string')) &&
-        stored.messages && typeof stored.messages==='object' && !Array.isArray(stored.messages) && Object.values(stored.messages).every((entry:any)=>entry && Number.isFinite(entry.count) && entry.count>=0 && typeof entry.marker==='string'))state=stored;
+        stored.messages && typeof stored.messages==='object' && !Array.isArray(stored.messages) && Object.values(stored.messages).every((entry:any)=>entry && Number.isFinite(entry.count) && entry.count>=0 && typeof entry.marker==='string'))state={...stored,maintenance:Array.isArray(stored.maintenance) && stored.maintenance.every((id:unknown)=>typeof id==='string') ? stored.maintenance : []};
     }catch{/* Storage may be disabled; acknowledgement still works in memory. */}
     this.seen.set(state);this.account.set(key);
   }

@@ -40,6 +40,23 @@ const sidebarCleanupOnly = process.argv.includes('--sidebar-cleanup-only');
 const adminNotificationsOnly = process.argv.includes('--admin-notifications-only');
 const ownerPhotosOnly = process.argv.includes('--owner-photos-only');
 const paymentEditorsOnly = process.argv.includes('--payment-editors-only');
+const maintenanceOnly = process.argv.includes('--maintenance-only');
+const maintenanceScenario = require('./maintenance-scenario.cjs');
+const homeOnly = process.argv.includes('--home-only');
+const homeScenario = require('./home-scenario.cjs');
+const loginOnly = process.argv.includes('--login-only');
+const loginScenario = require('./login-layout-scenario.cjs');
+const signupOnly = process.argv.includes('--signup-only');
+const signupScenario = require('./signup-layout-scenario.cjs');
+const brandingOnly = process.argv.includes('--branding-only');
+const brandingScenario = require('./branding-scenario.cjs');
+const roomCreateOnly = process.argv.includes('--room-create-only');
+const roomCreateScenario = require('./room-create-scenario.cjs');
+const roomDeleteOnly = process.argv.includes('--room-delete-only');
+const roomDeleteScenario = require('./room-deletion-scenario.cjs');
+const liveDataOnly = process.argv.includes('--live-data-only');
+const liveDataScenario = require('./live-data-scenario.cjs');
+let linkedMerchantReady = false;
 let browseWaitlistIds=[];
 const tenantBookingDeletionsOnly = process.argv.includes('--tenant-booking-deletions-only');
 let tenantDeletionRows=[],tenantDeletionWrites=[],tenantDeletionCancels=[];
@@ -118,6 +135,13 @@ function ownerRecords(endpoint, records) {
 
 function responseRecords(url,request = {}) {
   const endpoint = new URL(url).pathname;
+  if(loginOnly && endpoint==='/api/auth/login')return {message:'Email or password is incorrect. Please try again.'};
+  if(signupOnly && endpoint==='/api/auth/signup')return {message:'This email address is already registered. Sign in or use another email.'};
+  if(roomDeleteOnly && (['/api/boarding-houses/mine','/api/rooms/mine'].includes(endpoint)||/^\/api\/rooms\/\d+(\/deletion-check)?$/.test(endpoint)))return roomDeleteScenario.response(endpoint,request);
+  if(liveDataOnly&&request.method==='GET'&&['/api/rooms','/api/rooms/mine','/api/boarding-houses','/api/boarding-houses/mine','/api/boarding-houses/manage','/api/users','/api/bookings'].includes(endpoint))return liveDataScenario.response(endpoint);
+  if(roomCreateOnly && (['/api/boarding-houses/mine','/api/rooms/mine'].includes(endpoint)||request.method==='POST'&&['/api/rooms','/api/images'].includes(endpoint)))return roomCreateScenario.response(endpoint,request,tenantPreviewUrl);
+  if(homeOnly && ['/api/boarding-houses','/api/rooms'].includes(endpoint))return homeScenario.response(endpoint,tenantPreviewUrl);
+  if(endpoint.startsWith('/api/maintenance'))return maintenanceScenario.response(endpoint,request);
   if(endpoint.endsWith('/rooms/waitlist/mine'))return {roomIds:browseWaitlistIds,emailAvailable:true};
   if(/\/rooms\/\d+\/waitlist$/.test(endpoint)){
     const roomId=Number(endpoint.split('/').at(-2)),joined=request.method==='POST';
@@ -243,7 +267,8 @@ function responseRecords(url,request = {}) {
   if (endpoint.endsWith('/payments/reminders')) return [rentReminder];
   if (endpoint.endsWith('/payments/options')) return [{ booking_id: 1, booking_reference: bookings[0].booking_reference, room_number: '101', boarding_house_name: property.name, monthly_rate: 1500, start_month: '2026-10', gcash_account_name: owner.full_name, gcash_number: '09171234567', gateway_ready: gatewayMode, gateway_test_mode: gatewayMode }, { booking_id: 99, booking_reference: 'BK-reminder-layout', room_number: '109', boarding_house_name: property.name, monthly_rate: 1800, start_month: '2026-10', gateway_ready: true, gateway_test_mode: true }];
   if (endpoint.endsWith('/payments/settings')) return [{ id: 1, name: property.name, gcash_account_name: owner.full_name, gcash_number: '09171234567' }, ...(paymentEditorsOnly ? [{id:2,name:'Second property',gcash_account_name:'Second account',gcash_number:'09181234567'}] : [])];
-  if (endpoint.endsWith('/payments/merchant-connection')) return { ownerId:1,connected:true,saved:true,source:'owner',mode:'test',verifiedAt:'2026-10-13T12:00:00Z',webhookUrl:'https://test.example/api/payments/webhooks/paymongo/1',canConfigure:true,liveAllowed:false };
+  if (endpoint.endsWith('/payments/merchant-connection/owners')) return {configured:true,live:true,webhookUrl:'https://test.example/api/payments/webhooks/paymongo/platform',owners:[{id:1,name:owner.full_name,email:owner.email,connection:{ownerId:1,connected:false,saved:false,source:'platform',mode:'live',active:true,canConfigure:true,liveAllowed:true}}]};
+  if (endpoint.endsWith('/payments/merchant-connection')) return { ownerId:1,connected:linkedMerchantReady,saved:linkedMerchantReady,active:true,source:'platform',mode:'live',verifiedAt:'2026-10-13T12:00:00Z',canConfigure:true,liveAllowed:true,activationStatus:linkedMerchantReady?'activated':null,gcashEnabled:linkedMerchantReady };
   if (/\/payments\/\d+$/.test(endpoint)) return { ...payments[0], proof_image: property.permit_images[0] };
   if (endpoint.includes('/payments')) return ownerRecords('payments', payments);
   if (endpoint.endsWith('/leases') && request.method === 'POST') {
@@ -331,7 +356,10 @@ async function main() {
         if(ownerOverviewOnly && currentRole==='owner' && request.method==='GET' && new URL(request.url).pathname.endsWith('/payments'))ownerOverviewPolls++;
         const overviewFailure = currentRole === 'admin' && currentTab === 'overview' && overviewMode === 'error' && new URL(request.url).pathname.endsWith('/users') || ownerOverviewOnly && ownerOverviewMode === 'error' && new URL(request.url).pathname.endsWith('/payments');
         const roomConflict = request.method === 'POST' && new URL(request.url).pathname.endsWith('/rooms') && JSON.parse(request.postData || '{}').roomNumber === 'SERVER-DUPLICATE';
-        send('Fetch.fulfillRequest', { requestId, responseCode: request.method === 'OPTIONS' ? 200 : roomConflict ? 409 : overviewFailure ? 503 : 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Access-Control-Allow-Methods', value: '*' }], body: Buffer.from(JSON.stringify(request.method === 'OPTIONS' ? {} : roomConflict ? { code:'DUPLICATE_ROOM_NUMBER',message:'This property already has a room with that room number.' } : overviewFailure ? { message:'Mock user data temporarily unavailable.' } : response(request.url,request))).toString('base64') }).catch((error) => {
+        const roomDeleteConflict = roomDeleteOnly && roomDeleteScenario.conflict(request);
+        const loginFailure = loginOnly && request.method==='POST' && new URL(request.url).pathname==='/api/auth/login';
+        const signupFailure = signupOnly && request.method==='POST' && new URL(request.url).pathname==='/api/auth/signup';
+        send('Fetch.fulfillRequest', { requestId, responseCode: request.method === 'OPTIONS' ? 200 : loginFailure ? 401 : signupFailure ? 409 : roomConflict || roomDeleteConflict ? 409 : overviewFailure ? 503 : 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Access-Control-Allow-Headers', value: '*' }, { name: 'Access-Control-Allow-Methods', value: '*' }], body: Buffer.from(JSON.stringify(request.method === 'OPTIONS' ? {} : roomConflict ? { code:'DUPLICATE_ROOM_NUMBER',message:'This property already has a room with that room number.' } : overviewFailure ? { message:'Mock user data temporarily unavailable.' } : response(request.url,request))).toString('base64') }).catch((error) => {
           // Navigation can cancel a paused mock request before it is fulfilled.
           if (error.message !== 'Invalid InterceptionId.') errors.push(error.message);
         });
@@ -340,6 +368,8 @@ async function main() {
     await send('Page.enable');
     await send('DOM.enable'); await send('CSS.enable');
     await send('Runtime.enable');
+    if(homeOnly || roomDeleteOnly || loginOnly || signupOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
+    if(liveDataOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     if(ownerOverviewOnly || recordActivityOnly || tenantBookingDeletionsOnly || tenantBrowseOnly || propertyCreateOnly || adminNotificationsOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     await send('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:5000/*' }] });
     const evaluate = async (expression) => {
@@ -468,8 +498,16 @@ async function main() {
     if(propertyCreateOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[760,700],[600,700],[390,844],[320,568],[844,390]]);
     if(sidebarCleanupOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1024,600],[390,844],[320,568]]);
     if(adminNotificationsOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[390,844],[320,568],[844,390]]);
+    if(maintenanceOnly)screenSizes.splice(0,screenSizes.length,...(process.argv.includes('--phones-only') ? [[390,844],[844,390]] : [[1920,911],[1366,625],[1024,600],[850,700],[390,844],[320,568],[844,390]]));
+    if(signupOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1440,900],[1366,625],[1024,600],[851,600],[850,600],[768,650],[390,844],[375,667],[320,568],[844,390],[568,320]]);
+    if(loginOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1440,900],[1366,625],[1024,600],[851,600],[850,600],[768,650],[390,844],[375,667],[320,568],[844,390],[568,320]]);
+    if(homeOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[768,650],[390,844],[320,568],[844,390]]);
+    if(brandingOnly)screenSizes.splice(0,screenSizes.length,...[[1440,900],[1024,600],[768,650],[390,844],[320,568],[844,390]]);
+    if(roomDeleteOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[768,650],[390,844],[320,568],[844,390]]);
+    if(roomCreateOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[768,650],[390,844],[320,568],[844,390]]);
+    if(liveDataOnly)screenSizes.splice(0,screenSizes.length,...[[1440,900],[390,844]]);
     if(ownerPhotosOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[390,844],[320,568],[844,390]]);
-    if(paymentEditorsOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[390,844],[320,568],[844,390]]);
+    if(paymentEditorsOnly)screenSizes.splice(0,screenSizes.length,...(process.argv.includes('--phones-only') ? [[390,844],[844,390]] : [[1920,911],[1366,625],[1024,600],[850,700],[390,844],[320,568],[844,390]]));
     if(messagesOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1024,768],[390,844],[320,568]]);
     if(tenantVisitActionsOnly && !process.argv.includes('--phone-landscape-only'))screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[701,650],[700,650],[390,844],[320,568],[844,390]]);
     if(tenantLeasesOnly)screenSizes.splice(0,screenSizes.length,...[[1920,911],[1366,625],[1024,600],[850,700],[701,650],[700,650],[390,844],[320,568],[844,390]]);
@@ -481,6 +519,14 @@ async function main() {
       overviewMode = 'normal';
       await evaluate(`localStorage.removeItem('bhms:admin:1:users-seen-ids')`);
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 850 });
+      if(liveDataOnly){checks+=await liveDataScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:(role,tab)=>{currentRole=role;currentTab=tab;}});continue;}
+      if(roomDeleteOnly){checks+=await roomDeleteScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='rooms';}});continue;}
+      if(roomCreateOnly){checks+=await roomCreateScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='rooms';}});continue;}
+      if(brandingOnly){checks+=await brandingScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='overview';}});continue;}
+      if(signupOnly){checks+=await signupScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='signup';}});continue;}
+      if(loginOnly){checks+=await loginScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='login';}});continue;}
+      if(homeOnly){currentRole='guest';currentTab='home';checks+=await homeScenario.run({send,evaluate,ready,check,screenshot,origin,width,height});continue;}
+      if(maintenanceOnly){checks+=await maintenanceScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='maintenance';}});continue;}
       if(ownerPhotosOnly){
         currentRole='owner';currentTab='properties';
         await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(owner))});`);
@@ -721,7 +767,7 @@ async function main() {
         assert(await evaluate(`document.activeElement.classList.contains('detail-waitlist')&&!document.querySelector('.browse-room-dialog .detail-visit')`),'Shift+Tab must wrap to the waitlist utility, skipping the disabled booking button; full rooms cannot offer visits');
         await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab'});await wait(50);
         assert(await evaluate(`document.activeElement.classList.contains('modal-close')`),'Tab must wrap back to the room close button');
-        assert(await evaluate(`document.querySelector('.browse-room-dialog .photo-previous').textContent.trim()==='‹'&&document.querySelector('.browse-room-dialog .photo-next').textContent.trim()==='›'`),'Photo navigation must use compact arrows');
+        assert(await evaluate(`document.querySelector('.browse-room-dialog .photo-previous').textContent.trim()==='Ã¢â‚¬Â¹'&&document.querySelector('.browse-room-dialog .photo-next').textContent.trim()==='Ã¢â‚¬Âº'`),'Photo navigation must use compact arrows');
         await evaluate(`document.querySelector('.browse-room-dialog .photo-next').click()`);await wait(90);
         assert(await evaluate(`document.querySelector('.browse-room-dialog .photo-count').textContent.includes('2 / 2')`));
         await checkRoomViewer('.browse-room-dialog','tenant-browse',width,height);checks++;
@@ -1041,7 +1087,7 @@ async function main() {
         const nextPoll=async()=>{const before=ownerOverviewPolls;for(let i=0;i<160;i++){if(ownerOverviewPolls>before){await ready('app-owner-overview .owner-overview[aria-busy="false"]');return;}await wait(50);}throw new Error('Overview did not poll automatically: '+JSON.stringify({before,count:ownerOverviewPolls,errors,state:await evaluate(`({visibility:document.visibilityState,meta:document.querySelector('.report-meta')?.textContent,busy:document.querySelector('.owner-overview')?.getAttribute('aria-busy'),dialogs:document.querySelectorAll('dialog[open]').length})`)}));};
         if(width===1440||width===390){
           ownerOverviewMode='error';await nextPoll();
-          assert(await evaluate(`!!document.querySelector('app-owner-overview [role="alert"]')&&document.querySelector('app-owner-overview .export').disabled&&document.querySelector('.income > strong').textContent.trim()==='—'&&!document.querySelector('.collection-chart')`),'Failed financial data must show an unavailable state, never stale totals');
+          assert(await evaluate(`!!document.querySelector('app-owner-overview [role="alert"]')&&document.querySelector('app-owner-overview .export').disabled&&document.querySelector('.income > strong').textContent.trim()==='Ã¢â‚¬â€'&&!document.querySelector('.collection-chart')`),'Failed financial data must show an unavailable state, never stale totals');
           await check('owner overview failed payments');checks++;
           ownerOverviewMode='empty';await nextPoll();
           assert(await evaluate(`document.querySelector('.property-panel').textContent.includes('No properties yet')&&!document.querySelector('app-owner-overview .export').disabled`),'An empty portfolio must render honest zeros and an empty property report');
@@ -1691,10 +1737,12 @@ async function main() {
           await send('Page.navigate',{ url:origin+route }); await ready(card);
           if (role === 'owner') { await evaluate(`document.querySelector('.owner-view-toggle [aria-label="Grid view"]').click()`); await wait(80); }
           const ratios = await evaluate(`[...document.querySelectorAll('${card} .room-capacity-value')].map(el=>el.textContent.trim())`);
-          assert(ratios[0].includes('4 / 5') && ratios[1].includes('0 / 5') && ratios[2].includes('5 / 5'),'Each view must show remaining/total slots, including full and vacant rooms');
+          if(role==='guest')assert.deepEqual(ratios,['4 / 5','5 / 5'],'Homepage must hide full rooms');
+          else assert(ratios[0].includes('4 / 5') && ratios[1].includes('0 / 5') && ratios[2].includes('5 / 5'),'Tenant and owner views must show remaining/total slots, including full and vacant rooms');
           if(role==='owner')assert.deepEqual(await evaluate(`[...document.querySelectorAll('.owner-room-card .room-status')].slice(0,3).map(el=>el.textContent.trim())`),['Available','Occupied','Available'],'Full cards must display Occupied');
           const indicators = await evaluate(`[...document.querySelectorAll('${card} app-room-capacity')].slice(0,3).map(el=>({status:el.querySelector('.capacity-pill').textContent,caption:el.querySelector('.room-capacity-caption').textContent,occupied:el.querySelector('[role="meter"]').getAttribute('aria-valuenow'),width:el.querySelector('.capacity-fill').style.width}))`);
-          assert.deepEqual(indicators,[{status:'Partial',caption:'4 of 5 slots available',occupied:'1',width:'20%'},{status:'Full',caption:'0 slots available',occupied:'5',width:'100%'},{status:'Vacant',caption:'5 of 5 slots available',occupied:'0',width:'0%'}],'The bar must measure occupied slots while the label and caption show available slots');
+          const expectedIndicators=[{status:'Partial',caption:'4 of 5 slots available',occupied:'1',width:'20%'},{status:'Full',caption:'0 slots available',occupied:'5',width:'100%'},{status:'Vacant',caption:'5 of 5 slots available',occupied:'0',width:'0%'}];
+          assert.deepEqual(indicators,role==='guest'?expectedIndicators.filter(item=>item.status!=='Full'):expectedIndicators,'The bar must measure occupied slots while the label and caption show available slots');
           assert(await evaluate(`[...document.querySelectorAll('${card}')].every(el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1)`),'Capacity captions must not overflow cards');
           await check(`${role} capacity cards ${width}x${height}`); checks++;
           if (role === 'owner') await checkRoomText(`capacity cards ${width}x${height}`);
@@ -1707,7 +1755,7 @@ async function main() {
         console.log(`PASS ${width}x${height}: owner, tenant and home capacity cards/details`);
         continue;
       }
-      for (const role of paymentEditorsOnly || bookingsOnly || inventoryViewsOnly || roomsOnly ? ['owner'] : headersOnly || messagesOnly ? ['owner','tenant'] : usersOnly || adminOnly || propertiesOnly || overviewOnly ? ['admin'] : ['owner', 'tenant', 'admin']) {
+      for (const role of paymentEditorsOnly ? ['owner','admin'] : bookingsOnly || inventoryViewsOnly || roomsOnly ? ['owner'] : headersOnly || messagesOnly ? ['owner','tenant'] : usersOnly || adminOnly || propertiesOnly || overviewOnly ? ['admin'] : ['owner', 'tenant', 'admin']) {
         currentRole = role;
         await evaluate(`localStorage.setItem('bhms_token', 'layout-test'); localStorage.setItem('bhms_user', ${JSON.stringify(JSON.stringify({ ...owner, role }))});`);
         for (const tab of paymentEditorsOnly ? ['payments'] : messagesOnly ? ['messages'] : bookingsOnly ? ['bookings'] : inventoryViewsOnly ? ['properties','rooms'] : roomsOnly ? ['rooms'] : role === 'owner' ? ['overview', 'rooms', 'properties', 'bookings', 'visits', 'leases', 'payments', 'messages'] : role === 'tenant' ? ['overview', 'bookings', 'visits', 'leases', 'payments', 'messages'] : usersOnly ? ['users'] : propertiesOnly ? ['properties'] : overviewOnly ? ['overview'] : ['overview','users','properties']) {
@@ -1864,8 +1912,8 @@ async function main() {
           if (role === 'admin') {
             assert(await evaluate(`!document.querySelector('.dashboard-page-header') && document.querySelector('.admin-page-title')?.textContent.trim().toLowerCase() === ${JSON.stringify(tab)}`),'Admin tabs must omit the large header while keeping an accessible page title');
             if (tab !== 'overview') {
-              const compact = await evaluate(`(() => { const main = document.querySelector('.main-content'); const card = main.querySelector('.content-card'); const records = card.querySelector('.users-records,.property-card-grid,.table-wrap'); const mainRect = main.getBoundingClientRect(); const cardRect = card.getBoundingClientRect(); const padding = getComputedStyle(main); return { top:cardRect.top,expectedTop:mainRect.top+parseFloat(padding.paddingTop),bottom:cardRect.bottom,expectedBottom:mainRect.bottom-parseFloat(padding.paddingBottom),recordsHeight:records.clientHeight,mainHeight:main.clientHeight,mainScroll:main.scrollHeight }; })()`);
-              assert(Math.abs(compact.top-compact.expectedTop) <= 2,`${tab} record card must start immediately after the compact main padding: ${JSON.stringify(compact)}`);
+              const compact = await evaluate(`(() => { const main = document.querySelector('.main-content'); const card = main.querySelector('.content-card'); const records = card.querySelector('.users-records,.property-card-grid,.table-wrap'); const mainRect = main.getBoundingClientRect(); const cardRect = card.getBoundingClientRect(); const padding = getComputedStyle(main); const header=main.querySelector('.admin-account-header'); const expectedTop=header ? header.getBoundingClientRect().bottom+parseFloat(getComputedStyle(header).marginBottom) : mainRect.top+parseFloat(padding.paddingTop); return { top:cardRect.top,expectedTop,bottom:cardRect.bottom,expectedBottom:mainRect.bottom-parseFloat(padding.paddingBottom),recordsHeight:records.clientHeight,mainHeight:main.clientHeight,mainScroll:main.scrollHeight }; })()`);
+              assert(Math.abs(compact.top-compact.expectedTop) <= 2,`${tab} record card must start immediately after the compact account header: ${JSON.stringify(compact)}`);
               assert(Math.abs(compact.bottom-compact.expectedBottom) <= 2,`${tab} record card must fill the available height: ${JSON.stringify(compact)}`);
               assert(compact.recordsHeight >= 75 && compact.mainScroll <= compact.mainHeight+1,`${tab} must prioritize an internally scrollable record area`);
               if ([1440,390,320].includes(width)) await screenshot(`admin-compact-${tab}-${width}`);
@@ -1908,7 +1956,7 @@ async function main() {
             await send('Page.navigate',{url:origin+'/dashboard'}); await ready('.overview-role-pie');
             overviewMode = 'error';
             await send('Page.reload'); await ready('.overview-error');
-            assert(await evaluate(`!document.querySelector('.overview-role-pie') && document.querySelector('.overview-metric strong').textContent === '—' && document.querySelector('.overview-error').textContent.includes('not zero')`),'Failed requests must show unavailable data rather than false zero totals');
+            assert(await evaluate(`!document.querySelector('.overview-role-pie') && document.querySelector('.overview-metric strong').textContent === 'Ã¢â‚¬â€' && document.querySelector('.overview-error').textContent.includes('not zero')`),'Failed requests must show unavailable data rather than false zero totals');
             await check(`admin overview partial API failure ${width}x${height}`); checks++;
             overviewMode = 'normal'; await evaluate(`document.querySelector('.overview-error button').click()`); await ready('.overview-role-pie');
             assert(await evaluate(`!document.querySelector('.overview-error')`),'Retry must recover chart data');
@@ -2398,25 +2446,40 @@ async function main() {
             await send('Page.navigate', { url: `${origin}/dashboard?tab=leases` });
             await ready('.owner-leases-table .lease-record');
           }
+          if (tab === 'payments' && role === 'admin') {
+            await evaluate(`document.querySelector('.gcash-merchant-trigger').click()`);await ready('.platform-owner-select');
+            await check(`admin linked owner selector ${width}x${height}`);checks++;
+            assert(await evaluate(`!document.querySelector('.merchant-secret-key') && document.querySelector('.platform-owner-select').options.length===1`),'Admin must select an owner without collecting API keys');
+            await evaluate(`(()=>{const password=document.querySelector('.merchant-password');password.value='Admin layout test';password.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.merchant-ownership input').click();})()`);await wait(80);
+            await evaluate(`document.querySelector('.merchant-connect-trigger').click()`);await ready('.merchant-connect-final');
+            await check(`admin linked invitation confirmation ${width}x${height}`);checks++;
+            if([1920,390].includes(width))await screenshot(`admin-linked-payments-${width}`);
+            await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(80);
+            await evaluate(`document.querySelector('.payment-modal-close').click()`);await ready('.editor-confirmation.is-discard[open]');
+            await check(`admin invitation draft discard ${width}x${height}`);checks++;
+            await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(80);
+          }
           if (tab === 'payments' && ['owner', 'tenant'].includes(role)) {
             if (role === 'owner') {
+              linkedMerchantReady=false;
               await evaluate(`document.querySelector('.gcash-merchant-trigger').click()`);
-              await ready('.merchant-secret-key');
-              await check(`owner merchant configuration ${width}x${height}`); checks++;
-              assert(await evaluate(`document.querySelector('.merchant-secret-key').type === 'password' && document.querySelector('.merchant-webhook code').textContent.includes('/paymongo/1')`), 'Owner setup must use private fields and the correct webhook URL');
-              await evaluate(`(() => { const key = document.querySelector('.merchant-secret-key'); key.value = 'sk_test_layoutOwnerKey'; key.dispatchEvent(new Event('input',{ bubbles:true })); const password = document.querySelector('.merchant-password'); password.value = 'Layout test only'; password.dispatchEvent(new Event('input',{ bubbles:true })); document.querySelector('.merchant-ownership input').click(); })()`);await wait(80);
+              await ready('.merchant-password');
+              await check(`owner linked onboarding ${width}x${height}`); checks++;
+              assert(await evaluate(`!document.querySelector('.merchant-secret-key') && document.querySelector('.payment-flow-modal').textContent.includes('Owners never enter API keys')`),'Owner onboarding must not collect merchant API keys');
+              await evaluate(`(() => { const password=document.querySelector('.merchant-password');password.value='Layout test only';password.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.merchant-ownership input').click(); })()`);await wait(80);
               await evaluate(`document.querySelector('.merchant-connect-trigger').click()`);
-              await ready('.merchant-connect-final');
-              await check(`owner merchant connection confirmation ${width}x${height}`); checks++;
-              if ([1440,390].includes(width)) await screenshot(`owner-merchant-connect-${width}`);
-              await send('Input.dispatchKeyEvent',{ type:'keyDown',key:'Escape',code:'Escape' }); await wait(80);
-              await evaluate(`document.querySelector('.merchant-disconnect-trigger').click()`);
-              await ready('.merchant-connect-final');
-              await check(`owner merchant disconnect confirmation ${width}x${height}`); checks++;
-              await send('Input.dispatchKeyEvent',{ type:'keyDown',key:'Escape',code:'Escape' }); await wait(80);
-              await evaluate(`document.querySelector('.payment-modal-close').click()`);
-              await ready('.editor-confirmation.is-discard[open]');
-              await check(`merchant draft discard ${width}x${height}`);checks++;
+              await ready('.merchant-connect-final');await check(`linked invitation confirmation ${width}x${height}`);checks++;
+              if([1440,390].includes(width))await screenshot(`owner-linked-invitation-${width}`);
+              await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(80);
+              await evaluate(`document.querySelector('.payment-modal-close').click()`);await ready('.editor-confirmation.is-discard[open]');
+              await check(`linked invitation draft discard ${width}x${height}`);checks++;
+              await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(80);
+              linkedMerchantReady=true;await evaluate(`document.querySelector('.gcash-merchant-trigger').click()`);await ready('.merchant-password');
+              await evaluate(`(()=>{const password=document.querySelector('.merchant-password');password.value='Layout test only';password.dispatchEvent(new Event('input',{bubbles:true}));})()`);await wait(80);
+              await evaluate(`document.querySelector('.merchant-disconnect-trigger').click()`);await ready('.merchant-connect-final');
+              await check(`linked payment disable confirmation ${width}x${height}`);checks++;
+              await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(80);
+              await evaluate(`document.querySelector('.payment-modal-close').click()`);await ready('.editor-confirmation.is-discard[open]');
               await evaluate(`document.querySelector('.editor-confirm-action').click()`);await wait(80);
               await evaluate(`document.querySelector('.gcash-settings-trigger').click()`);
               await ready('.payment-flow-modal .payment-form select');

@@ -16,14 +16,19 @@ describe('Invitation-specific auth layout', () => {
     ] },
   ])] }));
 
-  it('uses the compact shell only for invitation claims and restores normal auth pages', async () => {
+  it('keeps the KALIrent brand across auth pages and limits the compact shell to claims', async () => {
     const harness = await RouterTestingHarness.create('/auth/claim');
     expect(harness.routeNativeElement?.querySelector('.invitation-shell')).not.toBeNull();
-    expect(harness.routeNativeElement?.querySelector('.invitation-brand')).not.toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.auth-panel-brand [aria-label="KALIrent"]')).not.toBeNull();
     await harness.navigateByUrl('/auth/login');
     expect(harness.routeNativeElement?.querySelector('.invitation-shell')).toBeNull();
-    expect(harness.routeNativeElement?.querySelector('.invitation-brand')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.sign-in-shell')).not.toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.compact-auth-shell')).not.toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.auth-panel-brand [aria-label="KALIrent"]')).not.toBeNull();
     await harness.navigateByUrl('/auth/signup');
+    expect(harness.routeNativeElement?.querySelector('.sign-up-shell')).not.toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.compact-auth-shell')).not.toBeNull();
+    expect(harness.routeNativeElement?.querySelector('.sign-in-shell')).toBeNull();
     expect(harness.routeNativeElement?.querySelector('.invitation-shell')).toBeNull();
   });
 });

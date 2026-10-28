@@ -63,3 +63,11 @@
   .payment-tools small { display: none; }
   .payment-flow-header, .payment-flow-footer { padding-block: .6rem; }
 }
+
+.platform-owner-select { width: 100%; min-height: 44px; margin: .4rem 0 1rem; padding: .65rem; border: 1px solid #c5d9d5; border-radius: 8px; background: #fff; color: #111; font: inherit; }
+.merchant-onboarding-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: .65rem 1rem; box-sizing: border-box; border-radius: 8px; background: #116d65; color: #fff; font-size: .85rem; font-weight: 700; text-decoration: none; }
+.merchant-onboarding-link:hover { background: #0c534d; }
+.merchant-onboarding-link:focus-visible { outline: 3px solid #4ca99b; outline-offset: 3px; }
+
+.payment-form .merchant-ownership { display: flex; align-items: flex-start; gap: .65rem; line-height: 1.5; }
+.payment-form .merchant-ownership input { flex: 0 0 20px; width: 20px; height: 20px; min-height: 20px; margin: 2px 0 0; padding: 0; accent-color: #14776d; }

@@ -17,12 +17,12 @@
             <fieldset class="room-editor-fields"><legend>Room information</legend>
             <div class="room-editor-field-grid">
             <label class="room-editor-description"
-              >Property<select name="house" [(ngModel)]="roomForm.boardingHouseId" (ngModelChange)="roomCreationError.set('')" required>
+              >Property<select name="house" [(ngModel)]="roomForm.boardingHouseId" (ngModelChange)="roomCreationError.set('')" [attr.aria-invalid]="addRoomForm.submitted && !roomForm.boardingHouseId ? 'true' : null" aria-describedby="new-room-property-hint" required>
                 <option value="" disabled>Select property</option>
                 @for (property of properties(); track property.id) {
                   <option [value]="property.id" [disabled]="property.status !== 'approved'">{{ property.name }}{{ property.status !== 'approved' ? ' (not approved)' : '' }}</option>
                 }
-              </select></label
+              </select><small id="new-room-property-hint" [hidden]="!!roomForm.boardingHouseId" aria-live="polite">{{ approvedRoomProperties().length ? 'Choose the property where this room will be listed.' : 'You need an approved property before adding rooms.' }}</small></label
             ><label
               >Room number<input name="roomNumber" [(ngModel)]="roomForm.roomNumber" (ngModelChange)="roomCreationError.set('')" maxlength="50" [attr.aria-invalid]="duplicateRoomNumber() ? 'true' : null" aria-describedby="room-number-hint" required
             /><small id="room-number-hint" [class.room-create-error]="duplicateRoomNumber()" aria-live="polite">{{ duplicateRoomNumber() ? 'This property already has this room number.' : 'Unique per property, e.g. 101 or A-1.' }}</small></label>
@@ -75,7 +75,7 @@
               @if (roomPhotoPreviews.length) {
                 <div class="room-photo-previews editable-photo-grid" aria-label="Selected room photo previews">
                   @for (preview of roomPhotoPreviews; track preview; let index = $index) {
-                    <figure><img [src]="preview" [alt]="'Selected room photo ' + (index + 1)" /><button class="remove-photo" type="button" aria-label="Remove selected room photo" (click)="removeNewRoomPhoto(index, true)">×</button></figure>
+                    <figure><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge selected room photo ' + (index + 1)" [disabled]="addingRoom()" (click)="openOwnerPhotos(roomPhotoPreviews, 'New room photos', 'room', index, $event, true)"><img [src]="preview" [alt]="'Selected room photo ' + (index + 1)" /><span class="owner-photo-hint">View larger ↗</span></button><button class="remove-photo" type="button" [attr.aria-label]="'Remove selected room photo ' + (index + 1)" [disabled]="addingRoom()" (click)="removeNewRoomPhoto(index, true)">Remove</button></figure>
                   }
                 </div>
               }
@@ -87,7 +87,7 @@
             @if (roomCreationError()) { <p class="room-create-error room-create-alert" role="alert">{{ roomCreationError() }}</p> }
             <div class="modal-actions">
             <button class="mini" type="button" [disabled]="addingRoom()" (click)="closeAddRoom()">Cancel</button>
-            <button class="primary" type="submit" [disabled]="addingRoom() || addRoomForm.invalid || duplicateRoomNumber()">{{ addingRoom() ? 'Adding room…' : 'Add room' }}</button>
+            <button class="primary" type="submit" [disabled]="addingRoom() || duplicateRoomNumber()">{{ addingRoom() ? 'Adding room…' : 'Add room' }}</button>
             </div>
             </footer>
           </form>
@@ -335,15 +335,27 @@
 
 @if (roomPendingDelete(); as room) {
   <div class="details-overlay" (click)="cancelRoomDelete()">
-    <section class="details-modal delete-room-confirmation" role="alertdialog" aria-labelledby="delete-room-title" aria-modal="true" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close delete confirmation" (click)="cancelRoomDelete()">×</button>
-      <p class="eyebrow">DELETE ROOM</p>
-      <h2 id="delete-room-title">Delete room {{ room.room_number }}?</h2>
-      <p>This will permanently remove the room, its uploaded photos, and its related bookings, leases, and payments. This action cannot be undone.</p>
-      <div class="modal-actions">
-        <button class="mini" type="button" (click)="cancelRoomDelete()">Cancel</button>
-        <button class="mini reject" type="button" (click)="confirmRoomDelete()">Yes, delete room</button>
+    <section class="details-modal delete-room-confirmation" role="alertdialog" aria-labelledby="delete-room-title" aria-describedby="delete-room-description" aria-modal="true" [attr.aria-busy]="checkingRoomDelete() || deletingRoom()" tabindex="-1" (click)="$event.stopPropagation()">
+      <header class="room-delete-header"><div><p class="eyebrow">ROOM DELETION</p><h2 id="delete-room-title">{{ roomDeleteCheck() && !roomDeleteCheck()!.canDelete ? 'Room cannot be deleted' : 'Delete this room?' }}</h2></div><button class="modal-close" type="button" aria-label="Close room deletion" [disabled]="deletingRoom()" (click)="cancelRoomDelete()">&times;</button></header>
+      <div class="room-delete-body">
+        <div class="room-delete-summary"><strong>Room {{ room.room_number }}</strong><span>{{ room.boarding_house_name || 'Your property' }}</span></div>
+        <p id="delete-room-description">Only vacant rooms with no linked records can be deleted. Room photos are removed with the listing. Deletion cannot be undone.</p>
+        @if (checkingRoomDelete()) { <p class="room-delete-checking" role="status">Checking occupancy and linked records…</p> }
+        @if (roomDeleteCheck(); as check) {
+          @if (!check.canDelete) {
+            <div class="room-delete-blocked" role="status"><strong>Linked records protect this room</strong><p>{{ check.occupants > 0 ? 'This room still has occupants.' : 'This room is vacant, but its linked records must be kept.' }} Keep the room listing to preserve its history.</p></div>
+            <ul class="room-delete-links" aria-label="Records preventing deletion">
+              @if (check.occupants > 0) { <li><span>Current occupants</span><strong>{{ check.occupants }}</strong></li> }
+              @for (link of roomDeleteLinks(); track link.label) { <li><span>{{ link.label | titlecase }}</span><strong>{{ link.count }}</strong></li> }
+            </ul>
+          } @else { <p class="room-delete-clear" role="status">No occupants or linked records. This room can be deleted.</p> }
+        }
+        @if (roomDeleteError()) { <p class="room-delete-message" role="alert" tabindex="-1">{{ roomDeleteError() }}</p> }
       </div>
+      <footer class="room-delete-footer"><button class="mini delete-room-close" type="button" [disabled]="deletingRoom()" (click)="cancelRoomDelete()">{{ roomDeleteCheck() && !roomDeleteCheck()!.canDelete ? 'Close' : 'Cancel' }}</button>
+        @if (roomDeleteError() && !roomDeleteCheck()) { <button class="mini" type="button" [disabled]="checkingRoomDelete() || deletingRoom()" (click)="checkRoomDeletion()">Check again</button> }
+        @if (!roomDeleteCheck() || roomDeleteCheck()!.canDelete) { <button class="mini reject room-delete-confirm" type="button" [disabled]="checkingRoomDelete() || deletingRoom() || !roomDeleteCheck()?.canDelete" (click)="confirmRoomDelete()">{{ deletingRoom() ? 'Deleting…' : 'Delete room' }}</button> }
+      </footer>
     </section>
   </div>
 }
@@ -623,7 +635,7 @@
     </section>
   </div>
 }
-<div class="app-shell" [attr.inert]="(user.role === 'owner' && (selectedRoom() || editingRoom() || showAddRoomCard())) || propertyPendingDelete() || ownerReview() || pendingUserDeletion() || selectedAccount() || selectedDocument() || adminPropertyAction() || (user.role === 'admin' && selectedProperty()) ? '' : null">
+<div class="app-shell" [attr.inert]="(user.role === 'owner' && (selectedRoom() || editingRoom() || showAddRoomCard())) || roomPendingDelete() || propertyPendingDelete() || ownerReview() || pendingUserDeletion() || selectedAccount() || selectedDocument() || adminPropertyAction() || (user.role === 'admin' && selectedProperty()) ? '' : null">
   @if (mobileNavigationOpen()) { <button class="mobile-navigation-backdrop" type="button" tabindex="-1" aria-label="Close navigation menu" (click)="closeMobileNavigation()"></button> }
   <aside class="sidebar" dashboardSidebar [items]="sidebarItems()" [page]="page()" [userRole]="user.role" [(open)]="mobileNavigationOpen" (navigationRequested)="go($event)" (browseRequested)="mobileNavigationOpen.set(false); browseRequested.emit()"></aside>
   <main class="main-content" [class.member-dashboard]="user.role === 'owner' || user.role === 'tenant'" [class.messages-page]="page() === 'messages'" [class.visits-page]="page() === 'visits' && (user.role === 'owner' || user.role === 'tenant')" [class.owner-bookings-page]="page() === 'bookings' && user.role === 'owner'" [class.owner-records-page]="user.role === 'owner' && ['properties', 'rooms', 'payments', 'leases'].includes(page())" [class.users-records-page]="page() === 'users' && user.role === 'admin'" [class.admin-dashboard]="user.role === 'admin'" [class.admin-overview-page]="user.role === 'admin' && page() === 'overview'" [class.admin-records-page]="user.role === 'admin' && page() !== 'overview'" [attr.inert]="mobileNavigationOpen() ? '' : null">
@@ -1025,6 +1037,10 @@
           </div>
         </div>
       </section>
+    }
+    @if (page() === 'maintenance' && (user.role === 'tenant' || user.role === 'owner')) {
+      @defer (on immediate) { <app-maintenance-requests [user]="user" [token]="token" [requestedRecord]="requestedMaintenanceRecord()" (recordsChanged)="onMaintenanceRecordsChanged($event)" (recordOpened)="onMaintenanceRecordOpened($event)" /> }
+      @placeholder { <section class="content-card"><p role="status">Loading maintenance requests…</p></section> }
     }
     @if (page() === 'leases') {
       @if (user.role === 'owner') {

@@ -26,7 +26,14 @@ interface PaymentOption {
 }
 interface ReceivingAccount { id: number; name: string; gcash_account_name?: string; gcash_number?: string; gateway_ready?: boolean; gateway_test_mode?: boolean; }
 interface GatewayResult { attemptId: string; paymentId: number; paymentStatus: string; checkoutUrl?: string | null; testMode: boolean; }
-interface MerchantConnection { ownerId: number; connected: boolean; saved: boolean; source?: 'owner' | 'server' | null; mode?: 'live' | 'test' | null; webhookUrl?: string | null; canConfigure: boolean; setupMessage?: string | null; verifiedAt?: string | null; liveAllowed: boolean; }
+interface MerchantConnection {
+  ownerId: number; connected: boolean; saved: boolean; source?: string | null; mode?: 'live' | 'test' | null;
+  canConfigure: boolean; setupMessage?: string | null; verifiedAt?: string | null; liveAllowed: boolean;
+  invitationStatus?: string | null; activationStatus?: string | null; linkedAccountId?: string | null;
+  gcashEnabled?: boolean; active?: boolean; signupUrl?: string | null;
+}
+interface PlatformOwner { id: number; name: string; email: string; connection: MerchantConnection; }
+interface PlatformConnections { configured: boolean; live: boolean; webhookUrl?: string | null; owners: PlatformOwner[]; }
 
 @Component({
   selector: 'app-room-payments', imports: [CommonModule, FormsModule, EditorConfirmationComponent],
@@ -59,8 +66,11 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   readonly reviewAction = signal<'paid' | 'failed' | null>(null);
   readonly manualTransfer = signal(true);
   readonly merchant = signal<MerchantConnection | null>(null);
-  readonly merchantAction = signal<'connect' | 'disconnect' | null>(null);
-  merchantKey = ''; merchantPassword = ''; merchantOwnershipConfirmed = false;
+  readonly merchantAction = signal<'connect' | 'disconnect' | 'refresh' | null>(null);
+  merchantPassword = ''; merchantOwnershipConfirmed = false;
+  readonly platformOwners = signal<PlatformOwner[]>([]);
+  readonly platformStatus = signal<PlatformConnections | null>(null);
+  platformOwnerId = ''; recoveryInvitationId = '';
   monthlyPaymentApproved = false;
   receiptReceivedConfirmed = false;
   bookingId = ''; rentMonth = ''; referenceNumber = ''; transferConfirmed = false;
@@ -75,7 +85,7 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
       this.version++; this.readerVersion++; this.mode.set(null); this.busy.set(false); this.reading.set(false);
       this.discarding.set(false); this.nextPropertyId = null;
       this.details.set(null); this.proof.set(''); this.options.set([]); this.accounts.set([]);
-      this.clearMerchantSecrets(); this.merchant.set(null);
+      this.clearMerchantSecrets(); this.merchant.set(null); this.platformOwners.set([]); this.platformStatus.set(null);
     }
     if (changes['record'] && this.record) this.openDetails(this.record);
     else if (changes['record'] && this.mode() === 'details' && !this.record) this.close();
@@ -119,11 +129,11 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
     if (wasDetails) this.recordClosed.emit();
     if (wasRequestedPayment) this.paymentRequestClosed.emit();
   }
-  private clearMerchantSecrets(): void { this.merchantKey = ''; this.merchantPassword = ''; this.merchantOwnershipConfirmed = false; }
+  private clearMerchantSecrets(): void { this.merchantPassword = ''; this.merchantOwnershipConfirmed = false; this.recoveryInvitationId = ''; }
   private mobileNumber(value: string): string { return value.replace(/[\s-]/g, '').replace(/^\+?63/, '0'); }
   editChanges(): string[] {
     if (this.loading()) return [];
-    if (this.mode() === 'merchant') return this.merchantKey || this.merchantPassword || this.merchantOwnershipConfirmed ? ['Merchant credentials'] : [];
+    if (this.mode() === 'merchant') return this.merchantPassword || this.merchantOwnershipConfirmed || this.recoveryInvitationId ? ['Payment connection approval'] : [];
     if (this.mode() !== 'settings') return [];
     const account = this.receivingAccount();
     if (!account) return [];
@@ -147,39 +157,70 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   @HostListener('window:beforeunload', ['$event'])
   protectEditDraft(event: BeforeUnloadEvent): void { if (this.editChanges().length) { event.preventDefault(); event.returnValue = ''; } }
   openMerchant(): void {
-    if (this.user.role !== 'owner' || this.busy()) return;
-    const version = this.start('merchant'); this.clearMerchantSecrets(); this.merchant.set(null);
+    if (!['owner','admin'].includes(this.user.role) || this.busy()) return;
+    const version = this.start('merchant'); this.clearMerchantSecrets(); this.merchant.set(null); this.platformOwners.set([]); this.platformStatus.set(null);
+    if (this.user.role === 'admin') {
+      this.http.get<PlatformConnections>(`${this.api}/merchant-connection/owners`,{headers:this.headers()}).subscribe({
+        next: result => { if(version===this.version) { this.platformStatus.set(result); this.platformOwners.set(result.owners); this.platformOwnerId=String(result.owners[0]?.id ?? ''); this.onPlatformOwnerChange(); this.loading.set(false); } },
+        error: error => { if(version===this.version) { this.loading.set(false); this.error.set(error.error?.message ?? 'Could not load linked owners.'); } },
+      });
+      return;
+    }
     this.http.get<MerchantConnection>(`${this.api}/merchant-connection`,{ headers:this.headers() }).subscribe({
       next: result => { if (version === this.version) { this.merchant.set(result); this.loading.set(false); } },
-      error: error => { if (version === this.version) { this.loading.set(false); this.error.set(error.error?.message ?? 'Could not load your merchant connection.'); } },
+      error: error => { if (version === this.version) { this.loading.set(false); this.error.set(error.error?.message ?? 'Could not load your payment connection.'); } },
     });
   }
+  onPlatformOwnerChange(): void { this.merchant.set(this.platformOwners().find(owner => String(owner.id)===this.platformOwnerId)?.connection ?? null); }
+  selectedPlatformOwner(): PlatformOwner | undefined { return this.platformOwners().find(owner => String(owner.id)===this.platformOwnerId); }
+  onboardingUrl(): string | null {
+    try {
+      const url = new URL(this.merchant()?.signupUrl || '');
+      return url.protocol==='https:' && url.hostname==='dashboard.paymongo.com' && !url.port && !url.username && !url.password && !url.hash && url.pathname==='/signup' ? url.href : null;
+    } catch { return null; }
+  }
   async copyWebhook(): Promise<void> {
-    const url = this.merchant()?.webhookUrl; if (!url) return;
+    const url = this.user.role==='admin' ? this.platformStatus()?.webhookUrl : this.onboardingUrl(); if (!url) return;
     try { await navigator.clipboard.writeText(url); this.copied.set(true); }
-    catch { this.error.set('Copy the webhook URL displayed in the card manually.'); }
+    catch { this.error.set('Copy the displayed link manually.'); }
   }
   requestMerchantConnect(): void {
     if (this.busy() || !this.merchant()?.canConfigure) return;
-    if (!/^sk_(test|live)_[A-Za-z0-9]{8,200}$/.test(this.merchantKey.trim()) || !this.merchantPassword || !this.merchantOwnershipConfirmed) { this.error.set('Enter your PayMongo secret key, current account password, and confirm that the merchant account belongs to you.'); return; }
-    if (this.merchantKey.trim().startsWith('sk_live_') && !this.merchant()?.liveAllowed) { this.error.set('Live checkout is disabled. Use your PayMongo test secret key for now.'); return; }
+    if (!this.merchantPassword || !this.merchantOwnershipConfirmed) { this.error.set('Enter your current KALIrent password and confirm the payment connection invitation.'); return; }
     this.error.set(''); this.merchantAction.set('connect'); this.confirming.set(true); this.focus('.payment-confirm-cancel');
   }
   requestMerchantDisconnect(): void {
-    if (this.busy() || (!this.merchant()?.connected && !this.merchant()?.saved)) return;
-    if (!this.merchantPassword) { this.error.set('Enter your current account password to disconnect.'); return; }
+    if (this.user.role!=='owner' || this.busy() || !this.merchant()?.active) return;
+    if (!this.merchantPassword) { this.error.set('Enter your current KALIrent password to disable online payments.'); return; }
     this.error.set(''); this.merchantAction.set('disconnect'); this.confirming.set(true); this.focus('.payment-confirm-cancel');
+  }
+  refreshMerchant(): void {
+    if (this.busy() || !this.merchant()?.saved) return;
+    if (this.user.role==='admin') {
+      if (!this.merchantPassword) { this.error.set('Enter your current KALIrent password to verify this owner connection.'); return; }
+      if (this.recoveryInvitationId && !/^lr_[A-Za-z0-9]{6,100}$/.test(this.recoveryInvitationId.trim())) { this.error.set('Enter a valid PayMongo invitation ID.'); return; }
+      this.merchantAction.set('refresh'); this.confirming.set(true); this.focus('.payment-confirm-cancel'); return;
+    }
+    const version=this.version; this.busy.set(true); this.error.set('');
+    this.http.post<MerchantConnection>(`${this.api}/merchant-connection/refresh`,{}, {headers:this.headers()}).subscribe({
+      next: result=>{if(version===this.version){this.busy.set(false);this.merchant.set(result);}},
+      error:error=>{if(version===this.version){this.busy.set(false);this.error.set(error.error?.message ?? 'Could not verify your connection.');}},
+    });
   }
   saveMerchant(): void {
     const action = this.merchantAction();
     if (this.busy() || !this.confirming() || !action || this.mode() !== 'merchant') return;
-    const version = this.version; const password = this.merchantPassword;
-    const body = { secretKey:this.merchantKey.trim(),password,ownsAccount:this.merchantOwnershipConfirmed };
+    const version = this.version, password=this.merchantPassword;
+    const body = { password,consent:this.merchantOwnershipConfirmed,...(this.recoveryInvitationId ? {invitationId:this.recoveryInvitationId.trim()} : {}) };
+    const admin = this.user.role==='admin';
+    if (admin && !this.selectedPlatformOwner()) return;
+    const suffix = admin ? '/owners/'+encodeURIComponent(this.platformOwnerId)+'/'+(action==='refresh' ? 'refresh' : 'invite') : action==='connect' && this.merchant()?.saved && !this.merchant()?.active ? '/enable' : '';
     this.busy.set(true); this.error.set(''); this.clearMerchantSecrets();
-    const request = action === 'connect' ? this.http.post<MerchantConnection>(`${this.api}/merchant-connection`,body,{ headers:this.headers() }) : this.http.delete<MerchantConnection>(`${this.api}/merchant-connection`,{ headers:this.headers(),body:{ password } });
+    const url = this.api+'/merchant-connection'+suffix;
+    const request = action === 'disconnect' ? this.http.delete<MerchantConnection>(url,{ headers:this.headers(),body:{ password } }) : this.http.post<MerchantConnection>(url,body,{headers:this.headers()});
     request.subscribe({
-      next: result => { if (version === this.version) { this.busy.set(false); this.merchant.set(result); this.close(); this.changed.emit(action === 'connect' ? `Your PayMongo account is connected for ${result.mode === 'test' ? 'TEST' : 'live'} GCash checkout across your properties.` : 'Online GCash checkout disconnected. Existing payment history is preserved.'); } },
-      error: error => { if (version === this.version) { this.busy.set(false); this.confirming.set(false); this.merchantAction.set(null); this.error.set(error.error?.message ?? 'Could not update your merchant connection. No charge was created.'); } },
+      next: result => { if (version === this.version) { this.busy.set(false); this.merchant.set(result); this.confirming.set(false);this.merchantAction.set(null);this.platformOwners.update(owners=>owners.map(owner=>String(owner.id)===this.platformOwnerId ? {...owner,connection:result} : owner)); this.changed.emit(action==='disconnect' ? 'Online payments disabled. Payment history is preserved.' : result.connected ? 'Linked owner verified. GCash rent checkout is ready.' : 'Payment connection updated. Complete PayMongo onboarding and GCash activation before accepting rent.'); } },
+      error: error => { if (version === this.version) { this.busy.set(false); this.confirming.set(false); this.merchantAction.set(null); this.error.set(error.error?.message ?? 'Could not update your linked payment connection. No charge was created.'); } },
     });
   }
   openPay(request?: RentPaymentRequest): void {

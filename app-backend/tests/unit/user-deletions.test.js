@@ -275,6 +275,8 @@ test('linked business records block deletion even for dependencies with cascadin
     'leases',
     'messages',
     'merchant account',
+    'linked payment account',
+    'maintenance requests',
     'payment history',
     'property/room images',
   ]) {
@@ -288,7 +290,7 @@ test('linked business records block deletion even for dependencies with cascadin
     assert.equal(rows.length, 3);
   }
   assert(!queries.some((query) => query.sql.startsWith('DELETE')));
-  assert.equal(released, 8);
+  assert.equal(released, 10);
 });
 test('concurrent foreign-key changes roll back everything with a safe conflict message', async () => {
   failure = 'fk';

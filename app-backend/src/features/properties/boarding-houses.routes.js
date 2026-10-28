@@ -244,6 +244,7 @@ router.delete(
       await db.query('DELETE FROM boarding_houses WHERE id = $1', [id]);
       res.status(204).end();
     } catch (error) {
+      if (['23503','23001'].includes(error.code) && error.constraint?.startsWith('maintenance_')) return res.status(409).json({message:'This property has maintenance history that must be preserved. Keep the property record instead of deleting it.'});
       res.status(500).json({ message: error.message });
     }
   },

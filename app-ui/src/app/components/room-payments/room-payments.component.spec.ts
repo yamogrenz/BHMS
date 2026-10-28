@@ -95,38 +95,53 @@ describe('Manual GCash room payments', () => {
   });
   it('Escape cancels the confirmation first, then closes the form', () => { openPay(); fill(); const event = { key: 'Escape', preventDefault: vi.fn() } as unknown as KeyboardEvent; panel.onModalKeydown(event); expect(panel.confirming()).toBe(false); expect(panel.mode()).toBe('pay'); panel.onModalKeydown(event); expect(panel.mode()).toBeNull(); });
   const openGateway = () => { panel.openPay(); http.expectOne(req => req.url.endsWith('/options')).flush([{ ...room, gateway_ready: true, gateway_test_mode: true, gcash_number: null }]); };
-  const merchant = { ownerId:7,connected:false,saved:false,source:null,mode:null,webhookUrl:'https://app.example/api/payments/webhooks/paymongo/7',canConfigure:true,setupMessage:null as string | null,liveAllowed:false };
+  const merchant = { ownerId:7,connected:false,saved:false,source:'platform',mode:'live' as 'live'|'test'|null,canConfigure:true,setupMessage:null as string|null,liveAllowed:true,active:true,invitationStatus:null as string|null,signupUrl:null as string|null };
   const openMerchant = (value = merchant) => { panel.user = { ...panel.user,id:7,role:'owner' }; panel.openMerchant(); http.expectOne(req => req.url.endsWith('/merchant-connection')).flush(value); };
-  const fillMerchant = () => { panel.merchantKey = 'sk_test_privateOwnerKey'; panel.merchantPassword = 'Owner password'; panel.merchantOwnershipConfirmed = true; };
-  it('only allows owners to open merchant settings and never loads secrets into the browser', () => {
-    panel.openMerchant(); expect(http.match(() => true)).toHaveLength(0); openMerchant(); expect(panel.merchant()?.ownerId).toBe(7); expect(panel.merchantKey).toBe('');
+  const fillMerchant = () => { panel.merchantPassword = 'Owner password'; panel.merchantOwnershipConfirmed = true; };
+  it('lets owners open onboarding without loading any merchant API key fields', () => {
+    panel.openMerchant(); expect(http.match(() => true)).toHaveLength(0); openMerchant(); expect(panel.merchant()?.ownerId).toBe(7); expect('merchantKey' in panel).toBe(false);
   });
-  it('requires key, password, ownership confirmation and explicit connect confirmation', () => {
+  it('requires BHMS password, consent and a separate confirmation before inviting', () => {
     openMerchant(); panel.requestMerchantConnect(); expect(panel.confirming()).toBe(false); fillMerchant(); panel.requestMerchantConnect(); expect(panel.confirming()).toBe(true); expect(panel.merchantAction()).toBe('connect');
   });
-  it('does not enable live merchant setup while the server disallows live checkout', () => {
-    openMerchant(); fillMerchant(); panel.merchantKey = 'sk_live_privateOwnerKey'; panel.requestMerchantConnect(); expect(panel.error()).toContain('Live checkout is disabled'); expect(panel.confirming()).toBe(false);
+  it('blocks invitation when platform onboarding is unavailable', () => {
+    openMerchant({...merchant,canConfigure:false}); fillMerchant(); panel.requestMerchantConnect(); expect(panel.confirming()).toBe(false);http.expectNone(()=>true);
   });
-  it('posts only its own merchant credentials, clears secrets immediately, prevents duplicates and refreshes dashboards', () => {
+  it('sends consent without API keys, clears the password, prevents duplicates and presents onboarding', () => {
     openMerchant(); fillMerchant(); panel.requestMerchantConnect(); const changed = vi.spyOn(panel.changed,'emit'); panel.saveMerchant(); panel.saveMerchant();
-    const request = http.expectOne(req => req.method === 'POST' && req.url.endsWith('/merchant-connection'));
-    expect(request.request.body).toEqual({ secretKey:'sk_test_privateOwnerKey',password:'Owner password',ownsAccount:true }); expect(request.request.body.ownerId).toBeUndefined();
-    expect(panel.merchantKey).toBe(''); expect(panel.merchantPassword).toBe(''); request.flush({ ...merchant,connected:true,saved:true,mode:'test' });
-    expect(changed).toHaveBeenCalledWith(expect.stringContaining('TEST')); expect(panel.mode()).toBeNull();
+    const request=http.expectOne(req=>req.method==='POST' && req.url.endsWith('/merchant-connection'));
+    expect(request.request.body).toEqual({password:'Owner password',consent:true});expect(panel.merchantPassword).toBe('');
+    request.flush({...merchant,saved:true,invitationStatus:'pending',signupUrl:'https://dashboard.paymongo.com/signup?email=owner%40example.test&invitation_code=lr_example123'});
+    expect(panel.mode()).toBe('merchant');expect(panel.confirming()).toBe(false);expect(panel.onboardingUrl()).toContain('dashboard.paymongo.com/signup');expect(changed).toHaveBeenCalled();
   });
-  it('shows safe server setup/errors and leaves credentials cleared on failure', () => {
-    openMerchant(); fillMerchant(); panel.requestMerchantConnect(); panel.saveMerchant(); http.expectOne(req => req.method === 'POST').flush({ message:'Create your webhook first' },{ status:400,statusText:'Bad Request' });
-    expect(panel.error()).toBe('Create your webhook first'); expect(panel.merchantKey).toBe(''); expect(panel.merchantPassword).toBe(''); expect(panel.confirming()).toBe(false);
+  it('keeps uncertain invitation errors visible without retrying or restoring passwords',()=>{
+    openMerchant();fillMerchant();panel.requestMerchantConnect();panel.saveMerchant();http.expectOne(req=>req.method==='POST').flush({message:'Invitation awaiting reconciliation'},{status:502,statusText:'Bad Gateway'});
+    expect(panel.error()).toContain('reconciliation');expect(panel.merchantPassword).toBe('');expect(panel.confirming()).toBe(false);
   });
-  it('disconnect requires password and confirmation; pending-checkout conflicts stay visible', () => {
-    openMerchant({ ...merchant,connected:true,saved:true }); panel.requestMerchantDisconnect(); expect(panel.confirming()).toBe(false); panel.merchantPassword = 'Owner password'; panel.requestMerchantDisconnect(); panel.saveMerchant();
-    const request = http.expectOne(req => req.method === 'DELETE'); expect(request.request.body).toEqual({ password:'Owner password' });
-    request.flush({ message:'Reconcile pending checkouts first' },{ status:409,statusText:'Conflict' }); expect(panel.error()).toContain('pending'); expect(panel.mode()).toBe('merchant');
+  it('requires password and confirmation to disable online payments and preserves pending conflicts',()=>{
+    openMerchant({...merchant,connected:true,saved:true});panel.requestMerchantDisconnect();expect(panel.confirming()).toBe(false);panel.merchantPassword='Owner password';panel.requestMerchantDisconnect();panel.saveMerchant();
+    const request=http.expectOne(req=>req.method==='DELETE');expect(request.request.body).toEqual({password:'Owner password'});request.flush({message:'Reconcile pending checkouts first'},{status:409,statusText:'Conflict'});expect(panel.error()).toContain('pending');expect(panel.mode()).toBe('merchant');
   });
-  it('clears merchant secrets on closing or logging out and ignores late connection responses', () => {
-    openMerchant(); fillMerchant(); panel.close(); expect(panel.discarding()).toBe(true); panel.discardEdits(); expect(panel.merchantKey).toBe(''); expect(panel.merchantPassword).toBe('');
-    openMerchant(); fillMerchant(); panel.requestMerchantConnect(); panel.saveMerchant(); const request = http.expectOne(req => req.method === 'POST'); const changed = vi.spyOn(panel.changed,'emit');
-    panel.token = ''; panel.ngOnChanges({ token:new SimpleChange('owner-token','',false) }); request.flush({ ...merchant,connected:true }); expect(changed).not.toHaveBeenCalled(); expect(panel.merchant()).toBeNull();
+  it('checks activation and capabilities without claiming that invitation acceptance enables GCash',()=>{
+    openMerchant({...merchant,saved:true,invitationStatus:'accepted'});panel.refreshMerchant();http.expectOne(req=>req.url.endsWith('/merchant-connection/refresh')).flush({...merchant,saved:true,connected:false,activationStatus:'activated',gcashEnabled:false});expect(panel.merchant()?.connected).toBe(false);
+  });
+  it('re-enables the existing linked owner rather than creating another invitation',()=>{
+    openMerchant({...merchant,saved:true,active:false});fillMerchant();panel.requestMerchantConnect();panel.saveMerchant();http.expectOne(req=>req.url.endsWith('/merchant-connection/enable')).flush({...merchant,saved:true,connected:true});expect(panel.merchant()?.connected).toBe(true);
+  });
+  it('only opens official PayMongo onboarding links',()=>{
+    openMerchant();for(const signupUrl of ['javascript:alert(1)','https://evil.example/signup','https://dashboard.paymongo.com.evil.example/signup','http://dashboard.paymongo.com/signup','https://user:pass@dashboard.paymongo.com/signup']){panel.merchant.set({...merchant,signupUrl});expect(panel.onboardingUrl()).toBeNull();}
+  });
+  it('admin invites the selected owner through a scoped endpoint and never sends a merchant key',()=>{
+    panel.user={...panel.user,id:1,role:'admin'};panel.openMerchant();http.expectOne(req=>req.url.endsWith('/merchant-connection/owners')).flush({configured:true,live:true,owners:[{id:7,name:'Owner',email:'owner@example.test',connection:merchant}]});
+    fillMerchant();panel.requestMerchantConnect();panel.saveMerchant();const request=http.expectOne(req=>req.url.endsWith('/owners/7/invite'));expect(request.request.body).toEqual({password:'Owner password',consent:true});request.flush({...merchant,saved:true});
+  });
+  it('admin confirms recovery of the existing invitation instead of replacing it',()=>{
+    panel.user={...panel.user,id:1,role:'admin'};panel.openMerchant();http.expectOne(req=>req.url.endsWith('/owners')).flush({configured:true,live:true,owners:[{id:7,name:'Owner',email:'owner@example.test',connection:{...merchant,saved:true,invitationStatus:'unknown'}}]});
+    panel.merchantPassword='Admin password';panel.recoveryInvitationId='lr_recover123';panel.refreshMerchant();expect(panel.confirming()).toBe(true);panel.saveMerchant();const request=http.expectOne(req=>req.url.endsWith('/owners/7/refresh'));expect(request.request.body.invitationId).toBe('lr_recover123');request.flush({...merchant,saved:true});
+  });
+  it('protects unsaved approval and ignores late results after logout',()=>{
+    openMerchant();fillMerchant();panel.close();expect(panel.discarding()).toBe(true);panel.discardEdits();expect(panel.merchantPassword).toBe('');
+    openMerchant();fillMerchant();panel.requestMerchantConnect();panel.saveMerchant();const request=http.expectOne(req=>req.method==='POST');const changed=vi.spyOn(panel.changed,'emit');panel.token='';panel.ngOnChanges({token:new SimpleChange('token','',false)});request.flush({...merchant,connected:true});expect(changed).not.toHaveBeenCalled();expect(panel.merchant()).toBeNull();
   });
   it('does not save an unchanged receiving account and treats equivalent mobile formats as unchanged',()=>{
     panel.user={...panel.user,role:'owner'};panel.openSettings();http.expectOne(req=>req.url.endsWith('/settings')).flush([{id:1,name:'Cozy',gcash_account_name:'Owner Account',gcash_number:'09171234567'}]);

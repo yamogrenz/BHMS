@@ -202,7 +202,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
     res.json({ deletedId: id, message: 'Lease deleted. Booking and payment history were kept.' });
   } catch (error) {
     if (client) await client.query('ROLLBACK');
-    res.status(error.code === '23503' ? 409 : 500).json({ message: error.code === '23503'
+    res.status(['23503','23001'].includes(error.code) ? 409 : 500).json({ message: ['23503','23001'].includes(error.code)
       ? 'This lease is linked to other records and cannot be deleted. Its history has been preserved.'
       : 'Could not delete the lease. No changes were saved.' });
   } finally { client?.release(); }

@@ -15,7 +15,8 @@ describe('Owner overview source loading', () => {
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); });
   it('tracks actual request completion, empty successes, and errors independently', () => {
-    dashboard.load(); const requests = http.match(() => true); expect(requests).toHaveLength(6);
+    dashboard.load(); const requests = http.match(() => true); expect(requests).toHaveLength(7);
+    expect(requests.some(request => request.request.url.endsWith('/maintenance'))).toBe(true);
     expect(Object.values(dashboard.ownerOverviewSources()).every(state => state === 'loading')).toBe(true);
     for (const request of requests) { if (request.request.url.endsWith('/payments')) request.flush({message: 'Unavailable'}, {status: 503, statusText: 'Unavailable'}); else request.flush([]); }
     expect(dashboard.ownerOverviewSources()['payments']).toBe('error'); expect(dashboard.ownerOverviewSources()['leases']).toBe('ready'); expect(dashboard.notice()).toBe('');
@@ -32,11 +33,11 @@ describe('Owner overview source loading', () => {
     try {
       dashboard.ngOnInit();
       vi.advanceTimersByTime(4999); expect(http.match(() => true)).toHaveLength(0);
-      vi.advanceTimersByTime(1); const first = http.match(() => true); expect(first).toHaveLength(6);
+      vi.advanceTimersByTime(1); const first = http.match(() => true); expect(first).toHaveLength(7);
       vi.advanceTimersByTime(5000); expect(http.match(() => true)).toHaveLength(0);
       first.forEach(request => request.flush([]));
       visibility.mockReturnValue('hidden'); vi.advanceTimersByTime(5000); expect(http.match(() => true)).toHaveLength(0);
-      visibility.mockReturnValue('visible'); vi.advanceTimersByTime(5000); const second = http.match(() => true); expect(second).toHaveLength(6); second.forEach(request => request.flush([]));
+      visibility.mockReturnValue('visible'); vi.advanceTimersByTime(5000); const second = http.match(() => true); expect(second).toHaveLength(7); second.forEach(request => request.flush([]));
       dashboard.ngOnDestroy(); vi.advanceTimersByTime(10000); expect(http.match(() => true)).toHaveLength(0);
     } finally { visibility.mockRestore(); vi.useRealTimers(); }
   });

@@ -11,6 +11,16 @@ const room = { id: 10, boarding_house_id: 1, room_number: '101', room_type: 'sha
 const fullRoom = { ...room, id: 11, room_number: '102', available_slots: 0, leased_occupants: 5 };
 
 describe('Room capacity across public and tenant views', () => {
+  const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
+  const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
+  beforeEach(() => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {configurable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','');}});
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});
+  });
+  afterEach(() => {
+    if (originalShowModal) Object.defineProperty(HTMLDialogElement.prototype,'showModal',originalShowModal); else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');
+    if (originalClose) Object.defineProperty(HTMLDialogElement.prototype,'close',originalClose); else Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
+  });
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.removeItem('bhms_rooms_cache');
@@ -22,15 +32,16 @@ describe('Room capacity across public and tenant views', () => {
   });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); });
 
-  it('shows remaining slots on home cards and room details, including zero', () => {
+  it('hides fully occupied home rooms and keeps available card and detail ratios', () => {
     const fixture = TestBed.createComponent(HomeComponent), http = TestBed.inject(HttpTestingController);
     http.expectOne('http://localhost:5000/api/boarding-houses').flush([]);
-    http.expectOne('http://localhost:5000/api/rooms').flush([room, fullRoom]);
+    http.expectOne('http://localhost:5000/api/rooms').flush([fullRoom, { ...fullRoom, id:12, available_slots:undefined }, room]);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const cards = root.querySelectorAll('.home-room-card');
     expect(cards[0].querySelector('.room-capacity-value')?.textContent).toContain('4 / 5');
-    expect(cards[1].querySelector('.room-capacity-value')?.textContent).toContain('0 / 5');
+    expect(cards).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem('bhms_rooms_cache')!).map((item:{id:number})=>item.id)).toEqual([room.id]);
     (cards[0] as HTMLElement).click(); fixture.detectChanges();
     expect(root.querySelector('.public-room-modal .room-capacity-value')?.textContent).toContain('4 / 5');
     expect(root.querySelector('.public-room-modal .room-capacity-caption')?.textContent).toBe('4 of 5 slots available');

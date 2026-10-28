@@ -163,30 +163,5 @@ router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req,
     res.status(500).json({ message: e.message });
   }
 });
-router.delete('/:id', authenticateToken, authorize('rooms:delete_own'), async (req, res) => {
-  const id = idParam(req.params.id);
-  if (!id) return res.status(400).json({ message: 'Invalid room id.' });
-  const room = await getRoomWithOwner(id);
-  if (!room) return res.status(404).json({ message: 'Room not found.' });
-  if (!isAdmin(req.user) && Number(room.owner_id) !== Number(req.user.sub))
-    return res.status(403).json({ message: 'Not your room.' });
-  const client = await db.connect();
-  try {
-    await client.query('BEGIN');
-    // Booking history references the room. Remove dependent records before the room
-    // so an owner can delete a listing that has been used for bookings.
-    await client.query('DELETE FROM payments WHERE booking_id IN (SELECT id FROM bookings WHERE room_id=$1)', [id]);
-    await client.query('DELETE FROM leases WHERE room_id=$1 OR booking_id IN (SELECT id FROM bookings WHERE room_id=$1)', [id]);
-    await client.query('DELETE FROM bookings WHERE room_id=$1', [id]);
-    await client.query('DELETE FROM rooms WHERE id=$1', [id]);
-    await client.query('COMMIT');
-    res.status(204).end();
-  } catch (e) {
-    await client.query('ROLLBACK');
-    if (e.code === '23503' && e.constraint?.includes('payment_gateway_attempts')) return res.status(409).json({ message: 'This room has gateway payment records that must be preserved. Hide the listing instead of deleting it.' });
-    res.status(500).json({ message: e.message });
-  } finally {
-    client.release();
-  }
-});
+router.use(require('./room-deletion.routes')(db));
 module.exports = router;

@@ -1,6 +1,10 @@
+import { automaticRefresh } from '../../services/automatic-refresh';
+import { timeout } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Component, ElementRef, HostListener, Injector, Input, OnChanges, OnDestroy, SimpleChanges, afterNextRender, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, Injector, Input, OnChanges, OnDestroy, SimpleChanges, afterNextRender, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MessagingService } from '../../services/messaging.service';
@@ -14,7 +18,7 @@ import { transientMessage } from '../../services/transient-message';
 @Component({
   selector: 'app-tenant-browse',
   standalone: true,
-  imports: [CommonModule, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, BrowseRoomDetailsComponent],
+  imports: [BrandLogoComponent, CommonModule, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, BrowseRoomDetailsComponent],
   templateUrl: './tenant-browse.component.html',
   styleUrls: ['./tenant-browse.component.css','./full-room.css','./browse-feedback.css','./request-cards.css','./browse-text.css'],
   providers:[RoomWaitlistService],
@@ -52,24 +56,24 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
   bookingNotes = '';
   houseRulesAccepted = false;
   showRulesModal = false;
-  private refreshTimer?: ReturnType<typeof setInterval>;
+  private stopAutoRefresh?: () => void;
+  private readonly destroyRef = inject(DestroyRef);
   private hasRoomSnapshot = false;
   private roomSnapshot = new Set<number>();
   constructor() {
     this.load();
-    this.refreshTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') this.load();
-    }, 5_000);
+    this.stopAutoRefresh = automaticRefresh(() => this.load());
   }
   ngOnChanges(changes:SimpleChanges):void{if(changes['token'])this.waitlist.connect(this.token);}
   ngOnDestroy(): void {
-    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.stopAutoRefresh?.();
   }
   load() {
     if (this.loading()) return;
     this.loading.set(true);
     this.http
       .get<Room[]>(this.api + '/rooms')
+      .pipe(timeout(15_000), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => {
           this.loading.set(false);

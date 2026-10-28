@@ -1,16 +1,16 @@
 import { Injectable, signal } from '@angular/core';
 import type { DashboardAlert } from '../components/dashboard-toolbar/dashboard-toolbar.component';
 
-export type ActivityKind = 'booking' | 'visit' | 'payment' | 'lease' | 'user' | 'property';
+export type ActivityKind = 'booking' | 'visit' | 'payment' | 'lease' | 'user' | 'property' | 'maintenance';
 interface ActivityRecord {
   id: number | string; status?: string; payment_status?: string; tenant_name?: string;
   room_number?: string; boarding_house_name?: string; booking_reference?: string;
   payment_provider?: string; gateway_livemode?: boolean | null; submitted_by_role?: string | null; amount?: number | string;
-  full_name?: string; name?: string; role?: string;
+  full_name?: string; name?: string; role?: string; title?: string; property_name?: string;
 }
 type Known = Record<ActivityKind, Record<string, string> | null>;
-const kinds: ActivityKind[] = ['booking', 'visit', 'payment', 'lease', 'user', 'property'];
-const empty = (): Known => ({booking: null, visit: null, payment: null, lease: null, user: null, property: null});
+const kinds: ActivityKind[] = ['booking', 'visit', 'payment', 'lease', 'user', 'property', 'maintenance'];
+const empty = (): Known => ({booking: null, visit: null, payment: null, lease: null, user: null, property: null, maintenance: null});
 
 // Account-scoped browser history, not booking status, sidebar acknowledgement,
 // or chat read receipts. No application records are changed by reading an alert.
@@ -68,9 +68,11 @@ export class RecordActivityService {
       }
       if ((!incoming && !verified) || !this.incoming(kind) ||
         kind === 'payment' && (record.submitted_by_role !== 'tenant' || record.gateway_livemode === false)) continue;
-      const who = record.tenant_name || 'a tenant', room = record.room_number || '—', property = record.boarding_house_name || 'Property';
+      const who = record.tenant_name || 'a tenant', room = record.room_number || '—', property = record.boarding_house_name || record.property_name || 'Property';
       let message: string;
-      if (kind === 'payment') {
+      if (kind === 'maintenance') {
+        message = `New maintenance request from ${who} — ${record.title || 'Room issue'} · Room ${room} · ${property}`;
+      } else if (kind === 'payment') {
         const amount = new Intl.NumberFormat('en-PH', {style: 'currency', currency: 'PHP'}).format(Number(record.amount) || 0);
         const action = record.payment_provider ? status === 'paid' ? 'GCash payment verified from' : 'GCash checkout started by' : 'New payment from';
         message = `${action} ${who} — ${amount} · Room ${room} · ${property}`;
@@ -82,7 +84,7 @@ export class RecordActivityService {
 
   add(message: string, target?: DashboardAlert['target'], tab?: string): void {
     if (!this.incoming(target?.type)) return;
-    const destination = target ? ({booking: 'bookings', visit: 'visits', payment: 'payments', lease: 'leases', rent_due: 'payments', user: 'users', property: 'properties'}[target.type]) : tab;
+    const destination = target ? ({booking: 'bookings', visit: 'visits', payment: 'payments', lease: 'leases', rent_due: 'payments', user: 'users', property: 'properties', maintenance: 'maintenance'}[target.type]) : tab;
     if (target && this.alerts().some(alert => alert.message === message && alert.target?.type === target.type && alert.target.recordId === target.recordId && (target.type !== 'rent_due' || alert.target.type === 'rent_due' && alert.target.rentMonth === target.rentMonth))) return;
     this.alerts.update(alerts => [{id: ++this.nextId, message, target, tab: destination, createdAt: new Date().toISOString(), read: false}, ...alerts].slice(0, 100));
     this.save();
@@ -103,7 +105,7 @@ export class RecordActivityService {
   }
   private incoming(kind?: string): boolean {
     if (this.key.startsWith('bhms:admin:')) return kind === 'user' || kind === 'property';
-    if (this.key.startsWith('bhms:owner:')) return !!kind && ['booking', 'visit', 'payment'].includes(kind);
+    if (this.key.startsWith('bhms:owner:')) return !!kind && ['booking', 'visit', 'payment', 'maintenance'].includes(kind);
     return !this.key.startsWith('bhms:tenant:') || !!kind && ['booking', 'visit', 'payment', 'lease', 'rent_due'].includes(kind);
   }
   private validAlert(alert: DashboardAlert): boolean {

@@ -1,21 +1,25 @@
+import { automaticRefresh } from '../../services/automatic-refresh';
+import { finalize, timeout } from 'rxjs';
+import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 import { CommonModule, CurrencyPipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewChild, afterNextRender, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { ResponsiveFiltersComponent } from '../dashboard/shared/responsive-filters/responsive-filters.component';
 import { RoomCapacityComponent } from '../dashboard/rooms/room-capacity/room-capacity.component';
+import { RoomPhotosComponent } from '../dashboard/shared/room-photos/room-photos.component';
+import { roomCapacityState } from '../../services/room-capacity';
 
 interface Property {
   id: number;
   name: string;
-  description?: string;
   address_line: string;
   barangay: string;
   municipality: string;
   province: string;
-  lowest_monthly_rate?: number;
 }
 interface Room {
   id: number;
@@ -36,164 +40,131 @@ interface Room {
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [CommonModule, CurrencyPipe, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent],
+  imports: [BrandLogoComponent, CommonModule, CurrencyPipe, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, RoomPhotosComponent],
   templateUrl: './home.component.html',
-  styleUrl: './home.component.css',
-  styles: [
-    `
-      .nav-anchor {
-        border: 0;
-        background: transparent;
-        color: #68757b;
-        font: inherit;
-        font-size: 0.82rem;
-        cursor: pointer;
-        padding: 0.65rem 0.2rem;
-        position: relative;
-        transition: color 0.2s ease;
-      }
-      .nav-anchor::after {
-        content: '';
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0.28rem;
-        height: 2px;
-        border-radius: 2px;
-        background: #168078;
-        transform: scaleX(0);
-        transform-origin: center;
-        transition: transform 0.2s ease;
-      }
-      .nav-anchor:hover,
-      .nav-anchor:focus-visible {
-        color: #176b65;
-      }
-      .nav-anchor:hover::after,
-      .nav-anchor:focus-visible::after {
-        transform: scaleX(1);
-      }
-      .section {
-        scroll-margin-top: 90px;
-      }
-      .section-focus {
-        animation: section-slide 0.65s ease both;
-      }
-      .home-page #properties { display: none; }
-      @keyframes section-slide {
-        from {
-          opacity: 0.35;
-          transform: translateX(22px);
-        }
-        to {
-          opacity: 1;
-          transform: translateX(0);
-        }
-      }
-      .room-filters { display:flex; gap:.6rem; margin:0 0 1rem; }
-      .room-filters select { width:auto; min-width:150px; padding:.55rem .7rem; border:1px solid #dce8e4; border-radius:8px; background:#fff; color:#176b65; }
-      @media(max-width:600px){ .room-filters{flex-direction:column}.room-filters select{width:100%} }
-    `,
-  ],
+  styleUrls: ['./home-room-cards.css', './home.component.css', './home-dialogs.css'],
 })
 export class HomeComponent {
   private readonly http = inject(HttpClient);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly router = inject(Router);
   private readonly session = inject(AuthSessionService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private refreshing = false;
   private readonly api = 'http://localhost:5000/api';
+  @ViewChild('signupDialog') private signupDialog?: ElementRef<HTMLDialogElement>;
+  @ViewChild('roomDialog') private roomDialog?: ElementRef<HTMLDialogElement>;
+  private roomTrigger?: HTMLElement;
+  private signupTrigger?: HTMLElement;
+  readonly previewLimit = 8;
+  readonly bookingPrompt = signal(false);
+  readonly promptReason = signal<'booking' | 'explore'>('booking');
   properties: Property[] = [];
   rooms: Room[] = [];
   loading = true;
   errorMessage = '';
-  selectedProperty: Property | null = null;
   selectedRoom: Room | null = null;
   roomPhotoIndex = 0;
-  readonly bookingPrompt = signal(false);
   area = 'all';
   category = 'all';
-  filteredRooms(): Room[] {
-    return this.rooms.filter((room) => room.status === 'available' && (this.category === 'all' || room.room_type === this.category) && (this.area === 'all' || this.properties.find((p) => p.id === room.boarding_house_id)?.barangay === this.area));
-  }
-  propertyLocation(room: Room): string {
-    const property = this.properties.find((item) => item.id === room.boarding_house_id);
-    if (!property) return 'Kalibo, Aklan';
-    return [property.barangay, property.municipality, property.province].filter(Boolean).join(', ');
-  }
-  roomImageSrc(room: Room): string | null {
-    const image = room.image_urls?.[0];
-    return image ? (image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`) : null;
-  }
-  openRoomDetails(room: Room): void { this.selectedRoom = room; this.roomPhotoIndex = 0; }
-  closeRoomDetails(): void { this.selectedRoom = null; this.roomPhotoIndex = 0; }
-  roomPhotos(room: Room): string[] { return (room.image_urls ?? []).map((image) => image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`); }
-  previousRoomPhoto(): void { const room = this.selectedRoom; const photos = room ? this.roomPhotos(room) : []; if (photos.length) this.roomPhotoIndex = (this.roomPhotoIndex - 1 + photos.length) % photos.length; }
-  nextRoomPhoto(): void { const room = this.selectedRoom; const photos = room ? this.roomPhotos(room) : []; if (photos.length) this.roomPhotoIndex = (this.roomPhotoIndex + 1) % photos.length; }
 
   constructor() {
-    try {
-      this.properties = JSON.parse(localStorage.getItem('bhms_properties_cache') ?? '[]');
-      this.rooms = JSON.parse(localStorage.getItem('bhms_rooms_cache') ?? '[]');
-    } catch {
-      /* ignore invalid cache */
-    }
-    this.loading = false;
-    this.http.get<Property[]>(`${this.api}/boarding-houses`).subscribe({
-      next: (data) => {
+    this.properties = this.readCache<Property>('bhms_properties_cache');
+    this.rooms = this.readCache<Room>('bhms_rooms_cache');
+    this.load();
+    this.destroyRef.onDestroy(automaticRefresh(() => this.load()));
+  }
+  load(): void {
+    if (this.refreshing) return;
+    this.refreshing = true;
+    let pending = 2;
+    const complete = () => { if (--pending === 0) this.refreshing = false; };
+    this.http.get<Property[]>(`${this.api}/boarding-houses`).pipe(timeout(15_000), finalize(complete), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: data => {
         this.properties = data;
-        localStorage.setItem('bhms_properties_cache', JSON.stringify(data));
+        this.changeDetector.markForCheck();
+        this.cache('bhms_properties_cache', data.slice(0, 100).map(({ id, name, address_line, barangay, municipality, province }) => ({ id, name, address_line, barangay, municipality, province })));
       },
-      error: () => {
-        if (!this.properties.length) this.errorMessage = 'Could not load available properties.';
-      },
+      error: () => { /* Rooms can still be browsed with their property name and fallback location. */ },
     });
-    this.http.get<Room[]>(`${this.api}/rooms`).subscribe({
-      next: (data) => {
+    this.http.get<Room[]>(`${this.api}/rooms`).pipe(timeout(15_000), finalize(complete), takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: data => {
         this.rooms = data;
+        this.changeDetector.markForCheck();
+        this.loading = false;
+        this.errorMessage = '';
         if (this.selectedRoom) {
           this.selectedRoom = data.find(room => room.id === this.selectedRoom!.id) ?? null;
-          this.roomPhotoIndex = Math.min(this.roomPhotoIndex, Math.max(this.selectedRoom ? this.roomPhotos(this.selectedRoom).length - 1 : 0, 0));
+          this.roomPhotoIndex = Math.min(this.roomPhotoIndex, Math.max((this.selectedRoom ? this.roomPhotos(this.selectedRoom).length : 0) - 1, 0));
         }
-        localStorage.setItem('bhms_rooms_cache', JSON.stringify(data));
+        // Cache only a small preview. Uploaded photo data can exceed browser storage limits.
+        this.cache('bhms_rooms_cache', data.filter(room => room.status === 'available' && !this.isFull(room)).slice(0, this.previewLimit).map(room => ({ ...room, image_urls: [] })));
       },
       error: () => {
-        if (!this.rooms.length) this.errorMessage = 'Could not load available rooms.';
+        this.loading = false;
+        this.changeDetector.markForCheck();
+        this.errorMessage = this.rooms.length ? 'Showing saved rooms. Current availability could not be loaded.' : 'Rooms are temporarily unavailable. Please try again later.';
       },
     });
   }
-  roomsFor(propertyId: number): Room[] {
-    return this.rooms.filter(
-      (room) => room.boarding_house_id === propertyId && room.status === 'available',
-    );
+  private readCache<T>(key: string): T[] {
+    try { const value = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(value) ? value : []; }
+    catch { return []; }
   }
-  showProperty(property: Property): void {
-    this.selectedProperty = this.selectedProperty?.id === property.id ? null : property;
+  private cache(key: string, value: unknown): void {
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch { /* Browsing must work when storage is full or unavailable. */ }
   }
-  scrollTo(sectionId: string): void {
-    const section = document.getElementById(sectionId);
-    if (!section) return;
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    section.classList.remove('section-focus');
-    requestAnimationFrame(() => section.classList.add('section-focus'));
-    window.setTimeout(() => section.classList.remove('section-focus'), 700);
+  filteredRooms(): Room[] {
+    return this.rooms.filter(room => room.status === 'available' && !this.isFull(room) && (this.category === 'all' || room.room_type === this.category) && (this.area === 'all' || this.properties.find(property => Number(property.id) === Number(room.boarding_house_id))?.barangay?.trim().toLowerCase() === this.area.toLowerCase()));
   }
-
-  openLogin(): void {
-    this.router.navigateByUrl('/auth/login');
+  previewRooms(): Room[] { return this.filteredRooms().slice(0, this.previewLimit); }
+  areas(): string[] { return [...new Set([...this.properties.map(property => property.barangay?.trim()).filter((area): area is string => !!area), ...(this.area === 'all' ? [] : [this.area])])].sort((a, b) => a.localeCompare(b)); }
+  resetFilters(): void { this.category = 'all'; this.area = 'all'; }
+  roomTitle(room: Room): string { return /^room\b/i.test(room.room_number) ? room.room_number : `Room ${room.room_number}`; }
+  isFull(room: Room): boolean { return roomCapacityState(room).available === 0; }
+  propertyLocation(room: Room): string {
+    const property = this.properties.find(item => Number(item.id) === Number(room.boarding_house_id));
+    return property ? [property.barangay, property.municipality, property.province].filter(Boolean).join(', ') || 'Kalibo, Aklan' : 'Kalibo, Aklan';
   }
-
-  openSignup(): void {
-    this.router.navigateByUrl('/auth/signup');
+  roomImageSrc(room: Room): string | null { return this.roomPhotos(room)[0] ?? null; }
+  roomPhotos(room: Room): string[] { return (room.image_urls ?? []).map(image => image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`); }
+  openRoomDetails(room: Room): void {
+    this.roomTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.selectedRoom = room;
+    this.roomPhotoIndex = 0;
+    afterNextRender(() => this.roomDialog?.nativeElement.showModal(), { injector: this.injector });
   }
-
-  requestBooking(): void {
-    if (this.session.isAuthenticated() && this.session.user()?.role === 'tenant') {
-      this.router.navigateByUrl('/browse');
+  closeRoomDetails(): void {
+    this.roomDialog?.nativeElement.close();
+    this.selectedRoom = null;
+    this.roomPhotoIndex = 0;
+    this.roomTrigger?.focus();
+  }
+  roomKey(event: KeyboardEvent, room: Room): void {
+    if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); this.openRoomDetails(room); }
+  }
+  previousRoomPhoto(): void { const length = this.selectedRoom ? this.roomPhotos(this.selectedRoom).length : 0; if (length) this.roomPhotoIndex = (this.roomPhotoIndex - 1 + length) % length; }
+  nextRoomPhoto(): void { const length = this.selectedRoom ? this.roomPhotos(this.selectedRoom).length : 0; if (length) this.roomPhotoIndex = (this.roomPhotoIndex + 1) % length; }
+  scrollTo(sectionId: string): void { document.getElementById(sectionId)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' }); }
+  openLogin(): void { this.router.navigateByUrl('/auth/login'); }
+  openSignup(): void { this.router.navigateByUrl('/auth/signup'); }
+  requestBooking(): void { this.requestAccess('booking'); }
+  exploreMore(): void { this.requestAccess('explore'); }
+  private requestAccess(reason: 'booking' | 'explore'): void {
+    if (this.session.isAuthenticated()) {
+      this.router.navigateByUrl(this.session.user()?.role === 'tenant' ? '/browse' : '/dashboard');
       return;
     }
+    this.signupTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.promptReason.set(reason);
     this.bookingPrompt.set(true);
+    afterNextRender(() => { if (!this.signupDialog?.nativeElement.open) this.signupDialog?.nativeElement.showModal(); }, { injector: this.injector });
   }
-
   closeBookingPrompt(): void {
+    this.signupDialog?.nativeElement.close();
     this.bookingPrompt.set(false);
+    this.signupTrigger?.focus();
   }
 }

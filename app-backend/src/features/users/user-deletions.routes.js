@@ -11,6 +11,9 @@ const dependencyQuery = `SELECT u.id,array_remove(ARRAY[
   CASE WHEN EXISTS(SELECT 1 FROM chat_conversations x WHERE x.tenant_id=u.id OR x.owner_id=u.id)
     OR EXISTS(SELECT 1 FROM chat_messages x WHERE x.sender_id=u.id) THEN 'messages' END,
   CASE WHEN EXISTS(SELECT 1 FROM owner_payment_accounts x WHERE x.owner_id=u.id) THEN 'merchant account' END,
+  CASE WHEN EXISTS(SELECT 1 FROM owner_linked_payment_accounts x WHERE x.owner_id=u.id) THEN 'linked payment account' END,
+  CASE WHEN EXISTS(SELECT 1 FROM maintenance_requests x WHERE x.tenant_id=u.id OR x.owner_id=u.id)
+    OR EXISTS(SELECT 1 FROM maintenance_request_events x WHERE x.actor_id=u.id) THEN 'maintenance requests' END,
   CASE WHEN EXISTS(SELECT 1 FROM payment_gateway_attempts x WHERE x.owner_id=u.id) THEN 'payment history' END,
   CASE WHEN EXISTS(SELECT 1 FROM images x WHERE x.owner_id=u.id AND (x.property_id IS NOT NULL OR x.room_id IS NOT NULL)) THEN 'property/room images' END
   ],NULL) AS linked_records FROM users u WHERE u.id=ANY($1::bigint[])`;
@@ -25,6 +28,8 @@ const deletionCheckQuery = `SELECT u.id,u.full_name,u.email,u.role,u.is_active,
     'conversations',(SELECT COUNT(*) FROM chat_conversations c WHERE c.tenant_id=u.id OR c.owner_id=u.id),
     'messages',(SELECT COUNT(*) FROM chat_messages m WHERE m.sender_id=u.id),
     'merchant account',(SELECT COUNT(*) FROM owner_payment_accounts a WHERE a.owner_id=u.id),
+    'linked payment accounts',(SELECT COUNT(*) FROM owner_linked_payment_accounts a WHERE a.owner_id=u.id),
+    'maintenance requests',(SELECT COUNT(*) FROM maintenance_requests m WHERE m.tenant_id=u.id OR m.owner_id=u.id),
     'payment attempts',(SELECT COUNT(*) FROM payment_gateway_attempts a WHERE a.owner_id=u.id),
     'property/room images',(SELECT COUNT(*) FROM images i WHERE i.owner_id=u.id AND (i.property_id IS NOT NULL OR i.room_id IS NOT NULL))
   ) AS linked_record_counts FROM users u WHERE u.id=ANY($1::bigint[]) ORDER BY u.id`;
@@ -124,10 +129,11 @@ async function removeUsers(req, res, ids) {
     return res.json({ deletedIds: deleted.map((user) => user.id) });
   } catch (error) {
     if (client) await client.query('ROLLBACK').catch(() => {});
-    res.status(error.code === '23503' ? 409 : 503).json({
-      ...(error.code === '23503' ? { code: 'USER_HAS_LINKED_RECORDS' } : {}),
+    const linkedRecordConflict = ['23503','23001'].includes(error.code);
+    res.status(linkedRecordConflict ? 409 : 503).json({
+      ...(linkedRecordConflict ? { code: 'USER_HAS_LINKED_RECORDS' } : {}),
       message:
-        error.code === '23503'
+        linkedRecordConflict
           ? 'An account is linked to other records and cannot be deleted. No accounts were deleted.'
           : 'Deletion could not be confirmed. Refresh the accounts list before trying again.',
     });

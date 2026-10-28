@@ -1,0 +1,7 @@
+.sign-up-shell .login-card { max-width:580px; padding:24px 32px; }
+.sign-up-shell .auth-card-navigation { margin-bottom:18px; }
+@media(max-width:850px) { .sign-up-shell .login-card { max-width:500px; padding:20px 24px; } }
+@media(max-height:700px) { .sign-up-shell .login-card { padding-top:12px; padding-bottom:12px; } .sign-up-shell .auth-card-navigation { margin-bottom:10px; } }
+@media(max-width:359px) { .sign-up-shell .login-card { padding-left:18px; padding-right:18px; } }
+@media(min-width:480px) and (max-height:500px) { .sign-up-shell .login-card { max-width:840px; padding:12px 24px; } .sign-up-shell .auth-card-navigation { margin-bottom:12px; } }
+@media(min-width:480px) and (max-height:360px) { .sign-up-shell .login-card { padding-top:8px; padding-bottom:8px; } .sign-up-shell .auth-card-navigation { margin-bottom:8px; } }

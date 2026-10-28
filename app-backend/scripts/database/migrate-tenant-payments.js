@@ -11,6 +11,7 @@ async function migrate() {
     await client.query(fs.readFileSync(path.join(migrationsDirectory, 'tenant-gcash-payments.sql'), 'utf8'));
     await client.query(fs.readFileSync(path.join(migrationsDirectory, 'owner-gcash-gateway.sql'), 'utf8'));
     await client.query(fs.readFileSync(path.join(migrationsDirectory, 'owner-payment-accounts.sql'), 'utf8'));
+    await client.query(fs.readFileSync(path.join(migrationsDirectory, 'platform-linked-payments.sql'), 'utf8'));
     await client.query(fs.readFileSync(path.join(migrationsDirectory, 'monthly-rent-approval.sql'), 'utf8'));
     await client.query('COMMIT');
     console.log('Tenant GCash payment and per-owner gateway schemas are ready.');

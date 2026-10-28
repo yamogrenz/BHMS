@@ -1,9 +1,94 @@
 <main class="home-page">
-  <nav class="home-nav"><div class="home-logo"><span>B</span> BHMS</div><div class="home-links"><button class="nav-anchor" type="button" (click)="scrollTo('rooms')">Available rooms</button><button class="nav-login" type="button" (click)="openLogin()">Sign in</button><button class="nav-signup" type="button" (click)="openSignup()">Create account</button></div></nav>
-  <section class="hero"><div class="hero-copy"><p class="eyebrow">KALIBO, AKLAN · BOARDING HOUSE DIRECTORY</p><h1>Find a place<br /><em>to feel at home.</em></h1><p>Browse verified boarding houses and available rooms in Kalibo. No account is needed to explore.</p><div class="hero-actions"><button class="hero-primary" type="button" (click)="requestBooking()">I want to book a room</button><button class="hero-secondary" type="button" (click)="scrollTo('rooms')">Explore rooms</button></div></div><div class="hero-art"><div class="sun"></div><div class="house-card"><div class="house-top">AVAILABLE NOW</div><strong>Comfortable spaces,<br />close to everything.</strong><div class="house-lines"><i></i><i></i><i></i></div></div></div></section>
-  <section class="section rooms-section" id="rooms"><div class="section-heading"><div><p class="eyebrow">READY FOR MOVE-IN</p><h2>Room inventory</h2><p class="room-heading-copy">Available rooms in verified Kalibo properties.</p></div><span>Guests can browse · Tenants can request visits and book</span></div><app-responsive-filters title="Room filters" [summary]="'Type: ' + (category === 'all' ? 'All' : category) + ' / Area: ' + (area === 'all' ? 'All' : area)" (resetRequested)="category = 'all'; area = 'all'"><div class="room-filters"><label>Room type<select [(ngModel)]="category"><option value="all">All room types</option><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="shared">Shared</option><option value="transient">Transient</option></select></label><label>Area<select [(ngModel)]="area"><option value="all">All Kalibo areas</option><option>Estancia</option><option>Poblacion</option><option>Linabuan Norte</option></select></label></div></app-responsive-filters><div class="home-room-grid">@for (room of filteredRooms(); track room.id) { <article class="home-room-card" (click)="openRoomDetails(room)"><div class="home-room-photo">@if (roomImageSrc(room); as imageSrc) { <img [src]="imageSrc" [alt]="'Photo of room ' + room.room_number" /> } @else { <span>Home</span><small>No room photo</small> }<b>Available</b></div><div class="home-room-body"><small>{{ room.boarding_house_name || 'Verified property' }}</small><h3>{{ room.room_type | titlecase }} · Room {{ room.room_number }}</h3><p class="home-room-location">Location: {{ propertyLocation(room) }}</p><p>{{ room.description || 'Comfortable room available for move-in.' }}</p><div class="home-room-stats"><span>Available slots:<app-room-capacity [room]="room" /></span><span>Monthly rate<strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong></span></div><div class="home-room-actions"><button type="button" (click)="$event.stopPropagation(); requestBooking()">Request visit</button><button class="home-book" type="button" (click)="$event.stopPropagation(); requestBooking()">Book room</button></div></div></article> } @empty { <div class="empty-state">No available rooms yet.</div> }</div></section>
-  <footer><div class="home-logo"><span>B</span> BHMS</div><p>Boarding made simple in Kalibo, Aklan.</p><button type="button" (click)="openSignup()">Get started</button></footer>
+  <nav class="home-nav" aria-label="Main navigation">
+    <div class="home-nav-inner">
+      <a class="home-logo" href="/" aria-label="KALIrent home"><app-brand-logo /></a>
+      <div class="home-links">
+        <button class="nav-anchor" type="button" (click)="scrollTo('rooms')">Available rooms</button>
+        <button class="nav-login" type="button" (click)="openLogin()">Sign in</button>
+        <button class="nav-signup" type="button" (click)="openSignup()">Create account</button>
+      </div>
+    </div>
+  </nav>
+  <section class="hero" aria-labelledby="home-heading">
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow">YOUR NEXT HOME IN KALIBO, AKLAN</p>
+        <h1 id="home-heading">Find a place<br /><em>to feel at home.</em></h1>
+        <p class="hero-description">Compare rooms in verified properties. Find a space that fits your budget and your next chapter.</p>
+        <div class="hero-actions">
+          <button class="hero-primary" type="button" (click)="scrollTo('rooms')">Explore rooms <span aria-hidden="true">↗</span></button>
+          <button class="hero-secondary" type="button" (click)="requestBooking()">Get started</button>
+        </div>
+        <p class="hero-note">Browse a preview. Create a tenant account when you’re ready for more.</p>
+      </div>
+      <aside class="hero-guide" aria-label="How KALIrent works">
+        <span class="guide-label">A SIMPLER WAY TO MOVE</span>
+        <h2>Your next place,<br />in three easy steps.</h2>
+        <ol>
+          <li><span>01</span><div><strong>Find your room</strong><p>Compare locations, rates and available slots.</p></div></li>
+          <li><span>02</span><div><strong>Plan a visit</strong><p>Connect with the owner and see the space.</p></div></li>
+          <li><span>03</span><div><strong>Make your next move</strong><p>Send a booking request from your tenant account.</p></div></li>
+        </ol>
+      </aside>
+    </div>
+  </section>
+  <section class="section rooms-section" id="rooms" aria-labelledby="rooms-heading">
+    <div class="section-heading">
+      <div><p class="eyebrow">FIND YOUR FIT</p><h2 id="rooms-heading">Explore rooms</h2><p class="room-heading-copy">A preview of rooms in verified Kalibo properties.</p></div>
+      <span class="room-preview-count" aria-live="polite">Showing {{ previewRooms().length }} of {{ filteredRooms().length }} rooms</span>
+    </div>
+    <app-responsive-filters title="Room filters" [summary]="(category === 'all' ? 'All room types' : (category | titlecase)) + ' · ' + (area === 'all' ? 'All barangays' : area)" (resetRequested)="resetFilters()">
+      <div class="room-filters">
+        <label>Room type<select [(ngModel)]="category"><option value="all">All room types</option><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="shared">Shared</option><option value="transient">Transient</option></select></label>
+        <label>Barangay location<select [(ngModel)]="area"><option value="all">All Kalibo barangays</option>@for (barangay of areas(); track barangay) {<option [value]="barangay">{{ barangay }}</option>}</select></label>
+      </div>
+    </app-responsive-filters>
+    @if (errorMessage) {<p class="home-load-message" role="status">{{ errorMessage }}</p>}
+    <div class="home-room-grid" [attr.aria-busy]="loading">
+      @for (room of previewRooms(); track room.id) {
+        <article class="home-room-card" tabindex="0" aria-haspopup="dialog" [attr.aria-label]="'View ' + roomTitle(room) + ' at ' + (room.boarding_house_name || 'verified property')" (keydown)="roomKey($event, room)" (click)="openRoomDetails(room)">
+          <div class="home-room-photo" [class.is-full]="isFull(room)">
+            @if (roomImageSrc(room); as imageSrc) {<img [src]="imageSrc" [alt]="roomTitle(room)" loading="lazy" decoding="async" />} @else {<span class="photo-placeholder" aria-hidden="true">⌂</span><small>Room photo coming soon</small>}
+            <b [class.full-badge]="isFull(room)">{{ isFull(room) ? 'Full' : 'Available' }}</b>
+          </div>
+          <div class="home-room-body">
+            <small class="home-room-property">{{ room.boarding_house_name || 'Verified property' }}</small>
+            <h3>{{ roomTitle(room) }} <span>· {{ room.room_type | titlecase }}</span></h3>
+            <p class="home-room-location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>{{ propertyLocation(room) }}</span></p>
+            <p class="home-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>
+            <div class="home-room-stats"><div><span class="stat-label">Available slots</span><app-room-capacity [room]="room" /></div><div class="home-room-rent"><span class="stat-label">Monthly rent</span><strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>/ month</small></div></div>
+            <div class="home-room-actions"><button type="button" [disabled]="isFull(room)" (click)="$event.stopPropagation(); requestBooking()">Request visit</button><button class="home-book" type="button" [disabled]="isFull(room)" (click)="$event.stopPropagation(); requestBooking()">{{ isFull(room) ? 'Fully booked' : 'Book room' }}</button></div>
+          </div>
+        </article>
+      } @empty {
+        <div class="empty-state" role="status"><strong>{{ loading ? 'Finding rooms for you…' : 'No rooms to show' }}</strong><p>{{ loading ? 'Loading the latest listings.' : errorMessage ? 'Please check back shortly.' : 'Try a different room type or barangay.' }}</p>@if (!loading && (category !== 'all' || area !== 'all')) {<button type="button" (click)="resetFilters()">Clear filters</button>}</div>
+      }
+    </div>
+    <div class="home-explore-more">
+      <div><h3>There’s more to explore.</h3><p>Create a tenant account to browse all rooms, plan visits and send booking requests.</p></div>
+      <button class="home-explore-button" type="button" (click)="exploreMore()">Explore more <span aria-hidden="true">→</span></button>
+    </div>
+  </section>
+  <footer><div class="home-footer-inner"><a class="home-logo" href="/" aria-label="KALIrent home"><app-brand-logo /></a><p>Boarding made simple in Kalibo, Aklan.</p><button type="button" (click)="openSignup()">Create your account <span aria-hidden="true">↗</span></button></div></footer>
 </main>
-
-@if (selectedRoom; as room) { <div class="public-room-overlay" (click)="closeRoomDetails()"><section class="public-room-modal" (click)="$event.stopPropagation()"><button class="modal-close" type="button" aria-label="Close room details" (click)="closeRoomDetails()">×</button><p class="eyebrow">ROOM DETAILS</p><h2>{{ room.room_type | titlecase }} · Room {{ room.room_number }}</h2><p class="public-room-location">Location: {{ propertyLocation(room) }}</p><p>{{ room.description || 'Comfortable room available for move-in.' }}</p>@if (roomPhotos(room).length) { <div class="public-gallery"><img [src]="roomPhotos(room)[roomPhotoIndex]" [alt]="'Room photo ' + (roomPhotoIndex + 1)" />@if (roomPhotos(room).length > 1) { <button class="public-gallery-arrow left" type="button" (click)="previousRoomPhoto()">Previous</button><button class="public-gallery-arrow right" type="button" (click)="nextRoomPhoto()">Next</button><span>{{ roomPhotoIndex + 1 }} / {{ roomPhotos(room).length }}</span> }</div> } @else { <div class="public-gallery empty-gallery">No room photos uploaded.</div> }<div class="public-detail-stats"><span>Property<strong>{{ room.boarding_house_name || 'Verified property' }}</strong></span><span>Available slots:<app-room-capacity [room]="room" /></span><span>Monthly rate<strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong></span></div><div class="public-modal-actions"><button type="button" (click)="requestBooking()">Request visit</button><button class="public-book" type="button" (click)="requestBooking()">Book room</button></div></section></div> }
-@if (bookingPrompt()) { <div class="booking-overlay" (click)="closeBookingPrompt()"><section class="booking-modal" (click)="$event.stopPropagation()"><button class="modal-close" type="button" aria-label="Close signup form" (click)="closeBookingPrompt()">×</button><p class="eyebrow">START YOUR SEARCH</p><h2>Create a tenant account</h2><p>Sign up or sign in to request a visit, choose a move-in date, and send a booking request.</p><div class="guest-modal-actions"><button class="primary wide" type="button" (click)="openSignup()">Create tenant account</button><button class="modal-link" type="button" (click)="openLogin()">I already have an account</button></div></section></div> }
+@if (selectedRoom; as room) {
+  <app-room-photos #homePhotoViewer [photos]="roomPhotos(room)" [label]="roomTitle(room)" [recordId]="room.id" [viewerOnly]="true" [allowLocalPreviews]="true" />
+  <dialog #roomDialog class="public-room-modal" (keydown.escape)="$event.preventDefault(); closeRoomDetails()" aria-labelledby="public-room-title" (cancel)="$event.preventDefault(); closeRoomDetails()" (click)="($event.target === $event.currentTarget) && closeRoomDetails()">
+    <header class="public-modal-header"><div><p class="eyebrow">ROOM DETAILS</p><h2 id="public-room-title">{{ roomTitle(room) }} <span>· {{ room.room_type | titlecase }}</span></h2><p>{{ room.boarding_house_name || 'Verified property' }}</p></div><button class="modal-close" type="button" aria-label="Close room details" (click)="closeRoomDetails()" autofocus>×</button></header>
+    <div class="public-modal-body">
+      @if (roomPhotos(room).length) {<div class="public-gallery"><button class="public-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'View larger photo ' + (roomPhotoIndex + 1) + ' of ' + roomTitle(room)" (click)="homePhotoViewer.openAt(roomPhotoIndex, $event)"><img [src]="roomPhotos(room)[roomPhotoIndex]" [alt]="roomTitle(room) + ', photo ' + (roomPhotoIndex + 1)" /><span class="public-photo-hint">View larger ↗</span></button>@if (roomPhotos(room).length > 1) {<button class="public-gallery-arrow left" type="button" aria-label="Previous room photo" (click)="previousRoomPhoto()">‹</button><button class="public-gallery-arrow right" type="button" aria-label="Next room photo" (click)="nextRoomPhoto()">›</button><span>{{ roomPhotoIndex + 1 }} / {{ roomPhotos(room).length }}</span>}</div>} @else {<div class="public-gallery empty-gallery">No room photos uploaded.</div>}
+      <p class="public-room-location">{{ propertyLocation(room) }}</p><p class="public-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>
+      <div class="public-detail-stats"><div><span class="stat-label">Available slots</span><app-room-capacity [room]="room" /></div><div class="home-room-rent"><span class="stat-label">Monthly rent</span><strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>/ month</small></div></div>
+    </div>
+    <div class="public-modal-actions"><button type="button" [disabled]="isFull(room)" (click)="requestBooking()">Request visit</button><button class="public-book" type="button" [disabled]="isFull(room)" (click)="requestBooking()">{{ isFull(room) ? 'Fully booked' : 'Book room' }}</button></div>
+  </dialog>
+}
+@if (bookingPrompt()) {
+  <dialog #signupDialog class="booking-modal" (keydown.escape)="$event.preventDefault(); closeBookingPrompt()" aria-labelledby="signup-prompt-title" aria-describedby="signup-prompt-copy" (cancel)="$event.preventDefault(); closeBookingPrompt()" (click)="($event.target === $event.currentTarget) && closeBookingPrompt()">
+    <button class="modal-close" type="button" aria-label="Close signup prompt" (click)="closeBookingPrompt()">×</button>
+    <span class="signup-prompt-icon" aria-hidden="true">⌂</span><p class="eyebrow">YOUR NEXT HOME STARTS HERE</p>
+    <h2 id="signup-prompt-title">{{ promptReason() === 'explore' ? 'Sign up to explore more rooms' : 'Create a tenant account' }}</h2>
+    <p id="signup-prompt-copy">{{ promptReason() === 'explore' ? 'You need a tenant account to browse the full room directory. Sign up to explore more rooms, request visits and book your next place.' : 'Sign up or sign in to request a visit, choose a move-in date and send a booking request.' }}</p>
+    <div class="guest-modal-actions"><button class="home-signup-action" type="button" (click)="openSignup()">Create tenant account</button><button class="modal-link" type="button" (click)="openLogin()">Already have an account? Sign in</button></div>
+  </dialog>
+}

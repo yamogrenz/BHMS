@@ -35,7 +35,7 @@ describe('Owner room creation',() => {
   });
   it('requires an approved property, valid rate, capacity, and room number',() => {
     dashboard.roomForm.roomType='bedspace';
-    for (const override of [{ boardingHouseId:'9' },{ roomNumber:' ' },{ roomNumber:'x'.repeat(51) },{ monthlyRate:'' },{ monthlyRate:'-1' },{ capacity:'1.5' },{ capacity:'0' }]) {
+    for (const override of [{ boardingHouseId:'9' },{ roomNumber:' ' },{ roomNumber:'x'.repeat(51) },{ monthlyRate:'' },{ monthlyRate:null },{ monthlyRate:'-1' },{ roomType:'' },{ capacity:'1.5' },{ capacity:'0' }]) {
       const previous = { ...dashboard.roomForm }; Object.assign(dashboard.roomForm,override); dashboard.addRoom(); expect(dashboard.roomCreationError()).not.toBe(''); dashboard.roomForm = previous;
     }
     expect(http.match(() => true)).toHaveLength(0);
@@ -105,4 +105,30 @@ describe('Owner room creation',() => {
     dashboard.roomPhotoError='Old warning';dashboard.closeAddRoom();dashboard.openAddRoom();
     expect(dashboard.roomPhotoError).toBe('');create.mockRestore();revoke.mockRestore();
   });
+  it('selects the sole approved property for a new draft, including bigint IDs',()=>{
+    dashboard.roomForm.boardingHouseId='';dashboard.properties.set([{...property,id:'1'} as unknown as typeof property,{...property,id:2,status:'pending'}]);
+    dashboard.openAddRoom();expect(dashboard.roomForm.boardingHouseId).toBe('1');
+  });
+  it('uses the current approved property filter and preserves an explicit draft choice',()=>{
+    dashboard.properties.set([property,{...property,id:2}]);dashboard.roomForm.boardingHouseId='';
+    dashboard.ownerRoomFilters.update(filters=>({...filters,property:'2'}));dashboard.openAddRoom();
+    expect(dashboard.roomForm.boardingHouseId).toBe('2');
+    dashboard.ownerRoomFilters.update(filters=>({...filters,property:'1'}));dashboard.openAddRoom();
+    expect(dashboard.roomForm.boardingHouseId).toBe('2');
+  });
+  it('requires a property choice when multiple properties are approved and no filter is selected',()=>{
+    dashboard.properties.set([property,{...property,id:2}]);dashboard.roomForm.boardingHouseId='';dashboard.openAddRoom();
+    expect(dashboard.roomForm.boardingHouseId).toBe('');dashboard.addRoom();
+    expect(dashboard.roomCreationError()).toContain('Select an approved property');expect(http.match(()=>true)).toHaveLength(0);
+  });
+  it('selects a sole approved property arriving after the add form opens',()=>{
+    dashboard.properties.set([]);dashboard.roomForm.boardingHouseId='';dashboard.openAddRoom();
+    dashboard['setData']('properties',[property]);expect(dashboard.roomForm.boardingHouseId).toBe('1');
+  });
+  it('keeps pending properties unavailable for room creation',()=>{
+    dashboard.properties.set([{...property,status:'pending'}]);dashboard.roomForm.boardingHouseId='';dashboard.openAddRoom();
+    expect(dashboard.approvedRoomProperties()).toEqual([]);expect(dashboard.roomForm.boardingHouseId).toBe('');
+    dashboard.addRoom();expect(dashboard.roomCreationError()).toContain('approved property');expect(http.match(()=>true)).toHaveLength(0);
+  });
+
 });
