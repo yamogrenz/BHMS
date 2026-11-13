@@ -1,0 +1,11 @@
+<dialog #dialog class="editor-confirmation action-confirmation confirmation-card" [class.confirmation-positive]="!destructive()" [class.is-discard]="destructive()" role="alertdialog" aria-labelledby="action-confirm-title" aria-describedby="action-confirm-description" [attr.aria-busy]="busy()" (cancel)="$event.preventDefault(); cancel()" (click)="backdrop($event)">
+  <header><span class="editor-decision-icon" aria-hidden="true">{{ destructive() ? '!' : '✓' }}</span><button class="editor-decision-close" type="button" aria-label="Close confirmation" [disabled]="busy()" (click)="cancel()">&times;</button></header>
+  <section class="editor-decision-content">
+    <h2 id="action-confirm-title">{{ title() }}</h2>
+    <p id="action-confirm-description">{{ description() }}</p>
+    @if(records().length === 1){<p class="editor-decision-name">{{ records()[0] }}</p>} @else if(records().length > 1){<details class="confirmation-selection"><summary>Review details ({{ records().length }})</summary><ul class="action-records" aria-label="Selected records">@for(record of records();track $index){<li>{{ record }}</li>}</ul></details>}
+    <ng-content />
+    @if(error()){<p class="action-confirm-error" role="alert">{{ error() }}</p>}
+  </section>
+  <footer><button class="action-cancel" type="button" [disabled]="busy()" (click)="cancel()">Cancel</button><button class="editor-confirm-action action-confirm" type="button" [disabled]="busy() || disabled()" (click)="confirm()">{{ busy() ? 'Saving…' : confirmLabel() }}</button></footer>
+</dialog>

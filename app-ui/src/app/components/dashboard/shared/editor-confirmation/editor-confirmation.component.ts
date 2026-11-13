@@ -10,6 +10,7 @@ import type { EditorDecision } from './editor-decision';
 export class EditorConfirmationComponent {
   readonly decision = input.required<EditorDecision<string>>();
   readonly name = input.required<string>();
+  readonly title = input('');readonly description = input('');readonly confirmLabel = input('');
   readonly changes = input<readonly string[]>([]);
   readonly busy = input(false);
   readonly confirmed = output<void>();
@@ -31,10 +32,10 @@ export class EditorConfirmationComponent {
     event.stopImmediatePropagation();
     if (event.key === 'Escape') { event.preventDefault(); this.cancel(); }
     if (event.key === 'Tab') {
-      const buttons = [...(this.dialog()?.nativeElement.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])];
+      const buttons = [...(this.dialog()?.nativeElement.querySelectorAll<HTMLElement>('button:not(:disabled),summary') || [])];
       const first = buttons[0], last = buttons.at(-1);
       if (!first) { event.preventDefault(); return; }
-      if (!buttons.includes(document.activeElement as HTMLButtonElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
+      if (!buttons.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
       else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }

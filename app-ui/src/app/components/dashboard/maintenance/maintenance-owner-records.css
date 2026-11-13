@@ -1,0 +1,13 @@
+/* Owner records use the same compact rows and independent actions as Bookings. */
+.maintenance-delete-trigger { display:inline-flex; justify-content:center; align-items:center; gap:6px; min-height:34px; padding:7px 10px; border:1px solid #eccbd1; border-radius:7px; background:#fff3f4; color:#a42f43; font:inherit; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.maintenance-delete-trigger svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.maintenance-delete-trigger:is(:hover,:active):not(:disabled) { background:#f9e0e5; border-color:#d7a3ae; }
+.maintenance-delete-trigger:focus-visible { outline:2px solid #a42f43; outline-offset:2px; }
+.maintenance-delete-trigger:disabled { opacity:.55; cursor:wait; }
+.maintenance-owner .maintenance-record-tenant .person-name-line { display:flex; align-items:center; gap:6px; min-width:0; }
+.maintenance-owner .maintenance-record-tenant { margin-top:4px; }
+.maintenance-owner .maintenance-record-tenant .person-name-line>span { overflow-wrap:anywhere; }
+@media(max-width:700px) {
+  .maintenance-row-delete { flex:1; min-height:40px; padding:6px 8px; font-size:11px; }
+  .maintenance-owner .maintenance-record-tenant .person-name-line { gap:5px; }
+}

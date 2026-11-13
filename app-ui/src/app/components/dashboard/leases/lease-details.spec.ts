@@ -37,7 +37,7 @@ describe('Compact owner lease details', () => {
     const fixture = create('ended'), root = fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLButtonElement>('.lease-delete-trigger')!.click(); fixture.detectChanges();
     const confirmation = root.querySelector('.lease-delete-confirmation')!;
-    expect(confirmation.textContent).toContain('cannot be undone'); expect(confirmation.textContent).toContain('payment history will be kept');
+    expect(confirmation.textContent).toContain('can’t be undone'); expect(confirmation.textContent).toContain('payments stay saved');
     expect(root.querySelector('.lease-end-trigger')).toBeNull();
     root.querySelector<HTMLButtonElement>('.lease-delete-cancel')!.click(); fixture.detectChanges();
     expect(root.querySelector('.lease-delete-confirmation')).toBeNull(); expect(root.querySelector('.lease-details-modal')).not.toBeNull(); fixture.destroy();
@@ -53,7 +53,7 @@ describe('Compact owner lease details', () => {
     const fixture = create(), root = fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLButtonElement>('.lease-end-trigger')!.click(); fixture.detectChanges();
     const confirmation = root.querySelector('.lease-end-confirmation')!;
-    expect(confirmation.textContent).toContain('Are you sure you want to end this lease?');
+    expect(confirmation.textContent).toContain('End this lease?');
     expect(confirmation.textContent).toContain('Maria Santos'); expect(confirmation.textContent).toContain('history will be kept');
     expect(TestBed.inject(HttpTestingController).match(() => true)).toHaveLength(0);
     root.querySelector<HTMLButtonElement>('.lease-end-cancel')!.click(); fixture.detectChanges();

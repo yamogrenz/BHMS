@@ -1,11 +1,10 @@
-<dialog #dialog class="editor-confirmation" [class.is-discard]="decision().action === 'discard'" [attr.aria-busy]="busy()" aria-labelledby="editor-decision-title" aria-describedby="editor-decision-description" (cancel)="$event.preventDefault(); cancel()" (click)="backdrop($event)">
+<dialog #dialog class="editor-confirmation confirmation-card" [class.confirmation-positive]="decision().action === 'save'" [class.is-discard]="decision().action === 'discard'" [attr.aria-busy]="busy()" aria-labelledby="editor-decision-title" aria-describedby="editor-decision-description" (cancel)="$event.preventDefault(); cancel()" (click)="backdrop($event)">
   <header><span class="editor-decision-icon" aria-hidden="true">{{ decision().action === 'save' ? '✓' : '!' }}</span><button class="editor-decision-close" type="button" aria-label="Return to editing" [disabled]="busy()" (click)="cancel()">×</button></header>
   <section class="editor-decision-content">
-    <p class="editor-decision-eyebrow">{{ decision().action === 'save' ? 'REVIEW YOUR UPDATES' : 'UNSAVED CHANGES' }}</p>
-    <h2 id="editor-decision-title">{{ decision().action === 'save' ? 'Save ' + decision().editor + ' changes?' : 'Discard your changes?' }}</h2>
+    <h2 id="editor-decision-title">{{ title() || (decision().action === 'save' ? 'Save ' + decision().editor + ' changes?' : 'Discard your changes?') }}</h2>
     <p class="editor-decision-name">{{ name() }}</p>
-    <p id="editor-decision-description">{{ decision().action === 'save' ? 'Your updates will replace the saved information. Confirm when you are ready.' : 'Your changes have not been saved. Discarding them cannot be undone.' }}</p>
-    <div class="editor-decision-summary"><strong>{{ changes().length }} {{ changes().length === 1 ? 'area changed' : 'areas changed' }}</strong><ul>@for (change of changes(); track change) { <li>{{ change }}</li> }</ul></div>
+    <p id="editor-decision-description">{{ description() || (decision().action === 'save' ? 'Your saved details will be updated.' : 'Unsaved changes will be lost.') }}</p>
+    @if (changes().length) { <details class="editor-decision-summary"><summary>View changes ({{ changes().length }})</summary><ul>@for (change of changes(); track change) { <li>{{ change }}</li> }</ul></details> }
   </section>
-  <footer><button class="editor-keep-editing" type="button" [disabled]="busy()" (click)="cancel()">Keep editing</button><button class="editor-confirm-action" type="button" [disabled]="busy()" (click)="confirmed.emit()">{{ busy() ? 'Saving…' : decision().action === 'save' ? 'Save changes' : 'Discard changes' }}</button></footer>
+  <footer><button class="editor-keep-editing" type="button" [disabled]="busy()" (click)="cancel()">Cancel</button><button class="editor-confirm-action" type="button" [disabled]="busy()" (click)="confirmed.emit()">{{ busy() ? 'Saving…' : confirmLabel() || (decision().action === 'save' ? 'Save changes' : 'Discard changes') }}</button></footer>
 </dialog>

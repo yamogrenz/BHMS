@@ -29,6 +29,7 @@
   gap: 12px;
 }
 .maintenance-layout .maintenance-detail-grid dt {
+  color: #637b84;
   font-size: 0.69rem;
   margin-bottom: 4px;
 }
@@ -38,6 +39,7 @@
   font-weight: 500;
 }
 .maintenance-detail-property {
+  color: #637b84;
   display: block;
   font-weight: 400;
 }
@@ -61,6 +63,7 @@
 .maintenance-layout .maintenance-description-block p,
 .maintenance-layout .maintenance-history p,
 .maintenance-layout .maintenance-owner-response p {
+  color: #48616b;
   font-size: 0.81rem;
   line-height: 1.6;
 }
@@ -101,6 +104,7 @@
   background: #dbe9e2;
 }
 .maintenance-layout .maintenance-history small {
+  color: #637b84;
   font-size: 0.69rem;
   margin: 3px 0;
 }
@@ -124,6 +128,7 @@
   font-size: 0.8rem;
 }
 .maintenance-awaiting p {
+  color: #74664a;
   font-size: 0.76rem;
   line-height: 1.5;
   margin: 0;
@@ -219,6 +224,7 @@
   font-weight: 650;
 }
 .maintenance-review-context p {
+  color: #48616b;
   margin: 8px 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

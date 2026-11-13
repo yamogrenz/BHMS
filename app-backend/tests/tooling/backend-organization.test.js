@@ -66,11 +66,15 @@ test('npm entry points and maintenance commands point to existing files', () => 
     'db:seed-admin',
     'waitlist:retry',
     'test:browser',
+    'test:integration',
+    'test:e2e',
+    'test:load',
+    'check:database',
+    'preflight',
   ]) {
     const match = manifest.scripts[name].match(/^node (\S+)$/);
     assert.ok(match, name);
     assert.ok(fs.existsSync(path.join(root, match[1])), name);
   }
   assert.equal(manifest.scripts.test, 'node --test tests/unit/*.test.js');
-  assert.equal(manifest.scripts['test:integration'], 'node --test tests/integration/*.test.js');
 });

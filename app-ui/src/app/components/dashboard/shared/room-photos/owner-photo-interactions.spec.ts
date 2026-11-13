@@ -8,7 +8,7 @@ import { DashboardComponent } from '../../dashboard.component';
 import { MessagingService } from '../../../../services/messaging.service';
 
 describe('Owner clickable photos in cards and editors', () => {
-  const property = {id:1,name:'Cozy House',address_line:'Main Street',barangay:'Estancia',municipality:'Kalibo',province:'Aklan',status:'approved',rules:'Quiet hours after 10 PM.',permit_images:['/uploads/property-a.jpg','/uploads/property-b.jpg']};
+  const property = {id:1,name:'Cozy House',address_line:'Main Street',barangay:'Estancia',municipality:'Kalibo',province:'Aklan',status:'approved',rules:'Quiet hours after 10 PM.',property_images:['/uploads/property-a.jpg','/uploads/property-b.jpg']};
   const room = {id:2,room_number:'101',boarding_house_id:1,boarding_house_name:property.name,room_type:'bedspace',monthly_rate:1500,capacity:3,available_slots:2,status:'available',image_urls:['/uploads/room-a.jpg','/uploads/room-b.jpg']};
   let fixture:ComponentFixture<DashboardComponent>, dashboard:DashboardComponent, root:HTMLElement;
   const showModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'showModal'), close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'close');
@@ -37,12 +37,12 @@ describe('Owner clickable photos in cards and editors', () => {
     expect(root.querySelector('.room-photo-viewer')).toBeNull();expect(dashboard.ownerPhotos()).toBeNull();
   });
   it('opens the selected property details photo and Escape leaves the compact details intact',async()=>{
-    dashboard.viewProperty(property);await settle();root.querySelector<HTMLButtonElement>('.property-gallery .next')!.click();await settle();
-    await open('.owner-property-details .owner-photo-open');expect(root.querySelector('.photo-viewer-stage img')?.getAttribute('src')).toContain('property-b.jpg');
+    dashboard.viewProperty(property);await settle();root.querySelector<HTMLButtonElement>('.owner-property-details [aria-label="Next property photo"]')!.click();await settle();
+    await open('.owner-property-details .admin-property-photo-open');expect(root.querySelector('.photo-viewer-stage img')?.getAttribute('src')).toContain('property-b.jpg');
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
     expect(root.querySelector('.room-photo-viewer')).toBeNull();expect(dashboard.selectedProperty()?.id).toBe(property.id);
-    expect(root.querySelector('.owner-property-information')?.textContent).toContain(property.rules);
-    expect(document.activeElement).toBe(root.querySelector('.owner-property-details .owner-photo-open'));
+    expect(root.querySelector('.owner-property-details .admin-property-details-body')?.textContent).toContain(property.rules);
+    expect(document.activeElement).toBe(root.querySelector('.owner-property-details .admin-property-photo-open'));
   });
   it('opens room detail photos without closing the selected room',async()=>{
     dashboard.viewRoom(room);await settle();await open('.owner-room-details .owner-photo-open');
@@ -50,7 +50,7 @@ describe('Owner clickable photos in cards and editors', () => {
     root.querySelector<HTMLButtonElement>('.photo-viewer-close')!.click();await settle();expect(dashboard.selectedRoom()?.id).toBe(room.id);
   });
   it('previews property editor photos without submitting or discarding edited values',async()=>{
-    dashboard.updateProperty(property);dashboard.editPropertyForm.name='Unsaved name';dashboard.editPropertyPhotos.set([...property.permit_images,'data:image/png;base64,aGVsbG8=']);await settle();
+    dashboard.updateProperty(property);dashboard.editPropertyForm.name='Unsaved name';dashboard.editPropertyPhotos.set([...property.property_images,'data:image/png;base64,aGVsbG8=']);await settle();
     await open('.property-edit-photo-grid figure:last-child .editor-photo-open');expect(root.querySelector('.photo-viewer-stage img')?.getAttribute('src')).toBe('data:image/png;base64,aGVsbG8=');
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await settle();
     expect(dashboard.editPropertyForm.name).toBe('Unsaved name');expect(dashboard.editPropertyPhotos()).toHaveLength(3);expect(dashboard.editingProperty()?.id).toBe(property.id);
@@ -101,4 +101,17 @@ describe('Owner clickable photos in cards and editors', () => {
     expect(root.querySelector('.photo-viewer-stage img')?.getAttribute('src')).toBe(dashboard.editRoomPhotoPreviews[0]);
     root.querySelector<HTMLButtonElement>('.photo-viewer-close')!.click();await settle();expect(dashboard.editRoomPhotoPreviews).toHaveLength(1);expect(dashboard.editingRoom()?.id).toBe(room.id);
   });
+  it('uses the admin layout with live counts, owner identity and owner-only actions',async()=>{
+    dashboard.viewProperty(property);await settle();
+    const card=root.querySelector('.owner-property-details.admin-property-details')!;
+    expect(card.querySelector('.admin-property-details-header h2')?.textContent).toContain(property.name);
+    expect(card.querySelectorAll('.admin-property-statistics strong')[0].textContent).toBe('1');
+    expect(card.querySelector('.admin-property-information')?.textContent).toContain('owner@example.com');
+    expect(card.querySelector('.admin-property-information')?.textContent).toContain('Main Street, Estancia, Kalibo, Aklan');
+    expect(card.querySelector('.admin-property-details-footer')?.textContent).toContain('Manage rooms');
+    expect(card.querySelector('.admin-property-approve,.admin-property-reject,.admin-property-more')).toBeNull();
+    card.querySelector<HTMLButtonElement>('.owner-property-actions .mini')!.click();await settle();
+    expect(dashboard.selectedProperty()).toBeNull();expect(dashboard.editingProperty()?.id).toBe(property.id);
+  });
+
 });

@@ -1,0 +1,15 @@
+.role-pill[data-role='tenant'] { --role-badge-background:#e0f2fe; --role-badge-color:#075985; background:var(--role-badge-background); color:var(--role-badge-color); }
+.role-pill[data-role='owner'] { --role-badge-background:#155e63; --role-badge-color:#fff; background:var(--role-badge-background); color:var(--role-badge-color); }
+.role-pill[data-role='admin'] { --role-badge-background:#6d28d9; --role-badge-color:#fff; background:var(--role-badge-background); color:var(--role-badge-color); }
+/* Match the compact property review actions in the user directory. */
+.users-record-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.app-shell .admin-dashboard .users-records-card :is(.users-record-actions,.users-mobile-actions) > .mini { display:inline-flex; align-items:center; justify-content:center; min-height:44px; margin:0; padding:10px 13px; border-radius:9px; font-size:.78rem; font-weight:700; line-height:1.2; white-space:nowrap; box-sizing:border-box; }
+.app-shell .admin-dashboard .users-records-card .users-reject { background:#fff4f3; color:#b2393e; border:1px solid #f0d0d0; }
+.app-shell .admin-dashboard .users-records-card .users-reject:hover:not(:disabled) { background:#b6313b; color:#fff; border-color:#b6313b; }
+.app-shell .admin-dashboard .users-records-card .users-approve { background:#dff2e9; color:#17624c; border:1px solid transparent; }
+.app-shell .admin-dashboard .users-records-card .users-approve:hover:not(:disabled) { background:#19775d; color:#fff; }
+.app-shell .admin-dashboard .users-records-card .users-more-toggle { flex:0 0 44px; width:44px; min-width:44px; padding:0; background:#f1f6f5; color:#42636b; border:1px solid #dce7e3; font-size:1.2rem; }
+.app-shell .admin-dashboard .users-records-card .users-more-toggle:hover { background:#e1ede8; border-color:#b7cec5; }
+.users-records-card :is(.users-reject,.users-approve,.users-more-toggle):focus-visible { outline:3px solid #18766a; outline-offset:2px; }
+.users-records-card :is(.users-reject,.users-approve):disabled { opacity:.5; cursor:not-allowed; }
+@media(max-width:850px) { .users-mobile-actions { gap:8px; }.users-mobile-actions :is(.users-reject,.users-approve) { flex:0 1 auto; }.users-mobile-actions .users-more-toggle { flex:0 0 44px; } }

@@ -1,0 +1,141 @@
+<section
+  class="monthly-balance"
+  [class.is-settled]="!invoices().length && !error() && !loading()"
+  aria-labelledby="monthly-balance-title"
+>
+  <header class="monthly-heading">
+    <div>
+      <p class="invoice-eyebrow">RENT &amp; UTILITIES</p>
+      <h3 id="monthly-balance-title">Outstanding balance</h3>
+    </div>
+    <small>Monthly bills</small>
+  </header>
+  @if (error()) {
+    <p class="invoice-error" role="alert">{{ error() }}</p>
+    <button class="breakdown-button" type="button" (click)="load()">Try again</button>
+  }
+  @for (invoice of invoices(); track invoice.key; let invoiceIndex = $index) {
+    <article class="monthly-invoice" [class.is-expanded]="invoiceExpanded(invoice)">
+      <button
+        class="invoice-lines-toggle"
+        type="button"
+        [attr.aria-expanded]="invoiceExpanded(invoice)"
+        [attr.aria-controls]="'invoice-lines-' + invoiceIndex"
+        (click)="toggleInvoice(invoice)"
+      >
+        <span
+          >{{ invoice.items.length }} {{ invoice.items.length === 1 ? 'bill' : 'bills' }}
+          <small>· {{ invoice.items[0].boarding_house_name }}</small></span
+        ><span aria-hidden="true">{{ invoiceExpanded(invoice) ? '−' : '+' }}</span>
+      </button>
+      <div class="invoice-lines" [id]="'invoice-lines-' + invoiceIndex">
+        @for (item of invoice.items; track item.id) {
+          <div
+            class="invoice-line"
+            [class.bill-highlight]="item.utility_charge_id === highlightChargeId"
+          >
+            <div class="invoice-line-copy">
+              <strong
+                >{{ roomLabel(item.room_number) }}
+                <span>{{ item.type === 'rent' ? 'Base rent' : 'Utilities share' }}</span></strong
+              ><small
+                >{{ item.boarding_house_name }} · {{ item.month + '-01' | date: 'MMM y' }}
+                @if (item.due_date) {
+                  · Due {{ item.due_date | date: 'MMM d' }}
+                }
+              </small>
+              @if (item.type === 'utility') {
+                <p class="utility-formula">
+                  Electricity
+                  {{
+                    +(item.electricity_cents || 0) / 100
+                      | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+                  }}
+                  <span>·</span> Water
+                  {{ +(item.water_cents || 0) / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
+                </p>
+                <button
+                  class="breakdown-button"
+                  type="button"
+                  [attr.aria-expanded]="breakdown() === item.id"
+                  (click)="breakdown.set(breakdown() === item.id ? null : item.id)"
+                >
+                  <span aria-hidden="true">▤</span> View Breakdown
+                </button>
+                @if (breakdown() === item.id) {
+                  <p class="invoice-breakdown">
+                    Your fixed share, split among {{ item.tenant_count }} active tenants when
+                    issued. Vacant slots are excluded.
+                  </p><app-utility-bill-receipts [chargeId]="item.utility_charge_id!" [token]="token"/>
+                }
+              }
+              @if (item.status === 'needs_review') {
+                <p class="invoice-breakdown">
+                  An older rent payment has no billing month. Ask your owner to confirm this
+                  balance.
+                </p>
+              }
+            </div>
+            <div class="invoice-line-amount">
+              <strong>{{ item.amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong
+              ><span class="invoice-pill" [attr.data-status]="item.status">{{
+                statusLabel(item.status)
+              }}</span>
+              @if (item.payment_id) {
+                <button class="breakdown-button" type="button" (click)="receipt(item)">
+                  View receipt
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+      <aside class="invoice-total">
+        <div>
+          <small>Amount to submit</small
+          ><strong>{{ invoice.total | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong>
+        </div>
+        <button
+          class="pay-total-bill"
+          type="button"
+          [disabled]="loading() || !!error() || +invoice.total <= 0"
+          (click)="pay(invoice)"
+        >
+          @if (+invoice.total > 0) {
+            Pay Total Bill ({{ invoice.total | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }})
+          } @else {
+            No amount to submit
+          }
+        </button>
+        <small class="invoice-payment-note"
+          >One receipt for this owner. Payments are verified after submission.</small
+        >
+      </aside>
+    </article>
+  }
+  @if (!invoices().length && !error()) {
+    <p class="invoice-empty">
+      <span class="invoice-check" aria-hidden="true">{{ loading() ? '…' : '✓' }}</span
+      ><span>
+        {{
+          loading() ? 'Loading your bills…' : 'You’re up to date. No outstanding monthly bills.'
+        }}</span
+      >
+    </p>
+  }
+  @if (invoices().length > 1) {
+    <p class="invoice-explanation">
+      Bills are grouped by owner and receiving account. Submit one receipt per total.
+    </p>
+  }
+</section>
+<app-room-payments
+  [hideToolbar]="true"
+  [user]="user"
+  [token]="token"
+  [requestedMonthly]="requested()"
+  [record]="selected()"
+  (recordClosed)="selected.set(null)"
+  (paymentRequestClosed)="requested.set(null)"
+  (changed)="saved($event)"
+/>

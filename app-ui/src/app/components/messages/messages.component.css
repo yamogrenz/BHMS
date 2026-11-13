@@ -74,3 +74,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible { outline: 2px s
   .composer-field small { display: none; }
   .message-content { max-width: 88%; }
 }
+
+.chat-photos{display:flex;flex-wrap:wrap;gap:6px;max-width:360px;margin:6px 0}.chat-photos button{position:relative;flex:1 1 90px;max-width:160px;min-width:0;height:120px;padding:0;overflow:hidden;border:1px solid #cfdfdb;border-radius:10px;background:#edf5f1;cursor:zoom-in}.chat-photos img{width:100%;height:100%;object-fit:contain}.chat-photos span{position:absolute;bottom:5px;left:5px;padding:3px 5px;border-radius:4px;background:#1b4944e6;color:#fff;font-size:10px}.chat-photos button:focus-visible{outline:3px solid #8cbfb3;outline-offset:2px}@media(max-width:600px){.chat-photos{max-width:250px}.chat-photos button{height:100px;flex-basis:70px}}
+
+.messenger.is-embedded { grid-template-columns:minmax(0,1fr); width:100%; height:100%; min-height:0; border:0; border-radius:0; box-shadow:none; }
+.messenger.is-embedded .chat-thread { display:flex; min-height:0; }
+.messenger.is-embedded .chat-back { display:none; }
+.messenger.is-embedded .chat-thread-heading { flex-shrink:0; }
+.messenger.is-embedded .message-composer { flex-shrink:0; }
+.messenger.is-embedded .chat-contact-heading { min-width:0; }
+.messenger.is-embedded .chat-contact-heading h3 { overflow-wrap:anywhere; }

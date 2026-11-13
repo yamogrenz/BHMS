@@ -1,0 +1,33 @@
+.payment-review-dialog header { margin:0; }
+#payment-review-description { margin:0; color:#405953; font-size:13px; line-height:1.6; }
+.payment-review-amount { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.payment-review-amount span { color:#405953; }
+.payment-review-amount strong { font-size:20px; color:#172b31; }
+.editor-decision-summary dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; margin:12px 0 0; padding-top:10px; border-top:1px solid #dfe9e3; }
+.editor-decision-summary dl div { min-width:0; }
+.editor-decision-summary dt { margin-bottom:4px; color:#405953; font-size:11px; }
+.editor-decision-summary dd { margin:0; font-weight:650; line-height:1.4; overflow-wrap:anywhere; }
+.payment-review-room { grid-column:1/-1; }
+.owner-receipt-consent { display:flex; align-items:flex-start; gap:9px; margin:14px 0; padding:10px; border:1px solid #d6e5dc; border-radius:8px; background:#f5f9f7; color:#172b31; font-size:12px; line-height:1.5; cursor:pointer; }
+.owner-receipt-consent input { flex:0 0 18px; width:18px; height:18px; margin:0; accent-color:#126f68; }
+.payment-review-note-label { display:block; margin:14px 0 6px; font-size:12px; font-weight:700; color:#172b31; }
+.payment-review-note-label span { font-weight:400; color:#405953; }
+textarea { box-sizing:border-box; display:block; width:100%; min-height:68px; max-height:160px; resize:vertical; padding:9px 10px; border:1px solid #cddfd6; border-radius:8px; background:#fff; color:#172b31; font:inherit; font-size:13px; line-height:1.5; }
+textarea:focus-visible,input:focus-visible { outline:2px solid #6bb8a6; outline-offset:2px; }
+.payment-review-error { margin:12px 0 0; padding:10px; border:1px solid #edc1c7; border-radius:8px; background:#fff0f1; color:#a23745; font-size:12px; line-height:1.5; }
+.payment-review-dialog footer { margin:0; }
+.payment-review-dialog button:disabled { cursor:not-allowed; }
+@media(max-width:700px) { textarea { font-size:16px; }.payment-review-dialog header { padding:14px 16px 0; }.editor-decision-content { padding:12px 16px 16px; }.payment-review-dialog footer { padding:12px 16px; }.payment-review-dialog h2 { font-size:20px; } }
+@media(max-height:500px) { .editor-decision-content { padding-block:10px; }.owner-receipt-consent { margin-block:10px; } }
+
+@media(max-width:700px) {
+  .payment-review-dialog { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); border-radius:12px; }
+  .payment-review-dialog header { padding:12px 14px 0; }
+  .payment-review-dialog .editor-decision-content { padding:10px 14px 14px; }
+  .payment-review-dialog h2 { font-size:19px; }
+  .payment-review-dialog #payment-review-description { font-size:12px; line-height:1.5; }
+  .payment-review-dialog .editor-decision-summary { margin-top:12px; padding:10px; }
+  .payment-review-dialog .editor-decision-summary dl { gap:8px 12px; margin-top:10px; padding-top:8px; }
+  .payment-review-dialog .owner-receipt-consent { margin:12px 0; padding:9px; }
+  .payment-review-dialog footer { padding:10px 14px; }
+}

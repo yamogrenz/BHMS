@@ -1,0 +1,67 @@
+<section class="account-privacy">
+  <p class="privacy-intro">Review the documents and see which versions you have acknowledged.</p>
+  <nav aria-label="Legal documents">
+    <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a
+    ><span aria-hidden="true"> · </span
+    ><a href="/terms" target="_blank" rel="noopener">Terms of Use</a>
+  </nav>
+  @if (busy()) {
+    <p role="status">{{ saving() ? 'Saving acknowledgment…' : 'Loading your acknowledgments…' }}</p>
+  }
+  @if (error()) {
+    <p class="privacy-error" role="alert">{{ error() }}</p>
+    <button type="button" [disabled]="busy()" (click)="retry()">Try again</button>
+  }
+  @if (records()) {
+    <div class="privacy-records">
+      @for (record of history(); track record.document_kind + ':' + record.document_version) {
+        <article class="privacy-record">
+          <strong>{{
+            record.document_kind === 'privacy_notice' ? 'Privacy Notice' : 'Terms of Use'
+          }}</strong
+          ><span class="privacy-version">Version {{ record.document_version }}</span>
+          <p class="privacy-saved">
+            {{
+              record.document_kind === 'privacy_notice'
+                ? 'Privacy Notice acknowledged'
+                : 'Terms of Use accepted'
+            }}
+            {{ record.acknowledged_at | date: 'medium' }}
+          </p>
+        </article>
+      }
+      @if (!privacyRecord()) {
+        <article class="privacy-record privacy-pending">
+          <strong>Privacy Notice</strong
+          ><span class="privacy-version">Current version {{ privacyVersion }}</span>
+          <p>Not yet acknowledged</p>
+        </article>
+      }
+      @if (!termsRecord()) {
+        <article class="privacy-record privacy-pending">
+          <strong>Terms of Use</strong
+          ><span class="privacy-version">Current version {{ termsVersion }}</span>
+          <p>Not yet accepted</p>
+        </article>
+      }
+    </div>
+    @if (!privacyRecord() || !termsRecord()) {
+      <p>
+        Review the current documents. Acknowledging the notice is separate from consent for a
+        specific use of your data.
+      </p>
+      <app-legal-acknowledgment [(privacy)]="privacy" [(terms)]="terms" [disabled]="busy()" />
+      <button
+        type="button"
+        class="privacy-save"
+        [disabled]="!privacy || !terms || busy()"
+        (click)="save()"
+      >
+        {{ saving() ? 'Saving…' : 'Save acknowledgment' }}
+      </button>
+    }
+  }
+  <p class="privacy-contact">
+    For privacy requests: <a [href]="'mailto:' + contact">{{ contact }}</a>
+  </p>
+</section>

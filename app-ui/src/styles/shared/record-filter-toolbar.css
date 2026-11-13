@@ -1,0 +1,296 @@
+/* Shared dashboard record tools: icons at the right, inline search, filter-only dialog. */
+:is(.app-shell, .tenant-browse) .dashboard-record-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 10px;
+  padding-bottom: 0;
+}
+:is(.app-shell, .tenant-browse) .dashboard-record-heading > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+:is(.app-shell, .tenant-browse)
+  .dashboard-record-heading
+  > :is(
+    app-responsive-filters,
+    app-room-inventory-filters,
+    app-owner-payment-filters
+  ) {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 0 0 auto;
+  padding: 0;
+}
+:is(.app-shell, .tenant-browse)
+  .dashboard-record-heading
+  > app-responsive-filters.inline-search-open {
+  flex: 1;
+  max-width: 420px;
+}
+.app-shell .visit-record-controls .visit-record-heading {
+  width: 100%;
+}
+.app-shell .visit-record-controls {
+  margin-bottom: 0;
+}
+.app-shell .dashboard-record-heading .owner-view-toggle {
+  flex-shrink: 0;
+}
+.app-shell .owner-payment-tabs.dashboard-record-heading {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+}
+.app-shell .owner-payment-tabs.dashboard-record-heading > button {
+  flex: none;
+}
+.app-shell .owner-payment-tabs app-owner-payment-filters {
+  margin-left: auto;
+}
+.app-shell .owner-payment-tabs .filters-icon-only .filter-mobile-bar button {
+  border: 1px solid #d5e3dc;
+  border-radius: 8px;
+  background: #fff;
+}
+:is(.app-shell, .tenant-browse) app-responsive-filters.dashboard-filter-tools {
+  margin-bottom: 0;
+}
+:is(.app-shell, .tenant-browse)
+  .dashboard-filter-tools
+  .filter-panel-content
+  :is(
+    .visit-filter-bar,
+    .booking-filter-bar,
+    .lease-filter-bar,
+    .lease-filters,
+    .maintenance-filters,
+    .tenant-booking-filters,
+    .room-filter-fields,
+    .admin-property-filter-layout,
+    .users-filter-layout,
+    .user-filters,
+    .browse-filter-grid
+  ) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: none;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+:is(.app-shell, .tenant-browse)
+  .dashboard-filter-tools
+  .filter-panel-content
+  label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+  color: #435b55;
+  font-size: 12px;
+  font-weight: 500;
+}
+:is(.app-shell, .tenant-browse)
+  .dashboard-filter-tools
+  .filter-panel-content
+  :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #cddbd7;
+  border-radius: 8px;
+  background: #fff;
+  color: #172d31;
+  font: inherit;
+  font-size: 14px;
+}
+:is(.app-shell, .tenant-browse)
+  .dashboard-filter-tools
+  .filter-panel-content
+  label {
+  grid-column: auto;
+}
+.app-shell .chat-search-tools {
+  align-self: flex-end;
+  margin: 0 12px 8px auto;
+  max-width: calc(100% - 24px);
+}
+.app-shell .chat-search-tools.inline-search-open {
+  width: calc(100% - 24px);
+}
+.app-shell .chat-search-tools .filter-inline-input {
+  flex: 1;
+  width: 0;
+}
+@media (max-width: 1100px) {
+  :is(.app-shell, .tenant-browse)
+    .dashboard-record-heading:has(.inline-search-open)
+    > :not(app-responsive-filters):not(app-room-inventory-filters):not(
+      app-owner-payment-filters
+    ) {
+    display: none;
+  }
+  :is(.app-shell, .tenant-browse)
+    .dashboard-record-heading:has(.inline-search-open)
+    > :is(
+      app-responsive-filters,
+      app-room-inventory-filters,
+      app-owner-payment-filters
+    ) {
+    flex: 1;
+    width: 100%;
+    max-width: none;
+  }
+}
+@media (max-width: 700px) {
+  :is(.app-shell, .tenant-browse) .dashboard-record-heading {
+    gap: 8px;
+  }
+  :is(.app-shell, .tenant-browse)
+    .dashboard-filter-tools
+    .filter-panel-content
+    :is(input, select) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .app-shell .dashboard-record-heading .tenant-booking-count {
+    display: none;
+  }
+  .app-shell .owner-payment-tabs.dashboard-record-heading > button {
+    padding: 8px 5px;
+    font-size: 11px;
+  }
+}
+
+/* Older tab styles used grid columns and reserved action space in these headings. */
+.app-shell
+  .main-content
+  :is(section, article, .visit-record-controls)
+  > .dashboard-record-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: none;
+  grid-template-rows: none;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  margin: 0 0 10px;
+}
+.app-shell .dashboard-record-heading .booking-bulk-actions:not(:has(button)) {
+  display: none;
+}
+.app-shell .dashboard-record-heading .tenant-booking-bulk-slot {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.app-shell .dashboard-record-heading .tenant-bulk-hidden {
+  display: none;
+}
+.app-shell .owner-payment-workspace-bar {
+  border-bottom: 1px solid #dce7e2;
+}
+.app-shell .owner-payment-workspace-bar > .owner-payment-tabs {
+  flex: 1;
+  margin: 0;
+  border: 0;
+}
+.app-shell .owner-payment-workspace-bar > app-owner-payment-filters {
+  margin-left: auto;
+}
+.app-shell .owner-payment-workspace-bar .payment-tab-short {
+  display: none;
+}
+.app-shell .owner-payment-workspace-bar .payment-tab-wide {
+  background: transparent;
+  padding: 0;
+}
+@media (max-width: 700px) {
+  .app-shell
+    .main-content
+    :is(section, article, .visit-record-controls)
+    > .dashboard-record-heading {
+    gap: 6px;
+  }
+  .app-shell
+    .dashboard-record-heading
+    :is(.dashboard-add-button, .maintenance-create-trigger) {
+    width: auto;
+    min-height: 40px;
+    padding: 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .app-shell .dashboard-record-heading .maintenance-record-count {
+    display: none;
+  }
+  .app-shell .dashboard-record-heading .maintenance-tools {
+    gap: 0;
+  }
+  .app-shell .owner-payment-workspace-bar .payment-tab-wide {
+    display: none;
+  }
+  .app-shell .owner-payment-workspace-bar .payment-tab-short {
+    display: inline;
+    padding: 0;
+    background: transparent;
+  }
+  .app-shell .owner-payment-workspace-bar .owner-payment-tabs {
+    gap: 4px;
+  }
+  .app-shell .owner-payment-workspace-bar .owner-payment-tabs button {
+    padding: 8px 5px;
+    font-size: 11px;
+  }
+}
+
+/* Keep browse tools anchored as the search field expands to their left. */
+.tenant-browse.browse-page .inventory-heading {
+  position: relative;
+  min-height: 44px;
+  padding-right: 112px;
+}
+.tenant-browse.browse-page .inventory-heading > app-responsive-filters.dashboard-filter-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+}
+.tenant-browse.browse-page .inventory-heading > app-responsive-filters.dashboard-filter-tools.inline-search-open {
+  width: min(100%, 420px);
+  max-width: 100%;
+}
+.tenant-browse.browse-page .inventory-heading .filter-mobile-bar {
+  justify-content: flex-end;
+}
+@media (max-width: 1100px) {
+  .tenant-browse.browse-page .inventory-heading > app-responsive-filters.dashboard-filter-tools.inline-search-open {
+    width: 100%;
+  }
+}
+
+/* Filtering can remove the page scrollbar; keep the content width unchanged. */
+html:has(.tenant-browse) {
+  scrollbar-gutter: stable;
+}
+.tenant-browse.browse-page .inventory-heading:has(.inline-search-open) > .browse-clear {
+  visibility: hidden;
+}
+
+/* Chat search shares the header with the new-message action. */
+.app-shell .inbox-heading > .chat-search-tools { align-self:auto; flex:0 0 auto; margin:0; max-width:calc(100% - 50px); }
+.app-shell .inbox-heading > .chat-search-tools.inline-search-open { flex:1; width:0; min-width:0; }
+.app-shell .inbox-heading:has(.inline-search-open) > h2 { display:none; }

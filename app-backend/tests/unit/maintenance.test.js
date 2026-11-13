@@ -195,7 +195,7 @@ const request = (suffix = '', method = 'GET', body, sub = 2, role = 'tenant') =>
   });
 const create = () => request('', 'POST', body);
 const issuePhoto =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWMQn1QtPqmaAUIBAB5uBJEL43hQAAAAAElFTkSuQmCC';
 test('private photo attachments are atomic, included in retry identity, and omitted from list responses', async () => {
   const payload = { ...body, photos: [issuePhoto] };
   const saved = await request('', 'POST', payload);

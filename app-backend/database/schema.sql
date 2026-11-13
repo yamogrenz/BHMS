@@ -3,6 +3,7 @@
 
 CREATE TABLE IF NOT EXISTS users (
   id BIGSERIAL PRIMARY KEY,
+  public_id UUID NOT NULL DEFAULT gen_random_uuid(),
   full_name VARCHAR(150) NOT NULL,
   email VARCHAR(255) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
@@ -25,6 +26,11 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS permit_image TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS public_id UUID DEFAULT gen_random_uuid();
+UPDATE users SET public_id=gen_random_uuid() WHERE public_id IS NULL;
+ALTER TABLE users ALTER COLUMN public_id SET DEFAULT gen_random_uuid();
+ALTER TABLE users ALTER COLUMN public_id SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS users_public_id_idx ON users(public_id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS government_id_image TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS business_documents JSONB NOT NULL DEFAULT '[]'::jsonb;
@@ -55,6 +61,8 @@ CREATE TABLE IF NOT EXISTS boarding_houses (
   email VARCHAR(255),
   rules TEXT,
   permit_images JSONB NOT NULL DEFAULT '[]'::jsonb,
+  permit_details JSONB,
+  property_images JSONB NOT NULL DEFAULT '[]'::jsonb,
   status VARCHAR(20) NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'approved', 'suspended')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -63,6 +71,15 @@ CREATE TABLE IF NOT EXISTS boarding_houses (
 
 ALTER TABLE boarding_houses ADD COLUMN IF NOT EXISTS permit_images JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE boarding_houses ADD COLUMN IF NOT EXISTS rules TEXT;
+ALTER TABLE boarding_houses ADD COLUMN IF NOT EXISTS permit_details JSONB;
+
+ALTER TABLE boarding_houses ADD COLUMN IF NOT EXISTS property_images JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+CREATE TABLE IF NOT EXISTS property_drafts (
+  owner_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  payload JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS amenities (
   id BIGSERIAL PRIMARY KEY,
@@ -85,6 +102,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   description TEXT,
   monthly_rate NUMERIC(12, 2) NOT NULL CHECK (monthly_rate >= 0),
   security_deposit NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (security_deposit >= 0),
+  deposit_months SMALLINT DEFAULT 0 CHECK (deposit_months IN (0,1,2)),
   capacity SMALLINT NOT NULL DEFAULT 1 CHECK (capacity > 0),
   gender_preference VARCHAR(20) NOT NULL DEFAULT 'any'
     CHECK (gender_preference IN ('any', 'male', 'female')),
@@ -151,7 +169,7 @@ CROSS JOIN LATERAL jsonb_array_elements_text(u.business_documents) AS document_u
 WHERE NOT EXISTS (SELECT 1 FROM images i WHERE i.owner_id = u.id AND i.file_url = document_url);
 
 INSERT INTO images (owner_id, property_id, image_type, file_url, original_name, mime_type)
-SELECT bh.owner_id, bh.id, 'property', image_url, 'property-permit', 'image/*'
+SELECT bh.owner_id, bh.id, 'permit', image_url, 'property-permit', 'image/*'
 FROM boarding_houses bh
 CROSS JOIN LATERAL jsonb_array_elements_text(bh.permit_images) AS image_url
 WHERE NOT EXISTS (SELECT 1 FROM images i WHERE i.property_id = bh.id AND i.file_url = image_url);
@@ -176,6 +194,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   house_rules_accepted BOOLEAN NOT NULL DEFAULT FALSE,
   monthly_rate NUMERIC(12, 2) NOT NULL CHECK (monthly_rate >= 0),
   deposit_amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (deposit_amount >= 0),
+  deposit_months SMALLINT DEFAULT 0 CHECK (deposit_months IN (0,1,2)),
   status VARCHAR(20) NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'rejected')),
   notes TEXT,
@@ -211,6 +230,12 @@ CREATE TABLE IF NOT EXISTS leases (
   end_date DATE,
   monthly_rate NUMERIC(12,2) NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active','ended','cancelled','terminated','pending_verification')),
+  rent_due_timing TEXT NOT NULL DEFAULT 'lease_start' CHECK (rent_due_timing IN ('lease_start','after_first_month','custom','month_start','month_end')),
+  rent_due_date DATE,
+  CONSTRAINT leases_custom_due_date_check CHECK (
+    (rent_due_timing='custom' AND rent_due_date IS NOT NULL AND rent_due_date>=start_date)
+    OR (rent_due_timing<>'custom' AND rent_due_date IS NULL)
+  ),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -224,6 +249,7 @@ ON CONFLICT (booking_id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS payments (
   id BIGSERIAL PRIMARY KEY,
+  receipt_group_id UUID,
   booking_id BIGINT NOT NULL REFERENCES bookings(id) ON DELETE RESTRICT,
   amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
   payment_for VARCHAR(20) NOT NULL DEFAULT 'rent'

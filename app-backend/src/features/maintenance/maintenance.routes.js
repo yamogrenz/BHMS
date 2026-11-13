@@ -3,6 +3,7 @@ const { authenticateToken } = require('../../shared/auth');
 const { db } = require('../../shared/http-helpers');
 const { positiveId } = require('../payments/payment-fields');
 const { validatePhotos, readPhotos } = require('./maintenance-photos');
+const {validDataImage}=require('../images/image-processing');
 const router = express.Router();
 const categories = new Set([
   'plumbing',
@@ -21,7 +22,9 @@ const uuid = (value) =>
 const today = "(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date";
 const currentLease = `l.status='active' AND l.start_date<=${today} AND (l.end_date IS NULL OR l.end_date>=${today})`;
 const selectRequest = `SELECT m.*,(SELECT count(*)::integer FROM maintenance_request_photos p WHERE p.request_id=m.id) AS photo_count,r.room_number,bh.name AS property_name,bh.owner_id AS current_owner_id,
-  tenant.full_name AS tenant_name,owner.full_name AS owner_name
+  tenant.full_name AS tenant_name,owner.full_name AS owner_name,
+  tenant.public_id AS tenant_public_id,owner.public_id AS owner_public_id,
+  tenant.profile_image AS tenant_profile_image,owner.profile_image AS owner_profile_image
   FROM maintenance_requests m JOIN rooms r ON r.id=m.room_id
   JOIN boarding_houses bh ON bh.id=r.boarding_house_id
   JOIN users tenant ON tenant.id=m.tenant_id JOIN users owner ON owner.id=bh.owner_id`;
@@ -91,7 +94,7 @@ async function detail(connection, id, user) {
   if (!request) throw failure('Maintenance request was not found.', 404);
   const events = (
     await connection.query(
-      `SELECT e.id,e.actor_role,e.from_status,e.to_status,e.note,e.created_at,u.full_name AS actor_name
+      `SELECT e.id,e.actor_role,e.from_status,e.to_status,e.note,e.created_at,e.scheduled_at,u.full_name AS actor_name
     FROM maintenance_request_events e JOIN users u ON u.id=e.actor_id WHERE e.request_id=$1 ORDER BY e.id`,
       [id],
     )
@@ -120,7 +123,7 @@ router.post('/', async (req, res) => {
   if (req.user.role !== 'tenant')
     return res.status(403).json({ message: 'Only tenants can send maintenance requests.' });
   const body = { ...req.body, photos: req.body?.photos === undefined ? [] : req.body.photos };
-  if (!validatePhotos(body.photos))
+  if (!validatePhotos(body.photos) || !(await Promise.all(body.photos.map(validDataImage))).every(Boolean))
     return res
       .status(400)
       .json({ message: 'Attach up to 3 JPG, PNG or WebP photos, at most 2 MB each.' });
@@ -219,6 +222,8 @@ router.post('/', async (req, res) => {
 });
 router.patch('/:id', async (req, res) => {
   const { status, note = '', expectedVersion } = req.body || {};
+  const scheduled=req.body.scheduledAt;
+  if(scheduled!==undefined && (req.user.role!=='owner'||scheduled!==null&&(typeof scheduled!=='string'||!Number.isFinite(Date.parse(scheduled)))))return res.status(400).json({message:'Choose a valid repair date and time.'});
   if (
     !positiveId(req.params.id) ||
     !statuses.has(status) ||
@@ -260,19 +265,21 @@ router.patch('/:id', async (req, res) => {
           : request.status === 'in_progress' && ['in_progress', 'resolved'].includes(status);
     if (!allowed)
       throw failure('This action is no longer available for the current request status.');
-    if (status === request.status && (!note.trim() || note.trim() === request.owner_response))
+    const scheduleChanged=scheduled!==undefined && (scheduled?new Date(scheduled).toISOString():null)!==(request.scheduled_at?new Date(request.scheduled_at).toISOString():null);
+    if (status === request.status && (!note.trim() || note.trim() === request.owner_response) && !scheduleChanged)
       throw failure('Change the status or enter a new response before saving.');
     const updated = await client.query(
       `UPDATE maintenance_requests SET status=$2::text,owner_response=CASE WHEN $3='owner' AND $4<>'' THEN $4 ELSE owner_response END,
+      scheduled_at=CASE WHEN $6 THEN $7::timestamptz ELSE scheduled_at END,
       version=version+1,updated_at=CURRENT_TIMESTAMP,closed_at=CASE WHEN $2 IN ('resolved','declined','cancelled') THEN CURRENT_TIMESTAMP ELSE NULL END
       WHERE id=$1 AND version=$5 RETURNING id`,
-      [request.id, status, req.user.role, note.trim(), expectedVersion],
+      [request.id, status, req.user.role, note.trim(), expectedVersion,scheduled!==undefined,scheduled||null],
     );
     if (updated.rowCount !== 1) throw failure('The request changed. Refresh and try again.');
     await client.query(
-      `INSERT INTO maintenance_request_events(request_id,actor_id,actor_role,from_status,to_status,note)
-      VALUES($1,$2,$3,$4,$5,$6)`,
-      [request.id, req.user.sub, req.user.role, request.status, status, note.trim()],
+      `INSERT INTO maintenance_request_events(request_id,actor_id,actor_role,from_status,to_status,note,scheduled_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7)`,
+      [request.id, req.user.sub, req.user.role, request.status, status, note.trim(),scheduled===undefined?request.scheduled_at||null:scheduled],
     );
     const result = await detail(client, request.id, req.user);
     await client.query('COMMIT');
@@ -284,4 +291,6 @@ router.patch('/:id', async (req, res) => {
     client?.release();
   }
 });
+router.delete('/bulk', require('./maintenance-bulk-deletion')(db));
+router.delete('/:id', require('./maintenance-deletion')(db));
 module.exports = router;

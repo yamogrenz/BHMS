@@ -1,0 +1,12 @@
+<dialog #dialog class="mobile-select-dialog" aria-labelledby="mobile-select-title" (cancel)="$event.preventDefault(); close()" (click)="backdrop($event)">
+  @if (picker(); as current) {
+    <header class="mobile-select-header"><div><p>CHOOSE AN OPTION</p><h2 id="mobile-select-title">{{ current.label }}</h2></div><button class="mobile-select-close" type="button" aria-label="Close choices" (click)="close()">&times;</button></header>
+    <div #list class="mobile-select-options" role="listbox" tabindex="0" aria-labelledby="mobile-select-title" [attr.aria-activedescendant]="'mobile-choice-' + active()">
+      @for (choice of current.choices; track choice.source; let position = $index) {
+        @if (choice.group && (position === 0 || current.choices[position - 1].group !== choice.group)) { <p class="mobile-select-group">{{ choice.group }}</p> }
+        <button class="mobile-select-option" type="button" role="option" tabindex="-1" [id]="'mobile-choice-' + position" [class.is-active]="position === active()" [attr.aria-selected]="position === current.selected" [disabled]="choice.disabled" (click)="choose(position)"><span>{{ choice.label }}</span><span class="mobile-select-check" aria-hidden="true">{{ position === current.selected ? '✓' : '' }}</span></button>
+      }
+    </div>
+    <p class="mobile-select-hint">{{ current.choices.length }} choices · Scroll to see more</p>
+  }
+</dialog>

@@ -91,7 +91,7 @@ test('rejects invalid and excessive deletion selections before querying the data
   }
   assert.equal(queries.length, 0);
 });
-test('deletes only selected visits for owned properties regardless of their status', async () => {
+test('deletes only selected owned visits that are declined, cancelled, or approved at least 24 hours ago', async () => {
   queries = [];
   rows = [{ id: '12' }, { id: '13' }];
   const response = await remove('owner', { ids: [12, 13, 12] });
@@ -102,6 +102,9 @@ test('deletes only selected visits for owned properties regardless of their stat
   assert.match(queries[0].sql, /DELETE FROM visit_requests/);
   assert.match(queries[0].sql, /vr\.id=ANY\(\$1::bigint\[\]\)/);
   assert.match(queries[0].sql, /bh\.owner_id=\$3/);
+  assert.match(queries[0].sql, /vr\.status IN \('declined','cancelled'\)/);
+  assert.match(queries[0].sql, /vr\.status='approved'/);
+  assert.match(queries[0].sql, /\(\(vr\.preferred_visit_date \+ vr\.preferred_visit_time\) AT TIME ZONE 'Asia\/Manila'\)\s*<= NOW\(\) - INTERVAL '24 hours'/);
   assert.doesNotMatch(queries[0].sql, /status='pending'/);
 });
 test('reports a conflict instead of success when no selected owned request was deleted', async () => {

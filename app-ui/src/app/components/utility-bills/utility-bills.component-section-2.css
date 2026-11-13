@@ -1,0 +1,283 @@
+@media (max-width: 600px) {
+  .utilities {
+    padding: 9px;
+  }
+  .utility-heading p {
+    font-size: 0.7rem;
+  }
+  .utility-charge {
+    align-items: flex-start;
+    padding: 9px;
+    gap: 7px;
+    font-size: 0.78rem;
+  }
+  .utility-charge-action {
+    max-width: 42%;
+  }
+  .utility-charge p {
+    font-size: 0.72rem;
+  }
+  .utility-primary,
+  .utility-secondary {
+    font-size: 0.7rem;
+    padding: 8px 10px;
+  }
+  .utility-charge > div:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .utility-charge > div:first-child > strong {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .utility-list {
+    max-height: 190px;
+  }
+  .utility-overlay {
+    padding: 8px;
+  }
+  .utility-dialog {
+    max-height: calc(100dvh - 16px);
+  }
+  .utility-dialog > header {
+    padding: 13px;
+  }
+  .utility-body {
+    padding: 12px;
+  }
+  .utility-dialog footer {
+    padding: 12px;
+  }
+  .utility-dialog footer button {
+    flex: 1;
+  }
+  .utility-dialog input,
+  .utility-dialog select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .utility-totals {
+    font-size: 0.7rem;
+    padding: 9px;
+  }
+  .utility-split-table {
+    font-size: 0.67rem;
+  }
+  .utility-split-table > div {
+    gap: 5px;
+  }
+  .utility-person > span:nth-child(2) {
+    min-width: 100%;
+  }
+  .utility-person > .utility-secondary {
+    margin-left: auto;
+  }
+  .utility-person > strong:first-child {
+    flex: 1;
+  }
+  .utility-person > strong:nth-child(3) {
+    margin-right: auto;
+  }
+}
+/* Compact billing panels leave room for receipt history. */
+:host {
+  min-width: 0;
+}
+.utility-heading {
+  margin: 0 0 7px;
+  padding: 0;
+}
+.utility-heading p {
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+.utility-heading h3 {
+  font-size: 0.85rem;
+}
+.utility-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.utility-toggle {
+  min-height: 34px;
+  font-size: 0.68rem;
+  padding: 7px 9px;
+}
+.utility-heading-actions .utility-primary {
+  min-height: 34px;
+  font-size: 0.7rem;
+  padding: 7px 10px;
+}
+.utility-list {
+  max-height: 145px;
+}
+.utility-list.owner-list {
+  display: none;
+}
+.utility-list.owner-list.is-expanded {
+  display: block;
+}
+.utility-charge {
+  font-size: 0.78rem;
+  padding: 9px 10px;
+}
+.utility-charge p {
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+.utility-charge p small {
+  font-size: 0.65rem;
+}
+.utility-charge-action > strong {
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+.utility-charge-action button {
+  font-size: 0.68rem;
+  min-height: 34px;
+  padding: 7px 10px;
+}
+.utility-empty {
+  padding: 6px 0;
+  margin: 0;
+}
+.utility-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #e4efff;
+  color: #175bac;
+  border-radius: 4px;
+  padding: 3px 5px;
+  font-size: 0.61rem;
+}
+.utility-new:before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.utility-charge.record-unread {
+  background: #f1f6ff;
+  box-shadow: inset 3px 0 #2b78cd;
+}
+.utility-charge:focus-visible {
+  outline: 2px solid #168678;
+  outline-offset: -2px;
+}
+.utility-toggle:not(.owner-list .utility-toggle) {
+  white-space: nowrap;
+}
+@media (min-width: 701px) {
+  .utility-heading-actions:has(.utility-toggle):not(:has(.utility-primary)) {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .utilities {
+    padding: 9px;
+  }
+  .utility-heading {
+    align-items: center;
+    margin-bottom: 0;
+    gap: 6px;
+  }
+  .utility-heading p {
+    font-size: 0.67rem;
+    margin-top: 3px;
+  }
+  .utility-heading h3 {
+    font-size: 0.8rem;
+  }
+  .utility-list {
+    display: none;
+    margin-top: 8px;
+    max-height: 160px;
+  }
+  .utility-list.is-expanded {
+    display: block;
+  }
+  .utility-heading-actions .utility-primary {
+    font-size: 0.65rem;
+    padding: 7px 9px;
+  }
+  .utility-heading-actions {
+    gap: 4px;
+  }
+  .utility-toggle {
+    font-size: 0.65rem;
+    padding: 7px 8px;
+  }
+  .utility-charge p {
+    font-size: 0.7rem;
+  }
+}
+/* The owner workspace supplies the outer panel and scrolling region. */
+.utilities.utility-workspace {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.utility-workspace .utility-heading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.utility-workspace .utility-heading-actions {
+  margin-left: auto;
+}
+.utility-workspace .utility-heading p {
+  font-size: 0.7rem;
+}
+.utility-workspace .utility-list.is-expanded {
+  max-height: none;
+  overflow: visible;
+}
+.utility-workspace .utility-person {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+}
+.utility-workspace .utility-person > :nth-child(2) {
+  grid-column: 1/-1;
+}
+.utility-workspace .utility-person button {
+  justify-self: end;
+}
+.utility-workspace :is(summary, small, .utility-person strong) {
+  overflow-wrap: anywhere;
+}
+/* Compact owner bill records; expanded shares retain all payment actions. */
+.utility-workspace .utility-heading {
+  gap: 6px;
+  margin-bottom: 6px;
+  align-items: center;
+}
+.utility-workspace .utility-heading h3 {
+  font-size: 12px;
+}
+.utility-workspace .utility-heading p {
+  font-size: 11px;
+  margin-top: 2px;
+}
+.utility-workspace .utility-heading-actions .utility-primary {
+  min-height: 32px;
+  padding: 6px 9px;
+  font-size: 11px;
+}
+.utility-workspace .utility-bill {
+  padding: 0 9px;
+  border-radius: 7px;
+}
+.utility-workspace .utility-bill + .utility-bill {
+  margin-top: 5px;
+}
+.utility-workspace .utility-bill summary {
+  padding: 8px 0;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.35;
+}

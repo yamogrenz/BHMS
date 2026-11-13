@@ -26,6 +26,13 @@ describe('Tenant monthly rent reminders',() => {
     refresh(); refresh(); expect(dashboard.dashboardAlerts()).toHaveLength(1);
     refresh([{ ...reminder,reminder_key:'11:2026-10-20:150000:today',days_until_due:0,message:'Your room fee is due today.' }]); expect(dashboard.dashboardAlerts()).toHaveLength(2);
   });
+  it('refreshes owner payment records after review without closing the selected details card', () => {
+    dashboard.user = { ...dashboard.user, role:'owner' };
+    const payment = { id:22, amount:1500, payment_for:'rent', payment_status:'pending', created_at:'2026-10-10' };
+    dashboard.selectedPayment.set(payment); dashboard.onPaymentReviewed('Payment verified and marked paid.');
+    for (const request of http.match(() => true)) request.flush([]);
+    expect(dashboard.selectedPayment()).toBe(payment);
+  });
   it('never loads or displays tenant rent reminders in owner dashboards',() => {
     dashboard.user = { ...dashboard.user,role:'owner' }; dashboard.load(); http.expectNone(req => req.url.endsWith('/payments/reminders')); for (const request of http.match(() => true)) request.flush([]);
     expect(dashboard.rentReminders()).toEqual([]); expect(dashboard.dashboardAlerts()).toEqual([]);

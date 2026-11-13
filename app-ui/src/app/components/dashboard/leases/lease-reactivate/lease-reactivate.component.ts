@@ -8,12 +8,12 @@ import { LeaseRecord } from '../lease-records';
   selector: 'app-lease-reactivate',
   imports: [FormsModule],
   template: `
-    <section class="lease-reactivate-confirmation" aria-labelledby="lease-reactivate-title">
+    <section class="lease-reactivate-confirmation confirmation-card confirmation-inline confirmation-positive" aria-labelledby="lease-reactivate-title">
       <h3 id="lease-reactivate-title">Reactivate this lease?</h3>
-      <p>Restore the tenancy of <strong>{{ lease().tenant_name || 'this tenant' }}</strong> for <strong>{{ lease().room_number }}</strong> from today. The original start date, monthly rent and payment history stay unchanged. No payment is charged.</p>
-      <label>New end date (optional)<input type="date" [(ngModel)]="endDate" [min]="tomorrow()" [disabled]="saving()" /><small>Leave blank for an open-ended lease. Review existing rent balances before continuing.</small></label>
+      <p><strong>{{ lease().tenant_name || 'Tenant' }}</strong> · {{ lease().room_number }}<br />Resumes tenancy today. No payment is charged.</p>
+      <label>New end date (optional)<input type="date" [(ngModel)]="endDate" [min]="tomorrow()" [disabled]="saving()" /><small>Leave blank for no end date.</small></label>
       @if (error()) { <p class="lease-action-error" role="alert">{{ error() }}</p> }
-      <div class="lease-detail-actions"><button class="mini lease-reactivate-cancel" type="button" [disabled]="saving()" (click)="cancelled.emit()">Keep ended</button><button class="mini approve lease-reactivate-confirm" type="button" [disabled]="saving()" (click)="confirm()">{{ saving() ? 'Restoring...' : 'Yes, reactivate' }}</button></div>
+      <div class="lease-detail-actions"><button class="mini lease-reactivate-cancel" type="button" [disabled]="saving()" (click)="cancelled.emit()">Cancel</button><button class="mini approve lease-reactivate-confirm" type="button" [disabled]="saving()" (click)="confirm()">{{ saving() ? 'Restoring...' : 'Reactivate' }}</button></div>
     </section>`,
   styles: [`:host{display:block;min-width:0}.lease-reactivate-confirmation{padding:.65rem;border:1px solid #bcded0;border-radius:8px;background:#f0f8f3}h3{margin:0 0 .4rem;font-size:.83rem;color:#285e49}p{margin:.3rem 0 .6rem;font-size:.75rem;line-height:1.5;overflow-wrap:anywhere}label{display:grid;gap:.3rem;margin-bottom:.65rem;font-size:.75rem;font-weight:700}small{font-size:.67rem;color:#627c71;font-weight:400}input{box-sizing:border-box;width:100%;min-height:40px;padding:.5rem;border:1px solid #bcd4c9;border-radius:7px;background:#fff;font:inherit}button{min-height:40px}@media(max-width:700px){input{min-height:44px;font-size:16px}}`],
 })

@@ -1,0 +1,2 @@
+.main-content.tenant-payments-page { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+.main-content.tenant-payments-page > app-tenant-payments { display:flex; flex:1; min-height:0; min-width:0; }

@@ -34,6 +34,7 @@
   font-weight: 400;
 }
 .maintenance-upload > p {
+  color: #637b84;
   margin: 6px 0 10px;
   font-size: 0.74rem;
   line-height: 1.5;

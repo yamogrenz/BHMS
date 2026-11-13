@@ -50,4 +50,9 @@ describe('Compact owner booking details', () => {
     modal.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true}));expect(document.activeElement).toBe(last);
     const close=vi.fn();component.closed.subscribe(close);modal.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));expect(close).toHaveBeenCalledOnce();
   });
+  it('blocks acceptance in a full room, explains why, and still permits an explicit decline',async()=>{
+    const review=vi.fn();component.statusRequested.subscribe(review);fixture.componentRef.setInput('booking',{...booking,available_slots:0,room_status:'available'});await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.owner-booking-approve').disabled).toBe(true);expect(fixture.nativeElement.querySelector('.booking-approval-notice').textContent).toContain('No spots available');
+    component.review('confirmed');expect(review).not.toHaveBeenCalled();component.review('rejected');expect(review).toHaveBeenCalledWith('rejected');
+  });
 });

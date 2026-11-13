@@ -1,0 +1,2 @@
+# Preserve the exact LF bytes recorded in this applied migration's checksum.
+20261108-z-property-listing-photos.sql text eol=lf

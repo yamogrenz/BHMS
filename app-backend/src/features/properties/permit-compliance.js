@@ -1,0 +1,179 @@
+const { manilaToday } = require('../payments/rent-reminders');
+const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+// Missing marker supports isolated historical schemas. Every migrated real property is enforced.
+function eligibleSql(alias = 'bh') {
+  return `(COALESCE(to_jsonb(${alias})->>'permit_workflow_enabled','false')<>'true' OR EXTRACT(YEAR FROM NOW() AT TIME ZONE 'Asia/Manila')::integer IN (COALESCE((to_jsonb(${alias})->>'permit_verified_year')::integer,0),COALESCE((to_jsonb(${alias})->>'permit_previous_verified_year')::integer,0)))`;
+}
+function current(property, today = manilaToday()) {
+  if (![true, 'true'].includes(property.permit_workflow_enabled)) return true;
+  return [
+    Number(property.permit_verified_year),
+    Number(property.permit_previous_verified_year),
+  ].includes(Number(today.slice(0, 4)));
+}
+function state(property, pending = false, today = manilaToday()) {
+  const year = Number(property.permit_verified_year),
+    expiry = year ? year + '-12-31' : null;
+  const days = expiry
+    ? Math.round((Date.parse(expiry + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000)
+    : null;
+  return {
+    status: !year
+      ? 'needs_verification'
+      : year > Number(today.slice(0, 4)) && !current(property, today)
+        ? 'not_yet_valid'
+        : days < 0
+          ? 'expired'
+          : days <= 30
+            ? 'expiring'
+            : 'valid',
+    renewal_status: pending ? 'under_review' : null,
+    expires_on: expiry,
+    days_remaining: days,
+    can_accept_new_requests: current(property, today) && property.status === 'approved',
+  };
+}
+async function audit(
+  client,
+  property,
+  actor,
+  action,
+  note = '',
+  submission = null,
+  evidence = null,
+  key = null,
+) {
+  return (
+    await client.query(
+      'INSERT INTO property_permit_events(property_id,actor_id,action,note,submission_id,evidence,event_key) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7) ON CONFLICT(event_key) DO NOTHING RETURNING id',
+      [
+        property,
+        actor || null,
+        action,
+        note,
+        submission,
+        evidence ? JSON.stringify(evidence) : null,
+        key,
+      ],
+    )
+  ).rows[0];
+}
+async function notify(client, property, key, message, actor = null, admins = false) {
+  await client.query(
+    `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target)
+ SELECT u.id,$2,'property',bh.id,$3,jsonb_build_object('type','property','recordId',bh.id) FROM boarding_houses bh JOIN users u ON (u.id=bh.owner_id OR ($5::boolean AND u.role='admin')) WHERE bh.id=$1 AND u.is_active=TRUE AND ($4::bigint IS NULL OR u.id<>$4) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
+    [property, key, message, actor, admins],
+  );
+}
+async function tick(db, today = manilaToday()) {
+  const rows = (
+    await db.query(
+      "SELECT id FROM boarding_houses WHERE permit_workflow_enabled=TRUE AND status IN ('approved','suspended') ORDER BY id",
+    )
+  ).rows;
+  for (const row of rows) {
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      const p = (
+        await client.query('SELECT * FROM boarding_houses WHERE id=$1 FOR UPDATE', [row.id])
+      ).rows[0];
+      if (!p) {
+        await client.query('ROLLBACK');
+        continue;
+      }
+      const info = state(p, false, today),
+        stage =
+          info.status === 'needs_verification'
+            ? 'missing'
+            : info.status === 'expired'
+              ? 'expired'
+              : info.days_remaining <= 7
+                ? '7'
+                : info.days_remaining <= 14
+                  ? '14'
+                  : info.days_remaining <= 30
+                    ? '30'
+                    : null;
+      if (stage) {
+        const key = 'permit:' + p.id + ':' + (p.permit_verified_year || 'missing') + ':' + stage;
+        const message =
+          stage === 'missing'
+            ? p.name + ': permit verification required. New bookings and visits are paused.'
+            : stage === 'expired'
+              ? p.name +
+                ': permit expired on ' +
+                info.expires_on +
+                '. Upload a renewal; new bookings and visits are paused.'
+              : p.name +
+                ': permit expires ' +
+                (info.days_remaining === 0 ? 'today' : 'in ' + info.days_remaining + ' days') +
+                ' (' +
+                info.expires_on +
+                '). Upload the renewal for review.';
+        const event = await audit(
+          client,
+          p.id,
+          null,
+          'reminder_' + stage,
+          message,
+          null,
+          null,
+          key,
+        );
+        if (event) {
+          await client.query('UPDATE boarding_houses SET updated_at=NOW() WHERE id=$1', [p.id]);
+          await notify(client, p.id, key, message, null, true);
+        }
+      }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      console.error('Permit reminder failed:', error.code || error.name);
+    } finally {
+      client.release();
+    }
+  }
+}
+function start(db) {
+  let running = false;
+  const work = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await tick(db);
+    } catch (error) {
+      console.error('Permit worker failed:', error.code || error.name);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(work, 60 * 60 * 1000);
+  timer.unref();
+  void work();
+  return () => clearInterval(timer);
+}
+async function annotate(rows, db) {
+  const ids = rows
+    .filter((p) => [true, 'true'].includes(p.permit_workflow_enabled))
+    .map((p) => p.id);
+  if (!ids.length) return rows;
+  const pending = new Set(
+    (
+      await db.query(
+        "SELECT property_id FROM property_permit_submissions WHERE property_id=ANY($1::bigint[]) AND status='pending'",
+        [ids],
+      )
+    ).rows.map((p) => Number(p.property_id)),
+  );
+  return rows.map((p) =>
+    [true, 'true'].includes(p.permit_workflow_enabled)
+      ? {
+          ...p,
+          permit_status: state(p, pending.has(Number(p.id))).status,
+          permit_renewal_pending: pending.has(Number(p.id)),
+        }
+      : p,
+  );
+}
+module.exports = { eligibleSql, current, state, audit, notify, tick, start, annotate, fail };

@@ -1,0 +1,105 @@
+@if (!threadOnly) {
+<section class="support-workspace" [class.admin-support-workspace]="admin()" aria-labelledby="support-title">
+  <header class="support-header"><div><h2 id="support-title">{{ admin() ? 'Support inbox' : 'KALIrent Support' }}</h2>
+      @if(admin()) {
+        <p class="support-summary support-header-stats"><span title="Unresolved requests across Inbox and Archived"><strong>{{openCount()}}</strong> active</span><span><strong>{{support.unread()}}</strong> unread</span></p>
+      } @else {
+        <p>Contact the KALIrent team for account issues, payment concerns, or help using the platform.</p>
+      }
+    </div>
+    <div class="support-tools">@if (!admin()) {<button class="support-primary" (click)="openCreate($event)">Contact KALIrent</button>}
+    <app-responsive-filters title="Support filters" [iconOnly]="true" [searchable]="true" [inlineSearch]="true" [searchQuery]="query()" (searchQueryChange)="query.set($event)" searchPlaceholder="Subject, reference, or name..." [hasActiveFilters]="statusFilter()!=='all'||categoryFilter()!=='all'||unreadOnly()" (resetRequested)="resetFilters()">
+      <div class="support-filter-fields">
+      <label class="support-filter-field">Status<select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)"><option value="all">All statuses</option><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option></select></label>
+      <label class="support-filter-field">Category<select [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)"><option value="all">All categories</option>@for (c of categories;track c.id){<option [value]="c.id">{{c.label}}</option>}</select></label>
+      <label class="support-filter-unread"><input type="checkbox" [ngModel]="unreadOnly()" (ngModelChange)="unreadOnly.set($event)"><span>Unread only</span></label>
+      </div>
+    </app-responsive-filters></div>
+  </header>
+  @if(admin()) {
+    <div class="support-list-toolbar">
+      <nav class="support-inbox-folders" aria-label="Support conversation folders">
+        <button type="button" [attr.aria-pressed]="!archiveView()" (click)="archiveView.set(false)">Inbox</button>
+        <button type="button" [attr.aria-pressed]="archiveView()" (click)="archiveView.set(true)">Archived <span>{{archivedCount()}}</span></button>
+      </nav>
+      <small class="support-result-count" role="status">{{filtered().length}} {{filtered().length===1?'request':'requests'}}</small>
+    </div>
+  } @else {
+    <div class="support-summary"><span><strong>{{openCount()}}</strong> Active</span><span><strong>{{support.unread()}}</strong> Unread</span><small>{{filtered().length}} requests · Live updates</small></div>
+  }
+  @if (!admin()) {<p class="support-hint">For room repairs, contact your owner through Maintenance.</p>}
+  @if (support.error()) {<p class="support-error" role="alert">{{support.error()}}</p>}
+  @if (detailLoading()) {<p role="status">Opening conversation…</p>}
+  @if (error()&&!selected()&&!createOpen()) {<p class="support-error" role="alert">{{error()}}</p>}
+  <div class="support-records"><div class="support-columns" aria-hidden="true"><span>Request</span><span>{{admin()?'Submitted by':'Category'}}</span><span>Last activity</span><span>Status</span></div>
+    @for(t of filtered();track t.id){<article class="support-record" [class.support-unread]="t.unread_count>0">
+      <button class="support-record-open" (click)="open(+t.id,$event)" [attr.aria-label]="'Open '+t.reference+': '+t.subject">
+        <span class="support-record-subject"><small>{{t.reference}} · {{label(t.category)}}</small><strong>{{t.subject}} @if(t.unread_count>0){<span class="support-new">New</span>}</strong><span class="support-preview">{{t.last_message||'Status updated'}}</span></span>
+        <span class="support-person">@if(admin()){<span>{{t.requester_name}}</span><small class="support-role" [attr.data-role]="t.requester_role">{{t.requester_role|titlecase}}</small>}@else{<span>{{label(t.category)}}</span>}</span>
+        <time [attr.datetime]="t.updated_at">{{t.updated_at|date:(admin()?'MMM d':'MMM d, y')}}<small>{{t.updated_at|date:'h:mm a'}}</small></time>
+        <span class="support-status" [attr.data-status]="t.status">{{statusLabel(t.status)}}</span>
+      </button>
+    </article>}@empty{<div class="support-empty"><strong>{{support.loading()?'Loading requests…':'No support requests here'}}</strong><p>{{support.tickets().length?'Try changing your search or filters.':admin()?'New requests from tenants and owners will appear here.':'Send a request and follow the conversation with KALIrent Support.'}}</p>@if(!admin()&&!support.tickets().length){<button class="support-primary" (click)="openCreate($event)">Contact KALIrent</button>}</div>}
+  </div>
+</section>
+}
+@if(threadOnly && !selected()) {
+<dialog #stateDialog class="support-dialog support-preview-state" aria-label="Support conversation" (cancel)="cancel($event)">
+ <header><h2>Support conversation</h2><button class="support-x" type="button" aria-label="Close support conversation" (click)="closeThread()">&times;</button></header>
+ <div class="support-preview-state-body">@if(detailLoading()){<p role="status">Opening conversation…</p>}@else if(error()){<p class="support-error" role="alert">{{error()}}</p><button class="support-secondary" type="button" (click)="open(requestedRecord!.id)">Retry</button>}</div>
+</dialog>
+}
+@if(createOpen()){
+<dialog #createDialog class="support-dialog support-create" (cancel)="cancel($event,true)" aria-labelledby="support-create-title">
+ <header><div><small>KALIRENT SUPPORT</small><h2 id="support-create-title">Contact KALIrent</h2></div><button class="support-x" aria-label="Close new support request" [disabled]="busy()||readingPhotos()||videoBusy()" (click)="closeCreate()">×</button></header>
+ <form id="support-create-form" class="support-form" (ngSubmit)="submit()" #form="ngForm">
+  <p class="support-recipient"><span>To:</span> <strong>KALIrent Support Team</strong></p>
+  <p class="support-hint">Describe one concern per request. Never include passwords or verification codes.</p>
+  <label>Subject<input name="subject" [(ngModel)]="subject" required minlength="3" maxlength="120" placeholder="A short summary of your concern" [disabled]="busy()"></label>
+  <div class="support-fields"><label>Category<select name="category" [(ngModel)]="category" required [disabled]="busy()"><option value="" disabled>Select category</option>@for(c of categories;track c.id){<option [value]="c.id">{{c.label}}</option>}</select></label>
+   <label>Related record <small>(optional)</small><select name="related" [(ngModel)]="relatedKey" [disabled]="busy()"><option value="">None</option>@for(r of related();track r.type+':'+r.id){<option [value]="r.type+':'+r.id">{{r.label}}</option>}</select></label></div>
+  @if(relatedError()){<small>{{relatedError()}}</small>}
+  <label>Describe your concern<textarea name="message" [(ngModel)]="message" required minlength="10" maxlength="4000" rows="4" [disabled]="busy()" placeholder="What happened, and what help do you need?"></textarea><small>{{message.length}} / 4,000 characters</small></label>
+  <div class="support-photo-list">@for(photo of photos();track $index){<figure><button type="button" (click)="enlarge(photos(),$index,$event)" aria-label="View photo larger"><img [src]="photo" alt="Selected support photo"></button><button type="button" class="support-remove" (click)="removePhoto($index)" [disabled]="busy()">Remove</button></figure>}</div>
+  <app-message-video-upload [photoCount]="photos().length" [photoBusy]="readingPhotos()" (photosSelected)="upload($event)" scope="support" [disabled]="busy()" (changed)="video.set($event)" (busyChange)="videoBusy.set($event)" />
+  @if(error()){<p class="support-error" role="alert">{{error()}}</p>}
+ </form><footer><small>Sent privately to the KALIrent Support Team.</small><button form="support-create-form" type="submit" class="support-primary" [disabled]="form.invalid||busy()||readingPhotos()||videoBusy()">{{busy()?'Sending…':'Send request'}}</button></footer>
+</dialog>}
+@if(selected();as t){
+<dialog #threadDialog class="support-dialog support-thread" (cancel)="cancel($event)" aria-labelledby="support-thread-title">
+ <header><div><small>{{t.reference}} · {{label(t.category)}}</small><h2 id="support-thread-title">{{t.subject}}</h2></div><div class="support-thread-actions">@if(admin()){<button class="support-secondary support-archive-action" [class.restore-to-inbox]="t.is_archived" type="button" [attr.aria-label]="t.is_archived?'Move support conversation to inbox':'Archive support conversation'" [title]="t.is_archived?'Move to inbox':'Archive'" [disabled]="busy()||readingPhotos()||videoBusy()||!!replyText.trim()||photos().length>0||!!video()" (click)="requestInboxAction(t.is_archived?'restore':'archive')"><svg viewBox="0 0 24 24" aria-hidden="true">@if(t.is_archived){<path d="M4 8v12h16V8M3 4h18v4H3zM12 16v-5m-3 3 3-3 3 3" />}@else{<path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6"/>}</svg>@if(t.is_archived){<span class="restore-label-desktop">Move to inbox</span><span class="restore-label-mobile">Restore</span>}</button><button class="support-secondary support-delete-action" type="button" aria-label="Delete support conversation" title="Delete" [disabled]="busy()||readingPhotos()||videoBusy()||!!replyText.trim()||photos().length>0||!!video()" (click)="requestInboxAction('delete')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg></button>}
+<button class="support-x" (click)="closeThread()" [disabled]="busy()||readingPhotos()||videoBusy()" aria-label="Close support conversation">×</button></div></header>
+ <div #threadBody class="support-thread-body" (scroll)="trackConversationScroll()">
+  <div class="support-context"><span class="support-status" [attr.data-status]="t.status">{{statusLabel(t.status)}}</span><small>Opened {{t.created_at|date:'MMM d, y'}}</small>@if(t.related_label){<small>Related: {{t.related_label}}</small>}</div>
+  @if(admin() && t.related_type==='booking' && t.related_id){<app-reservation-payment [bookingId]="+(t.related_id||0)" />}
+<div class="support-timeline" aria-label="Support conversation">
+   @for(m of t.messages;track m.id){<article class="support-message" [class.support-message-admin]="m.sender_role==='admin'" [class.support-private]="m.internal">
+    <header><strong>{{m.sender_role==='admin'?'KALIrent Support':m.sender_name}}</strong><small>{{m.created_at|date:'MMM d, h:mm a'}}</small></header>
+    @if(m.internal){<span class="support-note-label">Private admin note · Hidden from requester</span>}
+    @if(m.to_status){<p class="support-event">{{m.from_status==='resolved'&&m.to_status==='open'?'Request reopened':'Status changed to '+statusLabel(m.to_status)}}</p>}
+    @if(m.body){<p>{{m.body}}</p>}
+    @if(m.video){<app-message-video-player [video]="m.video" (loaded)="attachmentLoaded()" />}
+    @if(m.photos.length){<div class="support-message-photos">@for(photo of m.photos;track $index){<button (click)="enlarge(m.photos,$index,$event)" aria-label="View attached photo larger"><img [src]="photo" alt="Support photo" (load)="attachmentLoaded()"></button>}</div>}
+   </article>}
+  </div>
+ </div>
+ <footer class="support-composer">
+  @if(error()){<p class="support-error" role="alert">{{error()}}</p>}
+  @if(t.status==='resolved'){<div class="support-resolved"><span>This request is resolved.</span><button class="support-secondary" [disabled]="busy()" (click)="requestStatus('open')">Reopen request</button></div>}
+  @else{<label class="support-reply-label" for="support-reply">{{internalNote?'Private admin note':'Reply'}}</label>
+   <div class="support-reply-composer"><app-message-video-upload [compact]="true" [photoCount]="photos().length" [photoBusy]="readingPhotos()" (photosSelected)="upload($event)" scope="support" [disabled]="busy()" (changed)="video.set($event)" (busyChange)="videoBusy.set($event)"><div attachmentPreviews>   <div class="support-photo-list">@for(photo of photos();track $index){<figure><button (click)="enlarge(photos(),$index,$event)" aria-label="View photo larger"><img [src]="photo" alt="Reply attachment"></button><button class="support-remove" (click)="removePhoto($index)" [disabled]="busy()">Remove</button></figure>}</div>
+</div><textarea messageField compactComposer id="support-reply" [(ngModel)]="replyText" maxlength="4000" rows="1" [disabled]="busy()" placeholder="Write your message…"></textarea>    <button messageSend class="support-primary" type="button" aria-label="Send reply" (click)="sendReply()" [disabled]="!replyText.trim()||busy()||readingPhotos()||videoBusy()">{{busy()?'…':internalNote?'Save':'Send'}}</button></app-message-video-upload></div>
+   <div class="support-composer-actions">
+    @if(admin()){<label class="support-check"><input type="checkbox" [(ngModel)]="internalNote" [disabled]="busy()">Private note</label>}
+
+   </div>
+  }
+  @if(admin()&&t.status!=='resolved'){<div class="support-admin-actions">@if(t.status==='open'){<button class="support-secondary" (click)="requestStatus('in_progress')" [disabled]="busy()||!!replyText.trim()||photos().length>0||!!video()">Mark in progress</button>}<button class="support-secondary" (click)="requestStatus('resolved')" [disabled]="busy()||!!replyText.trim()||photos().length>0||!!video()">Resolve request</button></div>}
+ </footer>
+</dialog>}
+@if(discard()){<app-editor-confirmation [decision]="{editor:'support request',action:'discard'}" name="this support draft" (confirmed)="discardDraft()" (cancelled)="discard.set(false)"/>}
+@if(pendingStatus()){<app-editor-confirmation [decision]="{editor:'support request',action:'save'}" [name]="selected()?.reference||'Support request'" [changes]="['Status: '+statusLabel(pendingStatus()!)]" [busy]="busy()" (confirmed)="saveStatus()" (cancelled)="pendingStatus.set(null)"/>}
+<app-room-photos #viewer [photos]="viewerPhotos()" [viewerOnly]="true" [allowLocalPreviews]="true" label="Support photo"/>
+@if(success()){<aside class="support-toast" role="status"><span>{{success()}}</span><button (click)="success.set('')" aria-label="Dismiss support notification">×</button></aside>}
+
+@if(inboxAction();as action){<app-action-confirmation [title]="action==='delete'?'Delete conversation?':action==='archive'?'Archive conversation?':'Move to inbox?'" [description]="action==='delete'?'Removes it from your inbox. Support history is kept.':action==='archive'?'You can find it in Archived.':'This conversation will return to your inbox.'" [records]="[selected()?.subject||'Support conversation']" [destructive]="action==='delete'" [confirmLabel]="action==='delete'?'Delete':action==='archive'?'Archive':'Move to inbox'" [busy]="busy()" [error]="inboxError()" (confirmed)="saveInboxAction()" (cancelled)="inboxAction.set(null)"/>}

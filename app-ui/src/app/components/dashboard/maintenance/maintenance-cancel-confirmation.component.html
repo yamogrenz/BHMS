@@ -1,6 +1,7 @@
 <dialog
   #dialog
-  class="editor-confirmation is-discard maintenance-cancel-confirm"
+  class="editor-confirmation is-discard maintenance-cancel-confirm confirmation-card" [class.confirmation-cancel]="action() !== 'delete'"
+  [class.maintenance-delete-confirm]="action() === 'delete'"
   role="alertdialog"
   aria-labelledby="maintenance-cancel-title"
   aria-describedby="maintenance-cancel-description"
@@ -13,7 +14,7 @@
     ><button
       class="editor-decision-close"
       type="button"
-      aria-label="Close cancellation confirmation"
+      [attr.aria-label]="action() === 'delete' ? 'Close deletion confirmation' : 'Close cancellation confirmation'"
       [disabled]="busy()"
       (click)="cancel()"
     >
@@ -21,30 +22,38 @@
     </button>
   </header>
   <section class="editor-decision-content">
-    <p class="editor-decision-eyebrow">CANCEL REQUEST</p>
-    <h2 id="maintenance-cancel-title">Cancel this maintenance request?</h2>
-    <p class="editor-decision-name">{{ request().title }}</p>
+    <h2 id="maintenance-cancel-title">{{ action() === 'delete' ? (requests().length > 1 ? 'Delete ' + requests().length + ' maintenance requests?' : 'Delete this maintenance request?') : 'Cancel this maintenance request?' }}</h2>
+    <p class="editor-decision-name">{{ requests().length > 1 ? requests().length + ' finished requests selected' : request().title }}</p>
     <p id="maintenance-cancel-description">
-      The owner will see this request as cancelled. Your request history and photos will be kept.
+      @if (action() === 'delete') { Removes photos and history. This can’t be undone. } @else { History and photos will be kept. }
     </p>
-    <div class="editor-decision-summary">
-      <strong>Request #{{ request().id }}</strong>
+    <details class="editor-decision-summary"><summary>Request details</summary>
+      @if (requests().length > 1) {
+        <ul class="maintenance-delete-selection">
+          @for (item of requests(); track item.id) {
+            <li><strong>{{ item.public_reference || 'Request' }} · {{ item.title }}</strong><small>{{ item.room_number }} · {{ item.status }} · {{ item.property_name }}</small></li>
+          }
+        </ul>
+      } @else {
+      <strong>{{ request().public_reference || 'Maintenance request' }}</strong>
       <p>{{ request().room_number }} · {{ request().property_name }}</p>
-    </div>
+      }
+    </details>
     @if (error()) {
       <p class="maintenance-cancel-error" role="alert">{{ error() }}</p>
     }
   </section>
   <footer>
     <button class="maintenance-keep-request" type="button" [disabled]="busy()" (click)="cancel()">
-      Keep request</button
+      Cancel</button
     ><button
       class="editor-confirm-action maintenance-cancel-confirm-button"
       type="button"
+      [class.maintenance-delete-confirm-button]="action() === 'delete'"
       [disabled]="busy()"
       (click)="confirmed.emit()"
     >
-      {{ busy() ? 'Cancelling…' : 'Yes, cancel request' }}
+      {{ action() === 'delete' ? (busy() ? 'Deleting…' : 'Delete') : (busy() ? 'Cancelling…' : 'Cancel request') }}
     </button>
   </footer>
 </dialog>

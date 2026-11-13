@@ -1,0 +1,313 @@
+<dialog
+  #dialog
+  class="property-wizard"
+  aria-labelledby="property-create-title"
+  (cancel)="close($event)"
+  (click)="backdrop($event)"
+>
+  <header class="wizard-header">
+    <div>
+      <small>NEW LISTING</small>
+      <h2 id="property-create-title">Add a property</h2>
+      <p>
+        {{
+          step() === 1
+            ? 'Tell tenants about your property.'
+            : 'Add your Mayor’s Permit for admin review.'
+        }}
+      </p>
+    </div>
+    <button
+      class="wizard-close"
+      type="button"
+      aria-label="Close add property form"
+      [disabled]="busy() || reading()"
+      (click)="close()"
+    >
+      ×
+    </button>
+  </header>
+  <ol class="wizard-progress" aria-label="Add property steps">
+    <li
+      [class.current]="step() === 1"
+      [class.done]="step() === 2"
+      [attr.aria-current]="step() === 1 ? 'step' : null"
+    >
+      <span>1</span>Property details
+    </li>
+    <li [class.current]="step() === 2" [attr.aria-current]="step() === 2 ? 'step' : null">
+      <span>2</span>Mayor’s Permit
+    </li>
+  </ol>
+  @if(loadingDraft()){<p class="draft-message" role="status">Loading saved draft...</p>}
+  @if(draftWarning()){<p class="draft-message draft-warning" role="status">{{draftWarning()}}</p>}
+  @if(draftNotice()){<div class="draft-message" role="status"><span>{{draftNotice()}}</span><button type="button" (click)="discardDraft()" [disabled]="busy()">Discard saved draft</button></div>}
+  @if(error()){<p class="wizard-error wizard-global-error" role="alert">{{error()}}</p>}
+  @if (step() === 1) {
+    <form [inert]="loadingDraft() || busy()" #detailsForm="ngForm" (ngSubmit)="next(detailsForm)">
+      <div class="wizard-body property-create-body">
+        <section class="wizard-fields" aria-label="Property details">
+          <p class="wizard-hint">Fields marked * are required.</p>
+          <label
+            >Property name *<input
+              name="propertyName"
+              [(ngModel)]="property.name"
+              required
+              maxlength="150"
+              placeholder="e.g., Estancia Cozy Boarding House"
+              autocomplete="organization"
+          /></label>
+          <div class="wizard-grid">
+            <label
+              >Business email <small>(optional)</small
+              ><input
+                type="email"
+                name="propertyEmail"
+                [(ngModel)]="property.email"
+                email
+                maxlength="255"
+                placeholder="owner@example.com"
+                autocomplete="email" /></label
+            ><label
+              >Mobile number <small>(optional)</small
+              ><input
+                type="tel"
+                name="contact"
+                [(ngModel)]="property.contactNumber"
+                pattern="(09[0-9]{9}|[+]639[0-9]{9}|9[0-9]{9})"
+                placeholder="09XX XXX XXXX"
+                autocomplete="tel"
+              /><small>Use 11 digits starting with 09, without spaces.</small></label
+            >
+          </div>
+          <label
+            >Street address / landmark *<input
+              name="address"
+              [(ngModel)]="property.addressLine"
+              required
+              maxlength="500"
+              placeholder="Street, building number, or nearby landmark"
+              autocomplete="street-address"
+          /></label>
+          <div class="wizard-grid location-grid">
+            <app-kalibo-barangay-select name="barangay" [(ngModel)]="property.barangay" /><label
+              >Municipality<input
+                name="municipality"
+                value="Kalibo"
+                readonly
+                aria-readonly="true" /></label
+            ><label
+              >Province<input name="province" value="Aklan" readonly aria-readonly="true"
+            /></label>
+          </div>
+          <label
+            >Property rules <small>(optional)</small
+            ><textarea
+              name="propertyRules"
+              [(ngModel)]="property.rules"
+              rows="3"
+              maxlength="10000"
+              placeholder="e.g., No smoking. Quiet hours: 10 PM–6 AM."
+            ></textarea>
+          </label>
+        </section>
+        <app-property-photo-picker #propertyPicker [photos]="propertyPhotos()" (photosChange)="propertyPhotos.set($event)" (readingChange)="readingProperty.set($event)" [disabled]="busy() || loadingDraft()"/>
+      </div>
+      <footer class="wizard-footer">
+        <button class="secondary draft-save" type="button" [disabled]="busy() || loadingDraft() || readingProperty()" (click)="saveDraft()">Save draft</button><small>Step 1 of 2</small
+        ><button class="primary" type="submit" [disabled]="detailsForm.invalid || !detailsValid() || !propertyPhotos().length || readingProperty() || loadingDraft()">
+          Next: Mayor’s Permit <span aria-hidden="true">→</span>
+        </button>
+      </footer>
+    </form>
+  } @else {
+    <form [inert]="loadingDraft()" #permitForm="ngForm" (ngSubmit)="submit(permitForm)">
+      <div class="wizard-body">
+        <div class="permit-layout">
+          <section class="permit-upload" aria-labelledby="permit-photo-title">
+            <header class="permit-upload-heading">
+              <h3 id="permit-photo-title" tabindex="-1">Mayor’s Permit photo *</h3>
+              <span>{{ photos().length }} / 5 photos</span>
+            </header>
+            <p class="permit-photo-hint">Show the full document with readable text.</p>
+            @if (photos().length) {
+              <div class="wizard-photos">
+                <button
+                  class="photo-open"
+                  type="button"
+                  (click)="enlarge(selectedPhoto(), $event)"
+                  [attr.aria-label]="'View permit photo ' + (selectedPhoto() + 1) + ' larger'"
+                >
+                  <img
+                    [src]="photos()[selectedPhoto()]"
+                    [alt]="'Mayor’s Permit photo ' + (selectedPhoto() + 1)"
+                  />
+                  <span>View larger ↗</span>
+                </button>
+                @if (photos().length > 1) {
+                  <button
+                    class="permit-photo-arrow previous"
+                    type="button"
+                    aria-label="Previous permit photo"
+                    (click)="movePhoto(-1)"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    class="permit-photo-arrow next"
+                    type="button"
+                    aria-label="Next permit photo"
+                    (click)="movePhoto(1)"
+                  >
+                    ›
+                  </button>
+                  <span class="permit-photo-count"
+                    >{{ selectedPhoto() + 1 }} / {{ photos().length }}</span
+                  >
+                }
+              </div>
+              @if (photos().length > 1) {
+                <div class="permit-thumbnails" aria-label="Choose a permit photo">
+                  @for (photo of photos(); track $index; let i = $index) {
+                    <button
+                      type="button"
+                      [class.selected]="selectedPhoto() === i"
+                      [attr.aria-pressed]="selectedPhoto() === i"
+                      [attr.aria-label]="'Show permit photo ' + (i + 1)"
+                      (click)="selectedPhoto.set(i)"
+                    >
+                      <img [src]="photo" alt="" />
+                    </button>
+                  }
+                </div>
+              }
+            }
+            <div class="permit-photo-actions">
+              <label class="wizard-photo-picker" [class.has-photos]="photos().length > 0">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  [disabled]="busy() || reading()"
+                  (change)="choose($event)"
+                  aria-label="Choose Mayor’s Permit photos"
+                />
+                <span aria-hidden="true">↑</span
+                ><strong>{{
+                  reading()
+                    ? 'Reading photos…'
+                    : photos().length
+                      ? 'Change photos'
+                      : 'Upload permit photos'
+                }}</strong>
+              </label>
+              @if (photos().length) {
+                <button
+                  class="photo-remove"
+                  type="button"
+                  (click)="remove(selectedPhoto())"
+                  [disabled]="busy() || reading()"
+                  [attr.aria-label]="'Remove permit photo ' + (selectedPhoto() + 1)"
+                >
+                  Remove
+                </button>
+              }
+            </div>
+            <small class="permit-file-hint">JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></small>
+          </section>
+          <section class="wizard-fields permit-fields" aria-label="Mayor’s Permit information">
+            <h3>Permit information</h3>
+            <p class="wizard-hint">Match the details on your permit. All fields are required.</p>
+            <div class="wizard-grid">
+              <label
+                >Date issued *<input
+                  type="date"
+                  name="issuedDate"
+                  [(ngModel)]="permit.issuedDate"
+                  required
+                  [disabled]="busy()" /></label
+              ><label
+                >Permit expiry · December 31<input
+                  type="date"
+                  name="expiryDate"
+                  [(ngModel)]="permit.expiryDate" readonly aria-label="Permit expiry: December 31 of the permit year"
+                  [min]="permit.issuedDate"
+                  required
+                  [disabled]="busy()"
+              /></label>
+            </div>
+            @if (dateError()) {
+              <p class="wizard-error" role="alert">
+                Permit expiry must be on or after the date issued.
+              </p>
+            }
+            <label
+              >Mayor’s Permit number *<input
+                name="permitNumber"
+                [(ngModel)]="permit.permitNumber"
+                required
+                maxlength="100"
+                placeholder="As printed on your permit"
+                [disabled]="busy()"
+            /></label>
+            <div class="wizard-grid">
+              <label
+                >Plate number *<input
+                  name="plateNumber"
+                  [(ngModel)]="permit.plateNumber"
+                  required
+                  maxlength="50"
+                  placeholder="Plate number"
+                  [disabled]="busy()" /></label
+              ><label
+                >Permit year *<input
+                  type="number"
+                  name="permitYear"
+                  [(ngModel)]="permit.permitYear" (ngModelChange)="annualExpiry()"
+                  required
+                  min="1900"
+                  max="2100"
+                  step="1"
+                  placeholder="YYYY"
+                  [disabled]="busy()"
+              /></label>
+            </div>
+            <label
+              >Classification *<input
+                name="classification"
+                [(ngModel)]="permit.classification"
+                required
+                maxlength="100"
+                placeholder="e.g., NEW or RENEWAL"
+                [disabled]="busy()"
+            /></label>
+            <p class="wizard-review-note">
+              Submitting sends both steps for admin review. Your property stays hidden until
+              approved.
+            </p>
+          </section>
+        </div>
+
+      </div>
+      <footer class="wizard-footer">
+        <button type="button" class="secondary" (click)="back()" [disabled]="busy() || reading()">
+          ← Back</button
+        ><button class="secondary draft-save" type="button" [disabled]="busy() || reading() || loadingDraft()" (click)="saveDraft()">Save draft</button><small>Step 2 of 2</small
+        ><button
+          class="primary"
+          type="submit"
+          [disabled]="permitForm.invalid || dateError() || !photos().length || !propertyPhotos().length || busy() || reading()"
+        >
+          {{ busy() ? 'Submitting…' : 'Submit for approval' }}
+        </button>
+      </footer>
+    </form>
+  }
+</dialog>
+<app-room-photos
+  #viewer
+  [photos]="photos()"
+  [viewerOnly]="true"
+  [allowLocalPreviews]="true"
+  label="Mayor’s Permit"
+/>

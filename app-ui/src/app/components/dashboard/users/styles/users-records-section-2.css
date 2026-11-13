@@ -1,0 +1,46 @@
+.user-action-menu button { display: block; width: 100%; min-height: 40px; padding: .55rem .65rem; border: 0; border-radius: 5px; background: #fff; color: #294449; text-align: left; font: inherit; font-size: .85rem; }
+.user-action-menu button:hover:not(:disabled), .user-action-menu button:focus-visible { background: #eaf4f1; outline: 2px solid #428e82; outline-offset: -2px; }
+.user-action-menu button:disabled { opacity: .45; }
+.user-action-menu .user-menu-reject:hover:not(:disabled), .user-action-menu .user-menu-reject:focus-visible { background: #b44040; color: #fff; outline-color: #8e2828; }
+.user-action-menu .user-menu-reject:active:not(:disabled), .user-action-menu .user-menu-reject[aria-pressed='true'] { background: #922632; color: #fff; }
+.user-action-menu .user-menu-delete { color: #a42b34; }
+.user-action-menu .user-menu-delete:hover:not(:disabled), .user-action-menu .user-menu-delete:focus-visible { background: #fff1f2; outline-color: #b44040; }
+.owner-review-overlay { z-index: 145; }
+.owner-review-confirmation { width: min(520px,calc(100vw - 24px)); box-sizing: border-box; max-height: calc(100dvh - 24px); overflow: auto; padding: 1.25rem; }
+.owner-review-confirmation h2 { margin: 0 0 .7rem; font-size: 1.25rem; }
+.owner-review-confirmation p { font-size: .85rem; line-height: 1.5; }
+.owner-review-accounts { padding: 0; margin: .8rem 0; list-style: none; max-height: 180px; overflow: auto; }
+.owner-review-accounts li { display: grid; gap: .25rem; padding: .65rem; margin-bottom: .5rem; border-radius: 8px; background: #f0f7f5; overflow-wrap: anywhere; }
+.owner-review-accounts :is(small,span) { color: #526d71; font-size: .8rem; }
+.owner-review-scope { padding: .65rem; background: #fff6df; border-radius: 7px; }
+.owner-review-error { color: #b03737; }
+.owner-review-buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; }
+.owner-review-buttons button { min-height: 42px; }
+.owner-review-confirm.reject { background: #b44040; }
+.owner-review-buttons .owner-review-confirm.reject { background: #b44040; color: #fff; }
+.owner-review-buttons .owner-review-confirm.reject:hover:not(:disabled), .owner-review-buttons .owner-review-confirm.reject:focus-visible { background: #a83232; }
+.owner-review-buttons .owner-review-confirm.reject:active:not(:disabled) { background: #922632; }
+.account-review .review-actions .danger:hover:not(:disabled), .account-review .review-actions .danger:focus-visible { background: #b44040; color: #fff; }
+.account-review .review-actions .danger:active:not(:disabled) { background: #922632; color: #fff; }
+.user-delete-acknowledgment { display: flex; align-items: flex-start; gap: .65rem; margin: 1rem 0; font-size: .85rem; line-height: 1.5; }
+.user-delete-acknowledgment input { flex: 0 0 20px; width: 20px; height: 20px; margin: 0; accent-color: #b44040; }
+.owner-review-buttons .user-delete-confirm { background: #ad323c; }
+.owner-review-buttons .user-delete-confirm:hover:not(:disabled) { background: #922632; }
+.owner-review-buttons .user-delete-confirm:disabled { background: #e3e7e8; color: #6d777b; opacity: 1; box-shadow: none; }
+.user-delete-error-banner { padding: .75rem; margin-bottom: .8rem; border: 1px solid #8e2727; border-radius: 8px; background: #a52f2f; color: #fff; overflow-wrap: anywhere; }
+.user-delete-error-banner p { margin: .35rem 0 0; }
+.user-manage-blocked h2 { margin-bottom: 1rem; font-size: 1.5rem; color: #242b2d; }
+.user-manage-account + .user-manage-account { border-top: 1px solid #d8e1de; margin-top: 1.2rem; padding-top: 1.2rem; }
+.user-manage-summary { display: grid; gap: .2rem; padding: .7rem; border-radius: 9px; background: #f0f2f2; overflow-wrap: anywhere; }
+.user-manage-summary small { color: #53686d; font-size: .76rem; }
+.user-manage-profile { display: flex; align-items: center; gap: .65rem; margin: .9rem 0; font-size: .84rem; line-height: 1.5; overflow-wrap: anywhere; }
+.user-manage-avatar { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; background: #e5eceb; border-radius: 50%; color: #72858a; }
+.user-manage-avatar svg { width: 23px; height: 23px; fill: currentColor; }
+.user-delete-warning { padding: .75rem; border-radius: 8px; background: #fff1bc; border: 1px solid #f0dfa2; color: #332d20; overflow-wrap: anywhere; }
+.user-delete-warning > strong { display: flex; align-items: center; gap: .5rem; }
+.user-delete-warning svg { width: 21px; height: 21px; flex: 0 0 21px; fill: #e89262; stroke: #77352d; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.user-delete-warning p { margin: .35rem 0 0; }
+.user-manage-links { padding-left: 1.35rem; font-size: .86rem; line-height: 1.7; overflow-wrap: anywhere; }
+.user-manage-account .user-manage-help { color: #5b6e73; font-size: .77rem; }
+.owner-review-buttons .user-deactivate-confirm { background: #516f78; }
+.owner-review-buttons .user-deactivate-confirm:hover:not(:disabled) { background: #3d5962; }

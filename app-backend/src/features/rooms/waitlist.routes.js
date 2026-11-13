@@ -1,3 +1,4 @@
+const {eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const {randomUUID} = require('node:crypto');
 const {authenticateToken} = require('../../shared/auth');
@@ -23,9 +24,10 @@ module.exports = db => {
       client=await db.connect();await client.query('BEGIN');
       const reject=async(code,message)=>{await client.query('ROLLBACK');return res.status(code).json({message});};
       // Inventory-first locking matches lease changes. Never trust a client-supplied email or tenant ID.
-      const room=(await client.query(`SELECT r.id,r.status,bh.status AS property_status,u.is_active,u.role,u.email
+      const room=(await client.query(`SELECT r.id,r.status,bh.status AS property_status,${eligibleSql()} AS permit_current,u.is_active,u.role,u.email
         FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN users u ON u.id=$2
         WHERE r.id=$1 FOR UPDATE OF r`,[Number(req.params.id),req.user.sub])).rows[0];
+      if(room?.permit_current===false)return await reject(404,'This room needs a current property permit before accepting waitlist requests.');
       if(!room || room.property_status!=='approved' || !['available','occupied'].includes(room.status))return await reject(404,'This room is not listed for browsing.');
       if(!room.is_active || room.role!=='tenant' || !validEmail(room.email))return await reject(403,'An active tenant account with a valid email is required.');
       const capacity=(await client.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`,[room.id])).rows[0];

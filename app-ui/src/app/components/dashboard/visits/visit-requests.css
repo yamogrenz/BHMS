@@ -1,17 +1,3 @@
-.visit-requests-card .visit-filter-bar {
-  display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(140px, .85fr) minmax(190px, 1.3fr);
-  align-items: end;
-  gap: .65rem;
-  max-width: 720px;
-  margin: .7rem 0 1.2rem auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-.visit-requests-card .visit-filter-bar label { font-weight: 500; color: #60747b; }
-.visit-requests-card .visit-filter-bar input,
-.visit-requests-card .visit-filter-bar select { font-size: .82rem; font-weight: 500; min-height: 40px; }
 .visit-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .visit-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin-bottom: .65rem; font-size: .75rem; }
 .visit-bulk-actions > span { color: #657981; font-size: .75rem; }
@@ -94,18 +80,29 @@
   .owner-visits-card .visit-requests-table :is(th,td) { padding:.6rem .35rem; }
   .owner-visits-card .visit-tenant-avatar { display:none; }
 }
-@media (max-width: 700px) {
-  .visit-requests-card .visit-filter-bar { max-width: none; grid-template-columns: 1fr 1fr; }
-  .visit-requests-card .visit-search { grid-column: 1 / -1; }
+
+.owner-visits-card .visit-row-actions .visit-delete { background:#fff4f4; border-color:#e6cbd0; color:#a53343; }
+.owner-visits-card .visit-row-actions .visit-delete:hover:not(:disabled) { background:#fbe6e8; border-color:#d7aaaf; }
+
+/* A single Delete action fills the available row on desktop and mobile. */
+.owner-visits-card .visit-row-actions > .visit-delete:only-child { flex:1; width:100%; grid-column:1 / -1; }
+@media(max-width:700px) {
+  .owner-visits-card .visit-mobile-card .visit-row-actions > .visit-delete:only-child { min-height:44px; }
 }
-@media (max-width: 420px) {
-  .visit-requests-card .visit-filter-bar { grid-template-columns: 1fr; }
-}
-@media (max-width: 700px) {
-  .app-shell .visits-page .visit-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: .3rem 0 .65rem; }
-  .app-shell .visits-page .visit-filter-bar .visit-search { grid-column: 1 / -1; }
-  .visits-page .visit-bulk-actions { gap: .4rem; font-size: .75rem; }
-}
-@media (max-height: 550px) {
-  .app-shell .visits-page .visit-filter-bar { margin: 0 0 .5rem; }
-}
+
+/* Match the shared decision dialogs with one warning and two clear actions. */
+body .details-modal.delete-visit-confirmation { display:flex; flex-direction:column; box-sizing:border-box; width:min(380px,100%); max-height:calc(100dvh - 24px); padding:0; overflow:auto; border:1px solid #d5e3dc; border-radius:16px; background:#fff; color:#172b31; box-shadow:0 24px 80px #0004; }
+.delete-visit-confirmation .visit-delete-heading { display:flex; flex:0 0 auto; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px 0; }
+.delete-visit-confirmation .visit-delete-icon { display:grid; place-items:center; flex:0 0 40px; width:40px; height:40px; border-radius:11px; background:#fff1f2; color:#b53543; }
+.visit-delete-icon svg { width:22px; height:22px; }
+body .delete-visit-confirmation .modal-close { position:static; display:grid; place-items:center; min-width:40px; width:40px; min-height:40px; height:40px; margin:0; padding:0; border:0; border-radius:8px; background:#f1f5f3; color:#35574c; font-size:24px; }
+.delete-visit-confirmation .visit-delete-content { min-width:0; padding:12px 20px 20px; }
+body .delete-visit-confirmation h2 { margin:0 0 6px; padding:0; color:#172b31; font-size:20px; line-height:1.35; letter-spacing:-.02em; }
+.delete-visit-confirmation #delete-visit-description { margin:0; color:#60756e; font-size:13px; line-height:1.5; }
+.delete-visit-confirmation .visit-delete-error { margin:12px 0 0; padding:10px 12px; border:1px solid #f3c8ce; border-radius:8px; background:#fff3f5; color:#9e253b; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+body .delete-visit-confirmation .modal-actions { display:grid; flex:0 0 auto; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; padding:12px 20px; border-top:1px solid #e0e9e4; background:#f8fbf9; }
+body .details-modal.delete-visit-confirmation .modal-actions button.mini { width:100%; min-width:0; min-height:44px; margin:0; padding:9px 10px; border:1px solid #cddfd6; border-radius:8px; background:#fff; color:#294e43; font:700 12px/1.4 system-ui,sans-serif; cursor:pointer; }
+body .details-modal.delete-visit-confirmation .modal-actions button.mini.visit-delete-confirm { border-color:#b53543; background:#b53543; color:#fff; }
+.delete-visit-confirmation button:hover:not(:disabled) { filter:brightness(.94); }
+.delete-visit-confirmation button:focus-visible { outline:3px solid #6bb8a6; outline-offset:2px; }
+.delete-visit-confirmation button:disabled { opacity:.6; cursor:wait; }

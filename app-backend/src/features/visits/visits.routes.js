@@ -1,3 +1,4 @@
+const {eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, getRoomWithOwner, isAdmin } = require('../../shared/http-helpers');
@@ -75,7 +76,9 @@ router.get('/', authenticateToken, async (req, res) => {
       r.room_number, r.room_type, bh.id AS boarding_house_id, bh.name AS boarding_house_name, bh.owner_id,
       ARRAY(SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 5) AS room_image_urls,
       COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name, u.email AS tenant_email,
-      COALESCE(NULLIF(TRIM(owner.full_name), ''), owner.email) AS owner_name, owner.email AS owner_email
+      COALESCE(NULLIF(TRIM(owner.full_name), ''), owner.email) AS owner_name, owner.email AS owner_email,
+      u.public_id AS tenant_public_id,owner.public_id AS owner_public_id,
+      u.profile_image AS tenant_profile_image,owner.profile_image AS owner_profile_image
       FROM visit_requests vr
       JOIN rooms r ON r.id = vr.room_id
       JOIN boarding_houses bh ON bh.id = r.boarding_house_id
@@ -110,7 +113,7 @@ router.patch('/status', authenticateToken, authorize('bookings:update_for_own_ho
       `UPDATE visit_requests vr SET status=$1
        FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id
        WHERE vr.room_id=r.id AND vr.id=ANY($2::bigint[]) AND vr.status='pending'
-         AND ($3::boolean OR bh.owner_id=$4)
+         AND ($3::boolean OR bh.owner_id=$4) AND ($1<>'approved' OR (bh.status='approved' AND ${eligibleSql()}))
        RETURNING vr.*`,
       [status, ids, isAdmin(req.user), req.user.sub],
     );
@@ -135,10 +138,15 @@ router.delete('/bulk', authenticateToken, authorize('bookings:update_for_own_hou
        USING rooms r, boarding_houses bh
        WHERE vr.room_id=r.id AND bh.id=r.boarding_house_id AND vr.id=ANY($1::bigint[])
          AND ($2::boolean OR bh.owner_id=$3)
+         AND (vr.status IN ('declined','cancelled') OR (
+           vr.status='approved'
+           AND ((vr.preferred_visit_date + vr.preferred_visit_time) AT TIME ZONE 'Asia/Manila')
+             <= NOW() - INTERVAL '24 hours'
+         ))
        RETURNING vr.id`,
       [[...new Set(ids)], isAdmin(req.user), req.user.sub],
     );
-    if (!result.rowCount) return res.status(409).json({ message: 'No selected visit requests could be deleted. Refresh and check the selected requests.' });
+    if (!result.rowCount) return res.status(409).json({ message: 'Only declined, cancelled, or approved visits at least 24 hours past their preferred visit time can be deleted. Refresh and check the selected requests.' });
     res.json(result.rows);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -157,6 +165,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     return res.status(400).json({ message: 'Choose a preferred visit time.' });
   try {
     const room = await getRoomWithOwner(roomId);
+    if(room?.permit_current===false)return res.status(409).json({message:'Visits are paused until the property has a verified current permit.'});
     if (!room || room.boarding_house_status !== 'approved' || room.status !== 'available') {
       return res.status(400).json({ message: 'This room is not available for a visit request.' });
     }
@@ -165,7 +174,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     const result = await db.query(
       `INSERT INTO visit_requests(room_id, tenant_id, preferred_visit_date, preferred_visit_time, message)
        SELECT $1, $2, $3, $4, $5
-       WHERE NOT EXISTS (
+       WHERE EXISTS(SELECT 1 FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()}) AND NOT EXISTS (
          SELECT 1 FROM visit_requests WHERE room_id=$1 AND tenant_id=$2 AND status='pending'
        )
        RETURNING *`,

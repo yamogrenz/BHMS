@@ -7,13 +7,19 @@ const router = express.Router();
 // GET /api/system/test-db
 router.get('/test-db', async (req, res) => {
   try {
-    const result = await db.query('SELECT id, full_name, email, role FROM users LIMIT 1');
-    res.json(result.rows);
+    await db.query('SELECT 1');
+    res.json({status:'ok'});
   } catch (error) {
     console.error('Database test error:', error.message);
     res.status(500).json({ message: 'Server Error' });
   }
 });
+router.get('/health', (req,res)=>res.json({status:'ok'}));
+router.get('/ready', async(req,res)=>{try{
+  if(process.env.NODE_ENV==='production')await require('../../shared/schema-readiness').assertSchemaReady(db);
+  else await db.query('SELECT 1');
+  res.set('Cache-Control','no-store').json({status:'ok'});
+}catch{res.status(503).json({message:'Service is not ready.'});}});
 
 // GET /api/system/admin/example
 router.get('/admin/example', authenticateToken, authorize('users:manage'), (req, res) => {

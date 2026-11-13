@@ -1,57 +1,63 @@
 <section class="owner-overview" aria-label="Owner business overview" [attr.aria-busy]="refreshing()">
   <div class="overview-heading">
-    <div><p class="kicker">OWNER OVERVIEW</p><h2>Your business, at a glance.</h2><p class="subtitle">Collections, capacity, and the work that needs your attention.</p></div>
+    <div class="overview-title"><h2>Business overview</h2><div class="report-meta" [class.has-errors]="failures().length" [attr.title]="'Updated ' + (updatedAt() | date:'MMM d, h:mm a':'+0800') + ' · Philippine time'"><span class="live-dot" aria-hidden="true"></span>@if (refreshing()) { Updating records… } @else if (failures().length) { Some data unavailable } @else { Live updates }<span class="compact-sr-only">Refreshes every 5 seconds</span></div></div>
     <div class="report-controls">
-      <label>Report month<select #period [value]="month()" (change)="setMonth(period.value)">@for (option of months(); track option.value) {<option [value]="option.value">{{ option.label }}</option>}</select></label>
-      <button type="button" class="export" [disabled]="!reportReady() || refreshing()" (click)="download()">↓ Export CSV</button>
+      <label><span class="compact-sr-only">Report month</span><select #period [value]="month()" (change)="setMonth(period.value)">@for (option of months(); track option.value) { <option [value]="option.value">{{ option.label }}</option> }</select></label>
+      <button type="button" class="export" aria-label="Export CSV" title="Export CSV" [disabled]="!reportReady() || refreshing()" (click)="download()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5" /></svg><span class="export-label">Export CSV</span></button>
     </div>
   </div>
-  @if (failures().length) {<div class="report-warning" role="alert">Data unavailable: {{ failures().join(', ') }}. Retrying automatically every 5 seconds.</div>}
-  <div class="report-meta">Updates every 5 seconds · @if (refreshing()) {Updating…} @else {Updated {{ updatedAt() | date:'h:mm:ss a':'+0800' }} · Philippines time}</div>
+  @if (failures().length) { <div class="report-warning" role="alert">Could not refresh {{ failures().join(', ') }}. Affected figures are unavailable; retrying automatically.</div> }
   <div class="summary-grid">
-    <article class="summary income"><span>Rent &amp; other collections</span><strong>{{ ready('payments') ? (data().income | currency:'PHP':'symbol':'1.0-2') : '—' }}</strong><small>{{ monthTitle() }}{{ month() === data().currentMonth ? ' to date' : '' }} · excludes deposits</small>@if (ready('payments') && data().change !== null) {<small class="comparison">{{ data().change! > 0 ? '+' : '' }}{{ data().change }}% vs prior full month</small>} @else {<small class="comparison">Verified paid records only</small>}</article>
-    <article class="summary"><span>Current rent outstanding</span><strong>{{ ready('leases') && !data().incompleteBalances ? (data().outstanding | currency:'PHP':'symbol':'1.0-2') : '—' }}</strong><small>Live balances · {{ currentTitle() }}</small><small class="comparison">@if (ready('leases') && !data().incompleteBalances) {Overdue: {{ data().overdue | currency:'PHP':'symbol':'1.0-2' }}} @else {Lease balances unavailable}</small></article>
-    <article class="summary"><span>Filled / reserved slots</span><strong>{{ ready('rooms') && data().capacityComplete ? data().filled + ' / ' + data().total : '—' }}</strong><small>Current capacity · {{ ready('rooms') ? data().rooms : '—' }} rooms</small><small class="comparison">{{ ready('rooms') && data().capacityComplete ? data().available + ' slots open' : 'Availability not confirmed' }}</small></article>
-    <article class="summary"><span>Active monthly rent</span><strong>{{ ready('leases') ? (data().runRate | currency:'PHP':'symbol':'1.0-2') : '—' }}</strong><small>{{ ready('leases') ? data().activeLeases : '—' }} current active leases</small><small class="comparison">Contracted run rate, not collected cash</small></article>
+    <article class="summary income"><span>Verified collections</span><i class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM3 7V4h15M16 12h5v4h-5z" /></svg></i><strong>{{ ready('payments') ? (data().income | currency:'PHP':'symbol':'1.0-2') : '—' }}</strong><small>{{ monthTitle() }}{{ month() === data().currentMonth ? ' to date' : '' }} · excludes deposits</small>@if (ready('payments') && data().change !== null) { <small class="comparison">{{ data().change! > 0 ? '+' : '' }}{{ data().change }}% vs prior full month</small> } @else { <small class="comparison">Verified receipts only</small> }</article>
+    <article class="summary balance"><span>Outstanding rent</span><i class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H5v18h14V8zM14 3v5h5M9 12h6m-6 4h4" /></svg></i><strong>{{ ready('leases') && !data().incompleteBalances ? (data().outstanding | currency:'PHP':'symbol':'1.0-2') : '—' }}</strong><small>Current balance · {{ currentTitle() }}</small><small class="comparison" [class.overdue]="ready('leases') && !data().incompleteBalances && data().overdue > 0">@if (ready('leases') && !data().incompleteBalances) { {{ data().overdue | currency:'PHP':'symbol':'1.0-2' }} overdue } @else { Lease balances unavailable }</small></article>
+    <article class="summary"><span>Filled / reserved slots</span><i class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 21V3h12v18M2 21h20M8 7h4m-4 4h4m-4 4h4m4-7h4v13" /></svg></i><strong>{{ ready('rooms') && data().capacityComplete ? data().filled + ' / ' + data().total : '—' }}</strong><small>{{ ready('rooms') ? data().rooms : '—' }} rooms</small><small class="comparison">{{ ready('rooms') && data().capacityComplete ? data().available + ' slots open' : 'Availability not confirmed' }}</small></article>
+    <article class="summary"><span>Active monthly rent</span><i class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7M5 9v12h14V9M9 21v-8h6v8" /></svg></i><strong>{{ ready('leases') ? (data().runRate | currency:'PHP':'symbol':'1.0-2') : '—' }}</strong><small>{{ ready('leases') ? data().activeLeases : '—' }} active leases</small><small class="comparison">Lease rent · not cash received</small></article>
   </div>
   <div class="reports-grid">
+    <article class="report-panel attention-panel">
+      <div class="panel-heading"><h3>Needs attention</h3></div>
+      <div class="attention-list">
+        <button type="button" (click)="navigateRequested.emit('bookings')"><span class="attention-copy">Booking requests</span><b [class.is-clear]="ready('bookings') && !data().pendingBookings">{{ ready('bookings') ? data().pendingBookings : '—' }}</b><span class="action-arrow" aria-hidden="true">↗</span></button>
+        <button type="button" (click)="navigateRequested.emit('visits')"><span class="attention-copy">Visit requests</span><b [class.is-clear]="ready('visits') && !data().pendingVisits">{{ ready('visits') ? data().pendingVisits : '—' }}</b><span class="action-arrow" aria-hidden="true">↗</span></button>
+        <button type="button" (click)="navigateRequested.emit('payments')"><span class="attention-copy">Pending payments</span><b [class.is-clear]="ready('payments') && !data().pendingPayments">{{ ready('payments') ? data().pendingPayments : '—' }}</b><span class="action-arrow" aria-hidden="true">↗</span></button>
+        <button type="button" (click)="navigateRequested.emit('leases')"><span class="attention-copy">Lease invitations</span><b [class.is-clear]="ready('leases') && !data().invitations">{{ ready('leases') ? data().invitations : '—' }}</b><span class="action-arrow" aria-hidden="true">↗</span></button>
+      </div>
+    </article>
+    <article class="report-panel financial-panel">
+      <div class="panel-heading"><div><div class="summary-heading"><h3>Financial summary</h3><details class="summary-info"><summary aria-label="How financial totals are calculated"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5m0-8v1"/></svg></summary><p>By payment date. Pending, refunded and test records excluded. Deposits are shown separately and are not income.@if(data().testPayments){ {{ data().testPayments }} test records.}</p></details></div><p>{{ monthTitle() }} · {{ ready('payments') ? data().paidCount : '—' }} verified receipts</p></div><button class="text-link" type="button" (click)="navigateRequested.emit('payments')">Payments <span aria-hidden="true">↗</span></button></div>
+      @if(ready('payments')){
+        <div class="financial-highlight"><strong>{{ data().income | currency:'PHP':'symbol':'1.0-2' }}</strong><span>Income collected <small>· Deposits excluded</small></span></div>
+        <dl class="financial-lines"><div><dt>Rent</dt><dd>{{ data().rent | currency:'PHP' }}</dd></div><div><dt>Utilities &amp; other</dt><dd>{{ data().other | currency:'PHP' }}</dd></div><div class="deposit-line"><dt>Deposits received</dt><dd>{{ data().deposits | currency:'PHP' }}</dd></div><div class="receipts-line"><dt>Total receipts</dt><dd>{{ data().receipts | currency:'PHP' }}</dd></div></dl>
+        @if(data().excludedPaid){<p class="report-warning">{{ data().excludedPaid }} receipt(s) excluded. Check dates and amounts in Payments.</p>}
+      }@else{<p class="empty-state">Financial totals will appear after payment data loads.</p>}
+    </article>
+    <article class="report-panel capacity-panel">
+      <div class="panel-heading"><div><h3>Room capacity</h3><p>Current availability</p></div><button class="text-link" type="button" (click)="navigateRequested.emit('rooms')">Rooms <span aria-hidden="true">↗</span></button></div>
+      @if(ready('rooms') && data().capacityComplete){
+        <div class="capacity-content">
+          <div class="capacity-summary"><strong>{{ data().filled }} <span>/ {{ data().total }}</span><small> slots</small></strong><b>{{ data().occupancy===null?'—':data().occupancy+'%' }}</b></div>
+          <p class="capacity-label">Filled or reserved</p>
+          <div class="capacity-progress" role="progressbar" aria-label="Filled or reserved room slots" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="data().occupancy || 0" [attr.aria-valuetext]="data().total ? data().filled+' of '+data().total+' slots filled or reserved' : 'No room slots yet'"><span [style.width.%]="data().occupancy || 0"></span></div>
+          <div class="capacity-stats"><span class="capacity-open"><i aria-hidden="true"></i><strong>{{ data().available }}</strong> open</span><span class="capacity-maintenance" [class.has-maintenance]="data().maintenance>0"><strong>{{ data().maintenance }}</strong> {{ data().maintenance===1?'room':'rooms' }} in maintenance</span></div>
+        </div>
+        @if(data().maintenance){<p class="panel-note">Open slots in maintenance rooms may not be bookable.</p>}
+      }@else{<p class="empty-state">{{ ready('rooms') ? 'Some room capacities are unknown. Review your room inventory.' : 'Room capacity is not available yet.' }}</p>}
+    </article>
     <article class="report-panel collection-panel">
       <div class="panel-heading"><div><h3>Collection trend</h3><p>Six months ending {{ monthTitle() }}</p></div><div class="legend"><span><i></i>Rent</span><span><i class="other-key"></i>Other</span></div></div>
       @if (ready('payments')) {
-        <div class="collection-chart" role="img" aria-label="Six-month verified collections. Exact monthly figures follow in the chart data.">
+        <div class="collection-chart" role="img" aria-label="Six-month verified collections. Exact monthly figures are available in chart data.">
           @for (point of data().trend; track point.month) {
-            <div class="chart-column"><span class="chart-value">{{ point.rent + point.other | currency:'PHP':'symbol':'1.0-0' }}</span><div class="bar-space"><div class="bar" [style.height.%]="(point.rent + point.other) / data().chartMax * 100"><span class="bar-other" [style.flex-grow]="point.other"></span><span class="bar-rent" [style.flex-grow]="point.rent"></span></div></div><span class="chart-label">{{ point.label }}</span></div>
+            <div class="chart-column" [class.is-current]="point.month === month()"><span class="chart-value">{{ point.rent + point.other | currency:'PHP':'symbol':'1.0-0' }}</span><div class="bar-space"><div class="bar" [style.height.%]="(point.rent + point.other) / data().chartMax * 100"><span class="bar-other" [style.flex-grow]="point.other"></span><span class="bar-rent" [style.flex-grow]="point.rent"></span></div></div><span class="chart-label">{{ point.label.split(' ')[0] }}<span class="chart-year"> {{ point.label.split(' ')[1] }}</span></span></div>
           }
         </div>
-        <button class="text-link chart-data-trigger" type="button" (click)="openReport('chart', reportDialog)">View chart data →</button>
-      } @else {<p class="empty-state">{{ failures().includes('payments') ? 'Payment data unavailable. Retrying automatically.' : 'Loading collection history…' }}</p>}
+        <div class="panel-bottom"><span>Verified payments · deposits excluded</span><button class="text-link chart-data-trigger" type="button" (click)="openReport('chart', reportDialog)">View chart data <span aria-hidden="true">↗</span></button></div>
+      } @else { <p class="empty-state">{{ failures().includes('payments') ? 'Payment data unavailable. Retrying automatically.' : 'Loading collection history…' }}</p> }
     </article>
-    <article class="report-panel capacity-panel">
-      <div class="panel-heading"><div><h3>Room capacity</h3><p>Live slot availability</p></div><button class="text-link" type="button" (click)="navigateRequested.emit('rooms')">View rooms →</button></div>
-      @if (ready('rooms') && data().capacityComplete) {
-        <div class="capacity-content"><div class="capacity-ring" [style.--fill]="(data().occupancy || 0) + '%'" role="img" [attr.aria-label]="data().filled + ' of ' + data().total + ' slots filled or reserved'"><div><strong>{{ data().occupancy === null ? '—' : data().occupancy + '%' }}</strong><span>filled / reserved</span></div></div><dl><div><dt><i></i>Filled / reserved</dt><dd>{{ data().filled }}</dd></div><div><dt><i class="open-key"></i>Open slots</dt><dd>{{ data().available }}</dd></div><div><dt>Rooms in maintenance</dt><dd>{{ data().maintenance }}</dd></div></dl></div>
-        <p class="panel-note">Based on lease reservations. Open slots in maintenance rooms may not be bookable.</p>
-      } @else {<p class="empty-state">{{ ready('rooms') ? 'Some room capacities are unknown. Review your room inventory.' : 'Room capacity is not available yet.' }}</p>}
-    </article>
-    <article class="report-panel financial-panel">
-      <div class="panel-heading"><div><h3>Financial summary</h3><p>{{ monthTitle() }} · {{ ready('payments') ? data().paidCount : '—' }} verified receipts</p></div><button class="text-link" type="button" (click)="navigateRequested.emit('payments')">Payments →</button></div>
-      @if (ready('payments')) {
-        <dl class="financial-lines"><div><dt>Rent collected</dt><dd>{{ data().rent | currency:'PHP' }}</dd></div><div><dt>Utilities &amp; other</dt><dd>{{ data().other | currency:'PHP' }}</dd></div><div class="total-line"><dt>Income collections</dt><dd>{{ data().income | currency:'PHP' }}</dd></div><div><dt>Security deposits</dt><dd>{{ data().deposits | currency:'PHP' }}</dd></div><div><dt>Total verified receipts</dt><dd>{{ data().receipts | currency:'PHP' }}</dd></div></dl>
-        <p class="panel-note">By payment date. Pending/refunded/test records excluded.@if (data().testPayments) { {{ data().testPayments }} test records.}</p>
-        @if (data().excludedPaid) {<p class="report-warning">{{ data().excludedPaid }} paid records have invalid amounts/dates or future payment dates and were excluded. Review them in Payments.</p>}
-      } @else {<p class="empty-state">Financial totals will appear after payment data loads.</p>}
-    </article>
-    <article class="report-panel attention-panel">
-      <div class="panel-heading"><div><h3>Needs attention</h3><p>Current tasks across your properties</p></div></div>
-      <div class="attention-list">
-        <button type="button" (click)="navigateRequested.emit('bookings')"><span>Booking requests<small>Review applications</small></span><b>{{ ready('bookings') ? data().pendingBookings : '—' }}</b><span aria-hidden="true">→</span></button>
-        <button type="button" (click)="navigateRequested.emit('visits')"><span>Visit requests<small>Arrange room viewings</small></span><b>{{ ready('visits') ? data().pendingVisits : '—' }}</b><span aria-hidden="true">→</span></button>
-        <button type="button" (click)="navigateRequested.emit('payments')"><span>Pending payments<small>Check receipts / gateway status</small></span><b>{{ ready('payments') ? data().pendingPayments : '—' }}</b><span aria-hidden="true">→</span></button>
-        <button type="button" (click)="navigateRequested.emit('leases')"><span>Unclaimed invitations<small>Follow up with tenants</small></span><b>{{ ready('leases') ? data().invitations : '—' }}</b><span aria-hidden="true">→</span></button>
-      </div>
-    </article>
+
+
   </div>
-  <div class="report-footer"><p>Cash collections only · deposits separate · expenses / profit not tracked.</p><button class="text-link property-report-trigger" type="button" (click)="openReport('properties', reportDialog)">Property report &amp; definitions →</button></div>
+  <div class="report-footer"><p>Deposits shown separately.</p><button class="text-link property-report-trigger" type="button" (click)="openReport('properties', reportDialog)">Property report &amp; definitions <span aria-hidden="true">↗</span></button></div>
 </section>
 <dialog #reportDialog class="report-dialog" aria-labelledby="report-dialog-title" (close)="reportView.set(null)" (click)="$event.target === reportDialog && reportDialog.close()">
   <section (click)="$event.stopPropagation()">

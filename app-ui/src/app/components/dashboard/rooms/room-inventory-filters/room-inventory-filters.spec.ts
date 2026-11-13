@@ -1,4 +1,4 @@
-import { defaultRoomInventoryFilters, filterRoomInventory, InventoryRoom, RoomInventoryFilters, roomInclusion } from './room-inventory-filters';
+import { defaultRoomInventoryFilters, filterRoomInventory, InventoryRoom, RoomInventoryFilters } from './room-inventory-filters';
 
 const rooms: InventoryRoom[] = [
   { id: 1, boarding_house_id: 1, boarding_house_name: 'BHMS Main', room_number: 'A10', room_type: 'bedspace', capacity: 5, available_slots: 5, monthly_rate: '1500', description: 'Bright corner room', property_amenities: ['Free Wi-Fi', 'Utilities Included'] },
@@ -22,20 +22,9 @@ describe('Owner room inventory filtering', () => {
   it.each([['vacant', [1]], ['partial', [2]], ['full', [3]]] as const)('filters %s by actual remaining slots and excludes unknown counts', (availability, ids) => {
     expect(select({ availability })).toEqual(ids);
   });
-  it('filters at least the requested number of openings, including exact boundaries', () => {
-    expect(select({ minSlots: 2 })).toEqual([1, 2]);
-    expect(select({ minSlots: 5 })).toEqual([1]);
-    expect(select({ minSlots: 6 })).toEqual([]);
-  });
-  it('combines property, classification, price, availability and inclusion filters', () => {
-    expect(select({ property: '1', type: 'bedspace', minRate: 1500, maxRate: 1500, availability: 'vacant', minSlots: 2, freeWifi: true, utilitiesIncluded: true })).toEqual([1]);
-    expect(select({ property: '2', type: 'single' })).toEqual([]);
-    expect(select({ minRate: 1500, maxRate: 3000 })).toEqual([1, 2, 4]);
-  });
-  it('uses saved inclusion names, never description keywords or plain Wi-Fi', () => {
-    expect(select({ freeWifi: true, utilitiesIncluded: true })).toEqual([1, 3]);
-    expect(roomInclusion({ ...rooms[0], property_amenities: ['Wi-Fi', 'Paid Utilities'] }, 'wifi')).toBe(false);
-    expect(roomInclusion(rooms[3], 'utilities')).toBe(false);
+  it('combines property, classification and availability filters', () => {
+    expect(select({property:'1',type:'bedspace',availability:'vacant'})).toEqual([1]);
+    expect(select({property:'2',type:'single'})).toEqual([]);
   });
   it.each([
     ['price-asc', [1, 4, 2, 3]], ['price-desc', [3, 2, 4, 1]],

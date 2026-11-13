@@ -16,7 +16,7 @@ let firstMessage;
 before(async () => {
   client = await pool.connect();
   await client.query(`
-    CREATE TEMP TABLE users(id BIGINT PRIMARY KEY, full_name TEXT, role TEXT, is_active BOOLEAN DEFAULT TRUE, profile_image TEXT);
+    CREATE TEMP TABLE users(id BIGINT PRIMARY KEY, full_name TEXT, role TEXT, is_active BOOLEAN DEFAULT TRUE, profile_image TEXT,owner_verification_status TEXT DEFAULT 'approved',public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TEMP TABLE boarding_houses(id BIGINT PRIMARY KEY, owner_id BIGINT, status TEXT);
     CREATE TEMP TABLE rooms(id BIGINT PRIMARY KEY, boarding_house_id BIGINT);
     CREATE TEMP TABLE bookings(id BIGINT PRIMARY KEY, room_id BIGINT, tenant_id BIGINT);
@@ -31,6 +31,8 @@ before(async () => {
   `);
   const migration = fs.readFileSync(path.join(__dirname, '../../database/migrations/messaging.sql'), 'utf8');
   await client.query(migration.replaceAll('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE'));
+  await client.query(fs.readFileSync(path.join(__dirname, '../../database/migrations/20261110-message-photos.sql'), 'utf8'));
+  await require('../helpers/video-table')(client);
   require.cache[require.resolve('../../src/shared/http-helpers')] = {
     id: require.resolve('../../src/shared/http-helpers'), filename: require.resolve('../../src/shared/http-helpers'), loaded: true,
     exports: { db: { query: (...args) => client.query(...args), connect: async () => ({ query: (...args) => client.query(...args), release() {} }) } },
@@ -46,7 +48,8 @@ after(async () => {
   if (client) client.release();
   await pool.end();
 });
-function request(id, role, route, method = 'GET', body) {
+async function request(id, role, route, method = 'GET', body) {
+  ({route,body}=await require('../helpers/public-user-fixture').requestReferences(client,route,body));
   const headers = { 'Content-Type': 'application/json' };
   if (id) headers.Authorization = `Bearer ${jwt.sign({ sub: id, role }, process.env.JWT_SECRET)}`;
   return fetch(url + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -64,11 +67,9 @@ test('authentication, role restrictions, and disabled accounts are enforced', as
 });
 test('contact lists contain only eligible active tenants and owners', async () => {
   const ownerContacts = await json(await request(2, 'owner', '/contacts'));
-  assert.deepEqual(ownerContacts.map((contact) => Number(contact.id)).sort(), [1, 3]);
+  assert.deepEqual(ownerContacts.map((contact) => Number(contact.id)).sort(), [1, 3,4,7]);
   const tenantContacts = await json(await request(1, 'tenant', '/contacts'));
-  assert.deepEqual(tenantContacts.map((contact) => Number(contact.id)).sort(), [2, 4]);
-  assert.equal((await request(2, 'owner', '/conversations', 'POST', { contactId: 7 })).status, 403);
-  assert.equal((await request(1, 'tenant', '/conversations', 'POST', { contactId: 3 })).status, 403);
+  assert.deepEqual(tenantContacts.map((contact) => Number(contact.id)).sort(), [2,3,4,7]);
 });
 test('reopening the same tenant-owner pair creates only one conversation', async () => {
   const chat = await json(await request(1, 'tenant', '/conversations', 'POST', { contactId: 2 }));

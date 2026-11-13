@@ -62,4 +62,22 @@ describe('Compact tenant visit details', () => {
     fixture.componentRef.setInput('visit', { ...visit, status: 'approved' }); await fixture.whenStable(); expect(fixture.nativeElement.querySelector('.visit-edit-action')).toBeNull();
     TestBed.inject(HttpTestingController).verify();
   });
+  it.each([
+    ['declined',undefined,true], ['cancelled',undefined,true],
+    ['approved','2020-01-01',true], ['approved','2099-01-01',false],
+    ['approved',undefined,false], ['pending','2020-01-01',false],
+  ])('owner %s visit with date %s only offers eligible actions', async (status,date,deletable) => {
+    const fixture=TestBed.createComponent(VisitDetailsComponent);
+    fixture.componentRef.setInput('owner',true);
+    fixture.componentRef.setInput('visit',{...visit,status,preferred_visit_date:date,tenant_id:2,tenant_name:'Maria Tenant',tenant_email:'maria@example.test'});
+    await fixture.whenStable();
+    const root=fixture.nativeElement as HTMLElement, dialog=root.querySelector('.owner-visit-details')!;
+    expect(dialog.querySelector('.visit-detail-tenant,.visit-detail-email,.visit-detail-status')).toBeNull();
+    expect(dialog.querySelector('.visit-detail-body')?.firstElementChild?.classList.contains('booking-detail-grid')).toBe(true);
+    expect(dialog.querySelector('h2')?.textContent).toBe('Maria Tenant');
+    expect(dialog.querySelector('.visit-detail-contact')?.textContent).toBe('maria@example.test');
+    expect(!!dialog.querySelector('.visit-delete-action')).toBe(deletable);
+    expect(!!dialog.querySelector('.visit-detail-decision-actions')).toBe(status==='pending');
+    if(deletable){const deleted=vi.fn();fixture.componentInstance.deleteRequested.subscribe(deleted);dialog.querySelector<HTMLButtonElement>('.visit-delete-action')!.click();expect(deleted).toHaveBeenCalledOnce();fixture.componentRef.setInput('busy',true);fixture.detectChanges();expect(dialog.querySelector<HTMLButtonElement>('.visit-delete-action')!.disabled).toBe(true);}
+  });
 });

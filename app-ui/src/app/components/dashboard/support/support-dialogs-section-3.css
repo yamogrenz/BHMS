@@ -1,0 +1,8 @@
+.support-thread-actions svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.support-thread-actions .support-delete-action { color:#a53343; border-color:#e6cbd0; background:#fff4f4; }
+.support-thread>header>div:first-child { min-width:0; }
+@media(max-width:600px){.support-thread-actions .support-secondary { width:34px; min-height:38px; }.support-thread-actions { gap:4px; }}
+.support-thread-actions .restore-to-inbox { display:inline-flex; align-items:center; justify-content:center; gap:6px; width:auto; min-height:40px; padding:7px 10px; border-color:#c7dfd8; border-radius:8px; background:#e8f4ef; color:#176f65; font-size:12px!important; font-weight:650; white-space:nowrap; }
+.restore-to-inbox svg { flex:0 0 18px; }
+.restore-label-mobile { display:none; }
+@media(max-width:600px){.restore-to-inbox .restore-label-desktop { display:none; }.restore-to-inbox .restore-label-mobile { display:inline; }.support-thread-actions .restore-to-inbox { width:auto; padding:7px 8px; font-size:11px!important; }}

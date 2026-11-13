@@ -1,3 +1,6 @@
+import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../services/photo-preparation';
+import { sessionInputChanges, sameCredentials } from '../../../services/session-identity';
+import { ProfileAvatarComponent } from '../../shared/profile-avatar/profile-avatar.component';
 import { automaticRefresh } from '../../../services/automatic-refresh';
 import { finalize, timeout } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -18,6 +21,7 @@ import {
   ViewChild,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -34,6 +38,7 @@ import { EditorConfirmationComponent } from '../shared/editor-confirmation/edito
 
 type RequestStatus = 'pending' | 'in_progress' | 'resolved' | 'declined' | 'cancelled';
 interface MaintenanceEvent {
+  scheduled_at?:string|null;
   id: number;
   actor_role: string;
   actor_name: string;
@@ -43,6 +48,8 @@ interface MaintenanceEvent {
   created_at: string;
 }
 export interface MaintenanceRequest {
+  public_reference?: string;
+  tenant_profile_image?:string|null;owner_profile_image?:string|null;
   id: number;
   lease_id: number;
   room_id: number;
@@ -60,6 +67,7 @@ export interface MaintenanceRequest {
   created_at: string;
   updated_at: string;
   closed_at?: string | null;
+  scheduled_at?:string|null;
   events?: MaintenanceEvent[];
   photo_count?: number;
   photos?: string[];
@@ -73,7 +81,7 @@ interface MaintenanceRoom {
 }
 @Component({
   selector: 'app-maintenance-requests',
-  imports: [
+  imports: [ProfileAvatarComponent,
     CommonModule,
     FormsModule,
     EditorConfirmationComponent,
@@ -87,7 +95,9 @@ interface MaintenanceRoom {
     './maintenance.component.css',
     './maintenance-photos.css',
     './maintenance-details.css',
-    './maintenance-records.css',
+    './maintenance-records.css','./maintenance-records-section-2.css','./maintenance-records-section-3.css',
+    './maintenance-owner-records.css',
+    '../shared/mobile-record-cards.css',
   ],
 })
 export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
@@ -110,6 +120,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
   private trigger?: HTMLElement;
   private initialLeaseId = '';
   private cancelFromRow = false;
+  private deleteTrigger?: HTMLElement;
   readonly requests = signal<MaintenanceRequest[]>([]);
   readonly rooms = signal<MaintenanceRoom[]>([]);
   readonly loading = signal(false);
@@ -123,6 +134,61 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
   readonly reviewing = signal(false);
   readonly decision = signal<'save' | 'discard' | null>(null);
   readonly cancelling = signal(false);
+  readonly deleting = signal<MaintenanceRequest|null>(null);
+  readonly deleteError = signal('');
+  readonly checkedIds = signal(new Set<number>());
+  readonly deletingMany = signal<MaintenanceRequest[]>([]);
+  readonly selectable = computed(() => this.filtered().filter(row => this.canDelete(row)));
+  readonly checkedRecords = computed(() => this.selectable().filter(row => this.checkedIds().has(row.id)));
+  readonly allChecked = computed(() => this.selectable().length > 0 && this.selectable().slice(0,100).every(row => this.checkedIds().has(row.id)));
+  readonly partlyChecked = computed(() => this.checkedRecords().length > 0 && !this.allChecked());
+  constructor() {
+    effect(() => { this.search(); this.status(); this.priorityFilter(); this.checkedIds.set(new Set()); });
+    effect(() => {
+      const allowed = new Set(this.selectable().map(row => row.id)), checked = this.checkedIds();
+      const kept = new Set([...checked].filter(id => allowed.has(id)));
+      if (kept.size !== checked.size) this.checkedIds.set(kept);
+    });
+  }
+  toggleChecked(request: MaintenanceRequest): void {
+    if (this.busy() || !this.canDelete(request)) return;
+    const ids = new Set(this.checkedIds());
+    if (ids.has(request.id)) ids.delete(request.id); else if (ids.size < 100) ids.add(request.id);
+    this.checkedIds.set(ids);
+  }
+  toggleAll(): void {
+    if (!this.busy()) this.checkedIds.set(this.allChecked() ? new Set() : new Set(this.selectable().slice(0,100).map(row => row.id)));
+  }
+  requestBulkDeletion(event?: Event): void {
+    if (this.busy() || this.modalLoading() || this.deleting() || !this.checkedRecords().length) return;
+    this.deleteTrigger = event?.currentTarget as HTMLElement || undefined;
+    const records = this.checkedRecords().map(row => ({...row}));
+    this.deletingMany.set(records); this.deleting.set(records[0]); this.deleteError.set('');
+  }
+  private confirmBulkDeletion(): void {
+    const records = this.deletingMany(), session = this.session;
+    if (!records.length || this.busy() || records.some(row => !this.canDelete(row))) return;
+    this.busy.set(true); this.deleteError.set(''); this.listVersion++; this.loading.set(false);
+    this.http.delete<{deletedIds:number[]}>(this.api+'/bulk', {
+      headers:this.headers(), body:{confirmDeletion:true,records:records.map(row => ({id:row.id,expectedVersion:row.version,expectedStatus:row.status}))},
+    }).pipe(timeout(15_000),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: result => {
+        if (session !== this.session) return;
+        const deleted = new Set(result.deletedIds.map(Number));
+        this.busy.set(false); this.listVersion++; this.detailVersion++;
+        this.requests.update(rows => rows.filter(row => !deleted.has(row.id)));
+        this.checkedIds.set(new Set()); this.deleting.set(null); this.deletingMany.set([]); this.deleteError.set('');
+        this.recordsChanged.emit(this.requests());
+        this.success.set(deleted.size+' maintenance request'+(deleted.size===1?'':'s')+' deleted.');
+        afterNextRender(()=>document.querySelector<HTMLElement>('.maintenance-list')?.focus({preventScroll:true}),{injector:this.injector});
+      },
+      error: error => {
+        if (session !== this.session) return;
+        this.busy.set(false); this.deleteError.set(error.error?.message ?? 'Could not delete the selected requests. Nothing was deleted.');
+        if ([404,409].includes(error.status)) this.load(true);
+      },
+    });
+  }
   readonly reloadAfterDiscard = signal(false);
   readonly search = signal('');
   readonly status = signal('all');
@@ -156,6 +222,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
   clientRequestId = '';
   editStatus: RequestStatus = 'pending';
   ownerNote = '';
+  scheduledLocal='';
   readonly filtered = computed(() => {
     const query = this.search().trim().toLowerCase();
     const order: Record<string, number> = {
@@ -173,6 +240,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
           (this.priorityFilter() === 'all' || row.priority === this.priorityFilter()) &&
           (!query ||
             [
+              row.public_reference,
               row.title,
               row.description,
               row.room_number,
@@ -225,6 +293,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
     );
   });
   ngOnChanges(changes?: SimpleChanges): void {
+    changes = sessionInputChanges(changes, this.token, this.user);
     if (!changes || changes['user'] || changes['token']) {
       this.session++;
       this.pendingLists = 0;
@@ -232,6 +301,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
       this.detailVersion++;
       this.forceClose();
       this.requests.set([]);
+      this.checkedIds.set(new Set());
       this.rooms.set([]);
       this.busy.set(false);
       this.success.set('');
@@ -272,6 +342,49 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
       room_id: Number(row.room_id),
       version: Number(row.version),
     };
+  }
+  canDelete(request: MaintenanceRequest): boolean {
+    return ['owner','tenant'].includes(this.user?.role) && ['cancelled','declined','resolved'].includes(request.status);
+  }
+  requestDelete(request: MaintenanceRequest, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canDelete(request) || this.busy() || this.modalLoading() || this.deleting()) return;
+    this.deleteTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.deletingMany.set([]); this.deleteError.set(''); this.deleting.set({...request});
+  }
+  dismissDeletion(): void {
+    if (this.busy()) return;
+    this.deleting.set(null); this.deletingMany.set([]); this.deleteError.set('');
+    const trigger = this.deleteTrigger, session = this.session;
+    afterNextRender(() => {
+      if (session === this.session && trigger?.isConnected) trigger.focus({preventScroll:true});
+    }, {injector:this.injector});
+  }
+  confirmDeletion(): void {
+    if (this.deletingMany().length) { this.confirmBulkDeletion(); return; }
+    const request=this.deleting();
+    if (!request || !this.canDelete(request) || this.busy()) return;
+    const session=this.session;
+    this.busy.set(true); this.deleteError.set(''); this.listVersion++; this.loading.set(false);
+    this.http.delete<{deletedId:number|string}>(`${this.api}/${request.id}`, {
+      headers:this.headers(), body:{confirmDeletion:true,expectedVersion:request.version,expectedStatus:request.status},
+    }).pipe(timeout(15_000),takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        if (session !== this.session) return;
+        this.busy.set(false); this.listVersion++; this.detailVersion++;
+        this.requests.update(rows=>rows.filter(row=>Number(row.id)!==Number(request.id)));
+        this.recordsChanged.emit(this.requests());
+        if (this.selected()?.id === request.id) this.forceClose();
+        else { this.deleting.set(null); this.deleteError.set(''); }
+        this.success.set('Maintenance request deleted.');
+        afterNextRender(()=>document.querySelector<HTMLElement>('.maintenance-list')?.focus(),{injector:this.injector});
+      },
+      error: error => {
+        if (session !== this.session) return;
+        this.busy.set(false);this.deleteError.set(error.error?.message ?? 'Could not delete the request. Please try again.');
+        if (error.status === 409 || error.status === 404) this.load(true);
+      },
+    });
   }
   label(value: string): string {
     return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -393,7 +506,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
     this.openRequest(request.id, false, ['pending', 'in_progress'].includes(request.status));
   }
   openRequest(id: number, cancel = false, review = false): void {
-    if (this.busy()) return;
+    if (this.busy() || this.deleting()) return;
     this.cancelFromRow = cancel;
     this.reviewing.set(review && this.user.role === 'owner');
     this.trigger =
@@ -406,7 +519,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
     this.decision.set(null);
     this.cancelling.set(false);
     this.modalLoading.set(true);
-    this.ownerNote = '';
+    this.ownerNote = '';this.scheduledLocal='';
     if (!cancel) this.showDialog();
     this.http
       .get<MaintenanceRequest>(`${this.api}/${id}`, { headers: this.headers() })
@@ -419,6 +532,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
             this.mode() === 'detail'
           ) {
             this.selected.set(this.normalize(row));
+            this.scheduledLocal=row.scheduled_at?new Date(new Date(row.scheduled_at).getTime()-new Date(row.scheduled_at).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
             if (this.user.role === 'owner') this.activity.open('maintenance', Number(row.id));
             this.recordOpened.emit(Number(row.id));
             this.editStatus = row.status;
@@ -444,6 +558,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
     const files = Array.from(input.files || []);
     input.value = '';
     if (!files.length || this.busy() || this.readingPhotos() || this.mode() !== 'create') return;
+    if(files.some(photoSelectionError)){this.photoError.set(files.map(photoSelectionError).find(Boolean)!);return;}
     this.photoError.set('');
     if (this.photos().length + files.length > 3) {
       this.photoError.set('You can attach up to 3 photos. Remove one to add another.');
@@ -453,36 +568,21 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
       files.some(
         (file) =>
           !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-          !file.size ||
-          file.size > 2 * 1024 * 1024,
+          !file.size ,
       )
     ) {
-      this.photoError.set('Choose JPG, PNG or WebP photos, at most 2 MB each.');
+      this.photoError.set('Choose JPG, PNG or WebP photos.');
       return;
     }
     const version = ++this.photoVersion;
     this.readingPhotos.set(true);
     try {
-      const photos = await Promise.all(
-        files.map(
-          (file) =>
-            new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () =>
-                typeof reader.result === 'string'
-                  ? resolve(reader.result)
-                  : reject(new Error('Invalid photo'));
-              reader.onerror = () => reject(new Error('Photo could not be read'));
-              reader.onabort = () => reject(new Error('Photo reading interrupted'));
-              reader.readAsDataURL(file);
-            }),
-        ),
-      );
+      const photos = await Promise.all(files.map(file => photoDataUrl(file, 2 * 1024 * 1024)));
       if (version === this.photoVersion && this.mode() === 'create')
         this.photos.update((current) => [...current, ...photos]);
-    } catch {
+    } catch(error) {
       if (version === this.photoVersion)
-        this.photoError.set('Could not read these photos. Please choose them again.');
+        this.photoError.set(photoPreparationError(error));
     } finally {
       if (version === this.photoVersion) this.readingPhotos.set(false);
     }
@@ -550,11 +650,13 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
       ['pending', 'in_progress'].includes(this.selected()!.status)
     );
   }
+  scheduleValue():string|null {if(!this.scheduledLocal)return null;const date=new Date(this.scheduledLocal);return Number.isFinite(date.getTime())?date.toISOString():null;}
+  scheduleChanged():boolean {const current=this.selected()?.scheduled_at;return this.scheduleValue()!==(current?new Date(current).toISOString():null);}
   hasUpdate(): boolean {
     const row = this.selected();
     return (
       !!row &&
-      (this.editStatus !== row.status ||
+      (this.editStatus !== row.status || this.scheduleChanged() ||
         (!!this.ownerNote.trim() && this.ownerNote.trim() !== row.owner_response))
     );
   }
@@ -570,6 +672,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
     const row = this.selected();
     return row
       ? [
+          ...(this.scheduleChanged()?['Repair schedule']:[]),
           ...(this.editStatus !== row.status
             ? [`Status: ${this.label(row.status)} → ${this.label(this.editStatus)}`]
             : []),
@@ -631,6 +734,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
           status: cancel ? 'cancelled' : this.editStatus,
           note: cancel ? 'Cancelled by tenant.' : this.ownerNote.trim(),
           expectedVersion: row.version,
+          ...(!cancel&&this.user.role==='owner'&&this.scheduleChanged()?{scheduledAt:this.scheduleValue()}:{}),
         },
         { headers: this.headers() },
       )
@@ -701,6 +805,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
     }
   }
   private forceClose(): void {
+    this.deleting.set(null); this.deletingMany.set([]); this.deleteError.set(''); this.deleteTrigger=undefined;
     this.reviewing.set(false);
     this.cancelFromRow = false;
     this.photoVersion++;

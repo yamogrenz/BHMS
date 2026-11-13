@@ -1,3 +1,7 @@
+import { UpfrontCostsComponent } from '../../../shared/upfront-costs/upfront-costs.component';
+import { depositMonthsFor, depositDescription } from '../../../shared/upfront-costs/deposit-rule';
+import { DatePipe } from '@angular/common';
+import { firstRentDue, rentScheduleLabel, validRentSchedule, RentDueTiming } from '../rent-schedule';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, HostListener, Injector, afterNextRender, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -5,10 +9,10 @@ import { FormsModule } from '@angular/forms';
 import { LeaseRecord } from '../lease-records';
 import { EditorConfirmationComponent } from '../../shared/editor-confirmation/editor-confirmation.component';
 
-interface LeaseEditDraft { monthlyRate: number | null; depositAmount: number | null; endDate: string; notes: string; }
+interface LeaseEditDraft { rentDueTiming: RentDueTiming; rentDueDate: string; monthlyRate: number | null; depositMonths: number | null; endDate: string; notes: string; }
 @Component({
   selector: 'app-lease-editor',
-  imports: [FormsModule, EditorConfirmationComponent],
+  imports: [UpfrontCostsComponent, FormsModule, DatePipe, EditorConfirmationComponent],
   templateUrl: './lease-editor.component.html',
   styleUrl: './lease-editor.component.css',
 })
@@ -25,7 +29,8 @@ export class LeaseEditorComponent {
   readonly error = signal('');
   readonly discarding = signal(false);
   original!: LeaseRecord;
-  form: LeaseEditDraft = { monthlyRate: null, depositAmount: null, endDate: '', notes: '' };
+  legacyDeposit():boolean {return !!this.original && depositMonthsFor(this.original) === null;}
+  form: LeaseEditDraft = { rentDueTiming: 'lease_start', rentDueDate: '', monthlyRate: null, depositMonths: null, endDate: '', notes: '' };
   pending: LeaseEditDraft | null = null;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
@@ -42,16 +47,19 @@ export class LeaseEditorComponent {
     this.destroyRef.onDestroy(() => document.removeEventListener('keydown', escape, true));
     afterNextRender(() => {
       this.original = { ...this.lease() };
-      this.form = { monthlyRate: Number(this.original.monthly_rate), depositAmount: Number(this.original.deposit_amount ?? 0),
+      this.form = { rentDueTiming: this.original.rent_due_timing || 'lease_start', rentDueDate: this.original.rent_due_date || '', monthlyRate: Number(this.original.monthly_rate), depositMonths: depositMonthsFor(this.original),
         endDate: this.original.end_date || '', notes: this.original.notes || '' };
       this.ready.set(true); this.focus('[name="leaseMonthlyRate"]');
     });
   }
+  firstDueDate(): string { return firstRentDue({ ...this.original, rent_due_timing: this.form.rentDueTiming, rent_due_date: this.form.rentDueDate }); }
   draftChanges(): string[] {
     if (!this.ready()) return [];
     return [
+      ['Rent due schedule', this.form.rentDueTiming, this.original.rent_due_timing || 'lease_start'],
+      ['First due date', this.form.rentDueTiming === 'custom' ? this.form.rentDueDate : '', this.original.rent_due_timing === 'custom' ? this.original.rent_due_date || '' : ''],
       ['Monthly rent', this.form.monthlyRate, Number(this.original.monthly_rate)],
-      ['Security deposit', this.form.depositAmount, Number(this.original.deposit_amount ?? 0)],
+      ['Required deposit (months)', this.form.depositMonths, depositMonthsFor(this.original)],
       ['End date', this.form.endDate, this.original.end_date || ''],
       ['Notes', this.form.notes.trim(), (this.original.notes || '').trim()],
     ].filter(([,value,original]) => value !== original).map(([label]) => String(label));
@@ -70,7 +78,7 @@ export class LeaseEditorComponent {
     this.error.set('');
     const money = (value: unknown) => /^\d{1,10}(\.\d{1,2})?$/.test(String(value));
     if (!this.original.edit_version) { this.error.set('Close the editor and refresh the dashboard before editing this lease.'); return; }
-    if (!money(this.form.monthlyRate) || !money(this.form.depositAmount) || this.form.notes.length > 3000) {
+    if (!validRentSchedule({ ...this.original, end_date: this.form.endDate === (this.original.end_date || '') ? null : this.form.endDate, rent_due_timing: this.form.rentDueTiming, rent_due_date: this.form.rentDueDate }) || !money(this.form.monthlyRate) || !(this.form.depositMonths === null && depositMonthsFor(this.original) === null || [0,1,2].includes(this.form.depositMonths as number)) || this.form.notes.length > 3000) {
       this.error.set('Check the rent, deposit and notes.'); return;
     }
     const end = this.form.endDate;
@@ -78,7 +86,7 @@ export class LeaseEditorComponent {
         (!/^\d{4}-\d{2}-\d{2}$/.test(end) || !Number.isFinite(Date.parse(end)) || new Date(end).toISOString().slice(0, 10) !== end || end <= this.today() || end <= this.original.start_date))) {
       this.error.set('For active leases choose a future end date after the start date, or leave it blank. Ended leases keep their actual end date.'); return;
     }
-    this.pending = { ...this.form, notes: this.form.notes.trim() };
+    this.pending = { ...this.form, notes: this.form.notes.trim(), rentDueDate: this.form.rentDueTiming === 'custom' ? this.form.rentDueDate : '' };
     if (!this.changes().length) { this.error.set('No changes to save.'); this.pending = null; return; }
     this.confirming.set(true); this.focus('.lease-edit-back');
   }
@@ -86,8 +94,9 @@ export class LeaseEditorComponent {
     if (!this.pending || !this.original) return [];
     const money = (value: number) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value);
     return [
+      { label: 'Rent due schedule', before: rentScheduleLabel(this.original), after: rentScheduleLabel({ ...this.original, rent_due_timing: this.pending.rentDueTiming, rent_due_date: this.pending.rentDueDate }) },
       { label: 'Monthly rent', before: money(Number(this.original.monthly_rate)), after: money(Number(this.pending.monthlyRate)) },
-      { label: 'Security deposit', before: money(Number(this.original.deposit_amount ?? 0)), after: money(Number(this.pending.depositAmount)) },
+      { label: 'Required deposit', before: depositDescription(this.original), after: depositDescription({...this.original,monthly_rate:this.pending.monthlyRate,deposit_months:this.pending.depositMonths}) },
       { label: 'End date', before: this.original.end_date || 'Open ended', after: this.pending.endDate || 'Open ended' },
       { label: 'Notes', before: this.original.notes || 'None', after: this.pending.notes || 'None' },
     ].filter(change => change.before !== change.after);
@@ -98,8 +107,8 @@ export class LeaseEditorComponent {
     const token = this.token(), draft = this.pending;
     this.saving.set(true); this.error.set(''); this.busyChange.emit(true); this.focus('.lease-editor-modal');
     this.http.put<LeaseRecord>(`http://localhost:5000/api/leases/${this.original.id}`, {
-      confirmEdit: true, expectedVersion: this.original.edit_version, monthlyRate: draft.monthlyRate, depositAmount: draft.depositAmount,
-      numberOfOccupants: Number(this.original.number_of_occupants ?? 1), endDate: draft.endDate || null, notes: draft.notes,
+      confirmEdit: true, expectedVersion: this.original.edit_version, monthlyRate: draft.monthlyRate, ...(draft.depositMonths === null ? {} : {depositMonths: draft.depositMonths}),
+      rentDueTiming: draft.rentDueTiming, rentDueDate: draft.rentDueTiming === 'custom' ? draft.rentDueDate : null, numberOfOccupants: Number(this.original.number_of_occupants ?? 1), endDate: draft.endDate || null, notes: draft.notes,
     }, { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: lease => { if (token !== this.token()) return; this.saving.set(false); this.busyChange.emit(false); this.saved.emit(lease); },
       error: error => { if (token !== this.token()) return; this.saving.set(false); this.busyChange.emit(false);
@@ -110,7 +119,7 @@ export class LeaseEditorComponent {
     if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); this.confirming() ? this.back() : this.cancel(); }
     if (event.key !== 'Tab') return;
     const modal = event.currentTarget as HTMLElement;
-    const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled)')];
+    const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];
     const first = controls[0], last = controls.at(-1);
     if (!first || !last) { event.preventDefault(); modal.focus(); }
     else if (!modal.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first.focus(); }

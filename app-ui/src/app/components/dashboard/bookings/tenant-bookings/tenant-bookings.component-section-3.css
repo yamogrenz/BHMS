@@ -1,0 +1,24 @@
+@media(max-width:850px) {
+  .tenant-bookings-card { padding:.65rem; border-radius:11px; }.tenant-bookings-heading { margin-bottom:.6rem; }.tenant-bookings-heading h2 { font-size:.95rem; }.tenant-bookings-heading p { display:none; }
+  .tenant-booking-filters { gap:.5rem; padding:.5rem; grid-template-columns:minmax(0,1fr) minmax(110px,.65fr); }.tenant-booking-filters label { font-size:.67rem; }.tenant-booking-filters :is(input,select) { min-height:40px; font-size:16px; }
+  .tenant-booking-records { border:0; border-radius:0; }.tenant-booking-table-heading { display:flex; justify-content:space-between; gap:8px; padding:0 0 8px; border:0; background:#fff; font-size:11px; text-transform:none; letter-spacing:0; font-weight:400; }
+  .tenant-booking-table-heading>span { display:none; }.tenant-booking-table-heading .tenant-booking-check { display:flex; gap:8px; min-height:40px; }.tenant-booking-select-label,.tenant-booking-selection-count { display:inline; }
+  .tenant-booking-list { display:grid; gap:.65rem; padding-right:.1rem; }
+  .tenant-booking-row { grid-template-columns:32px minmax(0,1fr) auto; align-items:start; gap:.65rem .5rem; padding:.7rem; border:1px solid #dce7e1; border-radius:10px; }
+  .tenant-booking-check { grid-column:1; grid-row:1; min-height:44px; }.tenant-booking-property { grid-column:2/-1; gap:.6rem; padding-right:0; }.tenant-booking-thumbnail { flex-basis:48px; width:48px; height:48px; }.tenant-room-link { font-size:.83rem; }.tenant-booking-reference { white-space:normal; overflow-wrap:anywhere; font-size:.62rem; }
+  .tenant-booking-timeline { grid-column:1/3; grid-row:2; }.tenant-booking-rate { grid-column:3; grid-row:2; }
+  .tenant-field-label { display:block; margin-bottom:.25rem; color:#81908e; font-size:.64rem; }.tenant-booking-timeline small,.tenant-booking-rate small { margin-top:.2rem; }
+  .tenant-booking-state { grid-column:1/-1; grid-row:3; align-self:center; }.tenant-booking-actions { grid-column:1/-1; grid-row:4; justify-content:flex-end; padding-top:.6rem; border-top:1px solid #edf1ee; }.tenant-booking-actions>button { flex:1; }
+  :host .tenant-action { min-height:44px; }.tenant-booking-dialog>header,.tenant-booking-dialog-body,.tenant-booking-dialog>footer { padding:.75rem; }.tenant-booking-dialog>footer>button { flex:1 1 calc(50% - .2rem); }.tenant-detail-facts { gap:.7rem .5rem; padding:.65rem; }:host .tenant-booking-close { flex-basis:44px; width:44px; height:44px; }
+}
+@media(max-width:480px) {
+  .tenant-booking-bulk-slot .tenant-booking-count { display:none; }
+  .tenant-booking-success { right:16px; bottom:max(16px,env(safe-area-inset-bottom)); }
+}
+@media(max-height:500px) and (min-width:600px) and (max-width:850px) {
+  .tenant-bookings-heading { margin-bottom:.35rem; }
+  .tenant-booking-filters { padding:.4rem; margin-bottom:.4rem; }
+  .tenant-booking-filters label { display:flex; align-items:center; gap:.4rem; white-space:nowrap; }
+  .tenant-booking-filters :is(input,select) { flex:1; }
+}
+:host:has(.tenant-booking-overlay):not(:has(.tenant-bookings-card)) { flex: none; }

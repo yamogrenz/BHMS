@@ -1,0 +1,302 @@
+/* A single compact property detail surface for owner and administrator. */
+body .details-modal.admin-property-details {
+  width: min(800px, 100%);
+  border-radius: 18px;
+  box-shadow: 0 24px 80px #102d3430;
+}
+.admin-property-details .admin-property-details-header {
+  padding: 16px 18px;
+  background: #fff;
+  align-items: flex-start;
+}
+.admin-property-details .property-detail-heading-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.admin-property-details .property-detail-heading-line .eyebrow {
+  margin: 0;
+  font-size: 10px;
+  color: #6b827c;
+}
+.admin-property-details .property-detail-heading-line .badge {
+  font-size: 10px;
+  padding: 3px 8px;
+}
+.admin-property-details .admin-property-details-header h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+.admin-property-details .property-detail-location {
+  margin: 5px 0 0;
+  color: #70837f;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.admin-property-details .admin-property-details-close {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  border-radius: 10px;
+  background: #f5f8f7;
+}
+.admin-property-details .admin-property-details-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+  padding: 16px 18px;
+  background: #f8faf9;
+}
+.admin-property-details .admin-property-details-body > * {
+  min-width: 0;
+}
+.admin-property-details app-permit-renewal {
+  display: block;
+  min-width: 0;
+}
+.admin-property-details .admin-property-statistics {
+  gap: 0;
+  margin: 0;
+  padding: 10px 0;
+  border: 1px solid #e0e8e4;
+  border-radius: 12px;
+  background: #fff;
+}
+.admin-property-details .admin-property-statistics > span {
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.4;
+}
+.admin-property-details .admin-property-statistics > span + span {
+  border-left: 1px solid #e3ebe7;
+}
+.admin-property-details .admin-property-statistics strong {
+  font-size: 19px;
+  font-weight: 700;
+  color: #254a43;
+}
+.admin-property-details .admin-property-overview {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid #e0e8e4;
+  border-radius: 12px;
+  background: #fff;
+}
+.admin-property-details .admin-property-details-body h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #294b43;
+}
+.admin-property-details .admin-property-information {
+  gap: 12px 14px;
+}
+.admin-property-details .admin-property-information dt {
+  margin: 0 0 3px;
+  font-size: 10px;
+}
+.admin-property-details .admin-property-information dd {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.admin-property-details .person-identity {
+  gap: 6px;
+  align-items: center;
+}
+.admin-property-details .admin-property-main-photo {
+  height: 170px;
+  border-radius: 10px;
+}
+.admin-property-details .admin-property-main-photo img {
+  max-height: 134px;
+}
+.admin-property-details .admin-property-no-photo {
+  height: 100px;
+  font-size: 12px;
+}
+.admin-property-details .admin-property-photo-controls {
+  margin-top: 6px;
+}
+.admin-property-details .admin-property-photo-controls .mini {
+  min-height: 36px;
+  min-width: 36px;
+}
+.admin-property-details .admin-property-text-section {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid #e0e8e4;
+  border-radius: 12px;
+  background: #fff;
+}
+.admin-property-details .admin-property-text-section p,
+.admin-property-details .property-detail-disclosure > p {
+  margin: 0;
+  color: #607970;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.admin-property-details .property-detail-disclosure {
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid #e0e8e4;
+  border-radius: 12px;
+  background: #fff;
+}
+.admin-property-details .property-detail-disclosure > summary {
+  min-height: 44px;
+  padding: 12px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #33594e;
+  cursor: pointer;
+}
+.admin-property-details .property-detail-disclosure > summary span {
+  float: right;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #eef3f1;
+  color: #71867d;
+  font-size: 10px;
+  font-weight: 400;
+}
+.admin-property-details .property-detail-disclosure[open] {
+  padding-bottom: 14px;
+}
+.admin-property-details .property-detail-disclosure > p {
+  margin-bottom: 10px;
+}
+.admin-property-details .admin-property-details-footer {
+  gap: 8px;
+  padding: 12px 18px;
+  background: #fff;
+}
+.admin-property-details .admin-property-details-footer :is(.mini, .primary) {
+  min-height: 42px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+.admin-property-details :is(button, summary, [tabindex]):focus-visible {
+  outline: 2px solid #28877a;
+  outline-offset: 2px;
+}
+.app-shell
+  .owner-records-page
+  .property-card-grid
+  .property-card-actions.permit-action-needed
+  .manage-rooms-button {
+  background: #edf5f2;
+  border: 1px solid #d4e5df;
+  color: #27675c;
+}
+.app-shell
+  .owner-records-page
+  .property-card-grid[data-view='grid']
+  .property-card-actions.permit-action-needed
+  .property-permit-upload {
+  grid-column: 1/-1;
+  grid-row: 1;
+  padding-inline: 5px;
+}
+.app-shell
+  .owner-records-page
+  .property-card-grid[data-view='grid']
+  .property-card-actions.permit-action-needed
+  .property-edit-action {
+  grid-column: 1;
+  grid-row: 2;
+}
+.app-shell
+  .owner-records-page
+  .property-card-grid[data-view='grid']
+  .property-card-actions.permit-action-needed
+  .reject {
+  grid-column: 2;
+  grid-row: 2;
+}
+.app-shell
+  .owner-records-page
+  .property-card-grid[data-view='grid']
+  .property-card-actions.permit-action-needed
+  .manage-rooms-button {
+  grid-column: 1/-1;
+  grid-row: 3;
+}
+.app-shell
+  .owner-records-page
+  .owner-property-list-view
+  .property-card-actions.permit-action-needed {
+  flex-wrap: wrap;
+}
+@media (max-width: 650px) {
+  body .details-modal.admin-property-details {
+    border-radius: 14px;
+    max-height: calc(100dvh - 16px);
+  }
+  .admin-property-details .admin-property-details-header {
+    padding: 12px;
+  }
+  .admin-property-details .admin-property-details-header h2 {
+    font-size: 17px;
+  }
+  .admin-property-details .admin-property-details-body {
+    padding: 12px;
+    gap: 10px;
+    scrollbar-gutter: auto;
+  }
+  .admin-property-details .admin-property-overview {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 14px;
+  }
+  .admin-property-details .admin-property-gallery {
+    order: -1;
+  }
+  .admin-property-details .admin-property-main-photo {
+    height: 160px;
+  }
+  .admin-property-details .admin-property-main-photo img {
+    max-height: 124px;
+  }
+  .admin-property-details .admin-property-statistics > span {
+    font-size: 10px;
+  }
+  .admin-property-details .admin-property-text-section {
+    padding: 12px;
+  }
+  .admin-property-details .admin-property-details-footer {
+    padding: 10px 12px;
+  }
+  .admin-property-details .admin-property-details-footer.owner-property-actions > button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@media (max-width: 380px) {
+  .admin-property-details .admin-property-information {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .admin-property-details .property-detail-heading-line {
+    gap: 6px;
+  }
+  .admin-property-details .admin-property-details-header h2 {
+    font-size: 16px;
+  }
+}
+
+.app-shell .owner-records-page .property-card-grid .property-card-actions.permit-action-needed .property-permit-upload { width:100%; flex:0 0 100%; }

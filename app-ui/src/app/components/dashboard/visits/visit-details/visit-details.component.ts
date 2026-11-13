@@ -1,11 +1,13 @@
+import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-avatar.component';
 import { CommonModule } from '@angular/common';
 import { Component, ElementRef, afterNextRender, computed, effect, input, output, signal, viewChild } from '@angular/core';
 import type { VisitRequest } from '../visit-request';
+import { ownerCanDeleteVisit } from '../visit-deletion';
 import { VisitRequestEditorComponent } from '../visit-request-editor/visit-request-editor.component';
 import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
 
 @Component({
-  selector: 'app-visit-details', imports: [CommonModule, VisitRequestEditorComponent, RoomPhotosComponent],
+  selector: 'app-visit-details', imports: [ProfileAvatarComponent,CommonModule, VisitRequestEditorComponent, RoomPhotosComponent],
   templateUrl: './visit-details.component.html', styleUrl: './visit-details.component.css',
 })
 export class VisitDetailsComponent {
@@ -35,6 +37,7 @@ export class VisitDetailsComponent {
     });
   }
   onEdited(visit: VisitRequest): void { this.savedVisit.set(visit); this.editing.set(false); this.changed.emit(); }
+  canDelete(): boolean { return ownerCanDeleteVisit(this.currentVisit()); }
   roomName(): string {
     const number = this.visit().room_number;
     return /^(room|bedspace)\b/i.test(number) ? number : `Room ${number}`;

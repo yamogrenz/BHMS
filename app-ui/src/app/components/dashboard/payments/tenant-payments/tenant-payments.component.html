@@ -1,0 +1,271 @@
+<section class="tenant-payments-card" aria-labelledby="tenant-payments-title">
+  <header class="tenant-payments-heading">
+    <div>
+      <h2 id="tenant-payments-title">My payments</h2>
+      <p>Rent, utilities and your payment history.</p>
+    </div>
+    <div class="tenant-payments-tools">
+      <app-room-payments
+        [hideToolbar]="true"
+        [user]="user()"
+        [token]="token()"
+        [record]="selectedPayment()"
+        [requestedPayment]="requestedPayment()"
+        [requestedDeposit]="requestedDeposit()"
+        (recordClosed)="recordClosed.emit()"
+        (changed)="changed.emit($event)"
+        (paymentRequestClosed)="paymentRequestClosed.emit()"
+      />
+    </div>
+  </header>
+  <div
+    class="payment-overview"
+    [class.has-deposits]="depositPanel.rows().length > 0 || !!depositPanel.error()"
+  >
+    <app-monthly-bills
+      [user]="user()"
+      [token]="token()"
+      [highlightChargeId]="highlightChargeId()"
+      (changed)="changed.emit($event)"
+    />
+    <app-deposit-payments
+      #depositPanel
+      [hidden]="!depositPanel.rows().length && !depositPanel.error()"
+      [user]="user()"
+      [token]="token()"
+      (changed)="changed.emit($event)"
+    />
+  </div>
+  <section class="payment-history-panel" aria-labelledby="payment-history-title">
+    <header class="payment-history-heading" [class.history-search-open]="searchExpanded()">
+      <div class="payment-history-copy">
+        <div class="history-title-row">
+          <h3 id="payment-history-title">Payment history</h3>
+          <span class="tenant-payment-count"
+            >{{ filtered().length }} {{ filtered().length === 1 ? 'receipt' : 'receipts' }}</span
+          >
+        </div>
+        <p>All your submitted receipts in one place.</p>
+      </div>
+      <div class="payment-history-tools">
+        <app-responsive-filters
+          title="Payment filters"
+          [summary]="filterSummary()"
+          [iconOnly]="true"
+          [hasActiveFilters]="status() !== 'all'"
+          (resetRequested)="status.set('all')"
+          ><div class="tenant-payment-filters">
+            <label
+              >Status<select [ngModel]="status()" (ngModelChange)="status.set($event)">
+                <option value="all">All payments</option>
+                <option value="pending">Pending verification</option>
+                <option value="paid">Paid</option>
+                <option value="failed">Declined</option>
+                <option value="refunded">Refunded</option>
+              </select></label
+            >
+          </div></app-responsive-filters
+        >
+        @if (searchExpanded()) {
+          <input
+            #paymentSearch
+            id="tenant-payment-search"
+            class="payment-history-search"
+            type="search"
+            aria-label="Search payment history"
+            placeholder="Search payments…"
+            autocomplete="off"
+            [ngModel]="search()"
+            (ngModelChange)="search.set($event)"
+            (keydown.escape)="$event.stopPropagation(); closeSearch()"
+          />
+        }
+        <button
+          #searchToggle
+          class="payment-search-toggle"
+          type="button"
+          [class.is-active]="!!search().trim()"
+          [attr.aria-expanded]="searchExpanded()"
+          aria-controls="tenant-payment-search"
+          [attr.aria-label]="searchExpanded() ? 'Hide payment search' : 'Search payments'"
+          [title]="searchExpanded() ? 'Hide search' : 'Search payments'"
+          (click)="toggleSearch()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle
+              cx="10.5"
+              cy="10.5"
+              r="6.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+            />
+            <path
+              d="m16 16 5 5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <div
+      class="tenant-payment-records"
+      role="region"
+      aria-label="Your payment history. Scroll for more records."
+      tabindex="0"
+    >
+      <table class="tenant-payment-desktop">
+        <thead>
+          <tr>
+            <th>Room / billing month</th>
+            <th>Method / reference</th>
+            <th class="payment-amount-cell">Amount</th>
+            <th>Submitted</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (payment of filtered(); track payment.id) {
+            <tr
+              class="clickable-row"
+              tabindex="0"
+              recordActivity="payment"
+              [recordId]="payment.id"
+              [attr.aria-label]="
+                'View payment ' + payment.id + ' for ' + roomLabel(payment.room_number)
+              "
+              (click)="recordSelected.emit({ payment, event: $event })"
+              (keydown.enter)="recordSelected.emit({ payment, event: $event })"
+              (keydown.space)="
+                $event.preventDefault(); recordSelected.emit({ payment, event: $event })
+              "
+            >
+              <td>
+                <strong>{{ roomLabel(payment.room_number) }}</strong
+                ><small
+                  >{{ payment.boarding_house_name }} ·
+                  {{
+                    payment.payment_for === 'combined'
+                      ? 'Monthly bill'
+                      : payment.payment_for === 'deposit'
+                        ? 'Deposit'
+                        : payment.payment_for === 'utility'
+                          ? 'Utilities'
+                          : payment.payment_for === 'rent'
+                            ? 'Rent'
+                            : 'Other'
+                  }}</small
+                ><small>{{
+                  payment.rent_month
+                    ? (payment.rent_month + '-01' | date: 'MMM y')
+                    : payment.payment_for === 'combined'
+                      ? 'Multiple billing months'
+                      : 'One-time payment'
+                }}</small>
+              </td>
+              <td>
+                {{ methodLabel(payment.payment_method)
+                }}<small class="payment-reference" [title]="payment.reference_number || ''">{{
+                  payment.reference_number || 'No reference provided'
+                }}</small>
+              </td>
+              <td class="payment-amount-cell">
+                <strong>{{ payment.amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong>
+              </td>
+              <td>{{ payment.created_at | date: 'MMM d, y' }}</td>
+              <td>
+                <span class="payment-status" [attr.data-status]="payment.payment_status">{{
+                  statusLabel(payment)
+                }}</span>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="tenant-payment-empty">
+                <strong>{{
+                  records().length ? 'No matching payments' : 'No payment receipts yet'
+                }}</strong>
+                <p>
+                  {{
+                    records().length
+                      ? 'Try another search or status.'
+                      : 'Upload your rent receipt to start your payment history.'
+                  }}
+                </p>
+                @if (records().length) {
+                  <button type="button" (click)="reset()">Clear filters</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <div class="tenant-payment-mobile-list">
+        @for (payment of filtered(); track payment.id) {
+          <button
+            class="tenant-payment-record"
+            type="button"
+            recordActivity="payment"
+            [recordId]="payment.id"
+            [attr.aria-label]="
+              'View payment ' + payment.id + ' for ' + roomLabel(payment.room_number)
+            "
+            (click)="recordSelected.emit({ payment, event: $event })"
+          >
+            <span class="payment-mobile-identity"
+              ><strong>{{ roomLabel(payment.room_number) }}</strong
+              ><span
+                >{{ payment.boarding_house_name }} ·
+                {{
+                  payment.payment_for === 'combined'
+                    ? 'Monthly bill'
+                    : payment.payment_for === 'deposit'
+                      ? 'Deposit'
+                      : payment.payment_for === 'utility'
+                        ? 'Utilities'
+                        : payment.payment_for === 'rent'
+                          ? 'Rent'
+                          : 'Other'
+                }}</span
+              ><small
+                >{{
+                  payment.rent_month
+                    ? (payment.rent_month + '-01' | date: 'MMM y')
+                    : payment.payment_for === 'combined'
+                      ? 'Multiple billing months'
+                      : 'One-time payment'
+                }}
+                · {{ methodLabel(payment.payment_method) }}</small
+              ></span
+            ><strong class="payment-mobile-amount"
+              >{{ payment.amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+              }}<span aria-hidden="true">›</span></strong
+            ><span class="payment-status" [attr.data-status]="payment.payment_status">{{
+              statusLabel(payment)
+            }}</span
+            ><small class="payment-mobile-date">{{ payment.created_at | date: 'MMM d, y' }}</small>
+          </button>
+        } @empty {
+          <div class="tenant-payment-empty">
+            <strong>{{
+              records().length ? 'No matching payments' : 'No payment receipts yet'
+            }}</strong>
+            <p>
+              {{
+                records().length
+                  ? 'Try another search or status.'
+                  : 'Upload a receipt to start your payment history.'
+              }}
+            </p>
+            @if (records().length) {
+              <button type="button" (click)="reset()">Clear filters</button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+</section>

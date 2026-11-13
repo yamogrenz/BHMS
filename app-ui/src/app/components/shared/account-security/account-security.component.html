@@ -1,0 +1,365 @@
+<section class="security-card" [attr.aria-busy]="busy()">
+  <header>
+    <div class="security-heading">
+      @if (focusedAction) {
+        <button
+          class="security-back"
+          type="button"
+          (click)="back()"
+          [disabled]="busy() || !!pendingSignOut()"
+          aria-label="Back to account security options"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+          >
+            <path d="m14 6-6 6 6 6" />
+          </svg>
+        </button>
+      }
+      <h2>{{ title() }}</h2>
+    </div>
+    <button
+      type="button"
+      class="security-close"
+      aria-label="Close account security"
+      (click)="close()"
+      [disabled]="busy()"
+    >
+      ×
+    </button>
+  </header>
+  <div class="security-body">
+    @if (error()) {
+      <p role="alert" class="error">{{ error() }}</p>
+    }
+    @if (notice()) {
+      <p role="status" class="security-notice">{{ notice() }}</p>
+    }
+    @if (mode() !== 'devices') {
+      <section class="security-settings">
+        @if (!mode()) {
+          <h3>Sign-in security</h3>
+          <div class="security-choices">
+            <button
+              #passwordAction
+              type="button"
+              class="security-choice"
+              data-action="password"
+              [disabled]="busy()"
+              (click)="selectAction('password')"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="5" y="10" width="14" height="11" rx="2" />
+                <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" /></svg
+              ><span>Change password</span><span aria-hidden="true">›</span>
+            </button>
+            <button
+              #authenticatorAction
+              type="button"
+              class="security-choice"
+              data-action="authenticator"
+              [disabled]="busy()"
+              (click)="selectAction('authenticator')"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Zm-4 9 3 3 5-6" /></svg
+              ><span>Set up authenticator</span><span aria-hidden="true">›</span>
+            </button>
+          </div>
+        } @else if (mode() === 'authenticator' && authenticatorEnabled() && !secret) {
+          <section class="security-enabled">
+            <h3>Authenticator is on</h3>
+            <p>
+              Your account uses an authenticator code when you sign in. Keep your authenticator and
+              recovery codes private.
+            </p>
+          </section>
+        } @else {
+          @if (!focusedAction || passwordChange()) {
+            <h3>
+              {{
+                passwordChange()
+                  ? 'Verify your email'
+                  : mode() === 'password'
+                    ? 'Change password'
+                    : 'Set up authenticator'
+              }}
+            </h3>
+          }
+          @if (passwordChange(); as pending) {
+            <form class="security-password-otp" (ngSubmit)="confirmPasswordChange()">
+              <p>
+                Enter the code sent to <strong>{{ pending.maskedEmail }}</strong
+                >.
+              </p>
+              <label for="security-email-code">Email verification code</label>
+              <input
+                #emailCodeField
+                id="security-email-code"
+                name="emailCode"
+                autocomplete="one-time-code"
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                maxlength="6"
+                [(ngModel)]="emailCode"
+                (ngModelChange)="emailError.set('')"
+                [disabled]="busy() || emailSeconds() <= 0"
+                [attr.aria-invalid]="emailError() ? 'true' : null"
+                aria-describedby="security-email-help"
+                required
+              />
+              @if (emailError()) {
+                <p class="security-field-error" role="alert">{{ emailError() }}</p>
+              }
+              <small id="security-email-help"
+                >{{
+                  emailSeconds() > 0
+                    ? 'Code expires in ' + emailTime()
+                    : 'Code expired. Cancel and start again.'
+                }}<br />Your password stays unchanged until verification.</small
+              >
+              <button
+                class="security-resend"
+                type="button"
+                [disabled]="busy() || resendSeconds() > 0 || emailSeconds() <= 0"
+                (click)="resendPasswordCode()"
+              >
+                {{ resendSeconds() > 0 ? 'Resend in ' + resendSeconds() + 's' : 'Resend code' }}
+              </button>
+              <div class="actions security-form-actions">
+                <button type="button" [disabled]="busy()" (click)="cancelAction()">
+                  Cancel change</button
+                ><button
+                  class="security-primary"
+                  type="submit"
+                  [disabled]="busy() || !emailCode.match('^[0-9]{6}$') || emailSeconds() <= 0"
+                >
+                  {{ busy() ? 'Verifying…' : 'Verify & change password' }}
+                </button>
+              </div>
+            </form>
+          } @else if (!secret) {
+            <form
+              class="security-action-form"
+              (ngSubmit)="mode() === 'password' ? change() : setup()"
+            >
+              <label for="security-current-password">Current password</label>
+              <div class="security-password-control">
+                <input
+                  #currentField
+                  id="security-current-password"
+                  name="currentPassword"
+                  [type]="showCurrentPassword() ? 'text' : 'password'"
+                  autocomplete="current-password"
+                  [(ngModel)]="currentPassword"
+                  (ngModelChange)="passwordError.set('')"
+                  required
+                  [disabled]="busy()"
+                  [attr.aria-invalid]="passwordError() ? 'true' : null"
+                  [attr.aria-describedby]="passwordError() ? 'security-password-error' : null"
+                /><button
+                  type="button"
+                  class="security-password-toggle"
+                  [disabled]="busy()"
+                  [attr.aria-label]="
+                    showCurrentPassword() ? 'Hide current password' : 'Show current password'
+                  "
+                  [attr.aria-pressed]="showCurrentPassword()"
+                  aria-controls="security-current-password"
+                  (click)="togglePassword('current', currentField)"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    @if (showCurrentPassword()) {
+                      <path
+                        d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.7 10.7 0 0 1 12 5c6 0 10 7 10 7a18 18 0 0 1-3.1 3.8M6.2 6.2A18 18 0 0 0 2 12s4 7 10 7a11 11 0 0 0 5.8-1.8"
+                      />
+                    } @else {
+                      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    }
+                  </svg>
+                </button>
+              </div>
+              @if (passwordError()) {
+                <p id="security-password-error" class="security-field-error" role="alert">
+                  {{ passwordError() }}
+                </p>
+              }
+              @if (mode() === 'password') {
+                <label for="security-new-password">New password</label>
+                <div class="security-password-control">
+                  <input
+                    #newField
+                    id="security-new-password"
+                    name="newPassword"
+                    [type]="showNewPassword() ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    [(ngModel)]="password"
+                    required
+                    [disabled]="busy()"
+                    aria-describedby="security-password-help"
+                  /><button
+                    type="button"
+                    class="security-password-toggle"
+                    [disabled]="busy()"
+                    [attr.aria-label]="
+                      showNewPassword() ? 'Hide new password' : 'Show new password'
+                    "
+                    [attr.aria-pressed]="showNewPassword()"
+                    aria-controls="security-new-password"
+                    (click)="togglePassword('new', newField)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      @if (showNewPassword()) {
+                        <path
+                          d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.7 10.7 0 0 1 12 5c6 0 10 7 10 7a18 18 0 0 1-3.1 3.8M6.2 6.2A18 18 0 0 0 2 12s4 7 10 7a11 11 0 0 0 5.8-1.8"
+                        />
+                      } @else {
+                        <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      }
+                    </svg>
+                  </button>
+                </div>
+                <small id="security-password-help"
+                  >Use 15–128 characters. A unique passphrase works well.<br />Next: verify your
+                  email to save the change.</small
+                >
+              } @else {
+                <small>Confirm your password to continue.</small>
+              }
+              <div class="actions security-form-actions">
+                <button type="button" [disabled]="busy()" (click)="cancelAction()">Cancel</button
+                ><button
+                  type="submit"
+                  class="security-primary"
+                  [disabled]="
+                    busy() || !currentPassword || (mode() === 'password' && !!newPasswordProblem())
+                  "
+                >
+                  {{ busy() ? 'Checking…' : 'Continue' }}
+                </button>
+              </div>
+            </form>
+          } @else {
+            <form class="security-enrollment" (ngSubmit)="verify()">
+              <p>
+                In your authenticator, choose <strong>Enter a setup key</strong> and
+                <strong>Time based</strong>.
+              </p>
+              <div class="security-setup-control">
+                <code #setupKey id="security-setup-key" class="security-setup-key">{{
+                  secret
+                }}</code>
+                <button
+                  type="button"
+                  class="security-password-toggle security-copy-key"
+                  aria-label="Copy setup key"
+                  title="Copy setup key"
+                  aria-controls="security-setup-key"
+                  (click)="copySetupKey()"
+                  [disabled]="busy()"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="8" y="8" width="12" height="12" rx="2" />
+                    <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+                  </svg>
+                </button>
+              </div>
+              <small
+                >Paste the key exactly. Use letters A–Z and numbers 2–7; no 0, 1, 8 or 9.</small
+              >
+              @if (keyCopyStatus()) {
+                <p class="security-copy-status" role="status">{{ keyCopyStatus() }}</p>
+              }
+              <label for="security-authenticator-code">Authenticator code</label
+              ><input
+                #codeField
+                id="security-authenticator-code"
+                name="authenticatorCode"
+                autocomplete="one-time-code"
+                inputmode="numeric"
+                pattern="[0-9]{6}"
+                [(ngModel)]="code"
+                maxlength="6"
+                required
+                [disabled]="busy()"
+              />
+              <div class="actions security-form-actions">
+                <button type="button" [disabled]="busy()" (click)="cancelAction()">Cancel</button
+                ><button
+                  type="submit"
+                  class="security-primary"
+                  [disabled]="busy() || !code.match('^[0-9]{6}$')"
+                >
+                  {{ busy() ? 'Verifying…' : 'Verify authenticator' }}
+                </button>
+              </div>
+            </form>
+          }
+        }
+        @if (codes.length) {
+          <section class="security-recovery">
+            <h3>One-time recovery codes</h3>
+            <p>Save these privately. They will not be shown again.</p>
+            <div class="codes">
+              @for (c of codes; track c) {
+                <code>{{ c }}</code>
+              }
+            </div>
+          </section>
+        }
+      </section>
+    }
+    @if (!mode() || mode() === 'devices') {
+      <section class="security-devices">
+        @if (!focusedAction) {
+          <h3>Signed-in devices</h3>
+        }
+        @if (deviceError()) {
+          <p class="error" role="alert">{{ deviceError() }}</p>
+        }
+        @for (s of sessions(); track s.id) {
+          <div class="device">
+            <span
+              ><strong>{{ s.current ? 'This device' : 'Signed-in device' }}</strong
+              ><small>{{ s.user_agent || 'Browser' }}</small></span
+            ><button type="button" [disabled]="busy()" (click)="revoke(s.id, s.current)">
+              Sign out
+            </button>
+          </div>
+        }
+        <button type="button" (click)="all()" [disabled]="busy()">Sign out all devices</button>
+      </section>
+    }
+    @if (
+      focusedAction === 'devices' || (focusedAction === 'authenticator' && authenticatorEnabled())
+    ) {
+      <div class="actions security-form-actions">
+        <button type="button" [disabled]="busy() || !!pendingSignOut()" (click)="close()">
+          Done
+        </button>
+      </div>
+    }
+  </div>
+</section>
+
+@if (pendingSignOut(); as pending) {
+  <app-action-confirmation
+    [title]="pending.kind === 'all' ? 'Sign out all devices?' : 'Sign out this device?'"
+    [description]="
+      pending.kind === 'all'
+        ? 'You’ll be signed out everywhere, including here.'
+        : 'You’ll need to sign in again on this device.'
+    "
+    [confirmLabel]="pending.kind === 'all' ? 'Sign out all' : 'Sign out'"
+    [busy]="busy()"
+    [error]="deviceError() || error()"
+    (cancelled)="cancelSignOut()"
+    (confirmed)="confirmSignOut()"
+  />
+}

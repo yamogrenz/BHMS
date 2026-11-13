@@ -6,8 +6,20 @@ const { buildReminders,manilaToday } = require('../../src/features/payments/rent
 const base = { lease_id:1,booking_id:11,booking_reference:'BK-11',room_number:'101',boarding_house_name:'Cozy House',monthly_rate:'1500.00',start_date:'2026-08-20',end_date:null,rent_payments:[] };
 const payment = { id:22,rent_month:'2026-10',payment_status:'paid',amount:1500,payment_provider:'paymongo',gateway_livemode:true };
 
+test('owner-selected start and end schedules drive reminders across months and years', () => {
+  const start={...base,rent_due_timing:'month_start'};
+  assert.equal(buildReminders([start],'2026-10-25')[0].due_date,'2026-11-01');
+  assert.equal(buildReminders([start],'2026-12-31')[0].due_date,'2027-01-01');
+  const end={...base,start_date:'2023-01-14',rent_due_timing:'month_end'};
+  assert.equal(buildReminders([end],'2026-02-21')[0].due_date,'2026-02-28');
+  assert.equal(buildReminders([end],'2024-02-22')[0].due_date,'2024-02-29');
+  assert.equal(buildReminders([end],'2026-04-23')[0].due_date,'2026-04-30');
+  assert.equal(buildReminders([{...start,start_date:'2026-10-14'}],'2026-10-01').length,0);
+  assert.equal(buildReminders([{...start,end_date:'2026-11-01'}],'2026-10-25').length,0);
+});
+
 test('reminds seven days before due date and not eight days before', () => {
-  const result = buildReminders([base],'2026-10-13'); assert.equal(result.length,1); assert.equal(result[0].due_date,'2026-10-20'); assert.equal(result[0].days_until_due,7); assert.equal(result[0].rent_month,'2026-10'); assert.equal(result[0].can_pay,true); assert.match(result[0].message,/approve your GCash payment/);
+  const result = buildReminders([base],'2026-10-13'); assert.equal(result.length,1); assert.equal(result[0].due_date,'2026-10-20'); assert.equal(result[0].days_until_due,7); assert.equal(result[0].rent_month,'2026-10'); assert.equal(result[0].can_pay,true); assert.match(result[0].message,/Upload your rent receipt/);
   assert.equal(buildReminders([base],'2026-10-12').length,0);
 });
 test('distinguishes tomorrow and due-today messages and suppresses passed due dates', () => {

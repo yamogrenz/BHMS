@@ -1,0 +1,250 @@
+@let account = record();
+<div class="details-overlay account-details-overlay" (click)="closeAccountDetails()">
+  <section
+    class="details-modal account-review"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="account-details-title"
+    aria-describedby="account-details-description"
+    tabindex="-1"
+    [attr.inert]="selectedDocument() ? '' : null"
+    (click)="$event.stopPropagation()"
+  >
+    <header class="account-details-header">
+      <app-profile-avatar class="account-details-avatar" [name]="account.full_name || account.email" [photo]="account.profile_image" [size]="60" />
+      <div class="account-details-identity">
+        <p class="eyebrow">
+          ACCOUNT REVIEW <span>· {{ account.public_id || 'Reference unavailable' }}</span>
+        </p>
+        <h2 id="account-details-title">{{ account.full_name || 'Name not provided' }}</h2>
+        <div class="account-details-badges">
+          <span class="role-pill" [attr.data-role]="account.role">{{ account.role | titlecase }}</span
+          ><span
+            class="badge"
+            [attr.data-status]="
+              account.is_active === true
+                ? 'active'
+                : account.is_active === false
+                  ? 'inactive'
+                  : 'unknown'
+            "
+            >{{
+              account.is_active === true
+                ? 'Active account'
+                : account.is_active === false
+                  ? 'Inactive account'
+                  : 'Status not provided'
+            }}</span
+          >
+          @if (account.role === 'owner') {
+            <span class="badge" [attr.data-status]="account.owner_verification_status"
+              >Verification: {{ accountVerificationLabel(account) | titlecase }}</span
+            >
+          }
+        </div>
+      </div>
+      <button
+        type="button"
+        class="account-details-close"
+        aria-label="Close user details"
+        (click)="closeAccountDetails()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
+    </header>
+    <div
+      class="account-details-body"
+      tabindex="0"
+      role="region"
+      aria-label="Account information and verification documents"
+    >
+      <section class="account-information" aria-labelledby="account-information-title">
+        <h3 id="account-information-title">Account information</h3>
+        <p id="account-details-description">
+          Contact details and account status from the registered profile.
+        </p>
+        <dl class="account-details-grid">
+          <div class="account-email-field">
+            <dt>Email address</dt>
+            <dd>
+              <a [href]="'mailto:' + account.email">{{ account.email }}</a>
+            </dd>
+          </div>
+          <div>
+            <dt>Mobile number</dt>
+            <dd>
+              @if (account.phone_number) {
+                <a [href]="'tel:' + account.phone_number">{{ account.phone_number }}</a>
+              } @else {
+                <span class="account-value-missing">Not provided</span>
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>Account role</dt>
+            <dd>{{ account.role | titlecase }}</dd>
+          </div>
+          <div>
+            <dt>Account status</dt>
+            <dd>
+              {{
+                account.is_active === true
+                  ? 'Active'
+                  : account.is_active === false
+                    ? 'Inactive'
+                    : 'Not provided'
+              }}
+            </dd>
+          </div>
+          @if (account.role === 'owner') {
+            <div>
+              <dt>Owner verification</dt>
+              <dd>{{ accountVerificationLabel(account) | titlecase }}</dd>
+            </div>
+          }
+          <div class="account-registered-field">
+            <dt>Registered</dt>
+            <dd>
+              @if (accountRegistrationDate(account); as registered) {
+                {{ registered | date: 'medium' }}
+              } @else {
+                <span class="account-value-missing">Not provided</span>
+              }
+            </dd>
+          </div>
+        </dl>
+      </section>
+      @if (account.role === 'owner' && account.owner_onboarding_required) {
+        <app-owner-application-review [account]="account" (reviewed)="applicationReviewed.emit($event)" />
+      } @else if (account.role === 'owner') {
+        <section class="account-verification-documents" aria-labelledby="account-documents-title">
+          <div class="account-documents-heading">
+            <div>
+              <h3 id="account-documents-title">Verification documents</h3>
+              <p>Open a preview to inspect the full image.</p>
+            </div>
+            <span class="account-document-count">{{ accountDocumentCount(account) }} uploaded</span>
+          </div>
+          @if (!documentsLoaded()) {
+            <p role="status">Loading verification documents…</p>
+            <button type="button" class="mini" (click)="retryRequested.emit()">
+              Retry loading
+            </button>
+          }
+          <div class="account-document-grid">
+            <article class="account-document-tile">
+              <div class="account-document-heading">
+                <h4>Government-issued ID</h4>
+                <span>{{ account.government_id_image ? 'Uploaded' : 'Missing' }}</span>
+              </div>
+              @if (account.government_id_image; as photo) {
+                <button
+                  type="button"
+                  class="account-document-open"
+                  aria-label="View government-issued ID in full size"
+                  aria-haspopup="dialog"
+                  (click)="openDocument(photo, 'Government-issued ID', $event)"
+                >
+                  <span class="account-document-image">
+                    @if (!failedAccountImages().has(photo)) {
+                      <img
+                        [src]="photo"
+                        alt="Government-issued ID preview"
+                        loading="lazy"
+                        decoding="async"
+                        (error)="markAccountImageFailed(photo)"
+                      />
+                    } @else {
+                      <span>Image preview unavailable</span>
+                    }</span
+                  ><span class="account-document-open-label"
+                    >View full image <span aria-hidden="true">↗</span></span
+                  >
+                </button>
+              } @else {
+                <div class="account-document-empty">
+                  <span aria-hidden="true">ID</span>
+                  <p>No government ID uploaded.</p>
+                </div>
+              }
+            </article>
+            @for (photo of accountBusinessDocuments(account); track photo; let index = $index) {
+              <article class="account-document-tile">
+                <div class="account-document-heading">
+                  <h4>Business document {{ index + 1 }}</h4>
+                  <span>Uploaded</span>
+                </div>
+                <button
+                  type="button"
+                  class="account-document-open"
+                  [attr.aria-label]="'View business document ' + (index + 1) + ' in full size'"
+                  aria-haspopup="dialog"
+                  (click)="openDocument(photo, 'Business document ' + (index + 1), $event)"
+                >
+                  <span class="account-document-image">
+                    @if (!failedAccountImages().has(photo)) {
+                      <img
+                        [src]="photo"
+                        [alt]="'Business document ' + (index + 1) + ' preview'"
+                        loading="lazy"
+                        decoding="async"
+                        (error)="markAccountImageFailed(photo)"
+                      />
+                    } @else {
+                      <span>Image preview unavailable</span>
+                    }</span
+                  ><span class="account-document-open-label"
+                    >View full image <span aria-hidden="true">↗</span></span
+                  >
+                </button>
+              </article>
+            } @empty {
+              <article class="account-document-tile">
+                <div class="account-document-heading">
+                  <h4>Business documents</h4>
+                  <span>Missing</span>
+                </div>
+                <div class="account-document-empty">
+                  <span aria-hidden="true">DOC</span>
+                  <p>No business documents uploaded.</p>
+                </div>
+              </article>
+            }
+          </div>
+        </section>
+      } @else {
+        <div class="account-documents-not-required">
+          <strong>No verification documents required</strong>
+          <p>Owner-verification documents are not required for {{ account.role }} accounts.</p>
+        </div>
+      }
+    </div>
+    <footer class="account-details-footer">
+      <p>
+        {{
+          canReviewOwner(account)
+            ? 'Review the uploaded documents before making a decision.'
+            : account.role === 'owner'
+              ? 'Account details and submitted documents are shown above.'
+              : 'Account information is read-only here.'
+        }}
+      </p>
+      <div class="account-details-actions">
+        
+        @if (canReviewOwner(account)) {
+          <div class="review-actions">
+            <button
+              type="button"
+              class="secondary-button danger"
+              (click)="verifyOwner(account, 'rejected')"
+            >
+              Reject</button
+            ><button type="button" class="primary" (click)="verifyOwner(account, 'approved')">
+              Approve owner
+            </button>
+          </div>
+        }
+      </div>
+    </footer>
+  </section>
+</div>

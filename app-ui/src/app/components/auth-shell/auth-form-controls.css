@@ -1,0 +1,162 @@
+:host {
+  font-family: inherit;
+}
+
+.login-heading .eyebrow {
+  color: #607969;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+}
+
+.login-heading h2 {
+  color: #17352c;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.login-heading > p:last-child {
+  color: #617165;
+}
+
+label {
+  color: #344d41;
+  font-weight: 600;
+}
+
+input {
+  border: 1px solid #d7e2da;
+  border-radius: 10px;
+  background: #f9fbf9;
+  color: #243e31;
+  font-family: inherit;
+  font-weight: 400;
+  box-shadow: 0 1px 2px #17352c03;
+}
+
+input::placeholder {
+  color: #657568;
+  font-weight: 400;
+  opacity: 1;
+}
+
+input:hover {
+  border-color: #b5c9bb;
+}
+
+input:focus {
+  border-color: #25806a;
+  background: #fff;
+  box-shadow: 0 0 0 3px #25806a18;
+}
+
+.primary {
+  border: 1px solid #14685d;
+  border-radius: 10px;
+  background: #14685d;
+  color: #fff;
+  font-family: inherit;
+  font-weight: 650;
+  box-shadow: 0 3px 6px #153c3010;
+}
+
+.primary:hover:not(:disabled) {
+  border-color: #0d5148;
+  background: #0d5148;
+}
+
+.primary:disabled {
+  border-color: #dfebe3;
+  background: #dfebe3;
+  color: #789282;
+  box-shadow: none;
+  opacity: 1;
+}
+
+.password-toggle {
+  color: #547868;
+  border-radius: 7px;
+}
+
+.password-toggle:hover {
+  background: #eaf2ec;
+}
+
+.forgot-password-link,
+.link-button {
+  color: #196b57;
+  font-weight: 600;
+}
+
+.switch-copy {
+  color: #65766a;
+}
+
+.role-options {
+  gap: 12px;
+}
+
+.role-option {
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 14px;
+  border-color: #dce5de;
+  border-radius: 12px;
+  background: #fbfcfa;
+  font-family: inherit;
+}
+
+.role-option:hover {
+  border-color: #78a48a;
+  background: #f2f7f1;
+}
+
+.role-option strong {
+  color: #294334;
+  font-weight: 650;
+}
+
+.role-option small {
+  color: #637568;
+}
+
+.role-icon,
+.role-icon.owner {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #dbe7db;
+  border-radius: 10px;
+  background: #edf4ea;
+  color: #497b5d;
+}
+
+.role-icon svg,
+.role-option > b svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.role-option > b {
+  display: grid;
+  place-items: center;
+  color: #6d8978;
+}
+
+@media (min-width: 851px) and (min-height: 701px) {
+  .login-heading h2 {
+    font-size: 30px;
+    line-height: 1.2;
+  }
+  input,
+  .primary {
+    min-height: 50px;
+  }
+  .role-option {
+    min-height: 84px;
+    padding: 18px;
+  }
+}

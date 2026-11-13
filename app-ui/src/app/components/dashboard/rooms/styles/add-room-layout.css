@@ -1,0 +1,76 @@
+/* Room creation follows one reading order; optional payments stay expandable. */
+body .details-modal.room-create-dialog { width:min(760px,100%); }
+.room-create-dialog .room-editor-heading { padding:.8rem 4rem .8rem 1rem; }
+.room-create-dialog .room-editor-heading h2 { margin-bottom:.15rem; }
+.room-create-dialog .room-create-sections { display:grid; gap:1rem; }
+.room-create-dialog .room-editor-fields legend { margin-bottom:.5rem; font-size:.8rem; }
+.room-create-dialog .property-edit-form label { display:grid; align-content:start; gap:.3rem; margin:0; font-size:.75rem; }
+.room-create-basics-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-areas:'property property number' 'type type capacity'; align-items:start; gap:.65rem .8rem; }
+.room-create-dialog .room-create-property { grid-area:property; }
+.room-create-number { grid-area:number; }
+.room-create-type { grid-area:type; }
+.room-create-capacity { grid-area:capacity; }
+.room-create-pricing-grid,.room-create-extras { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:.8rem; }
+.room-create-dialog .room-create-description { position:relative; }
+.room-create-dialog .room-create-description textarea { min-height:90px; }
+.room-create-dialog .room-field-optional { color:#778881; font-size:.65rem; font-weight:400; }
+.room-create-description > .room-field-optional { position:absolute; top:.05rem; right:0; }
+.room-create-dialog .room-photo-editor { gap:.5rem; padding:0; border:0; border-radius:0; background:transparent; }
+.room-create-dialog .room-create-photo-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:.3rem .5rem; }
+.room-create-dialog .room-photo-editor h3 { margin:0; font-size:.75rem; font-weight:600; }
+.room-create-dialog .room-photo-editor small { font-size:.65rem; }
+.room-create-dialog .property-edit-form .edit-room-photo-picker { display:flex; flex-direction:column; gap:.4rem; align-items:center; justify-content:center; min-height:90px; box-sizing:border-box; }
+.room-create-dialog .edit-room-photo-picker svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.room-create-dialog .editable-photo-grid { margin:.1rem 0 0; gap:.5rem; }
+.room-create-dialog .editable-photo-grid .editor-photo-open { height:90px; }
+.room-create-dialog small { color:#627970; font-size:.68rem; line-height:1.4; font-weight:400; }
+.room-create-dialog [hidden] { display:none!important; }
+.room-editor .room-reservation-settings { min-width:0; grid-column:1/-1; border:1px solid #d8e5df; border-radius:10px; background:#f7faf8; }
+.room-editor .room-reservation-settings > summary { display:flex; align-items:center; gap:.65rem; min-height:46px; padding:.55rem .75rem; box-sizing:border-box; color:#294d40; cursor:pointer; list-style:none; font-size:.8rem; font-weight:600; }
+.room-editor .room-reservation-settings > summary::-webkit-details-marker { display:none; }
+.room-editor .room-reservation-settings > summary::after { content:''; width:7px; height:7px; margin-left:auto; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); transition:transform .15s; flex:none; }
+.room-editor .room-reservation-settings[open] > summary::after { transform:rotate(225deg); }
+.room-editor .room-reservation-settings > summary small { color:#687d73; font-size:.68rem; font-weight:400; }
+.room-editor .room-reservation-settings[open] > summary { border-bottom:1px solid #dfe8e3; }
+.room-editor .room-reservation-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem; padding:.75rem; margin:0; border:0; min-width:0; }
+.room-editor .room-reservation-fields label { display:grid; gap:.3rem; min-width:0; margin:0; }
+.room-editor .room-reservation-wide { grid-column:1/-1; }
+.room-editor .room-reservation-fields p { margin:0; color:#647b6e; font-size:.7rem; line-height:1.45; }
+.room-editor .room-reservation-fields textarea { min-height:64px; }
+.room-editor .room-reservation-settings:focus-within { border-color:#5c9e8f; }
+.room-editor .room-reservation-settings > summary:focus-visible { outline:2px solid #248779; outline-offset:2px; border-radius:9px; }
+@media(max-width:700px) {
+  .room-create-dialog .room-editor-heading { padding:.7rem 3.6rem .7rem .85rem; }
+  .room-create-dialog .room-create-sections { gap:.85rem; }
+  .room-create-basics-grid { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:'property property' 'number type' 'capacity capacity'; gap:.6rem; }
+  .room-create-pricing-grid { gap:.6rem; }
+  .room-create-extras { grid-template-columns:minmax(0,1fr); gap:.8rem; }
+  .room-create-dialog .property-edit-form .edit-room-photo-picker { min-height:64px; flex-direction:row; }
+  .room-create-dialog .room-create-description textarea { min-height:72px; }
+  .room-create-dialog .room-create-property { grid-column:1/-1; }
+  .room-editor .room-reservation-settings > summary { flex-wrap:wrap; gap:.3rem .5rem; }
+  .room-editor .room-reservation-fields { gap:.65rem; padding:.65rem; }
+  .room-create-dialog .editable-photo-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(min-width:701px) and (max-height:700px) {
+  .room-create-dialog .room-create-sections { gap:.7rem; }
+  .room-create-dialog .room-editor-heading { padding-block:.6rem; }
+  .room-create-dialog .room-editor-body { padding-block:.65rem; }
+}
+
+body .room-create-dialog .room-editor-heading{padding-block:.6rem}
+body .room-create-dialog .room-editor-body{padding-block:.65rem}
+body .room-create-dialog .room-create-sections{gap:.75rem}
+body .room-create-dialog .room-editor-fields legend{margin-bottom:.4rem;line-height:1.3}
+body .room-create-dialog .property-edit-form label{line-height:1.3}
+body .room-create-dialog .room-create-basics-grid{row-gap:.55rem}
+body .room-create-dialog .property-edit-form .room-create-description textarea{min-height:72px}
+body .room-create-dialog .property-edit-form .edit-room-photo-picker{min-height:72px}
+body .room-create-dialog .room-reservation-settings>summary{min-height:44px}
+@media(max-width:700px){body .room-create-dialog .property-edit-form .edit-room-photo-picker{min-height:64px}}
+
+@media(min-width:701px) and (max-height:700px){
+  body .room-editor:not(.room-create-dialog) .room-editor-heading{padding-block:.65rem}
+  body .room-editor:not(.room-create-dialog) .room-photo-editor{gap:.4rem;padding:.65rem}
+  body .room-editor:not(.room-create-dialog) .room-editor-body{padding-block:.65rem}
+}

@@ -1,0 +1,137 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { OwnerOnboardingComponent } from './owner-onboarding.component';
+import { AuthSessionService } from '../../services/auth-session.service';
+import { OwnerApplication } from './owner-onboarding.service';
+import { SupportService } from '../../services/support.service';
+describe('Owner application flow', () => {
+  const api = 'http://localhost:5000/api/auth/owner-onboarding';
+  let requests: HttpTestingController;
+  const state = (status = 'draft', verified = false): OwnerApplication => ({
+    user: {
+      id: 7,
+      role: 'owner',
+      email: 'owner@example.test',
+      full_name: 'Owner Example',
+      owner_onboarding_required: true,
+      owner_verification_status: 'pending',
+      ...(verified ? { email_verified_at: '2026-11-07T00:00:00Z' } : {}),
+    },
+    status,
+    version: 0,
+    reason: '',
+    applicantType: 'owner',
+    documents: [],
+    history: [],
+  });
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [OwnerOnboardingComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SupportService, useValue: { unread: () => 0 } },
+      ],
+    });
+    requests = TestBed.inject(HttpTestingController);
+    TestBed.inject(AuthSessionService).startSession(state().user, 'owner-token');
+  });
+  afterEach(() => {
+    requests.verify();
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+  it('requires email verification before showing identity upload fields', async () => {
+    const f = TestBed.createComponent(OwnerOnboardingComponent);
+    requests.expectOne(api).flush(state());
+    await f.whenStable();
+    expect(f.nativeElement.textContent).toContain('Send verification code');
+    expect(f.nativeElement.querySelector('app-owner-document')).toBeNull();
+    f.destroy();
+  });
+  it('requests and verifies a code, then unlocks identity fields', async () => {
+    const f = TestBed.createComponent(OwnerOnboardingComponent),
+      c = f.componentInstance;
+    requests.expectOne(api).flush(state());
+    c.requestCode();
+    requests
+      .expectOne(api + '/email/request')
+      .flush({ challenge: 'latest-code-challenge', retryAfter: 60 });
+    expect(c.remaining()).toBe(60);
+    c.code = '123456';
+    c.verify();
+    const r = requests.expectOne(api + '/email/verify');
+    expect(r.request.body).toEqual({ challenge: 'latest-code-challenge', code: '123456' });
+    r.flush({});
+    requests.expectOne(api).flush(state('draft', true));
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('app-owner-document')).not.toBeNull();
+    expect(c.editable()).toBe(true);
+    f.destroy();
+  });
+  it('disables saving an unchanged draft and requires manager authorization before submit', async () => {
+    const f = TestBed.createComponent(OwnerOnboardingComponent),
+      c = f.componentInstance;
+    requests.expectOne(api).flush(state('draft', true));
+    expect(c.dirty()).toBe(false);
+    c.save();
+    expect(requests.match(api)).toHaveLength(0);
+    c.applicantType.set('manager');
+    c.identityConsent.set(true);
+    c.document('government_id', 'data:image/png;base64,abc');
+    c.accepted = true;
+    c.requestSubmit();
+    expect(c.confirmSubmit()).toBe(false);
+    c.document('authorization', 'data:image/png;base64,abc');
+    c.requestSubmit();
+    expect(c.confirmSubmit()).toBe(true);
+    c.confirmSubmit.set(false);
+    f.destroy();
+  });
+  it('retains draft documents on save failure and includes the application version', () => {
+    const f = TestBed.createComponent(OwnerOnboardingComponent),
+      c = f.componentInstance;
+    requests.expectOne(api).flush(state('draft', true));
+    c.identityConsent.set(true);
+    c.document('government_id', 'data:image/png;base64,abc');
+    c.save();
+    const r = requests.expectOne(api);
+    expect(r.request.body.version).toBe(0);
+    expect(r.request.body.submit).toBe(false);
+    r.flush({ message: 'Application changed.' }, { status: 409, statusText: 'Conflict' });
+    expect(c.draft().government_id).toBeTruthy();
+    expect(c.error()).toContain('changed');
+    f.destroy();
+  });
+  it('keeps identity upload disabled without specific permission',async()=>{
+    const f=TestBed.createComponent(OwnerOnboardingComponent),c=f.componentInstance;requests.expectOne(api).flush(state('draft',true));await f.whenStable();expect(c.identityConsent()).toBe(false);expect(f.nativeElement.querySelector('app-owner-document input')).toBeNull();c.document('government_id','data:image/png;base64,abc');c.save();requests.expectNone(api);expect(c.error()).toContain('permission');f.destroy();
+  });
+  it('shows administrator feedback and locks uploads during review', async () => {
+    const f = TestBed.createComponent(OwnerOnboardingComponent),
+      c = f.componentInstance;
+    requests
+      .expectOne(api)
+      .flush({ ...state('pending', true), reason: 'We are reviewing your documents.' });
+    await f.whenStable();
+    expect(c.editable()).toBe(false);
+    expect(f.nativeElement.textContent).toContain('Under review');
+    expect(f.nativeElement.querySelector('app-owner-document input')).toBeNull();
+    f.destroy();
+  });
+  it('discards local changes without altering the saved record', () => {
+    const f = TestBed.createComponent(OwnerOnboardingComponent),
+      c = f.componentInstance;
+    requests.expectOne(api).flush(state('changes_requested', true));
+    c.applicantType.set('manager');
+    c.document('authorization', 'changed');
+    c.discardDraft();
+    expect(c.dirty()).toBe(false);
+    expect(c.applicantType()).toBe('owner');
+    expect(c.draft()).toEqual({});
+    f.destroy();
+  });
+});

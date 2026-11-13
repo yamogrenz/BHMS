@@ -21,6 +21,7 @@ module.exports = db => async (req, res) => {
     const locked=(await client.query('SELECT * FROM bookings WHERE id=ANY($1::bigint[]) AND tenant_id=$2 ORDER BY id FOR UPDATE',[ids,req.user.sub])).rows;
     if(locked.length!==ids.length || locked.some(record=>!roomIds.includes(Number(record.room_id)) || record.status!==expected.get(Number(record.id))))
       return await reject(409,'A booking changed. Refresh and review it again. Nothing was deleted.');
+    if(locked.some(b=>Number(b.reservation_fee_cents)>0))return await reject(409,'Reservation agreements and financial history are preserved.');
     const linked=(await client.query(`SELECT EXISTS(SELECT 1 FROM leases WHERE booking_id=ANY($1::bigint[]))
       OR EXISTS(SELECT 1 FROM payments WHERE booking_id=ANY($1::bigint[])) AS protected`,[ids])).rows[0];
     if(!linked || linked.protected)return await reject(409,'A selected booking has lease or payment history and cannot be deleted. No bookings were deleted.');

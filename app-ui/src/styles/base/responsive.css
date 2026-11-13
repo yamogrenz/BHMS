@@ -149,3 +149,8 @@ body .login-shell .login-card { min-width: 0; max-width: min(480px, 100%); }
   .app-shell .composer-field textarea { min-height: 44px; max-height: 80px; }
   .app-shell .composer-field small, .app-shell .chat-welcome > span { display: none; }
 }
+
+/* Separate platform help from rental tasks on desktop and mobile. */
+.sidebar .nav-support { position:relative; margin-top:14px; }
+.sidebar .nav-support::before { content:''; position:absolute; top:-8px; left:12px; right:12px; height:1px; background:#416366; }
+.sidebar .nav-support-icon { display:block; width:20px; height:20px; }

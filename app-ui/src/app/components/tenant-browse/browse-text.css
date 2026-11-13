@@ -1,6 +1,6 @@
 /* Readable text within tenant discovery; status colors and primary actions stay distinct. */
 :host app-responsive-filters{--filter-text:#000}
-:host .browse-page,:host .browse-brand small,:host .browse-filter-grid label,:host .browse-filter-grid label>span,:host .browse-filter-grid :is(input,select),:host .browse-page .inventory-heading :is(h2,p),:host .browse-empty :is(h3,p),:host .browse-photo-placeholder{color:#000}
+:host .browse-page,:host .browse-brand small,:host .browse-filter-grid label,:host .browse-filter-grid label>span,:host .browse-filter-grid :is(input,select),:host .browse-page .inventory-heading h2,:host .browse-empty :is(h3,p),:host .browse-photo-placeholder{color:#000}
 :host .browse-filter-grid input::placeholder{color:#000;opacity:1}
 :host .booking-overlay .booking-card,:host .booking-overlay .booking-card :is(h2,h3,label,strong),:host .booking-overlay .booking-card>p,:host .booking-overlay .booking-card :is(input,select,textarea),:host .booking-overlay .booking-card label>span,:host .booking-overlay .booking-card :is(.eyebrow,.field-help,.open-ended-note),:host .booking-overlay .rules-confirmation :is(small,span){color:#000}
 :host .booking-overlay .booking-card :is(input,textarea)::placeholder{color:#000;opacity:1}

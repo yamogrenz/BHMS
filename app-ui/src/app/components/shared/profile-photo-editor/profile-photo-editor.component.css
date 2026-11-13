@@ -1,0 +1,27 @@
+:host{display:block;min-width:0;width:100%}.profile-photo-card{box-sizing:border-box;max-width:460px;margin:auto;padding:22px;color:#172e34;background:#fff;border-radius:14px}.profile-photo-card header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.photo-eyebrow{margin:0 0 6px;font-size:11px;font-weight:750;letter-spacing:.1em;color:#377169}.profile-photo-card h2{margin:0;font-size:24px;line-height:1.25;letter-spacing:-.025em}.photo-description{font-size:13px;line-height:1.5;margin:12px 0 18px}.photo-preview{width:128px;height:128px;margin:0 auto 16px;display:grid;place-items:center;border-radius:50%;background:#e1f0ea;border:1px solid #c9ddd5;overflow:hidden}.photo-preview img{width:100%;height:100%;object-fit:cover}.photo-preview span{font-size:44px;font-weight:750;color:#17665c}.photo-file{display:none}.photo-choose{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.profile-photo-card button{box-sizing:border-box;min-height:44px;border:1px solid transparent;border-radius:8px;padding:10px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}.photo-secondary,.photo-close{background:#f0f7f3!important;border-color:#cddfd7!important;color:#175b50}.photo-secondary:hover:not(:disabled),.photo-close:hover:not(:disabled){background:#deeee6!important}.photo-remove{background:#fff1f0;color:#a13932}.photo-remove:hover:not(:disabled){background:#ffe2df}.photo-hint{font-size:12px;text-align:center;color:#3d544e;margin:10px 0 18px}.photo-error{font-size:13px;padding:10px;border:1px solid #efc9c4;border-radius:8px;background:#fff1ef;color:#963c36;overflow-wrap:anywhere}.profile-photo-card footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px;border-top:1px solid #e2ebe7;padding-top:16px}.photo-save{background:#116d67;color:white}.photo-save:hover:not(:disabled){background:#0c514d}.profile-photo-card button:disabled{opacity:.55;cursor:not-allowed}.profile-photo-card button:focus-visible{outline:3px solid #27988980;outline-offset:2px}.photo-close{flex-shrink:0;width:40px;padding:0!important;font-size:24px!important}@media(max-width:480px){.profile-photo-card{padding:18px}.profile-photo-card h2{font-size:22px}.photo-description{margin-bottom:14px}.photo-preview{width:112px;height:112px}.profile-photo-card footer{padding-top:12px}}@media(max-height:480px){.profile-photo-card{padding:14px}.photo-preview{width:80px;height:80px;margin-bottom:10px}.photo-description{margin:8px 0}.photo-hint{margin:8px 0}}
+
+/* Inline onboarding cards retain a visible preview at every viewport height. */
+:host(.embedded) .profile-photo-card { width:100%; max-width:none; padding:0; border-radius:0; }
+:host(.embedded) .profile-photo-card h2 { font-size:22px; }
+:host(.embedded) .photo-preview { width:128px; height:128px; min-width:128px; min-height:128px; flex-shrink:0; }
+:host(.embedded) .profile-photo-card footer { grid-template-columns:repeat(2,minmax(0,1fr)); }
+:host(.embedded) .profile-photo-card footer button { padding:10px 8px; line-height:1.4; white-space:normal; }
+
+/* Owner setup uses a horizontal photo editor on desktop; mobile keeps the full preview. */
+@media (min-width: 1100px) and (min-height: 640px) {
+  :host(.embedded.compact) .profile-photo-card {
+    display:grid; height:100%; grid-template-columns:128px minmax(0,1fr);
+    grid-template-rows:auto auto auto minmax(auto,1fr); gap:8px 12px;
+  }
+  :host(.embedded.compact) .profile-photo-card > header { display:none; }
+  :host(.embedded.compact) .photo-description { grid-column:1/-1; margin:0 0 2px; font-size:12px; line-height:1.4; }
+  :host(.embedded.compact) .photo-preview { grid-column:1; grid-row:2/span 2; align-self:center; margin:0; }
+  :host(.embedded.compact) .photo-choose { grid-column:2; grid-row:2; align-self:end; }
+  :host(.embedded.compact) .photo-hint { grid-column:2; grid-row:3; margin:0; align-self:start; font-size:11px; line-height:1.4; }
+  :host(.embedded.compact) .photo-error { grid-column:1/-1; margin:0; }
+  :host(.embedded.compact) .profile-photo-card footer { grid-column:1/-1; align-self:end; padding-top:10px; }
+  :host(.embedded.compact) .profile-photo-card button { min-height:38px; font-size:12px; padding:8px; }
+}
+
+.photo-load-error { margin:8px 0; color:#6b5041; font-size:12px; line-height:1.4; grid-column:1/-1; }
+.photo-load-error button { margin-left:4px; }

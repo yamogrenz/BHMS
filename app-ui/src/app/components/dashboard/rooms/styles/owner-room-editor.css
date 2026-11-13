@@ -71,3 +71,11 @@ body .room-editor .room-editor-footer button.primary:is(:hover,:active) { backgr
 .room-create-dialog #new-room-property-hint[hidden] { display:none; }
 .room-create-dialog [aria-invalid="true"] { border-color:#ac3a45!important; }
 @media(max-width:700px) { .room-create-dialog .editable-photo-grid .editor-photo-open { height:110px; } }
+
+@media(max-width:700px){.room-create-dialog .room-create-property{grid-column:1/-1}}
+
+@media(min-width:701px) and (max-height:700px){
+  .room-create-dialog .room-editor-heading{padding-block:.55rem}
+  .room-create-dialog .room-editor-body{padding-block:.5rem}
+  .room-create-dialog .room-editor-field-grid{gap:.5rem .7rem}
+}

@@ -1,0 +1,45 @@
+/* A shared visual language for decision dialogs across every dashboard. */
+body .confirmation-card {
+  --confirmation-color:#b53543;
+  --confirmation-tint:#fff1f2;
+  --confirmation-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b53543' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6'/%3E%3C/svg%3E");
+  box-sizing:border-box!important; width:min(380px,calc(100vw - 24px))!important;
+  min-width:0!important; height:auto!important; min-height:0!important;
+  max-width:100%!important; max-height:calc(100dvh - 24px)!important;
+  padding:20px!important; overflow:auto!important; overscroll-behavior:contain;
+  border:1px solid #d5e3dc!important; border-radius:16px!important;
+  background:#fff!important; color:#172b31!important; box-shadow:0 24px 80px #0004!important;
+  text-align:left!important;
+}
+body .confirmation-card:not(dialog) { position:relative; display:block!important; }
+body dialog.confirmation-card[open] { display:block!important; }
+body .confirmation-card.confirmation-positive {
+  --confirmation-color:#126f68; --confirmation-tint:#e5f3ed;
+  --confirmation-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23126f68' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 4 4L19 6'/%3E%3C/svg%3E");
+}
+body .confirmation-card.confirmation-cancel {
+  --confirmation-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b53543' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m9 9 6 6m0-6-6 6'/%3E%3C/svg%3E");
+}
+body .confirmation-card::before { content:''; display:block; width:40px; height:40px; margin:0 0 12px; border-radius:11px; background:var(--confirmation-tint) var(--confirmation-icon) no-repeat center / 22px; }
+body .confirmation-card > header { display:block!important; min-height:0!important; margin:0!important; padding:0!important; border:0!important; background:transparent!important; }
+body .confirmation-card :is(.editor-decision-icon,.delete-chat-symbol,.visit-delete-icon,.editor-decision-eyebrow,.eyebrow),
+body .confirmation-card > header > div > p,
+body .confirmation-card > header > p { display:none!important; }
+body .confirmation-card :is(h2,h3) { margin:0 0 6px!important; padding:0!important; color:#172b31!important; font-size:20px!important; font-weight:750; line-height:1.35!important; letter-spacing:-.02em; overflow-wrap:anywhere; }
+body .confirmation-card p { margin:8px 0; color:#60756e; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+body .confirmation-card :is(.editor-decision-content,.tenant-booking-dialog-body,.room-delete-body,.lease-editor-body) { display:block; min-width:0; margin:0!important; padding:0!important; overflow:visible!important; background:transparent!important; }
+body .confirmation-card :is(.modal-close,.editor-decision-close,.conversation-delete-close,.tenant-booking-close,.lease-edit-close) {
+  position:absolute!important; inset:16px 16px auto auto!important; display:grid!important; place-items:center;
+  width:40px!important; min-width:40px!important; height:40px!important; min-height:40px!important;
+  margin:0!important; padding:0!important; border:0!important; border-radius:8px!important;
+  background:#f1f5f3!important; color:#35574c!important; font:400 24px/1 system-ui!important; cursor:pointer;
+}
+body .confirmation-card :is(.editor-decision-name,.tenant-detail-reference) { margin:8px 0; color:#35574c; font-size:12px; font-weight:650; overflow-wrap:anywhere; }
+body .confirmation-card :is(.delete-property-summary,.room-delete-summary,.admin-property-action-summary,.lease-edit-identity) { display:grid; gap:3px; margin:10px 0!important; padding:10px 12px!important; border:1px solid #e0e9e4; border-radius:8px; background:#f7faf9; font-size:12px; }
+body .confirmation-card :is(.delete-property-summary,.room-delete-summary,.admin-property-action-summary) :is(span,small) { font-size:11px; color:#60756e; }
+body .confirmation-card :is(.editor-decision-summary,.confirmation-selection) { margin:12px 0!important; padding:10px 12px!important; border:1px solid #dfebe5; border-radius:8px; background:#f7faf9; font-size:12px; line-height:1.5; }
+body .confirmation-card details > summary { color:#35574c; font-size:12px; font-weight:650; cursor:pointer; }
+body .confirmation-card details > summary:focus-visible { outline:2px solid #16766d; outline-offset:3px; }
+body .confirmation-card :is(.action-records,.maintenance-delete-selection) { max-height:120px; overflow:auto; margin:8px 0 0; padding:0; border:0; background:transparent; list-style:none; }
+body .confirmation-card :is(.action-records,.maintenance-delete-selection) li { padding:6px 0; overflow-wrap:anywhere; }
+body .confirmation-card .editor-decision-summary ul { margin:8px 0 0; }

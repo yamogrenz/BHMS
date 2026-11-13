@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 async function run({send,evaluate,ready,check,screenshot,origin,width,height,setRole}) {
   setRole('guest');let checks=0;
-  await evaluate(`localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');`);
+  await evaluate(`localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');sessionStorage.clear();`);
   await send('Page.navigate',{url:origin+'/auth/login'});await ready('.sign-in-shell app-login');
   async function fits(label) {
     await check(`compact sign in ${label} ${width}x${height}`);checks++;

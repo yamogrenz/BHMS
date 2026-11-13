@@ -11,7 +11,7 @@ function response(endpoint, photo) {
 
 async function run({send,evaluate,ready,check,screenshot,origin,width,height}) {
   let checks=0;
-  await evaluate(`localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');localStorage.removeItem('bhms_rooms_cache');localStorage.removeItem('bhms_properties_cache');`);
+  await evaluate(`localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');sessionStorage.clear();localStorage.removeItem('bhms_rooms_cache');localStorage.removeItem('bhms_properties_cache');`);
   await send('Page.navigate',{url:origin});
   await ready('.home-room-card');
   assert.equal(await evaluate(`document.querySelectorAll('.home-room-card').length`),8);

@@ -2,7 +2,7 @@ import { User } from '../../../../models';
 
 export interface OverviewProperty {
   id: number; name: string; status: string; barangay: string; municipality: string; province: string;
-  owner_name?: string; created_at?: string;
+  owner_name?: string; owner_profile_image?:string|null; created_at?: string;
 }
 export interface OverviewBooking { status: string; }
 export type OverviewSource = 'users' | 'properties';
@@ -57,7 +57,7 @@ export function buildAdminOverview(users: readonly User[], properties: readonly 
     newTenants: newAccounts.filter(user => user.role === 'tenant').length,
     newOwners: newAccounts.filter(user => user.role === 'owner').length,
     newProperties: newProperties.length, totalProperties: properties.length,
-    pendingOwners: owners.filter(user => user.owner_verification_status === 'pending').length,
+    pendingOwners: owners.filter(user => user.owner_verification_status === 'pending' && (!user.owner_onboarding_required || user.owner_application_status==='pending')).length,
     pendingProperties: properties.filter(property => property.status === 'pending').length,
     recentUsers: newAccounts.slice(0, 5), recentProperties: newProperties.slice(0, 5), newAccounts: newAccounts.length,
     undatedAccounts: accounts.filter(user => !validDate(user.created_at)).length,

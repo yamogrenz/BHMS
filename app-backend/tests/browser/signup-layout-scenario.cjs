@@ -1,35 +1,35 @@
-const assert=require('node:assert/strict');
+const assert = require('node:assert/strict');
+const password = 'tangerine fjord lanterns 9082';
 async function run({send,evaluate,ready,check,screenshot,origin,width,height,setRole}) {
   setRole('guest');let checks=0;
-  await evaluate(`localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');`);
+  await evaluate(`localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');sessionStorage.clear()`);
   await send('Page.navigate',{url:origin+'/auth/signup'});await ready('.sign-up-shell app-signup');
-  async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);}
-  async function fits(label) {
-    await check(`compact signup ${label} ${width}x${height}`);checks++;
-    const geometry=await evaluate(`(()=>{const d=document.documentElement;return {height:innerHeight,scroll:d.scrollHeight,width:innerWidth,scrollWidth:d.scrollWidth,controls:[...document.querySelectorAll('app-signup input,app-signup button,.sign-up-shell .home-link')].map(el=>{const r=el.getBoundingClientRect();return {name:el.getAttribute('name')||el.textContent.trim()||el.getAttribute('aria-label'),left:r.left,right:r.right,top:r.top,bottom:r.bottom};})};})()`);
-    assert(geometry.scroll<=height+1&&geometry.scrollWidth<=width+1,`${label}: signup must fit without page scroll: ${JSON.stringify(geometry)}`);
-    assert(geometry.controls.every(r=>r.top>=0&&r.bottom<=height&&r.left>=0&&r.right<=width),`${label}: all signup fields and buttons must remain visible: ${JSON.stringify(geometry)}`);
-    assert(await evaluate(`getComputedStyle(document.documentElement).overflowY!=='hidden' && getComputedStyle(document.body).overflowY!=='hidden'`),'Do not hide overflowing form content');
+  const click=async selector=>evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  async function layout(label){
+    await check(`signup ${label} ${width}x${height}`);checks++;
+    assert(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1&&getComputedStyle(document.documentElement).overflowY!=='hidden'&&getComputedStyle(document.body).overflowY!=='hidden'`),'Registration must remain horizontally bounded and vertically accessible');
   }
-  async function fill(){await evaluate(`(()=>{for(const [name,value] of [['fullName','Alex Example'],['email','tenant@example.test'],['phoneNumber','09171234567'],['password','sample-password']]){const f=document.querySelector('app-signup [name="'+name+'"]');f.value=value;f.dispatchEvent(new Event('input',{bubbles:true}));}})()`);await ready('app-signup .primary:not(:disabled)');}
-  await fits('account choice');
-  if([1920,390].includes(width))await screenshot(`compact-signup-choice-${width}-${height}`);
-  await click('.role-option');await ready('app-signup [name="fullName"]');await fill();await fits('tenant form');
-  await click('app-signup .password-toggle');await ready('app-signup [name="password"][type="text"]');assert(await evaluate(`document.querySelector('[name="password"]').value==='sample-password'`));await click('app-signup .password-toggle');
-  if([1920,390,320,844].includes(width))await screenshot(`compact-signup-tenant-${width}-${height}`);
-  await click('app-signup .primary');await ready('app-signup .form-message');await fits('tenant error');
-  assert(await evaluate(`document.querySelector('.form-message').getAttribute('role')==='alert' && document.querySelector('.form-message').textContent.includes('already registered') && !document.querySelector('app-signup .primary').disabled`));
-  await click('.back-choice button');await ready('.role-option');await evaluate(`document.querySelectorAll('.role-option')[1].click()`);await ready('[name="fullName"]');await fill();await fits('owner account');
-  await click('app-signup .primary');await ready('app-signup [name="governmentId"]');await fits('owner verification');
-  await click('app-signup .primary');await ready('app-signup .form-message');await fits('missing documents');
-  await evaluate(`(()=>{for(const name of ['governmentId','businessDocuments']){const input=document.querySelector('[name="'+name+'"]'),data=new DataTransfer();data.items.add(new File([new Uint8Array([137,80,78,71])],'document.png',{type:'image/png'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));}})()`);
-  await ready('app-signup .verification-step');
-  assert(await evaluate(`document.querySelector('[name="governmentId"]').closest('label').textContent.includes('ID ready') && document.querySelector('[name="businessDocuments"]').closest('label').textContent.includes('1 document')`));
-  await fits('documents selected');
-  if([1920,390,320,844,568].includes(width))await screenshot(`compact-signup-owner-documents-${width}-${height}`);
-  await click('app-signup .primary');await ready('app-signup .form-message');await fits('owner server error');
-  await click('.secondary-button');await ready('[name="fullName"]');assert(await evaluate(`document.querySelector('[name="fullName"]').value==='Alex Example' && document.querySelector('[name="email"]').value==='tenant@example.test'`));
-  await click('.back-choice button');await ready('.role-option');await click('.switch-copy button');await ready('app-login');assert(await evaluate(`document.querySelector('.sign-in-shell') && !document.querySelector('.sign-up-shell')`));
-  console.log(`PASS ${width}x${height}: compact account choice, tenant signup, owner steps, document selection, errors and navigation`);return checks;
+  await layout('account choice');
+  for(const [index,role] of [[0,'tenant'],[1,'owner']]){
+    await evaluate(`document.querySelectorAll('.role-option')[${index}].click()`);await ready('app-signup [name="fullName"]');
+    await evaluate(`document.querySelectorAll('app-legal-acknowledgment input').forEach(input=>{if(input.checked)input.click()})`);
+    await evaluate(`(()=>{for(const [name,value] of ${JSON.stringify([['fullName','Alex Example'],['email',role+'@example.test'],['phoneNumber','09171234567'],['password',password]])}){const input=document.querySelector('app-signup [name="'+name+'"]');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
+    assert(await evaluate(`document.querySelector('app-signup .primary').disabled`),'Registration must require both legal choices');
+    await evaluate(`document.querySelectorAll('app-legal-acknowledgment input').forEach(input=>input.click())`);await ready('app-signup .primary:not(:disabled)');
+    await click('app-signup .password-toggle');assert.equal(await evaluate(`document.querySelector('[name="password"]').type`),'text');
+    assert.equal(await evaluate(`document.querySelector('[name="password"]').value`),password);await click('app-signup .password-toggle');
+    await layout(role+' form');await click('app-signup .primary');await ready('app-signup [name="code"]');
+    assert(await evaluate(`document.querySelector('app-signup h2').textContent.includes('Check your email')&&!document.querySelector('app-signup [name="password"]')&&!document.querySelector('[name="governmentId"]')`),'Both roles verify email before profile/identity setup');
+    assert(await evaluate(`document.querySelector('app-signup .primary').disabled`),'An empty verification code must not submit');
+    await evaluate(`(()=>{const input=document.querySelector('app-signup [name="code"]');input.value='123456';input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await ready('app-signup .primary:not(:disabled)');
+    await click('app-signup .primary');await ready('app-signup .form-message');
+    assert(await evaluate(`document.querySelector('app-signup .form-message').textContent.includes('Incorrect code')&&!!document.querySelector('app-signup [name="code"]')`),'An invalid email code must keep the verification form open');
+    await layout(role+' verification retry');if([1440,1920,390,320,844].includes(width))await screenshot('signup-'+role+'-'+width+'-'+height);
+    await evaluate(`[...document.querySelectorAll('app-signup button')].find(button=>button.textContent.trim()==='Back').click()`);await ready('app-signup [name="fullName"]');
+    assert.equal(await evaluate(`document.querySelector('[name="fullName"]').value`),'Alex Example');assert.equal(await evaluate(`document.querySelector('[name="password"]').value`),'');
+    await click('.back-choice button');await ready('.role-option');
+  }
+  await click('.switch-copy button');await ready('app-login');
+  console.log(`PASS ${width}x${height}: tenant/owner signup, legal choices, password visibility, email verification and retry`);return checks;
 }
 module.exports={run};

@@ -11,7 +11,7 @@ let client, server, url;
 before(async () => {
   client = await pool.connect();
   await client.query('SET search_path=pg_temp,public');
-  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,role TEXT,is_active BOOLEAN DEFAULT TRUE);
+  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,role TEXT,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TEMP TABLE boarding_houses(id BIGINT PRIMARY KEY,owner_id BIGINT,name TEXT);
     CREATE TEMP TABLE rooms(id BIGINT PRIMARY KEY,boarding_house_id BIGINT,room_number TEXT);
     CREATE TEMP TABLE leases(id BIGINT PRIMARY KEY,room_id BIGINT,tenant_id BIGINT,status TEXT,start_date DATE,end_date DATE);
@@ -42,6 +42,9 @@ before(async () => {
       'CREATE TABLE IF NOT EXISTS maintenance_',
       'CREATE TEMP TABLE IF NOT EXISTS maintenance_',
     );
+  await client.query(
+    'ALTER TABLE maintenance_requests ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ; ALTER TABLE maintenance_request_events ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ',
+  );
   await client.query(photoMigration);
   await client.query(photoMigration);
   const filename = require.resolve('../../src/shared/http-helpers');
@@ -87,6 +90,96 @@ const request = (suffix = '', method = 'GET', payload, sub = 2, role = 'tenant')
     body: payload ? JSON.stringify(payload) : undefined,
   });
 const create = () => request('', 'POST', body);
+
+const deleteBody = status => ({confirmDeletion:true,expectedVersion:2,expectedStatus:status});
+for (const status of ['resolved','declined','cancelled']) test(`owner deletes a ${status} request with only its photos and events`,async()=>{
+  await create();
+  await client.query("INSERT INTO maintenance_request_photos(request_id,position,data_url) VALUES(1,0,$1)",['data:image/png;base64,'+'A'.repeat(40)]);
+  const updated=await request('/1','PATCH',{status,expectedVersion:1,note:'Finished request for deletion.'},status==='cancelled'?2:7,status==='cancelled'?'tenant':'owner');
+  assert.equal(updated.status,200);
+  const response=await request('/1','DELETE',deleteBody(status),7,'owner');
+  assert.equal(response.status,200);assert.equal(Number((await response.json()).deletedId),1);
+  for(const table of ['maintenance_requests','maintenance_request_events','maintenance_request_photos'])assert.equal(Number((await client.query(`SELECT count(*) FROM ${table}`)).rows[0].count),0);
+  assert.equal((await client.query('SELECT id FROM leases WHERE id=11')).rowCount,1);
+  assert.equal((await client.query('SELECT id FROM rooms WHERE id=4')).rowCount,1);
+  assert.equal((await request('/1')).status,404);
+  assert.equal((await request('/1','DELETE',deleteBody(status),7,'owner')).status,404);
+});
+
+for(const status of ['pending','in_progress'])test(`owner cannot delete an actual ${status} request using a forged final status`,async()=>{
+  await create();
+  if(status==='in_progress')assert.equal((await request('/1','PATCH',{status,expectedVersion:1},7,'owner')).status,200);
+  assert.equal((await request('/1','DELETE',{...deleteBody('resolved'),expectedVersion:status==='pending'?1:2},7,'owner')).status,409);
+  assert.equal((await client.query('SELECT status FROM maintenance_requests WHERE id=1')).rows[0].status,status);
+});
+
+test('deletion requires explicit confirmation, a fresh final status and the current property owner',async()=>{
+  await create();await request('/1','PATCH',{status:'resolved',expectedVersion:1},7,'owner');
+  assert.equal((await request('/1','DELETE',deleteBody('resolved'),3,'tenant')).status,404);
+  assert.equal((await request('/1','DELETE',deleteBody('resolved'),8,'owner')).status,404);
+  assert.equal((await request('/1','DELETE',{...deleteBody('resolved'),confirmDeletion:false},7,'owner')).status,400);
+  assert.equal((await request('/1','DELETE',{...deleteBody('resolved'),expectedVersion:1},7,'owner')).status,409);
+  assert.equal((await request('/1','DELETE',deleteBody('declined'),7,'owner')).status,409);
+  assert.equal((await request('/bad','DELETE',deleteBody('resolved'),7,'owner')).status,400);
+  await client.query('UPDATE boarding_houses SET owner_id=8 WHERE id=1');
+  assert.equal((await request('/1','DELETE',deleteBody('resolved'),7,'owner')).status,404);
+  assert.equal((await request('/1','DELETE',deleteBody('resolved'),8,'owner')).status,200);
+});
+
+async function finishedRequests() {
+  for (let i=1;i<=3;i++) {
+    assert.equal((await request('', 'POST', {...body,clientRequestId:`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`})).status,201);
+  }
+  await client.query("UPDATE maintenance_requests SET status=CASE id WHEN 1 THEN 'resolved' WHEN 2 THEN 'declined' ELSE 'cancelled' END,version=2");
+  await client.query("INSERT INTO maintenance_request_photos(request_id,position,data_url) SELECT id,0,$1 FROM maintenance_requests",['data:image/png;base64,'+'A'.repeat(40)]);
+  return [1,2,3].map((id,index)=>({id,expectedVersion:2,expectedStatus:['resolved','declined','cancelled'][index]}));
+}
+for (const [role,sub] of [['tenant',2],['owner',7]]) test(`${role} deletes a batch of only their finished requests atomically`,async()=>{
+  const records=await finishedRequests();
+  const response=await request('/bulk','DELETE',{confirmDeletion:true,records},sub,role);
+  assert.equal(response.status,200);assert.deepEqual((await response.json()).deletedIds.sort(),[1,2,3]);
+  for(const table of ['maintenance_requests','maintenance_request_events','maintenance_request_photos'])assert.equal(Number((await client.query(`SELECT count(*) FROM ${table}`)).rows[0].count),0);
+  assert.equal((await client.query('SELECT id FROM leases WHERE id=11')).rowCount,1);
+});
+test('tenant can delete their own single finished request but cannot delete another tenant request',async()=>{
+  await create();await client.query("UPDATE maintenance_requests SET status='resolved',version=2");
+  assert.equal((await request('/1','DELETE',deleteBody('resolved'),3,'tenant')).status,404);
+  assert.equal((await request('/1','DELETE',deleteBody('resolved'))).status,200);
+});
+for(const status of ['pending','in_progress'])test(`bulk deletion rejects an actual ${status} row without deleting other selected rows`,async()=>{
+  const records=await finishedRequests();await client.query('UPDATE maintenance_requests SET status=$1 WHERE id=2',[status]);
+  const response=await request('/bulk','DELETE',{confirmDeletion:true,records},7,'owner');
+  assert.equal(response.status,409);assert.equal((await client.query('SELECT id FROM maintenance_requests')).rowCount,3);
+  assert.equal((await client.query('SELECT request_id FROM maintenance_request_photos')).rowCount,3);
+});
+test('bulk deletion rejects foreign, stale, duplicate and invalid selections',async()=>{
+  const records=await finishedRequests();
+  for(const [sub,role] of [[3,'tenant'],[8,'owner']])assert.equal((await request('/bulk','DELETE',{confirmDeletion:true,records},sub,role)).status,404);
+  assert.equal((await request('/bulk','DELETE',{confirmDeletion:true,records:[records[0],{...records[1],expectedVersion:1}]})).status,409);
+  for(const data of [{confirmDeletion:false,records},{confirmDeletion:true,records:[]},{confirmDeletion:true,records:[records[0],records[0]]},{confirmDeletion:true,records:[{...records[0],expectedStatus:'pending'}]},{confirmDeletion:true,records:Array.from({length:101},(_,index)=>({...records[0],id:index+1}))}])
+    assert.equal((await request('/bulk','DELETE',data)).status,400);
+  assert.equal((await client.query('SELECT id FROM maintenance_requests')).rowCount,3);
+});
+test('bulk deletion rolls back the whole batch when any request has a protected downstream link',async()=>{
+  const records=await finishedRequests();
+  await client.query('CREATE TEMP TABLE maintenance_batch_blocker(request_id BIGINT REFERENCES maintenance_requests(id)); INSERT INTO maintenance_batch_blocker VALUES(2)');
+  try {
+    assert.equal((await request('/bulk','DELETE',{confirmDeletion:true,records})).status,409);
+    for(const table of ['maintenance_requests','maintenance_request_events','maintenance_request_photos'])assert.equal(Number((await client.query(`SELECT count(*) FROM ${table}`)).rows[0].count),3);
+  } finally {await client.query('DROP TABLE maintenance_batch_blocker');}
+});
+
+test('a protected downstream link rolls back photos and event deletion together',async()=>{
+  await create();await request('/1','PATCH',{status:'resolved',expectedVersion:1},7,'owner');
+  await client.query('INSERT INTO maintenance_request_photos(request_id,position,data_url) VALUES(1,0,$1)',['data:image/png;base64,'+'A'.repeat(40)]);
+  await client.query('CREATE TEMP TABLE maintenance_deletion_blocker(request_id BIGINT REFERENCES maintenance_requests(id)); INSERT INTO maintenance_deletion_blocker VALUES(1)');
+  try {
+    assert.equal((await request('/1','DELETE',deleteBody('resolved'),7,'owner')).status,409);
+    assert.equal((await client.query('SELECT id FROM maintenance_requests WHERE id=1')).rowCount,1);
+    assert.equal(Number((await client.query('SELECT count(*) FROM maintenance_request_photos WHERE request_id=1')).rows[0].count),1);
+    assert.equal(Number((await client.query('SELECT count(*) FROM maintenance_request_events WHERE request_id=1')).rows[0].count),2);
+  } finally { await client.query('DROP TABLE maintenance_deletion_blocker'); }
+});
 test('direct resolution of a pending request persists its closed timestamp and audit history', async () => {
   await create();
   const response = await request(
@@ -115,9 +208,60 @@ test('direct resolution of a pending request persists its closed timestamp and a
     409,
   );
 });
+
+test('owners can schedule and clear repairs without changing status; both actions retain history', async () => {
+  await create();
+  const scheduledAt = '2026-12-01T02:30:00.000Z';
+  const result = await request(
+    '/1',
+    'PATCH',
+    { status: 'pending', expectedVersion: 1, scheduledAt },
+    7,
+    'owner',
+  );
+  assert.equal(result.status, 200, await result.clone().text());
+  const record = await result.json();
+  assert.equal(record.scheduled_at, scheduledAt);
+  assert.equal(record.version, 2);
+  assert.equal(record.events.at(-1).scheduled_at, scheduledAt);
+  assert.equal(
+    (
+      await request(
+        '/1',
+        'PATCH',
+        { status: 'pending', expectedVersion: 2, scheduledAt: 'not-a-date' },
+        7,
+        'owner',
+      )
+    ).status,
+    400,
+  );
+  const cleared = await request(
+    '/1',
+    'PATCH',
+    { status: 'pending', expectedVersion: 2, scheduledAt: null },
+    7,
+    'owner',
+  );
+  assert.equal(cleared.status, 200);
+  const updated = await cleared.json();
+  assert.equal(updated.scheduled_at, null);
+  assert.equal(updated.events.length, 3);
+  assert.equal(updated.events.at(-1).scheduled_at, null);
+});
+test('public tenant and owner avatars accompany the request identity', async () => {
+  await client.query("UPDATE users SET profile_image='/uploads/profile/maintenance-tenant.webp' WHERE id=2");
+  await client.query("UPDATE users SET profile_image='/uploads/profile/maintenance-owner.webp' WHERE id=7");
+  const response = await request('', 'POST', body);
+  assert.equal(response.status, 201);
+  const record = await response.json();
+  assert.equal(record.tenant_profile_image, '/uploads/profile/maintenance-tenant.webp');
+  assert.equal(record.owner_profile_image, '/uploads/profile/maintenance-owner.webp');
+});
+
 test('private photos persist once, remain out of polling lists and follow scoped detail access', async () => {
   const photo =
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==';
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWMQn1QtPqmaAUIBAB5uBJEL43hQAAAAAElFTkSuQmCC';
   const payload = { ...body, photos: [photo, photo] };
   assert.equal((await request('', 'POST', payload)).status, 201);
   assert.equal((await request('', 'POST', payload)).status, 200);

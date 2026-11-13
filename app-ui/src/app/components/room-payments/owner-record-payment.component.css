@@ -1,0 +1,244 @@
+:host {
+  display: inline-block;
+  min-width: 0;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+.record-payment-trigger,
+.record-payment-submit {
+  min-height: 42px;
+  padding: 10px 14px;
+  border: 1px solid #116d67;
+  border-radius: 8px;
+  background: #116d67;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.record-payment-trigger:hover,
+.record-payment-submit:hover {
+  background: #0b554f;
+}
+.owner-payment-dialog {
+  width: min(620px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid #dbe5e1;
+  border-radius: 16px;
+  color: #152b30;
+  background: white;
+  box-shadow: 0 24px 80px #102c3440;
+  box-sizing: border-box;
+}
+.owner-payment-dialog::backdrop {
+  background: #102e3a99;
+}
+.owner-payment-dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 26px);
+  margin: 0;
+}
+.owner-payment-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #dce7e2;
+  background: #f6faf8;
+  flex-shrink: 0;
+}
+.owner-payment-dialog header p {
+  margin: 0 0 5px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #416960;
+}
+.owner-payment-dialog h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.record-payment-close {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 1px solid #d4e3dd;
+  border-radius: 8px;
+  background: #fff;
+  color: #1c655c;
+  font-size: 1.3rem;
+}
+.record-payment-close:hover {
+  background: #e3efea;
+}
+.record-payment-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.record-payment-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #405b59;
+}
+.record-payment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.owner-payment-dialog label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.owner-payment-dialog :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 10px;
+  box-sizing: border-box;
+  border: 1px solid #c7dcd4;
+  border-radius: 7px;
+  background: #fff;
+  color: #152b30;
+  font: inherit;
+  font-size: 0.8rem;
+}
+.owner-payment-dialog small {
+  font-weight: 400;
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+.record-payment-summary {
+  padding: 12px;
+  border: 1px solid #cfe3d9;
+  border-radius: 9px;
+  background: #f0f7f3;
+}
+.record-payment-summary > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.8rem;
+}
+.record-payment-summary strong {
+  font-size: 1.35rem;
+}
+.record-payment-summary p {
+  margin: 7px 0 2px;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.record-payment-consent {
+  display: flex !important;
+  align-items: center;
+  gap: 9px !important;
+  padding: 11px;
+  border: 1px solid #cfe3d9;
+  border-radius: 8px;
+  background: #f5f9f6;
+  line-height: 1.5;
+}
+.record-payment-consent input {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: #116d67;
+}
+.record-payment-notice,
+.record-payment-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.record-payment-notice {
+  background: #fff6e4;
+  color: #80510b;
+}
+.record-payment-error {
+  background: #fff1f1;
+  color: #a5313a;
+  border: 1px solid #efc9c9;
+}
+.record-payment-help {
+  color: #405b59;
+}
+.owner-payment-dialog footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid #dce7e2;
+  background: #fafcfb;
+  flex-shrink: 0;
+}
+.record-payment-submit {
+  align-self: flex-end;
+}
+.owner-payment-dialog button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.owner-payment-dialog :is(input, select, button):focus-visible {
+  outline: 2px solid #168678;
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .owner-payment-dialog {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: 12px;
+  }
+  .owner-payment-dialog form {
+    max-height: calc(100dvh - 18px);
+  }
+  .owner-payment-dialog header {
+    padding: 12px 14px;
+  }
+  .owner-payment-dialog h2 {
+    font-size: 1.08rem;
+  }
+  .record-payment-body {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .owner-payment-dialog :is(input, select) {
+    font-size: 16px;
+  }
+  .record-payment-grid {
+    gap: 9px;
+  }
+  .owner-payment-dialog footer {
+    padding: 10px 14px;
+  }
+  .record-payment-trigger {
+    font-size: 0.72rem;
+    min-height: 40px;
+    padding: 8px 10px;
+  }
+  .record-payment-summary strong {
+    font-size: 1.2rem;
+  }
+}
+@media (max-width: 360px) {
+  .record-payment-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

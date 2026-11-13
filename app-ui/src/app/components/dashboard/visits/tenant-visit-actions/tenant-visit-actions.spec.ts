@@ -63,9 +63,10 @@ describe('Tenant visit selection and confirmed bulk actions', () => {
     fixture.nativeElement.querySelector('.tenant-visits-table tbody .visit-tenant-link').click(); fixture.detectChanges();
     for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete); fixture.detectChanges();
     fixture.nativeElement.querySelector('.visit-message-owner').click();
-    expect(TestBed.inject(MessagingService).startConversation).toHaveBeenCalledWith(44);
-    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/dashboard'], { queryParams: { tab: 'messages', conversation: 55 } });
-    expect(dashboard.selectedVisitRequest()).toBeNull();
+    expect(dashboard.ownerMessage()).toEqual({ownerId:44,context:'Main · Room 100'});
+    expect(TestBed.inject(MessagingService).startConversation).not.toHaveBeenCalled();
+    expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    expect(dashboard.selectedVisitRequest()?.id).toBe(rows[0].id);
   });
   it('opens a single-record cancellation without changing other checkbox selections or sending a request', () => {
     dashboard.toggleVisitSelection(3);
@@ -129,7 +130,7 @@ describe('Tenant visit selection and confirmed bulk actions', () => {
   });
   it('never selects approved visits, clears hidden selections on filter change and caps selections at 100', () => {
     dashboard.toggleVisitSelection(2); expect(dashboard.selectedVisitIds().size).toBe(0);
-    dashboard.toggleVisitSelection(1); const input = fixture.nativeElement.querySelector('.visit-search input') as HTMLInputElement;
+    dashboard.toggleVisitSelection(1); fixture.nativeElement.querySelector('.filter-search-button').click(); fixture.detectChanges(); const input = fixture.nativeElement.querySelector('.filter-inline-input') as HTMLInputElement;
     input.value = 'other'; input.dispatchEvent(new Event('input', { bubbles: true })); fixture.detectChanges(); expect(dashboard.selectedVisitIds().size).toBe(0);
     dashboard.visitSearchQuery = ''; dashboard.visitRequests.set(Array.from({ length: 102 }, (_, i) => ({ ...rows[0], id: i + 10 })));
     dashboard.toggleAllVisitSelections(); dashboard.toggleVisitSelection(111); expect(dashboard.selectedVisitIds().size).toBe(100);

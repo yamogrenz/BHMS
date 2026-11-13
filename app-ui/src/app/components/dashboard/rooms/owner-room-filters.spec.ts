@@ -54,14 +54,14 @@ describe('Owner room filters integration', () => {
   });
   it('clears filters when the signed-in owner changes', async () => {
     const fixture = await create(), dashboard = fixture.componentInstance;
-    dashboard.setOwnerRoomFilters({ ...defaultRoomInventoryFilters(), property: '1', freeWifi: true });
+    dashboard.setOwnerRoomFilters({ ...defaultRoomInventoryFilters(), property: '1' });
     fixture.componentRef.setInput('user', { ...owner, id: 2 }); fixture.detectChanges(); expect(dashboard.ownerRoomFilters()).toEqual(defaultRoomInventoryFilters()); fixture.destroy();
   });
   it('opens Manage rooms with only the clicked property selected and clears unrelated filters', async () => {
     const fixture = await create(), dashboard = fixture.componentInstance, root = fixture.nativeElement as HTMLElement;
     const properties = [1,2].map(id => ({ id, name: id === 1 ? 'Main' : 'Branch', barangay: 'Estancia', municipality: 'Kalibo', province: 'Aklan', status: 'approved' }));
     dashboard.properties.set(properties); dashboard.page.set('properties');
-    dashboard.setOwnerRoomFilters({ ...defaultRoomInventoryFilters(), search: 'old search', availability: 'full', minSlots: 3, freeWifi: true }); fixture.detectChanges();
+    dashboard.setOwnerRoomFilters({ ...defaultRoomInventoryFilters(), search: 'old search', availability: 'full' }); fixture.detectChanges();
     root.querySelectorAll<HTMLButtonElement>('.manage-rooms-button')[1].click(); fixture.detectChanges();
     expect(dashboard.ownerRoomFilters()).toEqual({ ...defaultRoomInventoryFilters(), property: '2' });
     expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { tab: 'rooms' } }));

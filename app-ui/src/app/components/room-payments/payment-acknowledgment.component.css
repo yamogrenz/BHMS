@@ -1,0 +1,201 @@
+:host {
+  display: block;
+  margin: 12px 0;
+  color: #203c3b;
+}
+* {
+  box-sizing: border-box;
+}
+.ack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button {
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #ccdfd7;
+  border-radius: 8px;
+  background: #eef6f2;
+  color: #17695f;
+  font: 600 12px/1.4 system-ui;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+button:focus-visible {
+  outline: 2px solid #14786d;
+  outline-offset: 2px;
+}
+.ack-actions button:first-child,
+footer button:first-child {
+  background: #11756b;
+  border-color: #11756b;
+  color: #fff;
+}
+.ack-dialog {
+  width: min(650px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #d3e3db;
+  border-radius: 15px;
+  background: #fff;
+  color: inherit;
+  overflow: hidden;
+  box-shadow: 0 20px 65px #102d3440;
+}
+.ack-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ack-dialog::backdrop {
+  background: #102d34b8;
+}
+header,
+footer {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #dfe9e4;
+  background: #f7faf8;
+}
+header h2 {
+  margin: 3px 0 0;
+  font-size: 18px;
+}
+header small {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: #6b827b;
+}
+.ack-close {
+  flex: 0 0 38px;
+  width: 38px;
+  padding: 0;
+  font-size: 22px;
+}
+.ack-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+}
+.ack-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #e0eae5;
+}
+.ack-summary strong {
+  display: block;
+  font-size: 25px;
+  color: #146f63;
+}
+.ack-summary small,
+.ack-summary span {
+  font-size: 11px;
+  color: #6a8179;
+}
+.ack-summary b {
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #e6f4eb;
+  font-size: 11px;
+  color: #176f58;
+  text-transform: capitalize;
+}
+.ack-summary b.ack-refunded {
+  background: #fff0ef;
+  color: #a13f3f;
+}
+.ack-parties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.ack-parties dt {
+  font-size: 11px;
+  color: #6a8179;
+}
+.ack-parties dd {
+  margin: 3px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ack-item {
+  padding: 12px 0;
+  border-top: 1px solid #e0eae5;
+}
+.ack-item-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+.ack-item p {
+  margin: 6px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ack-item small {
+  display: block;
+  margin: 4px 0;
+  color: #6a8179;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.ack-balance {
+  padding: 8px;
+  border-radius: 6px;
+  background: #f2f7f4;
+}
+.ack-note {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #6a8179;
+}
+.ack-error,
+.ack-refund {
+  color: #a13f3f !important;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+footer {
+  justify-content: flex-end;
+  border-top: 1px solid #dfe9e4;
+  border-bottom: 0;
+}
+@media (max-width: 480px) {
+  header,
+  footer {
+    padding: 12px 14px;
+  }
+  .ack-body {
+    padding: 14px;
+  }
+  .ack-actions button {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .ack-actions button:first-child {
+    flex-basis: 100%;
+  }
+  footer button {
+    flex: 1;
+  }
+  .ack-summary strong {
+    font-size: 23px;
+  }
+}

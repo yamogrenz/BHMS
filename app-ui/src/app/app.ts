@@ -1,11 +1,15 @@
+import { ProtectedImagesDirective } from './services/protected-images.directive';
 import { Component } from '@angular/core';
+import { SessionWarningComponent } from './components/session-warning/session-warning.component';
 import { RouterOutlet } from '@angular/router';
+import { MobileSelectComponent } from './components/shared/mobile-select/mobile-select.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  hostDirectives: [ProtectedImagesDirective],
+  imports: [RouterOutlet, MobileSelectComponent, SessionWarningComponent],
   templateUrl: './app.html',
-  styleUrl: './app.css',
+  styleUrl: './app-root.css',
   styles: [
     `
       .home-link {

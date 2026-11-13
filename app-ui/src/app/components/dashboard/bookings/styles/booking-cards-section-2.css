@@ -1,0 +1,21 @@
+@media (max-width:1150px) {
+  .owner-bookings-card .booking-bulk-extra { display:none; }
+  .owner-bookings-card .card-heading h3 { margin:0; font-size:1rem; line-height:1.25; }
+}
+@media (max-width:1400px) {
+  .owner-bookings-card .card-heading p { display:none; }
+}
+@media (max-width:850px) {
+  .owner-bookings-card .booking-bulk-actions .booking-bulk-button { min-height:44px; }
+}
+@media (max-width:700px) {
+  /* Match Visit requests: title and selected actions share one stable row. */
+  .app-shell .owner-bookings-page .owner-bookings-card > .card-heading { grid-template-columns:minmax(0,1fr) minmax(0,3.2fr); grid-template-rows:44px; min-height:44px; gap:.4rem; margin-bottom:.65rem; padding:0; }
+  .owner-bookings-card .booking-bulk-actions { display:flex; align-items:center; justify-content:flex-end; min-width:0; min-height:44px; gap:.3rem; }
+  .owner-bookings-card .booking-bulk-actions .booking-bulk-button { flex:0 1 auto; width:auto; min-width:0; padding:.35rem .45rem; font-size:.7rem; line-height:1.2; white-space:normal; font-variant-numeric:tabular-nums; }
+  .owner-bookings-card .booking-mobile-selection { margin-bottom:-.5rem; }
+}
+@media (max-width:360px) {
+  .owner-bookings-card .card-heading h3 { font-size:.9rem; }
+  .owner-bookings-card .booking-bulk-actions .booking-bulk-button { padding-inline:.3rem; font-size:.65rem; }
+}

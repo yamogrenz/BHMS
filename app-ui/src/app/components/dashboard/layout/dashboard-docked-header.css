@@ -1,0 +1,21 @@
+/* Join the mobile shortcut bar to the green navigation header on every tab. */
+@media (max-width: 850px) {
+  .app-shell > .main-content:is(.member-dashboard, .admin-dashboard) {
+    --dashboard-header-gutter: 8px;
+    padding: 0 var(--dashboard-header-gutter) 8px;
+  }
+
+  .app-shell > .main-content:is(.member-dashboard, .admin-dashboard) > :is(.member-dashboard-header, .admin-account-header) {
+    position: sticky;
+    top: 0;
+    z-index: 22;
+    flex: 0 0 auto;
+    align-self: stretch;
+    width: calc(100% + 2 * var(--dashboard-header-gutter));
+    min-height: 48px;
+    margin: 0 calc(-1 * var(--dashboard-header-gutter)) 8px;
+    padding: 4px var(--dashboard-header-gutter);
+    border-bottom: 1px solid #dce7e5;
+    background: #f5f7fa;
+  }
+}

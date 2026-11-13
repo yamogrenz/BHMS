@@ -10,7 +10,7 @@ const query = async (sql, values) => {
   if (sql.includes('FOR UPDATE')) return { rowCount: values[1] === 2 ? 1 : 0, rows: values[1] === 2 ? [{ monthly_rate: '1500.00', start_month: '2026-10', gcash_account_name: 'Owner', gcash_number: '09171234567' }] : [] };
   return { rowCount: 1, rows: [{ id: 1, submitted_by_role: sql.includes("'pending'") ? 'tenant' : values?.[5] }] };
 };
-const paymentBody = { bookingId: 1, amount: 1500, paymentMethod: 'gcash', rentMonth: '2026-10', referenceNumber: '1234567890123', proofImage: 'data:image/png;base64,aGVsbG8=', gcashAccountName: 'Owner', gcashNumber: '09171234567' };
+const paymentBody = { bookingId: 1, amount: 1500, paymentMethod: 'gcash', rentMonth: '2026-10', referenceNumber: '1234567890123', proofImage: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWMQn1QtPqmaAUIBAB5uBJEL43hQAAAAAElFTkSuQmCC', gcashAccountName: 'Owner', gcashNumber: '09171234567' };
 require.cache[require.resolve('../../src/shared/http-helpers')] = {
   id: require.resolve('../../src/shared/http-helpers'), filename: require.resolve('../../src/shared/http-helpers'), loaded: true,
   exports: {
@@ -39,6 +39,11 @@ for (const [role, sub] of [['tenant', 2], ['owner', 7], ['admin', 9]]) {
   test(`tracks the authenticated ${role} as payment submitter, ignoring a spoofed body role`, async () => {
     queries.length = 0;
     const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ role, sub }, process.env.JWT_SECRET)}` }, body: JSON.stringify({ ...paymentBody, submitted_by_role: role === 'tenant' ? 'owner' : 'tenant' }) });
+    if (role !== 'tenant') {
+      assert.equal(response.status, 410);
+      assert(!queries.some(query => query.sql.startsWith('INSERT')));
+      return;
+    }
     assert.equal(response.status, 201);
     assert.equal((await response.json()).submitted_by_role, role);
     const insert = queries.find(query => query.sql.startsWith('INSERT'));

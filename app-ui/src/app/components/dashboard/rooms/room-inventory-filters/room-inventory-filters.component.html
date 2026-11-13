@@ -1,35 +1,71 @@
-<app-responsive-filters title="Room filters" [searchable]="true" [summary]="summary()" (resetRequested)="reset()">
+<app-responsive-filters [hasActiveFilters]="activeCount() > 0"
+  [iconOnly]="true"
+  [inlineSearch]="true"
+  [searchQuery]="filters().search"
+  (searchQueryChange)="set('search', $event)"
+  searchPlaceholder="Room, property, or description…"
+  searchName="inventorySearch"
+  title="Room filters"
+  [searchable]="true"
+  [showReset]="false"
+  [summary]="summary()"
+  (resetRequested)="reset()"
+>
   <div class="room-filter-fields">
-    <label class="room-search-field">Search rooms
-      <div class="room-search-control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input type="search" name="inventorySearch" placeholder="Room, property, or description…" [ngModel]="filters().search" (ngModelChange)="set('search',$event)" /></div>
-    </label>
-    <label>Availability<select name="inventoryAvailability" [ngModel]="filters().availability" (ngModelChange)="set('availability',$event)"><option value="all">All</option><option value="vacant">Vacant</option><option value="partial">Partial</option><option value="full">Full / Booked</option></select></label>
-    <label>Property / branch<select name="inventoryProperty" [ngModel]="filters().property" (ngModelChange)="set('property',$event)"><option value="all">All properties</option>@for (property of propertyOptions(); track property.id) { <option [value]="property.id">{{ property.name }}</option> }</select></label>
-    <label>Room classification<select name="inventoryType" [ngModel]="filters().type" (ngModelChange)="set('type',$event)"><option value="all">All room types</option>@for (type of typeOptions(); track type) { <option [value]="type">{{ typeLabel(type) }}</option> }</select></label>
-    <label class="room-slot-field">At least {{ filters().minSlots }} open slots<input type="range" name="inventoryMinSlots" aria-label="Minimum available slots" min="0" [max]="maxSlots()" step="1" [ngModel]="filters().minSlots" (ngModelChange)="set('minSlots',+$event)" /></label>
-    <label class="room-sort-field">Sort by<select name="inventorySort" [ngModel]="filters().sort" (ngModelChange)="set('sort',$event)"><option value="default">Default order</option><option value="name">Room name: A–Z</option><option value="price-asc">Price: Low to High</option><option value="price-desc">Price: High to Low</option><option value="occupancy-asc">Occupancy: Most Empty</option><option value="occupancy-desc">Occupancy: Most Full</option></select></label>
+    <label
+      >Availability<select
+        name="inventoryAvailability"
+        [ngModel]="filters().availability"
+        (ngModelChange)="set('availability', $event)"
+      >
+        <option value="all">All</option>
+        <option value="vacant">Vacant</option>
+        <option value="partial">Partial</option>
+        <option value="full">Full / Booked</option>
+      </select></label
+    >
+    <label
+      >Property / branch<select
+        name="inventoryProperty"
+        [ngModel]="filters().property"
+        (ngModelChange)="set('property', $event)"
+      >
+        <option value="all">All properties</option>
+        @for (property of propertyOptions(); track property.id) {
+          <option [value]="property.id">{{ property.name }}</option>
+        }
+      </select></label
+    >
+    <label
+      >Room classification<select
+        name="inventoryType"
+        [ngModel]="filters().type"
+        (ngModelChange)="set('type', $event)"
+      >
+        <option value="all">All room types</option>
+        @for (type of typeOptions(); track type) {
+          <option [value]="type">{{ typeLabel(type) }}</option>
+        }
+      </select></label
+    >
+    <label class="room-sort-field"
+      >Sort by<select
+        name="inventorySort"
+        [ngModel]="filters().sort"
+        (ngModelChange)="set('sort', $event)"
+      >
+        <option value="default">Default order</option>
+        <option value="name">Room name: A–Z</option>
+        <option value="price-asc">Price: Low to High</option>
+        <option value="price-desc">Price: High to Low</option>
+        <option value="occupancy-asc">Occupancy: Most Empty</option>
+        <option value="occupancy-desc">Occupancy: Most Full</option>
+      </select></label
+    >
   </div>
   <div class="room-filter-footer">
-    <details class="room-financial-filters">
-      <summary>Price &amp; inclusions@if (filters().minRate !== null || filters().maxRate !== null || filters().freeWifi || filters().utilitiesIncluded) { <b>Active</b> }</summary>
-      <div class="room-financial-content">
-        <fieldset class="room-price-field"><legend>Monthly price range</legend>
-          <div class="room-price-values">{{ lowerPrice() | currency:'PHP':'symbol-narrow':'1.0-2' }} – {{ upperPrice() | currency:'PHP':'symbol-narrow':'1.0-2' }}</div>
-          <div class="room-price-slider">
-            <div class="room-price-track"><div [style.left.%]="lowerPercent()" [style.right.%]="100 - upperPercent()"></div></div>
-            <input type="range" aria-label="Minimum monthly rate" name="inventoryMinPriceSlider" min="0" [max]="priceCeiling()" step="1" [value]="lowerPrice()" (input)="setPrice('minRate',$any($event.target).value)" />
-            <input type="range" aria-label="Maximum monthly rate" name="inventoryMaxPriceSlider" min="0" [max]="priceCeiling()" step="1" [value]="upperPrice()" (input)="setPrice('maxRate',$any($event.target).value)" />
-          </div>
-          <div class="room-price-inputs"><label>Minimum (₱)<input type="number" name="inventoryMinPrice" min="0" [max]="upperPrice()" [value]="filters().minRate ?? ''" placeholder="Any" (input)="setPrice('minRate',$any($event.target).value)" /></label><label>Maximum (₱)<input type="number" name="inventoryMaxPrice" [min]="lowerPrice()" [max]="priceCeiling()" [value]="filters().maxRate ?? ''" placeholder="Any" (input)="setPrice('maxRate',$any($event.target).value)" /></label></div>
-        </fieldset>
-        <fieldset class="room-inclusion-field"><legend>Included in the rate</legend>
-          <label><input type="checkbox" name="inventoryFreeWifi" [ngModel]="filters().freeWifi" (ngModelChange)="set('freeWifi',$event)" />Free Wi-Fi</label>
-          <label><input type="checkbox" name="inventoryUtilities" [ngModel]="filters().utilitiesIncluded" (ngModelChange)="set('utilitiesIncluded',$event)" />Utilities Included</label>
-          <p>Matches explicitly included amenities saved for the property.</p>
-        </fieldset>
-      </div>
-    </details>
-    <span class="room-filter-count" role="status" aria-live="polite">{{ resultCount() }} of {{ rooms().length }} rooms</span>
-    <button class="room-filter-clear" type="button" [disabled]="!activeCount() && filters().sort === 'default'" (click)="reset()">Reset</button>
+    <span class="room-filter-count" role="status" aria-live="polite"
+      >{{ resultCount() }} of {{ rooms().length }} rooms</span
+    >
   </div>
 </app-responsive-filters>

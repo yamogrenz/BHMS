@@ -53,3 +53,23 @@ body .owner-visit-details .booking-detail-grid { display:grid; grid-template-col
   .owner-visit-details .visit-detail-footer .booking-detail-actions .mini { width:100%; min-height:44px; padding:.45rem .3rem; font-size:.7rem; }
 }
 @media(prefers-reduced-motion:reduce) { .owner-visit-details button { transition:none; } }
+
+/* Schedule and room details stay above the gallery, without repeating the header identity. */
+.owner-visit-details { --room-photo-stage-height:clamp(130px,22dvh,180px); }
+.owner-visit-details .visit-detail-header .person-identity { margin-top:.5rem; gap:.65rem; }
+.owner-visit-details .visit-detail-header h2 { margin:0 0 .15rem; }
+.owner-visit-details .booking-detail-grid :is(.visit-detail-date,.visit-detail-time) { order:-1; }
+.owner-visit-details .booking-detail-grid .visit-detail-received { padding:.15rem 0 0; }
+.owner-visit-details .booking-notes { margin:0; padding:.65rem .75rem; background:#f7faf9; }
+.owner-visit-details .booking-notes p { margin:.25rem 0 0; line-height:1.5; }
+.owner-visit-details .owner-visit-photos { margin:.85rem 0 0; min-width:0; }
+.owner-visit-details .owner-visit-photos h3 { margin:0 0 .5rem; color:#527168; font-size:.72rem; font-weight:650; }
+.owner-visit-details .visit-detail-hint { margin:.65rem 0 0; color:#6b8177; font-size:.7rem; line-height:1.5; }
+.owner-visit-details .visit-detail-delete-actions { margin-left:auto; }
+.owner-visit-details .visit-detail-footer .visit-detail-delete-actions .visit-danger { color:#a53343; background:#fff4f4; border-color:#e6cbd0; }
+.owner-visit-details .visit-detail-footer .visit-detail-delete-actions .visit-danger:hover:not(:disabled) { background:#fbe6e8; border-color:#d7aaaf; }
+.owner-visit-details .badge[data-status='cancelled'] { background:#e8edf0; color:#536770; }
+@media(max-width:420px) {
+  .owner-visit-details .visit-detail-footer:has(.visit-detail-decision-actions) { flex-wrap:wrap; }
+  .owner-visit-details .visit-detail-footer:has(.visit-detail-decision-actions) .visit-detail-message-actions { flex-basis:100%; }
+}

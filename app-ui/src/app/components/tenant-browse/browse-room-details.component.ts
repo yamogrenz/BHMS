@@ -1,3 +1,4 @@
+import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { RoomCapacityComponent } from '../dashboard/rooms/room-capacity/room-capacity.component';
@@ -7,12 +8,17 @@ import { BrowseRoom, browseRoomLocation } from './browse-room';
 
 @Component({
   selector:'app-browse-room-details',
-  imports:[CommonModule,RoomCapacityComponent,RoomPhotosComponent],
+  imports: [UpfrontCostsComponent,CommonModule,RoomCapacityComponent,RoomPhotosComponent],
   templateUrl:'./browse-room-details.component.html',
   styleUrl:'./browse-room-details.component.css',
 })
 export class BrowseRoomDetailsComponent {
   readonly room = input.required<BrowseRoom>();
+  readonly canSave = input(false);
+  readonly saved = input(false);
+  readonly saveReady = input(false);
+  readonly saveBusy = input(false);
+  readonly saveRequested = output<BrowseRoom>();
   readonly waitlisted = input(false);
   readonly waitlistBusy = input(false);
   readonly waitlistReady = input(false);

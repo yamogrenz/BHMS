@@ -7,7 +7,7 @@ import { DashboardComponent } from '../../dashboard.component';
 import { MessagingService } from '../../../../services/messaging.service';
 
 describe('Room and property edit draft decisions', () => {
-  const property={id:1,name:'House',description:'Original description',address_line:'Main Street',barangay:'Estancia',municipality:'Kalibo',province:'Aklan',status:'approved',email:'house@example.com',contact_number:'09171234567',rules:'Quiet hours',permit_images:['/uploads/one.jpg','/uploads/two.jpg']};
+  const property={id:1,name:'House',description:'Original description',address_line:'Main Street',barangay:'Estancia',municipality:'Kalibo',province:'Aklan',status:'approved',email:'house@example.com',contact_number:'09171234567',rules:'Quiet hours',property_images:['/uploads/one.jpg','/uploads/two.jpg']};
   const room={id:2,room_number:'101',room_type:'bedspace',description:'Original room',monthly_rate:1500,capacity:5,status:'available',boarding_house_name:'House',image_urls:['/uploads/room.jpg']};
   let dashboard:DashboardComponent,http:HttpTestingController;
   beforeEach(()=>{
@@ -34,7 +34,7 @@ describe('Room and property edit draft decisions', () => {
   });
   it('counts photo-only edits and becomes clean after undoing them',()=>{
     dashboard.updateProperty(property);dashboard.removeEditPropertyPhoto(0);expect(dashboard.editorChanges('property')).toEqual(['Photos']);
-    dashboard.editPropertyPhotos.set([...property.permit_images]);expect(dashboard.propertyHasChanges()).toBe(false);
+    dashboard.editPropertyPhotos.set([...property.property_images]);expect(dashboard.propertyHasChanges()).toBe(false);
     dashboard.updateRoom(room);dashboard.removeExistingRoomPhoto(room.image_urls[0]);expect(dashboard.editorChanges('room')).toEqual(['Photos']);
     dashboard.removedRoomPhotoUrls=[];expect(dashboard.roomHasChanges()).toBe(false);
     dashboard.editRoomPhotos=[new File(['photo'],'new.png',{type:'image/png'})];expect(dashboard.roomHasChanges()).toBe(true);

@@ -1,0 +1,28 @@
+<dialog #dialog class="editor-confirmation payment-review-dialog confirmation-card" [class.confirmation-positive]="action() === 'paid'" [class.is-discard]="action() === 'failed'" role="alertdialog" aria-labelledby="payment-review-title" aria-describedby="payment-review-description" [attr.aria-busy]="busy()" (cancel)="$event.preventDefault(); cancel()" (click)="backdrop($event)">
+  <header>
+    <span class="editor-decision-icon" aria-hidden="true">{{ action() === 'paid' ? '✓' : '!' }}</span>
+    <button class="editor-decision-close" type="button" aria-label="Close payment confirmation" [disabled]="busy()" (click)="cancel()">&times;</button>
+  </header>
+  <section class="editor-decision-content">
+    <h2 id="payment-review-title">{{ action() === 'paid' ? (payment().payment_for==='combined'?'Confirm total bill received?':payment().payment_for==='deposit'?'Confirm deposit received?':payment().payment_for==='utility'?'Confirm utilities received?':'Confirm rent received?') : 'Decline this receipt?' }}</h2>
+    <p id="payment-review-description">{{ action() === 'paid' ? 'Marks this payment paid and issues an acknowledgment.' : 'The tenant can correct and resubmit the receipt.' }}</p>
+    <div class="editor-decision-summary">
+      <div class="payment-review-amount"><span>{{ payment().payment_for==='combined'?'Monthly bill total':payment().payment_for==='deposit'?'Room deposit':payment().payment_for==='utility'?'Utility payment':'Rent payment' }}</span><strong>{{ payment().amount | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></div>
+      <dl>
+        <div><dt>Tenant</dt><dd>{{ payment().tenant_name || 'Tenant' }}</dd></div>
+        <div><dt>Payment period</dt><dd>{{ payment().payment_for==='combined'?'See included bills':payment().payment_for==='deposit'?'One-time deposit':payment().rent_month ? (payment().rent_month + '-01' | date:'MMMM y') : 'Not provided' }}</dd></div>
+        <div class="payment-review-room"><dt>{{ roomLabel() }}</dt><dd>{{ payment().boarding_house_name || 'Property' }}</dd></div>
+      </dl>
+    </div>
+    @if (action() === 'paid') {
+      <label class="owner-receipt-consent"><input type="checkbox" [ngModel]="receiptConfirmed()" (ngModelChange)="receiptConfirmedChange.emit($event)" [disabled]="busy()" /><span>I verified the receipt and received this payment.</span></label>
+    }
+    <label class="payment-review-note-label" for="payment-review-note">{{ action() === 'failed' ? 'Reason for declining' : 'Review note' }} <span>{{ action() === 'failed' ? '(required)' : '(optional)' }}</span></label>
+    <textarea id="payment-review-note" rows="2" maxlength="500" [required]="action() === 'failed'" [placeholder]="action() === 'failed' ? 'Explain what the tenant needs to correct.' : 'Add a note for the tenant…'" [ngModel]="note()" (ngModelChange)="noteChange.emit($event)" [disabled]="busy()"></textarea>
+    @if (error()) { <p class="payment-review-error" role="alert">{{ error() }}</p> }
+  </section>
+  <footer>
+    <button class="payment-confirm-cancel" type="button" [disabled]="busy()" (click)="cancel()">Cancel</button>
+    <button class="editor-confirm-action payment-review-final" type="button" [disabled]="!canConfirm()" (click)="confirm()">{{ busy() ? 'Saving…' : action() === 'paid' ? 'Confirm payment' : 'Decline receipt' }}</button>
+  </footer>
+</dialog>

@@ -33,11 +33,11 @@ describe('Owner overview source loading', () => {
     try {
       dashboard.ngOnInit();
       vi.advanceTimersByTime(4999); expect(http.match(() => true)).toHaveLength(0);
-      vi.advanceTimersByTime(1); const first = http.match(() => true); expect(first).toHaveLength(7);
+      vi.advanceTimersByTime(1); const first = http.match(() => true); expect(first).toHaveLength(1); expect(first[0].request.url).toContain('/dashboard/revision');
       vi.advanceTimersByTime(5000); expect(http.match(() => true)).toHaveLength(0);
-      first.forEach(request => request.flush([]));
+      first[0].flush({payments:'1'}); http.expectOne(request=>request.url.endsWith('/payments')).flush([]);
       visibility.mockReturnValue('hidden'); vi.advanceTimersByTime(5000); expect(http.match(() => true)).toHaveLength(0);
-      visibility.mockReturnValue('visible'); vi.advanceTimersByTime(5000); const second = http.match(() => true); expect(second).toHaveLength(7); second.forEach(request => request.flush([]));
+      visibility.mockReturnValue('visible'); vi.advanceTimersByTime(5000); const second = http.match(() => true); expect(second).toHaveLength(1); second[0].flush({payments:'1'}); http.expectNone(()=>true);
       dashboard.ngOnDestroy(); vi.advanceTimersByTime(10000); expect(http.match(() => true)).toHaveLength(0);
     } finally { visibility.mockRestore(); vi.useRealTimers(); }
   });

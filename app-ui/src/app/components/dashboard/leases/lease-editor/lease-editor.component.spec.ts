@@ -24,7 +24,7 @@ describe('Owner lease editor', () => {
   });
   afterEach(() => http.verify());
   it('initializes a stable draft and preserves all non-editable lease identity fields', async () => {
-    expect(component.ready()).toBe(true); expect(component.form).toEqual({ monthlyRate: 1500, depositAmount: 500, endDate: '', notes: 'Original note' });
+    expect(component.ready()).toBe(true); expect(component.form).toEqual({ rentDueTiming: 'lease_start', rentDueDate: '', monthlyRate: 1500, depositMonths: null, endDate: '', notes: 'Original note' });
     expect(fixture.nativeElement.querySelector('[name="leaseOccupants"]')).toBeNull();
     fixture.componentRef.setInput('lease', { ...lease, monthly_rate: 9999, edit_version: 'b'.repeat(32) }); await fixture.whenStable();
     expect(component.original.edit_version).toBe(lease.edit_version); expect(component.form.monthlyRate).toBe(1500);
@@ -36,6 +36,20 @@ describe('Owner lease editor', () => {
     expect(component.changes()).toEqual([{ label: 'Monthly rent', before: '₱1,500.00', after: '₱1,800.00' }]);
     expect(http.match(() => true)).toHaveLength(0);
   });
+  it('reviews schedule changes, protects a dirty schedule and sends the reviewed choice', () => {
+    component.form.rentDueTiming='month_end';expect(component.hasChanges()).toBe(true);
+    component.cancel();expect(component.discarding()).toBe(true);component.keepEditing();component.review();
+    expect(component.changes()).toContainEqual({label:'Rent due schedule',before:'Day 10 monthly',after:'End of month (last day)'});
+    component.save();const request=http.expectOne('http://localhost:5000/api/leases/1');expect(request.request.body.rentDueTiming).toBe('month_end');request.flush({...lease,rent_due_timing:'month_end'});
+  });
+  it('requires a custom date, reviews its exact value and clears it when choosing a different schedule', async () => {
+    component.form.rentDueTiming='custom';component.review();expect(component.confirming()).toBe(false);
+    component.form.rentDueDate='2026-01-09';component.review();expect(component.confirming()).toBe(false);
+    component.form.rentDueDate='2026-12-25';fixture.changeDetectorRef.markForCheck();await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[name="leaseRentDueDate"]')).not.toBeNull();
+    component.review();expect(component.changes().some(change=>change.after.includes('Dec 25, 2026'))).toBe(true);
+    component.save();const request=http.expectOne('http://localhost:5000/api/leases/1');expect(request.request.body.rentDueDate).toBe('2026-12-25');request.flush({...lease,rent_due_timing:'custom',rent_due_date:'2026-12-25'});
+  });
   it('Back and Cancel never save changes', () => {
     const cancelled = vi.fn(); component.cancelled.subscribe(cancelled); component.form.notes = 'Changed'; component.review(); component.back();
     expect(component.confirming()).toBe(false); expect(component.form.notes).toBe('Changed'); component.cancel(); expect(component.discarding()).toBe(true); expect(cancelled).not.toHaveBeenCalled(); component.discard(); expect(cancelled).toHaveBeenCalledOnce(); expect(http.match(() => true)).toHaveLength(0);
@@ -45,7 +59,7 @@ describe('Owner lease editor', () => {
     component.form.monthlyRate = 1800; component.form.notes = ' New desk '; component.review(); component.form.monthlyRate = 9999;
     component.save(); component.save(); component.cancel(); component.back();
     const request = http.expectOne('http://localhost:5000/api/leases/1'); expect(request.request.method).toBe('PUT'); expect(request.request.headers.get('Authorization')).toBe('Bearer owner-token');
-    expect(request.request.body).toEqual({ confirmEdit: true, expectedVersion: lease.edit_version, monthlyRate: 1800, depositAmount: 500, numberOfOccupants: 1, endDate: null, notes: 'New desk' });
+    expect(request.request.body).toEqual({ confirmEdit: true, expectedVersion: lease.edit_version, monthlyRate: 1800, rentDueTiming: 'lease_start', rentDueDate: null, numberOfOccupants: 1, endDate: null, notes: 'New desk' });
     request.flush({ ...lease, monthly_rate: 1800, notes: 'New desk' }); expect(saved).toHaveBeenCalledOnce(); expect(busy.mock.calls).toEqual([[true], [false]]);
   });
   it('retains the reviewed changes and displays backend conflicts without reporting success', async () => {
@@ -55,8 +69,8 @@ describe('Owner lease editor', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Refresh');
   });
   it('validates money and actual calendar dates before review', () => {
-    for (const changed of [{ monthlyRate: -1 }, { monthlyRate: 1.001 }, { depositAmount: null }, { endDate: '2026-02-30' }, { endDate: '2026-10-24' }, { endDate: 'invalid' }, { notes: 'x'.repeat(3001) }]) {
-      component.form = { monthlyRate: 1800, depositAmount: 500, endDate: '', notes: '', ...changed }; component.review(); expect(component.confirming()).toBe(false); expect(component.error()).not.toBe('');
+    for (const changed of [{ monthlyRate: -1 }, { monthlyRate: 1.001 }, { depositMonths: 3 }, { endDate: '2026-02-30' }, { endDate: '2026-10-24' }, { endDate: 'invalid' }, { notes: 'x'.repeat(3001) }]) {
+      component.form = { rentDueTiming: 'lease_start', rentDueDate: '', monthlyRate: 1800, depositMonths: null, endDate: '', notes: '', ...changed }; component.review(); expect(component.confirming()).toBe(false); expect(component.error()).not.toBe('');
     }
     expect(http.match(() => true)).toHaveLength(0);
   });
@@ -86,7 +100,7 @@ describe('Owner lease editor', () => {
   it('disables review for unchanged values and after reverting each field', async () => {
     const original={...component.form};
     expect(fixture.nativeElement.querySelector('.lease-edit-review').disabled).toBe(true);
-    for(const change of [{monthlyRate:1800},{depositAmount:600},{endDate:'2027-01-01'},{notes:'New note'}]) {
+    for(const change of [{rentDueTiming:'month_end' as const},{monthlyRate:1800},{depositMonths:2},{endDate:'2027-01-01'},{notes:'New note'}]) {
       Object.assign(component.form,change); fixture.changeDetectorRef.markForCheck(); await fixture.whenStable(); expect(component.hasChanges()).toBe(true); expect(fixture.nativeElement.querySelector('.lease-edit-review').disabled).toBe(false);
       Object.assign(component.form,original); fixture.changeDetectorRef.markForCheck(); await fixture.whenStable(); expect(component.hasChanges()).toBe(false); expect(fixture.nativeElement.querySelector('.lease-edit-review').disabled).toBe(true);
     }

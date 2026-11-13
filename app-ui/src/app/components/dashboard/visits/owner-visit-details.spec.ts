@@ -34,7 +34,7 @@ describe('Owner visit request details', () => {
       dashboard.closeVisitRequestDetails(); fixture.detectChanges();
     }
     expect(update).not.toHaveBeenCalled();
-    dashboard.visitRequests.set([{...visit,status:'approved'}]); fixture.detectChanges();
+    dashboard.visitRequests.set([{...visit,status:'approved',preferred_visit_date:'2099-01-01'}]); fixture.detectChanges();
     root.querySelector<HTMLElement>('.visit-no-actions')!.click(); fixture.detectChanges();
     expect(dashboard.selectedVisitRequest()?.status).toBe('approved'); fixture.destroy();
   });
@@ -88,7 +88,7 @@ describe('Owner visit request details', () => {
       await renderDetails(fixture);
       const dialog=(fixture.nativeElement as HTMLElement).querySelector('.owner-visit-details')!;
       expect(dialog.querySelector('.visit-detail-decision-actions')).toBeNull(); expect(dialog.querySelector('.visit-detail-message-actions')).not.toBeNull();
-      expect(dialog.textContent).toContain('Not specified'); expect(dialog.textContent).toContain('No additional message was provided.');
+      expect(dialog.textContent).toContain('Not specified'); expect(dialog.querySelector('.booking-notes')).toBeNull();
     }
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.visit-details-modal > .modal-close')!.click(); fixture.detectChanges();
     expect(dashboard.selectedVisitRequest()).toBeNull(); fixture.destroy();
@@ -98,7 +98,7 @@ describe('Owner visit request details', () => {
     await renderDetails(fixture);
     const approve=vi.spyOn(dashboard,'updateVisitStatus').mockImplementation(()=>{}), message=vi.spyOn(dashboard,'messageTenant').mockImplementation(()=>{});
     const root=fixture.nativeElement as HTMLElement;
-    root.querySelector<HTMLButtonElement>('.visit-detail-message-actions button')!.click(); expect(message).toHaveBeenCalledWith(2);
+    root.querySelector<HTMLButtonElement>('.visit-detail-message-actions button')!.click(); expect(message).toHaveBeenCalledWith(2, visit);
     root.querySelector<HTMLButtonElement>('.visit-detail-decision-actions .approve')!.click(); expect(approve).toHaveBeenCalledWith([1],'approved');
     dashboard.updatingVisits.set(true); fixture.detectChanges(); expect(root.querySelector<HTMLButtonElement>('.visit-detail-decision-actions .approve')!.disabled).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('.visit-detail-decision-actions .reject')!.disabled).toBe(true); fixture.destroy();

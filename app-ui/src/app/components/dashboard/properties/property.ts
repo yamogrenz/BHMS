@@ -1,4 +1,6 @@
 export interface Property {
+  public_reference?: string;
+ permit_workflow_enabled?:boolean;permit_verified_year?:number|null;permit_previous_verified_year?:number|null;permit_status?:string;permit_renewal_pending?:boolean;
   id: number;
   name: string;
   description?: string;
@@ -8,13 +10,16 @@ export interface Property {
   province: string;
   status: string;
   owner_name?: string;
+  owner_profile_image?: string | null;
   owner_email?: string;
   owner_phone_number?: string;
   room_count?: number | string;
   available_room_count?: number | string;
   pending_booking_count?: number | string;
   created_at?: string;
+  property_images?: string[];
   permit_images?: string[];
+  permit_details?: { issuedDate:string; expiryDate:string; permitNumber:string; plateNumber:string; permitYear:number; classification:string } | null;
   contact_number?: string;
   email?: string;
   rules?: string;

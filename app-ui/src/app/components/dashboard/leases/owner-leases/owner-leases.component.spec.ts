@@ -19,8 +19,22 @@ describe('Owner leases list and manual creation', () => {
   afterEach(() => http.verify());
   function fill(): void {
     component.tenantEmail = ' maria@example.com '; component.roomId = '3'; component.selectRoom();
-    component.startDate = '2026-10-10'; component.termsConfirmed = true;
+    component.rentDueTiming = 'lease_start'; component.startDate = '2026-10-10'; component.termsConfirmed = true;
   }
+  it('requires an explicit schedule and a valid custom date, with a first due preview', async () => {
+    component.openEditor(new Event('click')); await fixture.whenStable(); fill(); component.rentDueTiming='';
+    component.save(); expect(http.match(()=>true)).toHaveLength(0);
+    const select=fixture.nativeElement.querySelector('[name="rentDueTiming"]') as HTMLSelectElement;
+    expect([...select.options].map(option=>option.value)).toEqual(['','lease_start','after_first_month','custom']);
+    component.rentDueTiming='lease_start';expect(component.firstDueDate()).toBe('2026-10-10');
+    component.rentDueTiming='after_first_month';expect(component.firstDueDate()).toBe('2026-11-10');
+    component.rentDueTiming='custom';component.save();expect(http.match(()=>true)).toHaveLength(0);
+    component.customRentDueDate='2026-10-09';component.save();expect(http.match(()=>true)).toHaveLength(0);
+    component.customRentDueDate='2026-11-25';fixture.changeDetectorRef.markForCheck();await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[name="rentDueDate"]')).not.toBeNull();expect(component.firstDueDate()).toBe('2026-11-25');
+    component.save();const request=http.expectOne('http://localhost:5000/api/leases');expect(request.request.body.rentDueTiming).toBe('custom');expect(request.request.body.rentDueDate).toBe('2026-11-25');request.flush({...lease,rent_due_timing:'custom',rent_due_date:'2026-11-25'});
+    component.openEditor(new Event('click'));expect(component.rentDueTiming).toBe('');expect(component.customRentDueDate).toBe('');
+  });
   it('shows action feedback outside the card layout with an accessible dismiss button', async () => {
     component.showSuccess('Lease added successfully.'); await fixture.whenStable();
     const root=fixture.nativeElement as HTMLElement, toast=root.querySelector('.lease-feedback')!;
@@ -60,7 +74,8 @@ describe('Owner leases list and manual creation', () => {
     expect(cells[4].textContent).toContain('Every 10th');
     expect(cells[5].querySelector('[data-state="paid"]')?.textContent).toBe('Paid');
     expect(cells[6].querySelector('[data-state="active"]')?.textContent).toBe('Active');
-    expect(cells[7].querySelector('button')?.textContent).toBe('View Details');
+    expect(cells[7].querySelector('button')).toBeNull();
+    expect(root.querySelector('.lease-view-button')).toBeNull();
     expect(component.dueLabel(21)).toBe('Every 21st'); expect(component.dueLabel(11)).toBe('Every 11th');
     expect(component.roomName({ room_number: 'Room 101' })).toBe('Room 101');
     expect(component.paymentLabel({ ...lease, current_payment_status: undefined })).toBe('Not available');
@@ -101,12 +116,15 @@ describe('Owner leases list and manual creation', () => {
     expect(component.filtered().map(record => record.id)).toEqual([2]);
     expect(fixture.nativeElement.querySelectorAll('tbody .lease-record')).toHaveLength(1);
   });
-  it('preserves record click, keyboard and button details actions without duplicate events', () => {
+  it('opens desktop and mobile records by click or keyboard without a details button', () => {
     const selected = vi.fn(); component.recordSelected.subscribe(selected);
-    const button = fixture.nativeElement.querySelector('.lease-view-button') as HTMLButtonElement; button.click(); expect(selected).toHaveBeenCalledTimes(1);
     const row = fixture.nativeElement.querySelector('tr.lease-record') as HTMLElement;
+    row.click(); expect(selected).toHaveBeenCalledTimes(1);
     row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); expect(selected).toHaveBeenCalledTimes(2);
-    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); expect(selected).toHaveBeenCalledTimes(2);
+    const card = fixture.nativeElement.querySelector('.lease-mobile-card') as HTMLElement;
+    card.click(); expect(selected).toHaveBeenCalledTimes(3);
+    card.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })); expect(selected).toHaveBeenCalledTimes(4);
+    expect(fixture.nativeElement.querySelector('.lease-view-button')).toBeNull();
   });
   it('limits room options to available rooms in the owner’s approved properties', () => {
     expect(component.availableRooms().map(room => room.id)).toEqual([3]); fill();
@@ -141,21 +159,20 @@ describe('Owner leases list and manual creation', () => {
     expect(form.getAttribute('aria-describedby')).toBe('add-lease-description');
     expect(form.querySelector('#add-lease-description')?.textContent).toContain('No payment');
     expect(form.querySelectorAll('.lease-create-sections > fieldset')).toHaveLength(2);
-    for(const name of ['tenantEmail','roomId','startDate','endDate','monthlyRate','depositAmount','notes','termsConfirmed'])expect(form.querySelector(`[name="${name}"]`)).not.toBeNull();
+    for(const name of ['tenantEmail','roomId','startDate','endDate','rentDueTiming','monthlyRate','depositMonths','notes','termsConfirmed'])expect(form.querySelector(`[name="${name}"]`)).not.toBeNull();
     expect(form.querySelector('[name="occupants"]')).toBeNull();expect(form.textContent).toContain('1 tenant per lease');
     expect(form.querySelector('[name="notes"]')?.getAttribute('maxlength')).toBe('3000');
     expect(form.querySelector('.lease-create-review [name="termsConfirmed"]')?.hasAttribute('required')).toBe(true);
     const room=form.querySelector<HTMLSelectElement>('[name="roomId"]')!;room.value='3';room.dispatchEvent(new Event('change',{bubbles:true}));await fixture.whenStable();
     expect(form.querySelector('.lease-create-tenant details')?.textContent).toContain('No smoking.');
-    expect(form.querySelector('footer [type="submit"]')?.textContent).toBe('Create lease');
+    expect(form.querySelector('footer [type="submit"]')?.textContent?.trim()).toBe('Create lease');
   });
   it('shows delete actions only on ended records and emits a confirmation request without opening details twice', async () => {
     const deleted = vi.fn(), selected = vi.fn(); component.deleteRequested.subscribe(deleted); component.recordSelected.subscribe(selected);
     expect(fixture.nativeElement.querySelector('.lease-delete-button')).toBeNull();
     fixture.componentRef.setInput('leases', [{ ...lease, status: 'ended' }]); await fixture.whenStable();
     const buttons = fixture.nativeElement.querySelectorAll('.lease-delete-button'); expect(buttons.length).toBe(2);
-    const desktopView = fixture.nativeElement.querySelector('.owner-lease-desktop-table .lease-view-button') as HTMLButtonElement;
-    expect(desktopView.getAttribute('aria-label')).toBe('View details for lease 1'); expect(desktopView.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(fixture.nativeElement.querySelector('.lease-view-button')).toBeNull();
     expect(buttons[0].getAttribute('title')).toBe('Delete ended lease'); expect(buttons[0].getAttribute('aria-label')).toBe('Delete ended lease 1');
     buttons[0].click(); expect(deleted).toHaveBeenCalledTimes(1); expect(selected).not.toHaveBeenCalled();
   });
@@ -166,7 +183,7 @@ describe('Owner leases list and manual creation', () => {
     component.save(); component.save(); component.closeEditor(); expect(component.editorOpen()).toBe(true);
     const request = http.expectOne('http://localhost:5000/api/leases'); expect(request.request.method).toBe('POST');
     expect(request.request.headers.get('Authorization')).toBe('Bearer owner-token');
-    expect(request.request.body).toEqual({ roomId: 3, tenantEmail: 'maria@example.com', startDate: '2026-10-10', endDate: null, monthlyRate: 1500, depositAmount: 0, numberOfOccupants: 1, notes: '', termsConfirmed: true });
+    expect(request.request.body).toEqual({ roomId: 3, tenantEmail: 'maria@example.com', startDate: '2026-10-10', endDate: null, monthlyRate: 1500, depositMonths: 0, numberOfOccupants: 1, notes: '', termsConfirmed: true, rentDueTiming: 'lease_start', rentDueDate: null });
     request.flush(lease); expect(created).toHaveBeenCalledWith(lease); expect(component.editorOpen()).toBe(false); expect(component.success()).toContain('Lease added');
   });
   it('does not submit missing consent or non-increasing dates', () => {

@@ -28,14 +28,14 @@ export class SidebarBadgeState {
   }
   messageCount(chats:Conversation[]):number {
     const seen=this.seen().messages;
-    return chats.reduce((total,chat)=>{
+    return chats.filter(chat=>!chat.is_archived).reduce((total,chat)=>{
       const previous=seen[chat.id],count=Math.max(0,Number(chat.unread_count)||0);
       return total+(!previous?count:previous.marker===marker(chat)?Math.max(0,count-previous.count):count?Math.max(1,count-previous.count):0);
     },0);
   }
   observeMessages(chats:Conversation[],acknowledge:boolean):void {
     const state=this.seen(),messages={...state.messages};let changed=false;
-    for(const chat of chats){
+    for(const chat of chats.filter(chat=>!chat.is_archived)){
       const previous=messages[chat.id],count=Math.max(0,Number(chat.unread_count)||0);
       const next=acknowledge?{count,marker:marker(chat)}:previous && count<previous.count?{...previous,count}:previous;
       if(next && (next.count!==previous?.count || next.marker!==previous?.marker)){messages[chat.id]=next;changed=true;}

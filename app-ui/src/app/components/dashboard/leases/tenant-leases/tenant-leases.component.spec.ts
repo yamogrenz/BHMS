@@ -61,9 +61,9 @@ describe('Tenant lease records and safe rent actions', () => {
     fixture.componentRef.setInput('paymentError','Unavailable'); await fixture.whenStable(); expect(component.canPay(lease)).toBe(false);
     expect(root().querySelector('.pay-rent')).toBeNull(); expect(root().querySelector('[role=alert]')?.textContent).toContain('Review your payments');
   });
-  it('routes message actions to the actual owner and payment history to the existing payments screen', async () => {
+  it('opens owner messaging without closing lease details and routes payment history and payment history to the existing payments screen', async () => {
     const message = vi.fn(), payments = vi.fn(); component.messageRequested.subscribe(message); component.paymentsRequested.subscribe(payments);
-    await open(); component.message(lease); expect(message).toHaveBeenCalledWith(7); expect(component.selected()).toBeNull();
+    await open(); component.message(lease); expect(message).toHaveBeenCalledWith({ownerId:7,context:'Greenview Residences · Room 101'}); expect(component.selected()?.id).toBe(lease.id);
     component.message({...lease,owner_id:undefined}); expect(message).toHaveBeenCalledTimes(1);
     component.payments(); expect(payments).toHaveBeenCalledOnce();
   });
@@ -72,4 +72,16 @@ describe('Tenant lease records and safe rent actions', () => {
     expect(component.selected()?.current_payment_status).toBe('paid'); expect(root().querySelector('.pay-rent')).toBeNull(); expect(component.balance()).toBe(0);
     fixture.componentRef.setInput('leases',[]); await fixture.whenStable(); expect(root().querySelector('.tenant-lease-dialog')).toBeNull(); expect(root().textContent).toContain('No leases yet');
   });
+
+  it('offers the exact one-time deposit independently from the rent balance',async()=>{
+    const action=vi.fn();component.depositRequested.subscribe(action);await open();expect(component.depositBalance(lease)).toEqual({remaining:500,status:'Unpaid',canPay:true});component.payDeposit(lease);expect(action).toHaveBeenCalledWith(31);expect(component.selected()).toBeNull();expect(component.balance()).toBe(2009);
+  });
+  it('separates rent from deposits and prevents pending, paid, refunded and inactive deposit actions',()=>{
+    for(const status of ['pending','paid','refunded']){
+      fixture.componentRef.setInput('paymentRecords',[{id:91,booking_id:31,payment_for:'deposit',amount:500,payment_status:status}]);expect(component.depositBalance(lease).canPay).toBe(false);
+    }
+    fixture.componentRef.setInput('paymentRecords',[{id:92,booking_id:31,payment_for:'rent',amount:2009,payment_status:'paid'}]);expect(component.depositBalance(lease).remaining).toBe(500);
+    expect(component.depositBalance({...lease,deposit_amount:0}).canPay).toBe(false);expect(component.depositBalance({...lease,status:'ended'}).canPay).toBe(false);
+  });
+
 });

@@ -59,6 +59,19 @@ describe('Compact owner and tenant dashboard header', () => {
       fixture.destroy();
     }
   });
+  it('omits admin Payments from navigation and falls back to Overview for old payment links', () => {
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.componentRef.setInput('user',{id:1,full_name:'Admin',email:'admin@example.com',role:'admin'});
+    fixture.detectChanges();
+    const root=fixture.nativeElement as HTMLElement;
+    expect(root.querySelectorAll('.sidebar .nav-item')).toHaveLength(4);
+    expect(root.querySelector('.sidebar nav')?.textContent).not.toContain('Payments');
+    route.next(convertToParamMap({tab:'payments'}));fixture.detectChanges();
+    expect(fixture.componentInstance.page()).toBe('overview');
+    expect(root.querySelector('app-admin-overview')).not.toBeNull();
+    expect(root.querySelector('app-room-payments,app-tenant-payments,.payment-records-card')).toBeNull();
+    fixture.destroy();
+  });
   it('keeps browsing only in the tenant sidebar and preserves its navigation event', () => {
     const fixture = TestBed.createComponent(DashboardComponent);
     fixture.componentRef.setInput('user', { id: 1, full_name: 'Tenant', email: 'tenant@example.com', role: 'tenant' });

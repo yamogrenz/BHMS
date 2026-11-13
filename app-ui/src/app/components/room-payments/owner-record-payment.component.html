@@ -1,0 +1,221 @@
+<button class="record-payment-trigger" type="button" (click)="open()">+ Record payment</button>
+<dialog
+  #paymentDialog
+  class="owner-payment-dialog"
+  aria-labelledby="owner-payment-title"
+  (cancel)="cancel($event)"
+>
+  <form (ngSubmit)="requestSubmit()" [attr.aria-busy]="busy() || loading()">
+    <header>
+      <div>
+        <p>RECEIVED PAYMENT</p>
+        <h2 id="owner-payment-title">Record a payment</h2>
+      </div>
+      <button
+        class="record-payment-close"
+        type="button"
+        aria-label="Close record payment"
+        [disabled]="busy()"
+        (click)="close()"
+      >
+        &times;
+      </button>
+    </header>
+    <div class="record-payment-body">
+      <p class="record-payment-hint">
+        Record a payment you already received. Choose the tenant and payment type; the payment will
+        appear as paid in their account.
+      </p>
+      @if (loading()) {
+        <p role="status">Loading tenants and bills…</p>
+      }
+      <label
+        >Tenant who paid<select
+          name="tenant"
+          [(ngModel)]="tenantEmail"
+          (ngModelChange)="selectTenant()"
+          [disabled]="busy() || loading()"
+          required
+        >
+          <option value="" disabled>Select the tenant who paid</option>
+          @for (tenant of tenants(); track tenant.email) {
+            <option [value]="tenant.email">{{ tenant.name }} · {{ tenant.email }}</option>
+          }
+        </select></label
+      >
+      @if (!loading() && !tenants().length && !error()) {
+        <p class="record-payment-notice">
+          No tenants with accepted leases or outstanding utility bills are available.
+        </p>
+      }
+      <div class="record-payment-grid">
+        <label
+          >Payment for<select
+            name="kind"
+            [(ngModel)]="kind"
+            (ngModelChange)="selectKind()"
+            [disabled]="busy() || loading()"
+            required
+          >
+            <option value="" disabled>Select payment type</option>
+            <option value="rent">Monthly rent</option><option value="deposit">Room deposit (one-time)</option>
+            <option value="utility">Electricity &amp; water</option>
+          </select></label
+        >
+        <label
+          >Payment method<select
+            name="method"
+            [(ngModel)]="method"
+            (ngModelChange)="resetConsent()"
+            [disabled]="busy() || loading()"
+            required
+          >
+            <option value="" disabled>Select payment method</option>
+            <option value="cash">Cash</option>
+            <option value="gcash">GCash transfer</option>
+            <option value="bank_transfer">Bank transfer</option>
+          </select></label
+        >
+      </div>
+      <div class="record-payment-grid">
+        <label
+          >Room / property<select
+            name="booking"
+            [(ngModel)]="bookingId"
+            (ngModelChange)="selectLease()"
+            [disabled]="busy() || loading() || !tenantEmail || !kind"
+            required
+          >
+            <option value="" disabled>Select room / property</option>
+            @for (room of roomsForTenant(); track room.booking_id) {
+              <option [value]="room.booking_id">{{ roomLabel(room) }}</option>
+            }
+          </select></label
+        >
+        @if(kind!=='deposit'){<label
+          >Billing month<select
+            name="month"
+            [(ngModel)]="month"
+            (ngModelChange)="selectMonth()"
+            [disabled]="busy() || loading() || !bookingId || !kind"
+            required
+          >
+            <option value="" disabled>Select billing month</option>
+            @for (choice of monthChoices(); track choice) {
+              <option [value]="choice">
+                {{ choice + '-01' | date: 'MMMM y'
+                }}{{ monthStatus(choice) ? ' · ' + monthStatus(choice) : '' }}
+              </option>
+            }
+          </select></label
+        >
+      }
+      </div>
+      @if (!tenantEmail || !kind) {
+        <small class="record-payment-help"
+          >Choose a tenant and payment type to see their rooms and billing months.</small
+        >
+      } @else if (!roomsForTenant().length) {
+        <p class="record-payment-notice">
+          {{
+            kind === 'deposit' ? 'This tenant has no required deposit for an accepted active lease.' : kind === 'rent'
+              ? 'This tenant has no accepted rent lease available.'
+              : 'This tenant has no outstanding utility bills. Bills awaiting receipt review must be reviewed first.'
+          }}
+        </p>
+      } @else if (kind === 'utility') {
+        <small class="record-payment-help"
+          >Only issued utility bills without a paid payment or pending receipt are listed.</small
+        >
+      }
+      @if (lease(); as lease) {
+        @if (kind === 'rent') {
+          <small class="record-payment-help"
+            >Lease: {{ lease.start_month + '-01' | date: 'MMM y' }} –
+            {{ lease.end_month ? (lease.end_month + '-01' | date: 'MMM y') : 'Open ended' }} ·
+            Monthly rent {{ lease.monthly_rate | currency: 'PHP' : 'symbol' : '1.2-2' }}</small
+          >
+        }
+      }
+      @if (billingReady() && selected(); as selected) {
+        <section class="record-payment-summary" aria-label="Payment summary" aria-live="polite">
+          <div>
+            <span>{{ kind === 'deposit'?'One-time deposit':kind === 'rent' ? 'Amount to record' : 'Electricity & water total' }}</span
+            ><strong>{{ amount() | currency: 'PHP' : 'symbol' : '1.2-2' }}</strong>
+          </div>
+          <p>{{ selected.tenant_name || selected.tenant_email }} · {{ selected.room_number }}</p>
+          <small
+            >{{ selected.tenant_email }}<br />{{ selected.boarding_house_name }} ·
+            {{kind==='deposit'?'One-time payment':(month + '-01' | date: 'MMMM y')}}</small
+          >
+          @if (kind === 'rent' && alreadyPaid() > 0 && amount() > 0) {
+            <p class="record-payment-balance">
+              Already recorded: {{ alreadyPaid() | currency: 'PHP' : 'symbol' : '1.2-2' }} · This
+              entry covers the remaining balance.
+            </p>
+          }
+        </section>
+      }
+      @if (pending()) {
+        <p class="record-payment-notice" role="status">
+          A receipt for this payment is awaiting review. Review it before recording another payment.
+        </p>
+      } @else if (billingReady() && amount() === 0) {
+        <p class="record-payment-notice" role="status">This bill is already settled or no payment is due.</p>
+      }
+      <div class="record-payment-grid">
+        <label
+          >Receipt / transaction reference <small>(optional)</small
+          ><input
+            name="reference"
+            [(ngModel)]="reference"
+            maxlength="100"
+            [disabled]="busy()"
+            placeholder="Receipt or transaction number" /></label
+        ><label
+          >Payment note <small>(optional)</small
+          ><input
+            name="note"
+            [(ngModel)]="note"
+            maxlength="500"
+            [disabled]="busy()"
+            placeholder="e.g. Cash received in person"
+        /></label>
+      </div>
+      <label class="record-payment-consent"
+        ><input
+          type="checkbox"
+          name="confirmed"
+          [(ngModel)]="confirmed"
+          [disabled]="busy() || !billingReady() || !method || pending() || amount() === 0"
+        /><span>I received this payment and want to mark this bill paid.</span></label
+      >
+      <small class="record-payment-help"
+        >No tenant upload is required. The amount is calculated from the selected lease or utility
+        bill. Your name and the recording time are saved automatically.</small
+      >
+    </div>
+    <footer>
+      @if (error()) {
+        <p class="record-payment-error" role="alert">{{ error() }}</p>
+      }
+      <button class="record-payment-submit" type="submit" [disabled]="!valid()">
+        {{ busy() ? 'Recording…' : 'Record as paid' }}
+      </button>
+    </footer>
+  </form>
+</dialog>
+
+@if(confirming()) {
+  <app-action-confirmation
+    title="Confirm payment received?"
+    description="Marks this payment paid and issues an acknowledgment."
+    [records]="[confirmationSummary()]"
+    confirmLabel="Confirm payment"
+    [busy]="busy()"
+    [error]="error()"
+    [disabled]="!valid()"
+    (cancelled)="cancelConfirmation()"
+    (confirmed)="submit()"
+  />
+}

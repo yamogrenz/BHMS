@@ -8,22 +8,13 @@ const { db, getRoomWithOwner, isHouseOwner, isAdmin } = require('../../shared/ht
 
 const router = express.Router();
 const allowed = new Set(['profile', 'property', 'room', 'permit', 'other']);
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const type = allowed.has(req.body.imageType) ? req.body.imageType : 'other';
-    const folder = path.join(uploadsDirectory, type);
-    fs.mkdirSync(folder, { recursive: true });
-    cb(null, folder);
-  },
-  filename: (req, file, cb) =>
-    cb(
-      null,
-      `${Date.now()}-${Math.random().toString(36).slice(2)}${path.extname(file.originalname).toLowerCase()}`,
-    ),
-});
+const { normalizeImage, maxBytes } = require('./image-processing');
+const { randomUUID } = require('node:crypto');
 const upload = multer({
-  storage,
-  fileFilter: (req, file, cb) => cb(null, file.mimetype.startsWith('image/')),
+  storage: multer.memoryStorage(),
+  limits: { fileSize: maxBytes, files: 1, fields: 5, fieldSize: 1024 },
+  fileFilter: (req, file, cb) =>
+    cb(null, ['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)),
 });
 
 router.get('/', authenticateToken, async (req, res) => {
@@ -36,12 +27,21 @@ router.post(
   '/',
   authenticateToken,
   authorize('profile:update_own'),
-  upload.single('image'),
+  (req, res, next) =>
+    upload.single('image')(req, res, (error) =>
+      error
+        ? res
+            .status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400)
+            .json({ message: 'Upload one JPG, PNG, or WebP image up to 5 MB.' })
+        : next(),
+    ),
   async (req, res) => {
     if (!req.file) return res.status(400).json({ message: 'A valid image file is required.' });
     const type = allowed.has(req.body.imageType) ? req.body.imageType : 'other';
     const propertyId = req.body.propertyId ? Number(req.body.propertyId) : null;
     const roomId = req.body.roomId ? Number(req.body.roomId) : null;
+    if ([propertyId, roomId].some((id) => id !== null && (!Number.isSafeInteger(id) || id <= 0)))
+      return res.status(400).json({ message: 'Choose a valid property or room.' });
     if ((type === 'property' && !propertyId) || (type === 'room' && !roomId))
       return res.status(400).json({ message: `${type}Id is required for a ${type} image.` });
     if (propertyId && !(await isHouseOwner(req.user, propertyId)))
@@ -51,52 +51,94 @@ router.post(
       if (!room || (!isAdmin(req.user) && Number(room.owner_id) !== Number(req.user.sub)))
         return res.status(403).json({ message: 'You can only upload images for your own room.' });
     }
-    const uploadRoot = uploadsDirectory;
-    const relativeFilePath = path.relative(uploadRoot, req.file.path).split(path.sep).join('/');
-    const fileUrl = `/uploads/${relativeFilePath}`;
-    const result = await db.query(
-      'INSERT INTO images(owner_id,property_id,room_id,image_type,file_url,original_name,mime_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
-      [req.user.sub, propertyId, roomId, type, fileUrl, req.file.originalname, req.file.mimetype],
-    );
     if (type === 'profile') {
-      await db.query('UPDATE users SET profile_image=$1 WHERE id=$2', [fileUrl, req.user.sub]);
-    } else if (type === 'permit' && req.body.documentKind === 'government_id') {
-      await db.query('UPDATE users SET government_id_image=$1 WHERE id=$2', [
-        fileUrl,
-        req.user.sub,
-      ]);
-    } else if (type === 'permit') {
-      await db.query(
-        `UPDATE users SET business_documents = business_documents || jsonb_build_array($1::text), permit_image=COALESCE(permit_image,$1) WHERE id=$2`,
-        [fileUrl, req.user.sub],
-      );
+      if (propertyId || roomId) return res.status(400).json({ message: 'Profile photos cannot be linked to a room or property.' });
+      const image = await require('./profile-photo').saveProfilePhoto(db, req.user.sub, req.file);
+      return res.status(201).json(image);
     }
-    res.status(201).json(result.rows[0]);
+    // Validate ownership and decode before writing any file to persistent storage.
+    let buffer;
+    try {
+      buffer = await normalizeImage(req.file.buffer);
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
+    }
+    const folder = path.join(uploadsDirectory, type);
+    await fs.promises.mkdir(folder, { recursive: true });
+    const stored = path.join(folder, randomUUID() + '.webp');
+    await fs.promises.writeFile(stored, buffer, { flag: 'wx' });
+    const relativeFilePath = path.relative(uploadsDirectory, stored).split(path.sep).join('/');
+    const fileUrl = `/uploads/${relativeFilePath}`;
+    let client;
+    try {
+      client = await db.connect();
+      await client.query('BEGIN');
+      const result = await client.query(
+        'INSERT INTO images(owner_id,property_id,room_id,image_type,file_url,original_name,mime_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
+        [
+          req.user.sub,
+          propertyId,
+          roomId,
+          type,
+          fileUrl,
+          String(req.file.originalname).slice(0, 200),
+          'image/webp',
+        ],
+      );
+      if (type === 'permit' && req.body.documentKind === 'government_id') {
+        await client.query('UPDATE users SET government_id_image=$1 WHERE id=$2', [
+          fileUrl,
+          req.user.sub,
+        ]);
+      } else if (type === 'permit') {
+        await client.query(
+          `UPDATE users SET business_documents = business_documents || jsonb_build_array($1::text), permit_image=COALESCE(permit_image,$1) WHERE id=$2`,
+          [fileUrl, req.user.sub],
+        );
+      }
+      await client.query('COMMIT');
+      res.status(201).json(result.rows[0]);
+    } catch (error) {
+      if (client) await client.query('ROLLBACK').catch(() => {});
+      await fs.promises.unlink(stored).catch(() => {});
+      throw error;
+    } finally {
+      client?.release();
+    }
   },
 );
 
-router.delete('/room/:roomId', authenticateToken, authorize('profile:update_own'), async (req, res) => {
-  const roomId = Number(req.params.roomId);
-  const fileUrl = String(req.body?.fileUrl || '');
-  if (!roomId || !fileUrl) return res.status(400).json({ message: 'Room and image are required.' });
+router.delete(
+  '/room/:roomId',
+  authenticateToken,
+  authorize('profile:update_own'),
+  async (req, res) => {
+    const roomId = Number(req.params.roomId);
+    const fileUrl = String(req.body?.fileUrl || '');
+    if (!roomId || !fileUrl)
+      return res.status(400).json({ message: 'Room and image are required.' });
 
-  const room = await getRoomWithOwner(roomId);
-  if (!room || (!isAdmin(req.user) && Number(room.owner_id) !== Number(req.user.sub))) {
-    return res.status(403).json({ message: 'You can only remove images from your own room.' });
-  }
+    const room = await getRoomWithOwner(roomId);
+    if (!room || (!isAdmin(req.user) && Number(room.owner_id) !== Number(req.user.sub))) {
+      return res.status(403).json({ message: 'You can only remove images from your own room.' });
+    }
 
-  const result = await db.query(
-    `DELETE FROM images
+    const result = await db.query(
+      `DELETE FROM images
      WHERE room_id=$1 AND image_type='room' AND file_url=$2
      RETURNING file_url`,
-    [roomId, fileUrl],
-  );
-  if (!result.rowCount) return res.status(404).json({ message: 'Room image was not found.' });
+      [roomId, fileUrl],
+    );
+    if (!result.rowCount) return res.status(404).json({ message: 'Room image was not found.' });
 
-  const uploadRoot = uploadsDirectory;
-  const storedFile = path.resolve(uploadRoot, result.rows[0].file_url.replace(/^\/uploads\//, ''));
-  if (storedFile.startsWith(uploadRoot + path.sep)) fs.unlink(storedFile, () => {});
-  res.status(204).end();
-});
+    const uploadRoot = uploadsDirectory;
+    const storedFile = path.resolve(
+      uploadRoot,
+      result.rows[0].file_url.replace(/^\/uploads\//, ''),
+    );
+    if (storedFile.startsWith(uploadRoot + path.sep)) fs.unlink(storedFile, () => {});
+    res.status(204).end();
+  },
+);
 
 module.exports = router;

@@ -4,7 +4,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const originalSecret = process.env.JWT_SECRET;
 process.env.JWT_SECRET = 'property-photo-test-secret';
-const photo = 'data:image/png;base64,aGVsbG8=';
+const photo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWMQn1QtPqmaAUIBAB5uBJEL43hQAAAAAElFTkSuQmCC';
 const existing = ['/uploads/old.png', '/uploads/keep.png'];
 let queries, connected, released, failMetadata;
 const query = async (sql, values) => {

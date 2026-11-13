@@ -1,12 +1,12 @@
 const maxBytes = 2 * 1024 * 1024;
-function validatePhotos(value = []) {
+function validatePhotos(value = [], limitBytes = maxBytes) {
   if (!Array.isArray(value) || value.length > 3) return false;
   return value.every((photo) => {
-    if (typeof photo !== 'string' || photo.length > Math.ceil(maxBytes / 3) * 4 + 30) return false;
+    if (typeof photo !== 'string' || photo.length > Math.ceil(limitBytes / 3) * 4 + 30) return false;
     const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(photo);
     if (!match || match[2].length % 4 !== 0) return false;
     const bytes = Buffer.from(match[2], 'base64');
-    if (bytes.length > maxBytes || bytes.toString('base64') !== match[2]) return false;
+    if (bytes.length > limitBytes || bytes.toString('base64') !== match[2]) return false;
     if (match[1] === 'png')
       return (
         bytes.length >= 33 &&

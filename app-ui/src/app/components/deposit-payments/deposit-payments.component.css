@@ -1,0 +1,178 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.deposit-card {
+  border: 1px solid #dce6e2;
+  border-radius: 12px;
+  background: #fff;
+  color: #172d31;
+}
+.deposit-card summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.deposit-card summary::-webkit-details-marker {
+  display: none;
+}
+.deposit-card summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid #456455;
+  border-bottom: 1.5px solid #456455;
+  transform: rotate(45deg);
+  margin: 0 2px 4px 3px;
+  flex: none;
+}
+.deposit-card[open] summary::after {
+  transform: rotate(225deg);
+  margin-bottom: -3px;
+}
+.deposit-summary-copy,
+.deposit-summary-state {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.deposit-summary-copy {
+  flex: 1;
+}
+.deposit-summary-copy strong {
+  font-size: 14px;
+}
+.deposit-card small {
+  color: #4c6260;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.deposit-summary-state {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.deposit-summary-state strong {
+  font-size: 17px;
+}
+.deposit-summary-state .deposit-due {
+  color: #89500b;
+}
+.deposit-summary-state .deposit-held-summary {
+  color: #21604b;
+}
+.deposit-summary-state .deposit-pending {
+  color: #89500b;
+}
+.deposit-items {
+  padding: 0 16px 4px;
+}
+.deposit-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #e5ece8;
+  font-size: 12px;
+}
+.deposit-item > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.deposit-action {
+  justify-items: end;
+  text-align: right;
+}
+.deposit-item button {
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #ccdcd5;
+  border-radius: 7px;
+  background: #edf5f1;
+  color: #155d50;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.deposit-item .pay-deposit {
+  background: #116d67;
+  border-color: #116d67;
+  color: #fff;
+}
+.deposit-item button:hover:not(:disabled) {
+  background: #dceee5;
+}
+.deposit-item .pay-deposit:hover:not(:disabled) {
+  background: #095a55;
+}
+.deposit-item button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.deposit-status {
+  font-size: 10px;
+  padding: 3px 7px;
+  border-radius: 12px;
+  background: #edf1f3;
+  color: #3d555b;
+}
+.deposit-status[data-status='paid'] {
+  background: #dcf3e8;
+  color: #16604c;
+}
+.deposit-status[data-status='pending'] {
+  background: #fff0cf;
+  color: #885000;
+}
+.deposit-error {
+  padding: 12px;
+  border: 1px solid #f0cdd2;
+  border-radius: 10px;
+  font-size: 12px;
+  color: #9d2738;
+}
+summary:focus-visible,
+button:focus-visible {
+  outline: 2px solid #087e6d;
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  .deposit-card summary {
+    padding: 12px;
+    gap: 8px;
+  }
+  .deposit-summary-copy strong {
+    font-size: 13px;
+  }
+  .deposit-summary-copy small {
+    font-size: 10px;
+  }
+  .deposit-summary-state strong {
+    font-size: 15px;
+  }
+  .deposit-summary-state small {
+    font-size: 10px;
+  }
+  .deposit-items {
+    padding: 0 12px 4px;
+  }
+  .deposit-item button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 360px) {
+  .deposit-summary-state {
+    max-width: 108px;
+  }
+  .deposit-item {
+    flex-wrap: wrap;
+  }
+  .deposit-action {
+    flex: 1;
+  }
+}

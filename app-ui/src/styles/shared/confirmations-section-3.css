@@ -1,0 +1,3 @@
+body .lease-editor-modal.confirmation-card > .lease-edit-body { flex:1 1 auto; min-height:0; margin:0!important; padding:0!important; overflow:auto!important; }
+body .lease-editor-modal.confirmation-card > header,
+body .lease-editor-modal.confirmation-card > footer { flex:0 0 auto; }

@@ -19,3 +19,8 @@
   font-size: 13px;
   line-height: 1.5;
 }
+
+.maintenance-delete-selection { list-style:none; max-height:180px; overflow:auto; margin:0; padding:0; }
+.maintenance-delete-selection li { padding:8px 0; border-bottom:1px solid #dce7e2; overflow-wrap:anywhere; }
+.maintenance-delete-selection li:last-child { border-bottom:0; }
+.maintenance-delete-selection small { display:block; margin-top:4px; color:#637b84; font-size:11px; }

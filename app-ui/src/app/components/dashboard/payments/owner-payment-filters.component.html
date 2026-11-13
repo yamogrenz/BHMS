@@ -1,0 +1,78 @@
+<app-responsive-filters
+  #filters
+  [title]="bills ? 'Utility bill filters' : 'Payment filters'"
+  [iconOnly]="true"
+  [inlineSearch]="true"
+  [searchable]="true"
+  [searchQuery]="value.search"
+  (searchQueryChange)="update('search', $event)"
+  searchPlaceholder="Tenant, room or reference..."
+  [hasActiveFilters]="extraCount() > 0"
+  [summary]="extraCount() ? extraCount() + ' filters applied' : 'All payments'"
+  (resetRequested)="reset()"
+>
+  <div class="payment-filter-choices">
+    <label
+      >Billing month<input
+        type="month"
+        [ngModel]="value.month"
+        (ngModelChange)="update('month', $event)"
+    /></label>
+    <label
+      >Property<select [ngModel]="value.property" (ngModelChange)="update('property', $event)">
+        <option value="all">All properties</option>
+        @for (property of properties; track property) {
+          <option [value]="property">{{ property }}</option>
+        }
+      </select></label
+    >
+    <label
+      >Room<select [ngModel]="value.room" (ngModelChange)="update('room', $event)">
+        <option value="all">All rooms</option>
+        @for (room of rooms; track room) {
+          <option [value]="room">{{ room }}</option>
+        }
+      </select></label
+    >
+    @if (!bills) {
+      <label
+        >Payment type<select
+          [ngModel]="value.type || 'all'"
+          (ngModelChange)="update('type', $event)"
+        >
+          <option value="all">All types</option>
+          <option value="rent">Rent</option>
+          <option value="utility">Utilities</option>
+          <option value="deposit">Deposit</option>
+          <option value="other">Other</option>
+        </select></label
+      >
+      <label
+        >Payment method<select
+          name="payment-method"
+          [ngModel]="value.method"
+          (ngModelChange)="update('method', $event)"
+        >
+          <option value="all">All methods</option>
+          <option value="gcash">GCash</option>
+          <option value="cash">Cash</option>
+          <option value="bank_transfer">Bank transfer</option>
+          <option value="card">Card (history)</option>
+        </select></label
+      >
+      <label
+        >Status<select
+          name="payment-status"
+          [ngModel]="value.status"
+          (ngModelChange)="update('status', $event)"
+        >
+          <option value="all">All statuses</option>
+          <option value="pending">Pending verification</option>
+          <option value="paid">Paid</option>
+          <option value="failed">Declined</option>
+          <option value="refunded">Refunded</option>
+        </select></label
+      >
+    }
+  </div>
+</app-responsive-filters>

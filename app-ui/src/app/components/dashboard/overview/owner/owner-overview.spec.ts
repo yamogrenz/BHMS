@@ -71,7 +71,7 @@ describe('Owner overview interface', () => {
   it('selects report months, opens exact chart data, and emits review navigation without a refresh button', () => {
     fixture.componentRef.setInput('sources', ready); fixture.detectChanges();
     const dialog = element().querySelector('dialog')!;
-    const show = vi.fn(() => dialog.setAttribute('open', '')); dialog.showModal = show;
+    const show = vi.fn(() => dialog.setAttribute('open', '')); Object.defineProperty(dialog,'showModal',{configurable:true,writable:true,value:show});
     element().querySelector<HTMLButtonElement>('.chart-data-trigger')!.click(); fixture.detectChanges();
     expect(element().querySelectorAll('.chart-data tbody tr')).toHaveLength(6);
     const select = element().querySelector('select')!; select.value = '2026-09'; select.dispatchEvent(new Event('change')); fixture.detectChanges();

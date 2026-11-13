@@ -1,41 +1,12 @@
-/* Compact owner details, with an independent full-size photo viewer. */
-body .details-modal.owner-property-details { display:flex; flex-direction:column; width:min(850px,100%); max-height:min(720px,calc(100dvh - 24px)); padding:0; overflow:hidden; border:1px solid #d6e4df; border-radius:14px; color:#172b31; }
-.owner-property-details > .modal-close { z-index:2; top:12px; right:12px; width:40px; height:40px; padding:0; border:1px solid #d5e3dd; border-radius:8px; background:#fff; color:#284e48; }
-.owner-property-heading { flex:0 0 auto; padding:16px 64px 14px 18px; border-bottom:1px solid #e0e9e4; background:#f7faf8; }
-.owner-property-heading .eyebrow { margin:0 0 5px; font-size:10px; letter-spacing:.08em; color:#45675f; }
-body .owner-property-heading h2 { margin:0 0 8px; padding:0; font-size:20px; line-height:1.3; overflow-wrap:anywhere; }
-.owner-property-heading .badge { padding:4px 9px; font-size:11px; }
-.owner-property-content { flex:1; min-height:0; min-width:0; padding:16px 18px; overflow:auto; overscroll-behavior:contain; }
-.owner-property-layout { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); align-items:start; gap:16px; }
-.owner-property-media { min-width:0; }
-body .owner-property-details .property-gallery { position:relative; display:grid; place-items:center; height:clamp(180px,34dvh,280px); min-height:0; margin:0; overflow:hidden; border:1px solid #dae6e0; border-radius:10px; background:#edf4f0; }
-body .owner-property-details .property-gallery-empty { height:120px; padding:16px; color:#47655b; font-size:12px; text-align:center; }
-.owner-property-information { display:grid; gap:10px; min-width:0; }
-.owner-property-information > section { min-width:0; padding:12px; border:1px solid #e0e9e4; border-radius:9px; background:#fff; }
-body .owner-property-information :is(h3,p) { margin:0; color:#172b31; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
-.owner-property-information h3 { margin-bottom:5px; font-weight:750; }
-.owner-property-information p { white-space:pre-line; }
-.owner-property-information .property-rules { margin:0; border-left:3px solid #23877a; background:#f6faf8; }
-body .owner-property-details .owner-property-actions { display:flex; flex:0 0 auto; justify-content:flex-end; gap:8px; padding:12px 18px max(12px,env(safe-area-inset-bottom)); border-top:1px solid #e0e9e4; background:#f8fbf9; }
-.owner-property-actions :is(.mini,.primary) { min-width:110px; min-height:42px; margin:0; padding:8px 12px; border-radius:8px; font:inherit; font-size:12px; font-weight:700; }
+/* Owner property details share the admin detail layout and responsive styles. */
 .owner-photo-open,.editor-photo-open { position:relative; display:block; width:100%; height:100%; min-height:0; padding:0; overflow:hidden; border:0; border-radius:inherit; background:#edf4f0; cursor:zoom-in; }
 body :is(.owner-photo-open,.editor-photo-open) > img { display:block; width:100%; height:100%; min-height:0; max-height:100%; object-fit:contain; }
 .owner-photo-hint { position:absolute; left:8px; bottom:8px; padding:4px 7px; border-radius:5px; background:#173e39e8; color:#fff; font-size:10px; pointer-events:none; }
-.owner-property-details .gallery-arrow { width:40px; height:44px; border:1px solid #cddfd6; border-radius:8px; font-size:26px; }
-.owner-property-details .gallery-counter { padding:3px 7px; font-size:10px; }
 :is(.owner-photo-open,.editor-photo-open):hover { filter:brightness(.96); }
 :is(.owner-photo-open,.editor-photo-open):focus-visible { outline:3px solid #23877a; outline-offset:-3px; }
 .property-cover-label { pointer-events:none; }
-.owner-property-details :is(.modal-close,.gallery-arrow):hover { background:#dfede6; }
+.owner-property-details .owner-property-actions { justify-content:flex-end; }
+.owner-property-actions > button { min-width:110px; }
 .owner-property-actions .mini:hover { background:#dceee5; }
 .owner-property-actions .primary:hover { background:#095e57; }
-@media(max-width:700px) {
-  .owner-property-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
-  .owner-property-content { padding:12px; }
-  .owner-property-heading { padding:12px 60px 12px 12px; }
-  body .owner-property-heading h2 { font-size:18px; }
-  body .owner-property-details .property-gallery { height:clamp(150px,27dvh,230px); }
-  body .owner-property-details .owner-property-actions { padding:10px 12px; }
-  .owner-property-actions > button { flex:1; min-width:0; }
-}
-@media(max-height:500px) { body .owner-property-details .property-gallery { height:150px; } }
+@media(max-width:650px){.owner-property-actions > button{flex:1;min-width:0;}}

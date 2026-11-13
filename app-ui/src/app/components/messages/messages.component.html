@@ -1,61 +1,516 @@
-<section class="messenger" [class.has-chat]="selectedId()" [class.composing]="composing()" aria-label="Messages">
+<section
+  class="messenger"
+  [class.is-embedded]="embedded"
+  [class.has-chat]="selectedId()"
+  [class.composing]="composing()"
+  aria-label="Messages"
+>
+  @if(!embedded){
   <aside class="chat-inbox">
-    <div class="inbox-heading"><h2>Chats</h2><button type="button" class="new-chat" aria-label="Start a new conversation" title="New message" (click)="newMessage()">✎</button></div>
-    @if (composing()) {
-      <div class="new-message-heading"><strong>New message</strong><button type="button" (click)="composing.set(false)">Cancel</button></div>
-      <label class="chat-search"><span class="chat-sr-only">Search contacts</span><input type="search" placeholder="Search a name..." [(ngModel)]="contactQuery" (ngModelChange)="loadContacts()" /></label>
-      <p class="contact-help">{{ session.user()?.role === 'owner' ? 'Contact tenants who booked or requested a visit at your properties.' : 'Contact a boarding house owner to ask about a room.' }}</p>
-      @if (contactsError()) { <p class="chat-error" role="alert">{{ contactsError() }}</p> }
-      <div class="conversation-list">
-        @for (contact of contacts(); track contact.id) {
-          <button class="conversation-item" type="button" [disabled]="creatingChat()" (click)="startChat(contact)">
-            <span class="chat-avatar"><span>{{ initials(contact.full_name) }}</span>@if (photo(contact.profile_image); as src) { <img [src]="src" alt="" (error)="hideFailedPhoto($event)" /> }</span>
-            <span class="conversation-summary"><strong>{{ contact.full_name }}</strong><small>{{ contact.role === 'owner' ? 'Property owner' : 'Tenant' }}</small></span>
-          </button>
-        } @empty { <p class="chat-empty-small">No contacts found. {{ session.user()?.role === 'owner' ? 'Applicants and tenants will appear here.' : 'Try another name or check available properties.' }}</p> }
-      </div>
-    } @else {
-      <label class="chat-search"><span class="chat-sr-only">Search conversations</span><input type="search" placeholder="Search chats..." [(ngModel)]="query" /></label>
-      @if (chat.inboxError()) { <p class="chat-error" role="alert">{{ chat.inboxError() }} <button type="button" (click)="chat.refresh()">Retry</button></p> }
-      <div class="conversation-list">
-        @for (conversation of filteredChats(); track conversation.id) {
-          <button class="conversation-item" type="button" [class.active]="selectedId() === conversation.id" [class.unread]="conversation.unread_count" (click)="openChat(conversation.id)">
-            <span class="chat-avatar"><span>{{ initials(conversation.contact_name) }}</span>@if (photo(conversation.contact_photo); as src) { <img [src]="src" alt="" (error)="hideFailedPhoto($event)" /> }</span>
-            <span class="conversation-summary"><strong>{{ conversation.contact_name }}</strong><small>{{ conversation.last_sender_id === currentUserId() ? 'You: ' : '' }}{{ conversation.last_message || 'Start the conversation' }}</small></span>
-            <span class="conversation-meta"><time>{{ conversation.last_message_at || conversation.updated_at | date:'shortTime' }}</time>@if (conversation.unread_count) { <b>{{ conversation.unread_count }}</b> }</span>
-          </button>
-        } @empty { <div class="chat-empty-small">{{ query ? 'No matching conversations.' : 'No conversations yet. Start a new message to connect.' }}<button class="chat-start-link" type="button" (click)="newMessage()">New message</button></div> }
-      </div>
+    <div class="inbox-heading">
+      <h2>Chats</h2>
+      <app-responsive-filters
+        class="chat-search-tools"
+        title="conversations"
+        [showFilters]="false"
+        [iconOnly]="true"
+        [inlineSearch]="true"
+        [searchable]="true"
+        [searchQuery]="query"
+        (searchQueryChange)="searchChats($event)"
+        searchPlaceholder="Search chats or people..."
+      />
+      <button
+        type="button"
+        class="new-chat"
+        aria-label="Start a new conversation"
+        title="New message"
+        [disabled]="creatingChat()"
+        (click)="newMessage()"
+      >
+        ✎
+      </button>
+    </div>
+    <nav class="inbox-views" aria-label="Conversation folders">
+      <button
+        type="button"
+        [class.active]="!archiveView()"
+        [attr.aria-pressed]="!archiveView()"
+        (click)="setArchiveView(false)"
+      >
+        Inbox
+      </button>
+      <button
+        type="button"
+        [class.active]="archiveView()"
+        [attr.aria-pressed]="archiveView()"
+        (click)="setArchiveView(true)"
+      >
+        Archived <span>{{ archivedCount() }}</span>
+      </button>
+    </nav>
+    @if (conversationError()) {
+      <p class="chat-error" role="alert">{{ conversationError() }}</p>
     }
+    @if (chat.inboxError()) {
+      <p class="chat-error" role="alert">
+        {{ chat.inboxError() }}
+        <button type="button" (click)="chat.refresh()">Retry</button>
+      </p>
+    }
+    <div class="conversation-list">
+      @for (conversation of filteredChats(); track conversation.id) {
+        <div class="conversation-entry">
+          <div
+            class="conversation-item"
+            role="group"
+            tabindex="0"
+            (keydown.enter)="$event.target === $event.currentTarget && openChat(conversation.id)"
+            [class.active]="selectedId() === conversation.id"
+            [class.unread]="conversation.unread_count"
+            (click)="openChat(conversation.id)"
+          >
+            <app-profile-avatar
+              [name]="conversation.contact_name"
+              [photo]="conversation.contact_photo"
+              [size]="42"
+            />
+            <span class="conversation-summary"
+              ><strong>{{ conversation.contact_name }}</strong
+              ><small
+                >{{ conversation.last_sender_id === currentUserId() ? 'You: ' : ''
+                }}{{ conversation.last_message || 'Start the conversation' }}</small
+              ></span
+            >
+            <span class="conversation-meta"
+              ><time>{{
+                conversation.last_message_at || conversation.updated_at | date: 'shortTime'
+              }}</time>
+              @if (conversation.unread_count) {
+                <b>{{ conversation.unread_count }}</b>
+              }
+            </span>
+            <button
+              class="conversation-menu-toggle"
+              type="button"
+              [attr.aria-label]="'Actions for ' + conversation.contact_name"
+              [attr.aria-expanded]="menuId() === conversation.id"
+              [disabled]="!!conversationBusy() || sending() || (embedded && (!!draft.trim()||hasAttachments()||attachmentBusy()))"
+              (click)="$event.stopPropagation(); toggleMenu(conversation.id)"
+            >
+              ...
+            </button>
+          </div>
+          @if (menuId() === conversation.id) {
+            <div
+              class="conversation-row-actions"
+              [attr.aria-label]="'Conversation actions for ' + conversation.contact_name"
+            >
+              <button
+                type="button"
+                [disabled]="!!conversationBusy() || sending() || (embedded && (!!draft.trim()||hasAttachments()||attachmentBusy()))"
+                (click)="requestArchive(conversation)"
+              >
+                {{ conversation.is_archived ? 'Move to inbox' : 'Archive' }}
+              </button>
+              <button
+                class="delete-chat-action"
+                type="button"
+                [disabled]="!!conversationBusy() || sending() || (embedded && (!!draft.trim()||hasAttachments()||attachmentBusy()))"
+                (click)="requestDelete(conversation)"
+              >
+                Delete conversation
+              </button>
+            </div>
+          }
+        </div>
+      } @empty {
+        <div class="chat-empty-small">
+          {{
+            query
+              ? 'No matching conversations.'
+              : archiveView()
+                ? 'No archived conversations.'
+                : 'No conversations yet. Start a new message to connect.'
+          }}<button class="chat-start-link" type="button" (click)="newMessage()">
+            New message
+          </button>
+        </div>
+      }
+      @if (query.trim()) {
+        <section class="directory-results" aria-label="People search results">
+          <h3>People</h3>
+          <p class="recipient-help">Active tenants and property owners</p>
+          @if (directoryLoading()) {
+            <p class="recipient-help" role="status">Searching people...</p>
+          }
+          @if (directoryError()) {
+            <p class="chat-error" role="alert">{{ directoryError() }}</p>
+          }
+          @for (person of directory(); track person.id) {
+            <button class="directory-person" type="button" (click)="messagePerson(person)">
+              <app-profile-avatar
+                [name]="person.full_name"
+                [photo]="person.profile_image"
+                [size]="36"
+              />
+              <span
+                ><strong>{{ person.full_name }}</strong
+                ><small>{{ person.role === 'owner' ? 'Property owner' : 'Tenant' }}</small></span
+              >
+              <span aria-hidden="true">&#8599;</span>
+            </button>
+          } @empty {
+            @if (!directoryLoading() && !directoryError()) {
+              <p class="recipient-help">No matching people.</p>
+            }
+          }
+        </section>
+      }
+    </div>
   </aside>
+  }
   <div class="chat-thread">
-    @if (selectedId()) {
+    @if (composing()) {
+      <section class="new-message-panel" aria-labelledby="new-message-title">
+        <header class="new-message-header">
+          <div>
+            <small>NEW CONVERSATION</small>
+            <h3 id="new-message-title">New message</h3>
+          </div>
+          <button
+            class="chat-close"
+            type="button"
+            aria-label="Close new message"
+            [disabled]="creatingChat()"
+            (click)="closeNewMessage()"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </header>
+        <form class="new-message-form" (ngSubmit)="sendNewMessage()">
+          <div class="new-message-fields">
+            <div class="recipient-field">
+              <label for="new-message-to">To:</label>
+              @if (recipient(); as contact) {
+                <div class="selected-recipient">
+                  <app-profile-avatar
+                    [name]="contact.full_name"
+                    [photo]="contact.profile_image"
+                    [size]="36"
+                  />
+                  <div>
+                    <strong>{{ contact.full_name }}</strong
+                    ><small>{{ contact.role === 'owner' ? 'Property owner' : 'Tenant' }}</small>
+                  </div>
+                  <button
+                    id="new-message-to"
+                    type="button"
+                    [disabled]="creatingChat()"
+                    (click)="changeRecipient()"
+                  >
+                    Change
+                  </button>
+                </div>
+              } @else {
+                <input
+                  #recipientInput
+                  id="new-message-to"
+                  type="search"
+                  name="recipientQuery"
+                  [(ngModel)]="contactQuery"
+                  (ngModelChange)="loadContacts()"
+                  placeholder="Search a recipient by name..."
+                  autocomplete="off"
+                  maxlength="100"
+                  aria-describedby="recipient-help"
+                />
+                <p id="recipient-help" class="recipient-help">
+                  Choose any active tenant or property owner.
+                </p>
+                @if (contactQuery.trim()) {
+                  @if (contactsError()) {
+                    <p class="chat-error" role="alert">
+                      {{ contactsError() }}
+                      <button type="button" (click)="loadContacts()">Retry</button>
+                    </p>
+                  } @else if (contactsLoading()) {
+                    <p class="recipient-help" role="status">Loading recipients...</p>
+                  } @else if (contacts().length) {
+                    <ul class="recipient-options" aria-label="Available recipients">
+                      @for (contact of contacts(); track contact.id) {
+                        <li>
+                          <button
+                            class="recipient-option"
+                            type="button"
+                            (click)="selectRecipient(contact)"
+                          >
+                            <app-profile-avatar
+                              [name]="contact.full_name"
+                              [photo]="contact.profile_image"
+                              [size]="36"
+                            />
+                            <span
+                              ><strong>{{ contact.full_name }}</strong
+                              ><small>{{
+                                contact.role === 'owner' ? 'Property owner' : 'Tenant'
+                              }}</small></span
+                            >
+                          </button>
+                        </li>
+                      } @empty {
+                        <li class="recipient-empty">No matching recipients. Try another name.</li>
+                      }
+                    </ul>
+                  } @else {
+                    <p class="recipient-help">No matching recipients. Try another name.</p>
+                  }
+                }
+              }
+            </div>
+            <div class="new-message-composer"><app-message-video-upload [compact]="true" [photoCount]="attachedPhotos().length" [photoBusy]="readingPhotos()" (photosSelected)="choosePhotos($event)" [disabled]="sending()||creatingChat()" (changed)="video.set($event)" (busyChange)="videoBusy.set($event)"><div attachmentPreviews>@if(attachedPhotos().length){<div class="composer-photo-previews">@for(photo of attachedPhotos();track $index){<div><img [src]="photo" alt="Selected message photo"><button type="button" (click)="removePhoto($index)" [disabled]="sending()||creatingChat()" [attr.aria-label]="'Remove photo '+($index+1)">Remove</button></div>}</div>}</div>            <label messageField class="new-message-body" for="new-message-body"
+              >Message
+              <textarea
+                #newMessageBody
+                id="new-message-body"
+                name="newMessageBody"
+                [(ngModel)]="newDraft"
+                [disabled]="creatingChat()"
+                placeholder="Write your message..."
+                rows="1" compactComposer
+                maxlength="5000"
+              ></textarea>
+            </label>
+                        <button
+              messageSend class="compose-send"
+              type="submit" aria-label="Send message"
+              [disabled]="
+                creatingChat() || attachmentBusy() || !recipient() || (!newDraft.trim()&&!hasAttachments()) || newDraft.trim().length > 5000
+              "
+            >
+              {{ creatingChat() ? '…' : 'Send' }}
+            </button></app-message-video-upload></div>
+            <small class="message-length">{{ newDraft.length | number }} / 5,000</small>
+            @if (composeError()) {
+              <p class="chat-error" role="alert">{{ composeError() }}</p>
+            }
+          </div>
+
+        </form>
+      </section>
+    } @else if (selectedId()) {
       <div class="chat-thread-heading">
-        <button class="chat-back" type="button" aria-label="Back to chats" (click)="backToInbox()">←</button>
-        <span class="chat-avatar"><span>{{ initials(activeChat()?.contact_name || 'Conversation') }}</span>@if (photo(activeChat()?.contact_photo); as src) { <img [src]="src" alt="" (error)="hideFailedPhoto($event)" /> }</span>
-        <div class="chat-contact-heading"><h3>{{ activeChat()?.contact_name || 'Conversation' }}</h3><small>{{ activeChat()?.contact_role === 'owner' ? 'Property owner' : 'Tenant' }}</small></div>
-        <button class="chat-close" type="button" aria-label="Close conversation" title="Close conversation" (click)="backToInbox()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+        <button class="chat-back" type="button" aria-label="Back to chats" (click)="backToInbox()">
+          ←
+        </button>
+        <app-profile-avatar
+          [name]="activeChat()?.contact_name"
+          [photo]="activeChat()?.contact_photo"
+          [size]="40"
+        />
+        <div class="chat-contact-heading">
+          <h3>{{ activeChat()?.contact_name || 'Conversation' }}</h3>
+          <small>{{ activeChat()?.contact_role === 'owner' ? 'Property owner' : 'Tenant' }}</small>
+        </div>
+        @if (activeChat(); as conversation) {
+          <button
+            class="thread-inbox-action"
+            [class.restore-to-inbox]="conversation.is_archived"
+            type="button"
+            [disabled]="!!conversationBusy() || sending() || (embedded && (!!draft.trim()||hasAttachments()||attachmentBusy()))"
+            [attr.aria-label]="
+              conversation.is_archived ? 'Move conversation to inbox' : 'Archive conversation'
+            "
+            [title]="conversation.is_archived ? 'Move to inbox' : 'Archive conversation'"
+            (click)="requestArchive(conversation)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              @if(conversation.is_archived){<path d="M4 8v12h16V8M3 4h18v4H3zM12 16v-5m-3 3 3-3 3 3" />}@else{<path d="M4 8h16v12H4zM3 4h18v4H3zM9 12h6" />}
+            </svg>
+            @if(conversation.is_archived){<span class="restore-label-desktop">Move to inbox</span><span class="restore-label-mobile">Restore</span>}
+          </button>
+          <button
+            class="thread-inbox-action delete-chat-action"
+            type="button"
+            aria-label="Delete conversation"
+            title="Delete conversation"
+            [disabled]="!!conversationBusy() || sending() || (embedded && (!!draft.trim()||hasAttachments()||attachmentBusy()))"
+            (click)="requestDelete(conversation)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7" />
+            </svg>
+          </button>
+        }
+        <button
+          class="chat-close"
+          type="button"
+          aria-label="Close conversation"
+          title="Close conversation"
+          (click)="backToInbox()"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
       </div>
       <div class="message-scroll" #messageScroll (scroll)="onScroll()">
-        @if (hasOlder()) { <button class="load-older" type="button" [disabled]="loadingOlder()" (click)="loadOlder()">{{ loadingOlder() ? 'Loading...' : 'Load earlier messages' }}</button> }
-        @if (initialLoading()) { <p class="chat-empty-small">Loading conversation...</p> }
+        @if (hasOlder()) {
+          <button
+            class="load-older"
+            type="button"
+            [disabled]="loadingOlder()"
+            (click)="loadOlder()"
+          >
+            {{ loadingOlder() ? 'Loading...' : 'Load earlier messages' }}
+          </button>
+        }
+        @if (initialLoading()) {
+          <p class="chat-empty-small">Loading conversation...</p>
+        }
         @for (message of messages(); track message.id; let index = $index; let last = $last) {
-          @if (dayBreak(index)) { <div class="chat-date-separator">{{ message.created_at | date:'mediumDate' }}</div> }
+          @if (dayBreak(index)) {
+            <div class="chat-date-separator">
+              {{ message.created_at | date: 'mediumDate' }}
+            </div>
+          }
           <div class="message-row" [class.own-message]="isOwn(message)">
-            <div class="message-content"><p class="message-bubble">{{ message.body }}</p><time [attr.title]="message.created_at | date:'medium'">{{ message.created_at | date:'shortTime' }}</time>
-              @if (last && isOwn(message)) { <span class="message-receipt">{{ (activeChat()?.recipient_last_read_id || 0) >= message.id ? 'Seen' : 'Sent' }}</span> }
+            <div class="message-content">
+              @if(message.body){<p class="message-bubble">{{ message.body }}</p>}
+              @if(message.video){<app-message-video-player [video]="message.video" (loaded)="attachmentLoaded()" />}
+              @if (message.photos?.length) {
+                <div class="chat-photos" aria-label="Message photos">
+                  @for (photo of message.photos; track $index; let photoIndex = $index) {
+                    <button type="button" [attr.aria-label]="'View message photo ' + (photoIndex + 1) + ' larger'" (click)="messagePhotos.openAt(photoIndex, $event)"><img [src]="photo" alt="Message attachment" loading="lazy" /><span>View larger ↗</span></button>
+                  }
+                </div>
+                <app-room-photos #messagePhotos [photos]="message.photos" [viewerOnly]="true" [allowLocalPreviews]="true" label="Message photo" />
+              }
+              <time [attr.title]="message.created_at | date: 'medium'">{{
+                message.created_at | date: 'shortTime'
+              }}</time>
+              @if (last && isOwn(message)) {
+                <span class="message-receipt">{{
+                  (activeChat()?.recipient_last_read_id || 0) >= message.id ? 'Seen' : 'Sent'
+                }}</span>
+              }
             </div>
           </div>
-        } @empty { @if (!initialLoading()) { <p class="chat-empty-small">Say hello to start the conversation.</p> } }
+        } @empty {
+          @if (!initialLoading()) {
+            <p class="chat-empty-small">Say hello to start the conversation.</p>
+          }
+        }
       </div>
-      @if (jumpVisible()) { <button class="jump-to-latest" type="button" (click)="scrollToBottom()">↓ New messages</button> }
-      @if (error()) { <div class="chat-error" role="alert">{{ error() }}<button type="button" (click)="error.set(''); fetchMessages()">Retry</button></div> }
-      <form class="message-composer" (ngSubmit)="send()">
-        <label class="composer-field"><span class="chat-sr-only">Write a message</span><textarea name="message" [(ngModel)]="draft" [disabled]="sending()" maxlength="5000" rows="2" placeholder="Write a message..." (keydown)="onComposerKey($event)"></textarea><small>Enter to send · Shift + Enter for a new line</small></label>
-        <button class="send-message" type="submit" [disabled]="sending() || !draft.trim()" [attr.aria-label]="sending() ? 'Sending message' : 'Send message'">{{ sending() ? '…' : '➤' }}</button>
+      @if (jumpVisible()) {
+        <button class="jump-to-latest" type="button" (click)="scrollToBottom()">
+          ↓ New messages
+        </button>
+      }
+      @if (error()) {
+        <div class="chat-error" role="alert">
+          {{ error() }}<button type="button" (click)="error.set(''); fetchMessages()">Retry</button>
+        </div>
+      }
+      <form class="message-composer compact-message-composer" (ngSubmit)="send()">
+        <app-message-video-upload [compact]="true" [photoCount]="attachedPhotos().length" [photoBusy]="readingPhotos()" (photosSelected)="choosePhotos($event)" [disabled]="sending()||creatingChat()" (changed)="video.set($event)" (busyChange)="videoBusy.set($event)">
+        <div attachmentPreviews>@if(attachedPhotos().length){<div class="composer-photo-previews">@for(photo of attachedPhotos();track $index){<div><img [src]="photo" alt="Selected message photo"><button type="button" (click)="removePhoto($index)" [disabled]="sending()||creatingChat()" [attr.aria-label]="'Remove photo '+($index+1)">Remove</button></div>}</div>}</div>
+        <label messageField class="composer-field"
+          ><span class="chat-sr-only">Write a message</span
+          ><textarea
+            name="message"
+            [(ngModel)]="draft"
+            [disabled]="sending()"
+            maxlength="5000"
+            rows="1" compactComposer
+            placeholder="Write a message..."
+            (keydown)="onComposerKey($event)"
+          ></textarea></label
+        >
+        <button
+          messageSend class="send-message"
+          type="submit"
+          [disabled]="sending() || attachmentBusy() || (!draft.trim()&&!hasAttachments())"
+          [attr.aria-label]="sending() ? 'Sending message' : 'Send message'"
+        >
+          {{ sending() ? '…' : '➤' }}
+        </button>
+        </app-message-video-upload>
       </form>
     } @else {
-      <div class="chat-welcome"><span aria-hidden="true">✉</span><h2>Your conversations</h2><p>Ask questions, arrange a visit, or discuss your stay with {{ session.user()?.role === 'owner' ? 'your tenants' : 'a property owner' }}.</p><button type="button" (click)="newMessage()">Start a conversation</button></div>
+      <div class="chat-welcome">
+        <span aria-hidden="true">✉</span>
+        <h2>Your conversations</h2>
+        <p>
+          Ask questions, arrange a visit, or discuss your stay with
+          {{ session.user()?.role === 'owner' ? 'your tenants' : 'a property owner' }}.
+        </p>
+        <button type="button" (click)="newMessage()">Start a conversation</button>
+      </div>
     }
   </div>
 </section>
+
+<dialog
+  #deleteDialog
+  class="conversation-delete-dialog confirmation-card" role="alertdialog"
+  aria-labelledby="delete-chat-title"
+  aria-describedby="delete-chat-description"
+  (cancel)="$event.preventDefault(); cancelDelete()"
+  (click)="deleteBackdrop($event)"
+>
+  <header>
+    <span class="delete-chat-symbol" aria-hidden="true">!</span
+    ><button
+      class="conversation-delete-close"
+      type="button"
+      aria-label="Cancel conversation deletion"
+      [disabled]="!!conversationBusy() || sending() || (embedded && (!!draft.trim()||hasAttachments()||attachmentBusy()))"
+      (click)="cancelDelete()"
+    >
+      &#215;
+    </button>
+  </header>
+  <h2 id="delete-chat-title">Delete conversation?</h2>
+  <strong>{{ deleting()?.contact_name }}</strong>
+  <p id="delete-chat-description">
+    Removes your copy only. This can’t be undone.
+  </p>
+  @if (deleteError()) {
+    <p class="chat-error" role="alert">{{ deleteError() }}</p>
+  }
+  <footer>
+    <button
+      class="keep-conversation"
+      type="button"
+      [disabled]="!!conversationBusy() || sending() || (embedded && (!!draft.trim()||hasAttachments()||attachmentBusy()))"
+      (click)="cancelDelete()"
+    >
+      Cancel</button
+    ><button
+      class="confirm-delete-chat"
+      type="button"
+      [disabled]="!!conversationBusy() || sending() || (embedded && (!!draft.trim()||hasAttachments()||attachmentBusy()))"
+      (click)="confirmDelete()"
+    >
+      {{ conversationBusy() ? 'Deleting...' : 'Delete' }}
+    </button>
+  </footer>
+</dialog>
+
+@if(archiving();as conversation){<app-action-confirmation [title]="conversation.is_archived ? 'Move to inbox?' : 'Archive conversation?'" [description]="conversation.is_archived ? 'This conversation will return to your inbox.' : 'You can find it in Archived.'" [records]="[conversation.contact_name]" [confirmLabel]="conversation.is_archived ? 'Move to inbox' : 'Archive'" [busy]="!!conversationBusy()" [error]="archiveError()" (confirmed)="confirmArchive()" (cancelled)="cancelArchive()"/>}

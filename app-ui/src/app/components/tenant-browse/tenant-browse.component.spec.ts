@@ -23,16 +23,56 @@ describe('Tenant room browsing', () => {
   function setup() {
     const fixture = TestBed.createComponent(TenantBrowseComponent), http = TestBed.inject(HttpTestingController);
     fixture.componentRef.setInput('token','tenant-test'); http.expectOne(api+'/rooms').flush(rooms); fixture.detectChanges();
-    http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});fixture.detectChanges();
+    http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});fixture.detectChanges();
     return {fixture,http,component:fixture.componentInstance,root:fixture.nativeElement as HTMLElement};
   }
+  it('switches between room and property views without changing saved-room mode',()=>{
+    const {fixture,http,component,root}=setup();
+    root.querySelectorAll<HTMLButtonElement>('.browse-views button')[1].click();fixture.detectChanges();
+    http.expectOne(api+'/boarding-houses/discover').flush([]);fixture.detectChanges();
+    expect(root.querySelector('app-property-discovery')).not.toBeNull();expect(root.querySelector('.browse-room-grid')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.browse-views button')!.click();fixture.detectChanges();expect(root.querySelectorAll('.room-card')).toHaveLength(3);
+    fixture.componentRef.setInput('savedOnly',true);fixture.detectChanges();expect(root.querySelector('.browse-views')).toBeNull();expect(component.selected()).toBeNull();fixture.destroy();
+  });
+  it('opens a composer while preserving room details, browse filters and property selection',()=>{
+    const {fixture,component}=setup();component.query='garden';component.maxPrice='4000';component.browseView='properties';component.openRoom(rooms[0]);component.messageOwner(rooms[0]);expect(component.messageRoom()?.id).toBe(1);expect(component.selected()?.id).toBe(1);expect(navigate).not.toHaveBeenCalled();component.closeMessage();expect(component.messageRoom()).toBeNull();expect(component.selected()?.id).toBe(1);expect(component.query).toBe('garden');expect(component.maxPrice).toBe('4000');expect(component.browseView).toBe('properties');fixture.destroy();
+  });
+  it('uses a property-only message context and refuses unknown owners',()=>{
+    const {fixture,component}=setup();component.messageOwner(rooms[0],true);expect(component.messagePropertyOnly).toBe(true);component.closeMessage();component.messageOwner(rooms[2]);expect(component.messageRoom()).toBeNull();expect(component.notice()).toContain('not available');fixture.destroy();
+  });
   it('returns to the tenant dashboard overview using the new navigation button', () => {
     const {fixture,root} = setup(); root.querySelector<HTMLButtonElement>('.browse-back')!.click();
     expect(navigate).toHaveBeenCalledWith(['/dashboard'],{queryParams:{tab:'overview'}}); fixture.destroy();
   });
+  it('saves rooms without opening details and restores the saved state from the server',()=>{
+    const {fixture,http,component,root}=setup();
+    const button=root.querySelector<HTMLButtonElement>('.room-save')!;
+    expect(button.getAttribute('aria-pressed')).toBe('false');button.click();fixture.detectChanges();
+    const request=http.expectOne(api+'/rooms/1/saved');expect(request.request.method).toBe('PUT');expect(request.request.headers.get('Authorization')).toBe('Bearer tenant-test');expect(component.selected()).toBeNull();
+    button.click();http.expectNone(api+'/rooms/1/saved');
+    request.flush({roomId:1,saved:true});fixture.detectChanges();
+    expect(button.getAttribute('aria-pressed')).toBe('true');expect(component.savedRooms.feedback()).toContain('Room saved');
+    component.savedRooms.refresh();http.expectOne(api+'/rooms/saved').flush({roomIds:['1']});fixture.detectChanges();expect(button.getAttribute('aria-pressed')).toBe('true');fixture.destroy();
+  });
+  it('shows only saved rooms in the dashboard mode, supports details and removes bookmarks',()=>{
+    const {fixture,http,component,root}=setup();fixture.componentRef.setInput('savedOnly',true);fixture.detectChanges();
+    expect(root.querySelector('.browse-empty h3')?.textContent).toContain('No saved rooms yet');
+    component.savedRooms.toggle(2);http.expectOne(api+'/rooms/2/saved').flush({roomId:2,saved:true});fixture.detectChanges();
+    expect(root.querySelectorAll('.room-card')).toHaveLength(1);expect(root.querySelector('.browse-navigation')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.room-card .photo')!.click();fixture.detectChanges();
+    expect(root.querySelector('.room-details-card')).not.toBeNull();expect(root.querySelector('.detail-save')?.textContent).toContain('Remove from saved');
+    root.querySelector<HTMLButtonElement>('.detail-save')!.click();
+    const request=http.expectOne(api+'/rooms/2/saved');expect(request.request.method).toBe('DELETE');request.flush({roomId:2,saved:false});component.closeRoom();fixture.detectChanges();
+    expect(root.querySelectorAll('.room-card')).toHaveLength(0);root.querySelector<HTMLButtonElement>('.saved-browse-link')!.click();expect(navigate).toHaveBeenCalledWith(['/browse']);fixture.destroy();
+  });
+  it('retains the saved state when removal fails and shows recoverable feedback',()=>{
+    const {fixture,http,component}=setup();component.savedRooms.refresh();http.expectOne(api+'/rooms/saved').flush({roomIds:[1]});
+    component.savedRooms.toggle(1);http.expectOne(api+'/rooms/1/saved').flush({}, {status:503,statusText:'Unavailable'});
+    expect(component.savedRooms.ids().has(1)).toBe(true);expect(component.savedRooms.busy().size).toBe(0);expect(component.savedRooms.feedback()).toContain('Please try again');fixture.destroy();
+  });
   it('starts with filters instead of the intro banner while retaining navigation and room results', () => {
     const {fixture,root}=setup();expect(root.querySelector('.browse-heading')).toBeNull();expect(root.querySelector('.browse-live')).toBeNull();
-    expect(root.textContent).not.toContain('Find a room that fits.');expect(root.querySelector('.browse-navigation')?.nextElementSibling?.tagName).toBe('APP-RESPONSIVE-FILTERS');
+    expect(root.textContent).not.toContain('Find a room that fits.');expect(root.querySelector('.inventory-heading .filter-search-button')).not.toBeNull();expect(root.querySelector('.filter-panel input[type="search"]')).toBeNull();
     expect(root.querySelectorAll('.room-card')).toHaveLength(3);expect(root.querySelector('.browse-back')).not.toBeNull();fixture.destroy();
   });
   it('has no manual refresh button and keeps the clear-filters action available when needed', () => {
@@ -51,6 +91,20 @@ describe('Tenant room browsing', () => {
     expect(root.querySelectorAll('.room-card')).toHaveLength(1); expect(component.filtered()[0].id).toBe(3);
     root.querySelector<HTMLButtonElement>('.browse-clear')!.click(); fixture.detectChanges();
     expect(component.hasFilters()).toBe(false); expect(root.querySelectorAll('.room-card')).toHaveLength(3); fixture.destroy();
+  });
+  it('filters room types alongside search, budget and barangay, and resets the selection', () => {
+    const {fixture,component,root}=setup();
+    component.rooms.update(records=>records.map(record=>({...record,barangay:'Poblacion'})));
+    const select=root.querySelector<HTMLSelectElement>('.browse-room-type')!;
+    expect([...select.options].map(option=>option.textContent?.trim())).toEqual(['All room types','Single','Double','Bedspace','Studio','Transient']);
+    select.value='bedspace';select.dispatchEvent(new Event('change'));fixture.detectChanges();
+    expect(component.filtered().map(record=>record.id)).toEqual([3]);expect(component.hasFilters()).toBe(true);
+    component.query='town';component.maxPrice='1500';component.barangay='Poblacion';
+    expect(component.filtered().map(record=>record.id)).toEqual([3]);
+    component.maxPrice='1000';expect(component.filtered()).toHaveLength(0);
+    component.resetFilters();expect(component.roomType).toBe('');expect(component.hasFilters()).toBe(false);expect(component.filtered()).toHaveLength(3);
+    component.roomType='double';expect(component.filtered().map(record=>record.id)).toEqual([2]);
+    component.roomType='studio';expect(component.filtered()).toHaveLength(0);fixture.destroy();
   });
   it('displays the property address on each card and in full details, and searches locations', () => {
     const {fixture,component,root}=setup();
@@ -79,7 +133,7 @@ describe('Tenant room browsing', () => {
   });
   it('keeps the chosen barangay when automatic refresh removes the last matching room', () => {
     const {fixture,http,component}=setup();component.barangay='Poblacion';component.load();
-    http.expectOne(api+'/rooms').flush([{...rooms[0],barangay:'Tigayon'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});
+    http.expectOne(api+'/rooms').flush([{...rooms[0],barangay:'Tigayon'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});
     expect(component.barangay).toBe('Poblacion');expect(component.barangays()).toEqual(['Poblacion','Tigayon']);expect(component.filtered()).toHaveLength(0);fixture.destroy();
   });
   it('shows accurate capacity badges and disables booking for full rooms', () => {
@@ -143,7 +197,7 @@ describe('Tenant room browsing', () => {
   });
   it('preserves the five-second refresh and stops polling after navigating away', () => {
     const {fixture,http,component} = setup(); vi.advanceTimersByTime(5000);
-    http.expectOne(api+'/rooms').flush([{...rooms[0],available_slots:0}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]}); fixture.detectChanges();
+    http.expectOne(api+'/rooms').flush([{...rooms[0],available_slots:0}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); fixture.detectChanges();
     expect(component.isFull(component.rooms()[0])).toBe(true); fixture.destroy(); vi.advanceTimersByTime(10000); http.expectNone(api+'/rooms');
   });
   it('automatically removes both bottom-right messages after ten seconds without leaving the waitlist',()=>{
@@ -155,28 +209,28 @@ describe('Tenant room browsing', () => {
   it('does not overlap refresh requests or hide the existing cards while updating', () => {
     const {fixture,http,component,root}=setup(); component.load(); component.load(); fixture.detectChanges();
     expect(root.querySelectorAll('.room-card')).toHaveLength(3); expect(root.querySelector('.room-grid')?.getAttribute('aria-busy')).toBe('true');
-    http.expectOne(api+'/rooms').flush(rooms);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]}); expect(component.loading()).toBe(false); fixture.destroy();
+    http.expectOne(api+'/rooms').flush(rooms);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); expect(component.loading()).toBe(false); fixture.destroy();
   });
   it('shows a retryable loading error and distinct filtered empty state', () => {
     const {fixture,http,component,root}=setup(); component.load(); http.expectOne(api+'/rooms').flush({}, {status:503,statusText:'Unavailable'}); fixture.detectChanges();
     expect(component.loading()).toBe(false); expect(root.querySelector('[role="status"]')?.textContent).toContain('Could not load rooms');
     root.querySelector<HTMLButtonElement>('.browse-feedback-notice button')!.click(); fixture.detectChanges(); expect(component.notice()).toBe('');
-    component.query='no-such-room'; fixture.changeDetectorRef.markForCheck(); fixture.detectChanges(); expect(root.querySelector('.browse-empty h3')?.textContent).toBe('No matching rooms');
+    component.query='no-such-room'; fixture.changeDetectorRef.markForCheck(); fixture.detectChanges(); expect(root.querySelector('.browse-empty h3')?.textContent?.trim()).toBe('No matching rooms');
     root.querySelector<HTMLButtonElement>('.browse-empty button')!.click(); fixture.detectChanges(); expect(root.querySelectorAll('.room-card')).toHaveLength(3); fixture.destroy();
   });
   it('prevents submission when polling shows the selected booking room has become full', () => {
     const {fixture,http,component}=setup(); component.book(rooms[0]); component.moveInDate='2026-11-01'; component.leaseDurationType='open_ended'; component.houseRulesAccepted=true;
-    component.load(); http.expectOne(api+'/rooms').flush([{...rooms[0],available_slots:0}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]}); component.submitBooking();
+    component.load(); http.expectOne(api+'/rooms').flush([{...rooms[0],available_slots:0}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); component.submitBooking();
     http.expectNone(api+'/bookings'); expect(component.notice()).toContain('currently full'); fixture.destroy();
   });
   it('keeps occupied full listings visible, without allowing visits, and joins the persisted waitlist',()=>{
-    const {fixture,http,component,root}=setup();component.load();http.expectOne(api+'/rooms').flush([{...rooms[1],status:'occupied'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});fixture.detectChanges();
+    const {fixture,http,component,root}=setup();component.load();http.expectOne(api+'/rooms').flush([{...rooms[1],status:'occupied'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});fixture.detectChanges();
     expect(root.querySelectorAll('.room-card')).toHaveLength(1);component.requestVisit(component.rooms()[0]);expect(component.visitRoom()).toBeNull();
     root.querySelector<HTMLButtonElement>('.waitlist')!.click();const request=http.expectOne(api+'/rooms/2/waitlist');expect(request.request.body).toEqual({consent:true});expect(request.request.headers.get('Authorization')).toBe('Bearer tenant-test');request.flush({roomId:2,joined:true});fixture.detectChanges();
     expect(root.querySelector('.waitlist')?.textContent).toContain('Leave waitlist');expect(component.selected()).toBeNull();fixture.destroy();
   });
   it('normalizes live API string IDs for membership, duplicate-click protection and room refreshes',()=>{
-    const {fixture,http,component,root}=setup();component.load();http.expectOne(api+'/rooms').flush([{...rooms[1],id:'2',owner_id:'9'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:['2']});fixture.detectChanges();
+    const {fixture,http,component,root}=setup();component.load();http.expectOne(api+'/rooms').flush([{...rooms[1],id:'2',owner_id:'9'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:['2']});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});fixture.detectChanges();
     expect(component.rooms()[0].id).toBe(2);expect(component.rooms()[0].owner_id).toBe(9);expect(root.querySelector('.waitlist')?.textContent).toContain('Leave waitlist');
     root.querySelector<HTMLButtonElement>('.waitlist')!.click();const request=http.expectOne(api+'/rooms/2/waitlist');expect(request.request.method).toBe('DELETE');request.flush({roomId:2,joined:false});fixture.detectChanges();
     expect(root.querySelector('.waitlist')?.textContent).toContain('Notify me');expect(root.querySelector('.browse-feedback-stack')?.closest('main')).toBeNull();expect(root.querySelector('main .browse-feedback-notice')).toBeNull();fixture.destroy();

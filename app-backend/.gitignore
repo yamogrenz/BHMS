@@ -4,3 +4,5 @@
 .private/
 node_modules/
 artifacts/
+backups/
+uploads/

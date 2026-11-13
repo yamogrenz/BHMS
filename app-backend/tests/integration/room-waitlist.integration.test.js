@@ -9,7 +9,7 @@ before(async()=>{
   client=await pool.connect();
   // Connection-local TEMP tables only: never migrate or mutate the public app.
   await client.query(`SET search_path=pg_temp,public;
-    CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,email TEXT,role TEXT,is_active BOOLEAN);
+    CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,email TEXT,role TEXT,is_active BOOLEAN,public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TEMP TABLE boarding_houses(id BIGINT PRIMARY KEY,name TEXT,status TEXT);
     CREATE TEMP TABLE rooms(id BIGINT PRIMARY KEY,boarding_house_id BIGINT REFERENCES boarding_houses(id),room_number TEXT,status TEXT,capacity INTEGER);
     CREATE TEMP TABLE bookings(id BIGINT PRIMARY KEY,room_id BIGINT REFERENCES rooms(id),number_of_occupants INTEGER,status TEXT);

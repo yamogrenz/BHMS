@@ -1,20 +1,87 @@
-<main class="login-shell" [class.invitation-shell]="invitationLayout" [class.sign-in-shell]="signInLayout" [class.sign-up-shell]="signUpLayout" [class.compact-auth-shell]="signInLayout || signUpLayout">
-  <section class="brand-panel">
-    <a class="auth-panel-brand" routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
-    <p class="eyebrow">KALIBO, AKLAN</p>
-    <h1>Boarding made<br />simple.</h1>
-    <p class="brand-copy">Manage places, bookings, and payments through one workspace.</p>
-    <div class="feature-list">
-      <span>✓ Secure role-based access</span>
-      <span>✓ Live booking updates</span>
-      <span>✓ Purpose-built for Kalibo</span>
-    </div>
-  </section>
+<main
+  class="login-shell"
+  [class.invitation-shell]="invitationLayout"
+  [class.sign-in-shell]="signInLayout"
+  [class.sign-up-shell]="signUpLayout"
+  [class.recovery-shell]="recoveryLayout"
+  [class.compact-auth-shell]="accountLayout"
+>
+  @if (accountLayout) {
+    <section class="brand-panel account-brand-panel" aria-label="About KALIrent">
+      <figure class="account-brand-photo" aria-hidden="true">
+        <img
+          src="/assets/home/kalibo-room-background.webp"
+          width="1376"
+          height="768"
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+      </figure>
+      <a class="auth-panel-brand" routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
+      <div class="account-brand-content">
+        <p class="eyebrow">Built for Kalibo, Aklan</p>
+        <h1>Boarding made<br />simple.</h1>
+        <p class="brand-copy">
+          Find your next room, manage bookings, and track payments in one place.
+        </p>
+        <ul class="feature-list account-brand-benefits">
+          <li>
+            <span class="account-benefit-icon" aria-hidden="true"
+              ><svg viewBox="0 0 24 24">
+                <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z" /></svg></span
+            ><span>Find rooms around Kalibo</span>
+          </li>
+          <li>
+            <span class="account-benefit-icon" aria-hidden="true"
+              ><svg viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 11h18m-12 5 2 2 4-4" /></svg></span
+            ><span>Keep booking updates together</span>
+          </li>
+          <li>
+            <span class="account-benefit-icon" aria-hidden="true"
+              ><svg viewBox="0 0 24 24">
+                <path
+                  d="M20 8V5a2 2 0 0 0-2-2H6a3 3 0 0 0 0 6h14v11H6a3 3 0 0 1-3-3V6m17 6h-5v5h5"
+                />
+                <path d="M16 14.5h.01" /></svg></span
+            ><span>Track bills and payments</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+  } @else {
+    <section class="brand-panel">
+      <a class="auth-panel-brand" routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
+      <p class="eyebrow">KALIBO, AKLAN</p>
+      <h1>Boarding made<br />simple.</h1>
+      <p class="brand-copy">Manage places, bookings, and payments through one workspace.</p>
+      <div class="feature-list">
+        <span>✓ Secure role-based access</span>
+        <span>✓ Live booking updates</span>
+        <span>✓ Purpose-built for Kalibo</span>
+      </div>
+    </section>
+  }
   <section class="login-card">
     <div class="auth-card-navigation">
-    <a class="auth-card-brand" routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
-    <a class="home-link" routerLink="/">← Back to Home</a>
+      @if (accountLayout) {
+        <div class="auth-card-identity">
+          <a class="auth-card-brand" routerLink="/" aria-label="KALIrent home"
+            ><app-brand-logo
+          /></a>
+          <p class="auth-mobile-tagline">Boarding made simple.</p>
+        </div>
+      } @else {
+        <a class="auth-card-brand" routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
+      }
+      <a class="home-link" routerLink="/">← Back to Home</a>
     </div>
     <router-outlet />
+    <nav class="auth-legal-links" aria-label="Legal information">
+      <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a
+      ><a href="/terms" target="_blank" rel="noopener">Terms of Use</a>
+    </nav>
   </section>
 </main>

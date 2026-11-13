@@ -1,0 +1,4 @@
+<dialog #dialog class="conversation-popup" aria-label="Message conversation" (cancel)="$event.preventDefault();requestClose()">
+ <app-messages [embedded]="true" [conversationId]="conversationId()" (dismissRequested)="requestClose()" />
+</dialog>
+@if(discard()){<app-editor-confirmation [decision]="{editor:'message',action:'discard'}" name="this message draft" (confirmed)="finishClose()" (cancelled)="discard.set(false)"/>}

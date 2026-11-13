@@ -1,0 +1,6 @@
+:host { display:contents; }
+.conversation-popup { box-sizing:border-box; width:min(620px,calc(100vw - 24px)); height:min(700px,calc(100dvh - 32px)); max-width:none; max-height:none; padding:0; overflow:hidden; border:1px solid #d5e3de; border-radius:16px; background:#fff; color:#234145; box-shadow:0 24px 80px #102e3c45; }
+.conversation-popup[open] { display:flex; flex-direction:column; }
+.conversation-popup::backdrop { background:#102d39aa; }
+.conversation-popup app-messages { display:block; flex:1; min-height:0; min-width:0; }
+@media(max-width:600px){.conversation-popup { width:calc(100vw - 16px); height:calc(100dvh - 16px); border-radius:12px; }}

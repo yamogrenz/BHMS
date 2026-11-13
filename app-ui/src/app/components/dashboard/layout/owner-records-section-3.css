@@ -1,0 +1,45 @@
+@media (max-width: 850px) {
+  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-card-actions > button { min-width: 0; min-height: 40px; margin: 0; padding: .35rem .2rem; font-size: .69rem; white-space: nowrap; }
+  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-card-actions > button > span { display: none; }
+  .app-shell .owner-records-page .property-card-grid[data-view='grid'] > .empty { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-stat-row { grid-template-columns: minmax(0,1fr); gap: .25rem; }
+  .app-shell .owner-records-page .owner-room-grid[data-view='grid'] .room-stat-row > span { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .15rem .3rem; }
+}
+body .delete-property-confirmation { width: min(460px,100%); padding: 1.2rem; }
+.delete-property-confirmation h2 { padding-right: 2rem; margin: .4rem 0 .8rem; font-size: 1.2rem; }
+.delete-property-confirmation .eyebrow { margin: 0; font-size: .7rem; }
+.delete-property-summary { display: grid; gap: .3rem; padding: .75rem; border-radius: 8px; background: #f2f6f4; overflow-wrap: anywhere; }
+.delete-property-summary small { color: #6b8077; font-size: .75rem; }
+.delete-property-confirmation > p:not(.eyebrow) { font-size: .82rem; }
+.delete-property-confirmation .delete-property-error { padding: .7rem; border: 1px solid #edb6bc; border-radius: 8px; background: #fff0f1; color: #a32f39; }
+.delete-property-confirmation .modal-actions { justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.delete-property-confirmation .mini { min-height: 40px; margin: 0; padding: .55rem .8rem; }
+.delete-property-confirmation .delete-property-confirm { background: #bd3d43; color: #fff; }
+.delete-property-confirmation .mini:not(:disabled):hover { background: #d9e6e1; }
+.delete-property-confirmation .delete-property-confirm:not(:disabled):hover { background: #9d2934; }
+/* Room details are outside the inventory card, so give their actions the same
+   stationary color feedback as the buttons in Grid/List records. */
+body .room-details-modal .room-detail-actions > button { transition: background-color .15s ease,color .15s ease; }
+body .room-details-modal .room-detail-actions > .room-edit:not(:disabled):is(:hover,:active) { background: #c9e6df; color: #12594e; }
+body .room-details-modal .room-detail-actions > .reject:not(:disabled):is(:hover,:active) { background: #bd3d43; color: #fff; }
+/* Hover feedback changes color/shade only; cards and buttons never lift. */
+.app-shell .owner-inventory-card :is(.owner-room-card,.property-row) { transition: background-color .15s ease,border-color .15s ease,box-shadow .15s ease; }
+.app-shell .owner-inventory-card :is(.owner-room-card,.property-row):hover { background: #f0f8f4; border-color: #a8cdbf; box-shadow: 0 7px 18px #153d3c20; }
+.app-shell .owner-inventory-card :is(button.primary,button.secondary,button.mini) { transition: background-color .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease; }
+.app-shell .owner-inventory-card button.mini:not(:disabled):is(:hover,:active) { background: #d8e7e1; color: #26594a; }
+.app-shell .owner-inventory-card button.room-edit:not(:disabled):is(:hover,:active) { background: #c9e6df; color: #12594e; }
+.app-shell .owner-inventory-card button.primary:not(:disabled):is(:hover,:active) { background: #095c54; color: #fff; }
+.app-shell .owner-inventory-card button.reject:not(:disabled):is(:hover,:active) { background: #bd3d43; color: #fff; }
+/* Shared, owner-only inventory heading: view controls and Add stay top right. */
+.app-shell .owner-records-page .owner-inventory-card { padding: .75rem; }
+.app-shell .owner-inventory-card > .card-heading { display: flex; flex-wrap: nowrap; align-items: center; gap: .6rem; margin: 0 0 .65rem; padding: 0; }
+.owner-inventory-card > .card-heading > div:first-child { flex: 1; min-width: 0; }
+.owner-inventory-card .card-heading h3 { margin: 0 0 .2rem; font-size: 1rem; }
+.owner-inventory-card .card-heading p { margin: 0; font-size: .75rem; }
+.owner-inventory-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: .5rem; margin-left: auto; }
+:is(.owner-view-toggle,.admin-property-view-toggle) { display: inline-flex; padding: 2px; border: 1px solid #cbded8; border-radius: 8px; background: #f0f6f3; }
+:is(.owner-view-toggle,.admin-property-view-toggle) button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #617d74; cursor: pointer; }
+:is(.owner-view-toggle,.admin-property-view-toggle) button[aria-pressed='true'] { background: #fff; color: #147467; box-shadow: 0 1px 4px #173f3326; }
+:is(.owner-view-toggle,.admin-property-view-toggle) button:hover { background: #dceee6; color: #145d50; }

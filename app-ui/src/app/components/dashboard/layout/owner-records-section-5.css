@@ -1,0 +1,52 @@
+.rent-reminders-heading small, .rent-reminder-content > small, .rent-reminder-actions > small { color: #647980; }
+.rent-reminders-list { max-height: min(380px, 45dvh); overflow: auto; overscroll-behavior: contain; }
+.rent-reminder { display: flex; gap: 1rem; justify-content: space-between; align-items: center; margin: 0 0 .65rem; padding: .85rem; border: 1px solid #dde8e3; border-radius: 10px; background: #fff; }
+.rent-reminder-content { flex: 1; min-width: 0; }
+.rent-reminder-title { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; }
+.rent-reminder-content p { margin: .4rem 0; font-size: .85rem; line-height: 1.5; }
+.rent-due-label { padding: .25rem .5rem; border-radius: 7px; background: #fff2cf; color: #865f17; font-size: .75rem; white-space: nowrap; }
+.rent-reminder.due-today { border-color: #efc5bd; }
+.rent-reminder.due-today .rent-due-label { background: #ffe4df; color: #a34235; }
+.rent-reminder-actions { display: grid; justify-items: end; gap: .5rem; min-width: 0; }
+.rent-reminder-actions .badge { max-width: 220px; white-space: normal; text-align: center; }
+.rent-reminder-actions .primary { white-space: normal; }
+.rent-approval-note, .rent-reminders-empty { margin: .6rem 0 0; color: #647980; font-size: .8rem; line-height: 1.5; }
+.rent-history-warning, .rent-reminders-error { color: #865f17; background: #fff5dd; padding: .5rem; border-radius: 6px; }
+@media (max-width: 650px) { .rent-reminders-panel { padding: .75rem; } .rent-reminder { flex-direction: column; align-items: stretch; gap: .6rem; } .rent-reminder-actions { justify-items: stretch; } .rent-reminder-actions > strong { text-align: right; } .rent-reminder-actions .badge { max-width: none; } }
+.badge[data-status='failed'] { background: #fae7e5; color: #a1443a; }
+.app-shell .main-content.owner-records-page { display: flex; flex-direction: column; overflow: hidden; }
+.owner-records-page > .dashboard-page-header,
+.owner-records-page > .notice { flex: 0 0 auto; }
+.app-shell .owner-records-page > .page-grid { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.app-shell .owner-records-page .content-card { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; }
+.owner-records-page .content-card > :is(.card-heading, app-responsive-filters, .payment-summary-and-filters) { flex: 0 0 auto; }
+.app-shell .owner-records-page :is(.property-card-grid, .owner-room-grid, .payment-records-table, .owner-leases-table) {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+}
+.app-shell .owner-records-page :is(.property-card-grid, .owner-room-grid) { align-content: start; grid-auto-rows: max-content; padding: .2rem .25rem .6rem; }
+.owner-records-page :is(.payment-records-table, .owner-leases-table) table { border-collapse: separate; border-spacing: 0; }
+.owner-records-page :is(.payment-records-table, .owner-leases-table) thead th { position: sticky; top: 0; z-index: 2; background: #f2f6f8; }
+@media (max-width: 700px) {
+  .app-shell .owner-records-page .payment-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .4rem; }
+  .app-shell .owner-records-page .payment-summary > div { grid-template-columns: minmax(0, 1fr); padding: .2rem .4rem; border-bottom: 0; border-right: 1px solid #e0e9e7; }
+  .app-shell .owner-records-page .payment-summary > div:last-child { border-right: 0; }
+  .owner-records-page .payment-summary .payment-summary-icon { display: none; }
+  .app-shell .owner-records-page .payment-summary strong { grid-column: 1; font-size: .8rem; overflow-wrap: anywhere; }
+  .app-shell .owner-records-page .payment-summary p { font-size: .65rem; }
+  .app-shell .owner-records-page .payment-summary p small { font-size: .6rem; }
+}
+@media (max-width: 700px) and (max-height: 650px) {
+  /* The page header already identifies Payments; keep short phones focused on records. */
+  .owner-records-page .payment-records-card > .card-heading { display: none; }
+}
+/* Preserve add buttons, while making more room for records on short screens. */
+@media (max-height: 550px) {
+  .app-shell .owner-records-page .card-heading { margin-bottom: .5rem; }
+  .owner-records-page .card-heading > div > p { display: none; }
+  .owner-records-page :is(.payment-records-card, .owner-leases-card) > .card-heading { display: none; }
+  .app-shell .owner-records-page .payment-summary-and-filters { gap: .5rem; margin: 0 0 .5rem; }
+  .owner-records-page .payment-summary { padding: .3rem; }
+  .owner-records-page .payment-summary-icon { display: none; }
+  .owner-records-page .payment-summary > div { grid-template-columns: minmax(0, 1fr); }
+  .owner-records-page .payment-summary strong { grid-column: 1; font-size: .85rem; }
+}

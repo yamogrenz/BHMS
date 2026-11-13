@@ -1,3 +1,4 @@
+const {eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
 const { db, isAdmin } = require('../../shared/http-helpers');
@@ -5,23 +6,28 @@ const { randomBytes } = require('node:crypto');
 const { cents, positiveId } = require('../payments/payment-fields');
 const { manilaToday } = require('../payments/rent-reminders');
 const { validDate, withBilling } = require('./lease-billing');
-const { bcrypt } = require('../../shared/auth');
+const { rentDueTimings, validRentSchedule } = require('./rent-schedule');
+const { validDepositMonths, depositAmount: calculateDeposit } = require('../rooms/deposit-rules');
+const { hashPassword } = require('../../shared/passwords');
 const { lockEmail, issueInvitation, deliverInvitation, rateLimit } = require('../invitations/invitation-mail');
 const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const unleasedReservationSlots = require('../rooms/unleased-reservations');
 const {wakeWaitlistWorkers}=require('../rooms/room-waitlist');
 const router = express.Router();
-const editVersion = "md5(jsonb_build_array(l.status,l.start_date,l.end_date,l.monthly_rate,b.deposit_amount,b.number_of_occupants,b.notes)::text)";
+const editVersion = "md5(jsonb_build_array(l.status,l.start_date,l.end_date,l.monthly_rate,l.rent_due_timing,l.rent_due_date,b.deposit_amount,b.deposit_months,b.number_of_occupants,b.notes)::text)";
 // Date-only values must not shift a day when serialized in a different timezone.
 const leaseSelect = `SELECT l.*,to_char(l.start_date, 'YYYY-MM-DD') AS start_date,
+  to_char(l.rent_due_date,'YYYY-MM-DD') AS rent_due_date,${require('../bookings/reservation-rules').creditSelect},
   to_char(l.end_date, 'YYYY-MM-DD') AS end_date,r.room_number,r.room_type,r.capacity,r.boarding_house_id,
   bh.name AS boarding_house_name,bh.address_line,bh.barangay,bh.municipality,bh.province,
   bh.rules AS property_rules,
   COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,
   u.email AS tenant_email,u.phone_number AS tenant_phone,u.account_status AS tenant_account_status,
+  u.profile_image AS tenant_profile_image,u.public_id AS tenant_public_id,
+  (SELECT public_id FROM users WHERE id=l.owner_id) AS owner_public_id,
   (SELECT i.delivery_status FROM tenant_lease_invitations i WHERE i.lease_id=l.id ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS invitation_delivery_status,
   b.booking_reference,b.status AS booking_status,b.number_of_occupants,
-  b.length_of_stay_months,b.primary_purpose,b.house_rules_accepted,b.deposit_amount,b.notes,
+  b.length_of_stay_months,b.primary_purpose,b.house_rules_accepted,b.deposit_amount,b.deposit_months,b.notes,
   ${editVersion} AS edit_version,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('rent_month',to_char(p.rent_month,'YYYY-MM'),
     'amount',p.amount,'payment_status',p.payment_status,'gateway_livemode',p.gateway_livemode))
@@ -51,13 +57,19 @@ router.get('/', authenticateToken, async (req, res) => {
 // use the same source of truth as leases created by accepting a booking.
 router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
   if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only owners can add a lease.' });
-  const { roomId, tenantEmail, startDate, endDate = null, monthlyRate, depositAmount = 0,
-    numberOfOccupants = 1, notes = '', termsConfirmed } = req.body || {};
+  const { roomId, tenantEmail, startDate, endDate = null, monthlyRate, depositAmount = 0, depositMonths = 0,
+    numberOfOccupants = 1, notes = '', termsConfirmed, rentDueTiming = 'lease_start', rentDueDate = null } = req.body || {};
+  if (!rentDueTimings.includes(rentDueTiming))
+    return res.status(400).json({ message: 'Choose a valid monthly rent due schedule.' });
+  if (!validDepositMonths(depositMonths) || !Number.isFinite(calculateDeposit(monthlyRate,depositMonths)))
+    return res.status(400).json({ message: 'Select None, 1 Month or 2 Months and enter a valid monthly rent.' });
   if (!positiveId(roomId) || typeof tenantEmail !== 'string' || tenantEmail.trim().length > 254 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(tenantEmail.trim()))
     return res.status(400).json({ message: 'Select a room and enter a valid tenant email.' });
   if (!validDate(startDate) || (endDate !== null && (!validDate(endDate) || endDate <= startDate)))
     return res.status(400).json({ message: 'Choose valid dates. The end date must be after the start date.' });
+  if (!validRentSchedule(rentDueTiming, rentDueDate, startDate, endDate))
+    return res.status(400).json({ message: 'Choose a valid first due date on or after the lease start and before its end date.' });
   if (Number(numberOfOccupants) !== 1 || !['number','string'].includes(typeof numberOfOccupants))
     return res.status(400).json({ message: 'Each new lease is for one tenant only.' });
   if (!Number.isSafeInteger(cents(monthlyRate)) || !Number.isSafeInteger(cents(depositAmount)) ||
@@ -69,11 +81,12 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     client = await db.connect();
     await client.query('BEGIN');
     await lockEmail(client,tenantEmail.trim().toLowerCase());
-    const room = (await client.query(`SELECT r.*,bh.status AS property_status FROM rooms r
+    const room = (await client.query(`SELECT r.*,bh.status AS property_status,${eligibleSql()} AS permit_current FROM rooms r
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       WHERE r.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,bh`, [Number(roomId), req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
     if (!room) return await reject(404, 'Room not found in your properties.');
+    if(room.permit_current===false)return await reject(409,'Verify the property permit before adding a new tenancy. Existing leases remain accessible.');
     if (room.property_status !== 'approved' || room.status !== 'available')
       return await reject(409, 'Choose an available room in an approved property.');
     if (Number(numberOfOccupants) > Number(room.capacity))
@@ -91,7 +104,7 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
       return await reject(409, 'This room has no available slots after its accepted reservations. Refresh and choose another room.');
     let tenant = (await client.query('SELECT id,role,is_active,account_status FROM users WHERE lower(email)=lower($1) FOR UPDATE', [tenantEmail.trim()])).rows[0];
     if (!tenant) {
-      const passwordHash=await bcrypt.hash(randomBytes(32).toString('base64url'),12);
+      const passwordHash=await hashPassword(randomBytes(32).toString('base64url'));
       tenant=(await client.query(`INSERT INTO users(full_name,email,password_hash,role,is_active,account_status)
         VALUES('Invited tenant',lower($1),$2,'tenant',FALSE,'pending_invitation')
         ON CONFLICT (lower(email)) DO NOTHING RETURNING id,role,is_active,account_status`,[tenantEmail.trim(),passwordHash])).rows[0];
@@ -104,12 +117,12 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     // LS references identify owner-entered records, not incoming tenant requests.
     const reference = `LS-${randomBytes(10).toString('hex').toUpperCase()}`;
     const booking = (await client.query(`INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,
-      move_out_date,number_of_occupants,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,status,notes)
-      VALUES($1,$2,$3,$4,$5,$6,'other',TRUE,$7,$8,'confirmed',$9) RETURNING id`,
-    [reference, Number(roomId), tenant.id, startDate, endDate, 1, monthlyRate, depositAmount, notes.trim()])).rows[0];
-    const created = (await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate,status)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-    [booking.id, tenant.id, req.user.sub, Number(roomId), startDate, endDate, monthlyRate, pending?'pending_verification':'active'])).rows[0];
+      move_out_date,number_of_occupants,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,status,notes,deposit_months)
+      VALUES($1,$2,$3,$4,$5,$6,'other',TRUE,$7,$8,'confirmed',$9,$10) RETURNING id`,
+    [reference, Number(roomId), tenant.id, startDate, endDate, 1, monthlyRate, calculateDeposit(monthlyRate,depositMonths), notes.trim(), Number(depositMonths)])).rows[0];
+    const created = (await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate,rent_due_timing,rent_due_date,status)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+    [booking.id, tenant.id, req.user.sub, Number(roomId), startDate, endDate, monthlyRate, rentDueTiming, rentDueDate, pending?'pending_verification':'active'])).rows[0];
     if(pending) invitation=await issueInvitation(client,tenant.id,created.id);
     const record = (await client.query(`${leaseSelect} WHERE l.id=$1`, [created.id])).rows[0];
     await client.query('COMMIT');
@@ -126,7 +139,13 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
 router.put('/:id', authenticateToken, async (req, res) => {
   if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only property owners can edit a lease.' });
   if (!positiveId(req.params.id)) return res.status(400).json({ message: 'Invalid lease id.' });
-  const { confirmEdit, expectedVersion, monthlyRate, depositAmount, numberOfOccupants, endDate = null, notes = '' } = req.body || {};
+  const { confirmEdit, expectedVersion, monthlyRate, depositAmount = 0, depositMonths, numberOfOccupants, endDate = null, notes = '', rentDueTiming, rentDueDate } = req.body || {};
+  if (depositMonths !== undefined && !validDepositMonths(depositMonths))
+    return res.status(400).json({ message: 'Select None, 1 Month or 2 Months for the deposit rule.' });
+  if (rentDueTiming !== undefined && !rentDueTimings.includes(rentDueTiming))
+    return res.status(400).json({ message: 'Choose a valid monthly rent due schedule.' });
+  if (rentDueDate != null && (!validDate(rentDueDate) || (rentDueTiming !== undefined && rentDueTiming !== 'custom')))
+    return res.status(400).json({ message: 'Choose a valid custom first due date.' });
   if (confirmEdit !== true || typeof expectedVersion !== 'string' || !/^[a-f0-9]{32}$/.test(expectedVersion))
     return res.status(400).json({ message: 'Review and confirm the edit. Refresh the lease if its version is missing.' });
   if (!Number.isSafeInteger(cents(monthlyRate)) || !Number.isSafeInteger(cents(depositAmount)) ||
@@ -138,12 +157,23 @@ router.put('/:id', authenticateToken, async (req, res) => {
     client = await db.connect();
     await client.query('BEGIN');
     const lease = (await client.query(`SELECT l.*,${editVersion} AS edit_version,
+      to_char(l.rent_due_date,'YYYY-MM-DD') AS rent_due_day,
       to_char(l.start_date,'YYYY-MM-DD') AS start_day,to_char(l.end_date,'YYYY-MM-DD') AS end_day,
-      b.status AS booking_status,b.number_of_occupants,r.capacity
+      b.status AS booking_status,b.number_of_occupants,b.deposit_amount,b.deposit_months,r.capacity,COALESCE((to_jsonb(b)->>'reservation_credit_cents')::bigint,0) AS reservation_credit_cents
       FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       JOIN bookings b ON b.id=l.booking_id WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh`, [Number(req.params.id), req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
     if (!lease) return await reject(404, 'Lease not found in your properties.');
+    const months = depositMonths === undefined ? lease.deposit_months ?? null : Number(depositMonths);
+    const requiredDeposit = months === null ? Number(lease.deposit_amount ?? 0) : calculateDeposit(monthlyRate,months);
+    if (!Number.isFinite(requiredDeposit)) return await reject(400, 'The calculated deposit exceeds the allowed amount.');
+    const timing = rentDueTiming ?? lease.rent_due_timing ?? 'lease_start';
+    const previousDueDate = lease.rent_due_day ?? lease.rent_due_date ?? null;
+    const dueDate = timing === 'custom' ? (rentDueDate !== undefined ? rentDueDate : previousDueDate) : null;
+    const scheduleChanged = timing !== (lease.rent_due_timing ?? 'lease_start') || dueDate !== previousDueDate;
+    if(Number(lease.reservation_credit_cents)>0&&(scheduleChanged||Number(monthlyRate)!==Number(lease.monthly_rate)))return await reject(409,'The first-rent reservation credit fixes this lease rate and billing schedule. Resolve the reservation before changing them.');
+    if (!validRentSchedule(timing, dueDate, lease.start_day, scheduleChanged || endDate !== lease.end_day ? endDate : null))
+      return await reject(400, 'Choose a first due date on or after the lease start and before its end date.');
     if (!['active', 'ended'].includes(lease.status) || lease.edit_version !== expectedVersion)
       return await reject(409, 'This lease changed since you opened the editor. Close it and refresh before editing again.');
     if ((lease.status === 'active' && !['confirmed', 'checked_in'].includes(lease.booking_status)) ||
@@ -161,10 +191,10 @@ router.put('/:id', authenticateToken, async (req, res) => {
         AND COALESCE(move_out_date,'infinity') > $3::date`, [lease.room_id, lease.booking_id, lease.start_day, endDate]);
       if (overlap.rowCount) return await reject(409, 'The edited dates conflict with another booking or lease. Resolve the conflict before saving.');
     }
-    const updatedLease = await client.query('UPDATE leases SET monthly_rate=$2,end_date=$3::date WHERE id=$1 RETURNING id', [lease.id, monthlyRate, endDate]);
-    const updatedBooking = await client.query(`UPDATE bookings SET monthly_rate=$2,deposit_amount=$3,number_of_occupants=$4,notes=$5,
+    const updatedLease = await client.query('UPDATE leases SET monthly_rate=$2,end_date=$3::date,rent_due_timing=$4,rent_due_date=$5::date WHERE id=$1 RETURNING id', [lease.id, monthlyRate, endDate, timing, dueDate]);
+    const updatedBooking = await client.query(`UPDATE bookings SET monthly_rate=$2,deposit_amount=$3,number_of_occupants=$4,notes=$5,deposit_months=$7::smallint,
       move_out_date=CASE WHEN $6::date IS NULL THEN NULL WHEN $6::date>move_in_date THEN $6::date ELSE move_out_date END
-      WHERE id=$1 RETURNING id`, [lease.booking_id, monthlyRate, depositAmount, Number(numberOfOccupants), notes.trim(), endDate]);
+      WHERE id=$1 RETURNING id`, [lease.booking_id, monthlyRate, requiredDeposit, Number(numberOfOccupants), notes.trim(), endDate, months]);
     if (updatedLease.rowCount !== 1 || updatedBooking.rowCount !== 1) throw new Error('Lease edit was not confirmed.');
     const updated = (await client.query(`${leaseSelect} WHERE l.id=$1`, [lease.id])).rows[0];
     const result = withBilling(updated);
@@ -222,7 +252,7 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
     await client.query('BEGIN');
     const lease = (await client.query(`SELECT l.*,to_char(l.start_date,'YYYY-MM-DD') AS start_day,
       to_char(b.move_in_date,'YYYY-MM-DD') AS booking_start_day,b.status AS booking_status,b.number_of_occupants,
-      r.status AS room_status,r.capacity,bh.status AS property_status,u.is_active AS tenant_active,u.role AS tenant_role
+      r.status AS room_status,r.capacity,bh.status AS property_status,${eligibleSql()} AS permit_current,u.is_active AS tenant_active,u.role AS tenant_role
       FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       JOIN bookings b ON b.id=l.booking_id JOIN users u ON u.id=l.tenant_id
       WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh,u`, [id, req.user.sub])).rows[0];
@@ -230,6 +260,7 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
     if (!lease) return await reject(404, 'Lease not found in your properties.');
     if (lease.status !== 'ended' || lease.booking_status !== 'completed')
       return await reject(409, 'Only ended leases with a completed booking can be reactivated. Refresh the record first.');
+    if(lease.permit_current===false)return await reject(409,'Verify the property permit before reactivating this tenancy.');
     if (lease.room_status !== 'available' || lease.property_status !== 'approved')
       return await reject(409, 'The room must be available and its property approved before reactivation.');
     if (!lease.tenant_active || lease.tenant_role !== 'tenant')

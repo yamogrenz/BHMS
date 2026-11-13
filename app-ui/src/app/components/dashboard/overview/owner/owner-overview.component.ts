@@ -6,7 +6,7 @@ import { buildOwnerReport, manilaDate, monthLabel, ownerReportCsv, REPORT_SOURCE
   selector: 'app-owner-overview',
   imports: [CurrencyPipe, DatePipe],
   templateUrl: './owner-overview.component.html',
-  styleUrl: './owner-overview.component.css',
+  styleUrls: ['./owner-overview.component.css', './owner-overview-report.css', './owner-overview-responsive.css', './owner-overview-desktop.css', './owner-overview-cards.css', './owner-overview-viewport.css'],
 })
 export class OwnerOverviewComponent {
   readonly properties = input<readonly ReportProperty[]>([]);

@@ -41,7 +41,9 @@ for (const endpoint of ['', '/mine', '/10']) test(`room endpoint ${endpoint || '
   assert.match(sql, /l.status IN \('active', 'pending_verification'\)/);
   assert.match(sql, /b.status IN \('confirmed', 'checked_in'\)/);
   assert.match(sql, /b.id = l.booking_id AND b.room_id = l.room_id/);
-  assert.match(sql, /GREATEST\(r.capacity - COALESCE\(occupancy.leased_occupants, 0\), 0\)/);
+  assert.match(sql, /GREATEST\(r.capacity - COALESCE\(occupancy.leased_occupants, 0\) - COALESCE\(occupancy.held_occupants,0\), 0\)/);
+  assert.match(sql,/h.status='payment_review'/);
+  assert.match(sql,/reservation_expires_at/);
   // Aggregate leases independently of photos; additional images must not multiply occupants.
   assert.match(sql, /LEFT JOIN LATERAL/);
   if (endpoint !== '/10') {
@@ -52,7 +54,9 @@ for (const endpoint of ['', '/mine', '/10']) test(`room endpoint ${endpoint || '
 });
 test('keeps public property approval and property filtering', async () => {
   await fetch(url + '?boardingHouseId=3');
-  assert.match(queries[0].sql, /bh.status='approved' AND r.boarding_house_id=\$1/);
+  assert.match(queries[0].sql, /bh.status='approved'/);
+  assert.match(queries[0].sql, /AND r.boarding_house_id=\$1/);
+  assert.match(queries[0].sql,/permit_verified_year/);
   assert.deepEqual(queries[0].values, ['3']);
 });
 

@@ -1,6 +1,9 @@
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db } = require('../../shared/http-helpers');
+const permits=require('./permit-compliance');
+const {permitDetails}=require('./mayors-permit');
+const {manilaToday}=require('../payments/rent-reminders');
 const router = express.Router();
 const statuses = ['pending', 'approved', 'suspended'];
 const propertyId = (value) =>
@@ -15,8 +18,14 @@ const propertyLinksQuery = `SELECT jsonb_build_object(
   'payments',(SELECT COUNT(*) FROM payments p JOIN bookings b ON b.id=p.booking_id JOIN rooms r ON r.id=b.room_id WHERE r.boarding_house_id=$1),
   'payment attempts',(SELECT COUNT(*) FROM payment_gateway_attempts a JOIN payments p ON p.id=a.payment_id JOIN bookings b ON b.id=p.booking_id JOIN rooms r ON r.id=b.room_id WHERE r.boarding_house_id=$1)
 ) AS linked_record_counts`;
-const linkedCounts = async (connection, id) =>
-  (await connection.query(propertyLinksQuery, [id])).rows[0].linked_record_counts;
+const linkedCounts = async (connection, id,property) => {
+  const counts=(await connection.query(propertyLinksQuery, [id])).rows[0].linked_record_counts;
+  if(property?.permit_workflow_enabled==='true'){
+    const result=(await connection.query('SELECT (SELECT COUNT(*) FROM property_permit_events WHERE property_id=$1)+(SELECT COUNT(*) FROM property_permit_submissions WHERE property_id=$1) AS count',[id])).rows[0];
+    if(Number(result?.count)>0)counts['permit review history']=Number(result.count);
+  }
+  return counts;
+};
 const hasLinks = (counts) => Object.values(counts).some((count) => Number(count) > 0);
 
 router.get(
@@ -28,11 +37,11 @@ router.get(
     if (!id) return res.status(400).json({ message: 'Invalid property id.' });
     try {
       const property = (
-        await db.query('SELECT id,owner_id,name,status FROM boarding_houses WHERE id=$1', [id])
+        await db.query("SELECT id,owner_id,name,status,to_jsonb(boarding_houses)->>'permit_workflow_enabled' AS permit_workflow_enabled FROM boarding_houses WHERE id=$1", [id])
       ).rows[0];
       if (!property)
         return res.status(404).json({ message: 'Property no longer exists. Refresh the list.' });
-      const counts = await linkedCounts(db, id);
+      const counts = await linkedCounts(db, id,property);
       res
         .set('Cache-Control', 'no-store')
         .json({ property, canDelete: !hasLinks(counts), linkedRecordCounts: counts });
@@ -60,7 +69,7 @@ router.post('/:id/status', authenticateToken, authorize('users:manage'), async (
     await client.query('BEGIN');
     const property = (
       await client.query(
-        'SELECT id,owner_id,name,status FROM boarding_houses WHERE id=$1 FOR UPDATE',
+        "SELECT id,owner_id,name,status,to_jsonb(boarding_houses)->>'permit_workflow_enabled' AS permit_workflow_enabled,to_jsonb(boarding_houses)->'permit_details' AS permit_details,to_jsonb(boarding_houses)->'permit_images' AS permit_images,to_jsonb(boarding_houses)->>'permit_verified_year' AS permit_verified_year,to_jsonb(boarding_houses)->>'permit_previous_verified_year' AS permit_previous_verified_year FROM boarding_houses WHERE id=$1 FOR UPDATE",
         [id],
       )
     ).rows[0];
@@ -76,6 +85,14 @@ router.post('/:id/status', authenticateToken, authorize('users:manage'), async (
           code: 'PROPERTY_CHANGED',
           message: 'The property status changed. Close this card and refresh before trying again.',
         });
+    }
+    if(status==='approved'&&property.permit_workflow_enabled==='true'){
+      if(property.permit_verified_year&&!permits.current(property)) {await client.query('ROLLBACK');return res.status(409).json({message:'Review a current permit renewal before activating this property.'});}
+      if(!property.permit_verified_year){
+        let details;try{details=permitDetails(property.permit_details);if(details.permitYear!==Number(manilaToday().slice(0,4))||details.issuedDate>manilaToday()||!property.permit_images?.length)throw Error();}catch{await client.query('ROLLBACK');return res.status(409).json({message:'A current-year permit and its document photos are required before approval.'});}
+        await client.query('UPDATE boarding_houses SET permit_verified_year=$2,permit_details=$3::jsonb,permit_revision=permit_revision+1 WHERE id=$1',[id,details.permitYear,JSON.stringify(details)]);
+        await permits.audit(client,id,req.user.sub,'initial_permit_approved','Current-year permit verified through December 31.',null,{permit_details:details,permit_images:property.permit_images});
+      }
     }
     const updated = (
       await client.query('UPDATE boarding_houses SET status=$1 WHERE id=$2 RETURNING *', [
@@ -110,7 +127,7 @@ async function deleteAdminProperty(req, res) {
     // FOR UPDATE also prevents new rooms from acquiring a parent FK during this check.
     const property = (
       await client.query(
-        'SELECT id,owner_id,name,status FROM boarding_houses WHERE id=$1 FOR UPDATE',
+        "SELECT id,owner_id,name,status,to_jsonb(boarding_houses)->>'permit_workflow_enabled' AS permit_workflow_enabled FROM boarding_houses WHERE id=$1 FOR UPDATE",
         [id],
       )
     ).rows[0];
@@ -127,7 +144,7 @@ async function deleteAdminProperty(req, res) {
           message: 'The property status changed. Refresh before deleting. Nothing was deleted.',
         });
     }
-    const counts = await linkedCounts(client, id);
+    const counts = await linkedCounts(client, id,property);
     if (hasLinks(counts)) {
       await client.query('ROLLBACK');
       return res

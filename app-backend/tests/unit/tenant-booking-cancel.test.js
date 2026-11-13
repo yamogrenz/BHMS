@@ -13,6 +13,7 @@ const query = async (sql, values) => {
   if (sql.startsWith('SELECT r.id')) return {rows:[{id:booking.room_id}]};
   if (sql.includes('FOR UPDATE')) return { rows: booking ? [booking] : [] };
   if (sql.startsWith('SELECT EXISTS')) return { rows: [{ protected: linked }] };
+  if(sql.includes('id<>ALL'))return {rows:[],rowCount:0};
   if (sql.startsWith('UPDATE bookings')) {
     if (sql.includes('SET status=$2')) return {rows:[{...booking,status:values[1]}],rowCount:1};
     if (values.length === 6) return booking.status === 'pending' ? { rows: [{...booking,status:values[4]}], rowCount: 1 } : { rows: [], rowCount: 0 };

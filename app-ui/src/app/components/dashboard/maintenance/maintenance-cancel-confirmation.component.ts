@@ -20,6 +20,8 @@ import type { MaintenanceRequest } from './maintenance.component';
 })
 export class MaintenanceCancelConfirmationComponent {
   readonly request = input.required<MaintenanceRequest>();
+  readonly requests = input<readonly MaintenanceRequest[]>([]);
+  readonly action = input<'cancel'|'delete'>('cancel');
   readonly busy = input(false);
   readonly error = input('');
   readonly confirmed = output<void>();
@@ -61,8 +63,8 @@ export class MaintenanceCancelConfirmationComponent {
     }
     if (event.key === 'Tab') {
       const buttons = [
-        ...(this.dialog()?.nativeElement.querySelectorAll<HTMLButtonElement>(
-          'button:not(:disabled)',
+        ...(this.dialog()?.nativeElement.querySelectorAll<HTMLElement>(
+          'button:not(:disabled),summary',
         ) || []),
       ];
       const first = buttons[0],
@@ -71,7 +73,7 @@ export class MaintenanceCancelConfirmationComponent {
         event.preventDefault();
         return;
       }
-      if (!buttons.includes(document.activeElement as HTMLButtonElement)) {
+      if (!buttons.includes(document.activeElement as HTMLElement)) {
         event.preventDefault();
         (event.shiftKey ? last : first)?.focus();
       } else if (event.shiftKey && document.activeElement === first) {

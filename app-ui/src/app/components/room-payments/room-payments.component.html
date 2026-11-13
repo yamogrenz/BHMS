@@ -1,140 +1,111 @@
-<div class="payment-tools">
-  @if (user.role === 'tenant') { <button class="primary pay-room-fee" type="button" (click)="openPay()">Pay room fee &middot; GCash</button><small>Review and approve each month. No automatic deductions.</small> }
-  @if (user.role === 'owner' || user.role === 'admin') { <button class="mini approve gcash-merchant-trigger" type="button" (click)="openMerchant()">{{ user.role === 'admin' ? 'Linked owner payments' : 'Online GCash' }}</button> }
-  @if (user.role === 'owner' || user.role === 'admin') { <button class="mini gcash-settings-trigger" type="button" (click)="openSettings()">GCash details</button><small>Link owner accounts for automatic rent confirmation.</small> }
-</div>
+@if(!hideToolbar){<div class="payment-tools" [class.payment-tools-compact]="compactToolbar">
+  @if (user.role === 'tenant') { <button class="primary pay-room-fee" type="button" (click)="openPay()">{{ compactToolbar ? 'Upload receipt' : 'Submit rent receipt' }}</button>@if (!compactToolbar) { <small>Upload your receipt. Your owner confirms the payment.</small> } }
+  @if(user.role==='owner'){<app-owner-record-payment [token]="token" (recorded)="changed.emit($event)" />}
+  @if (user.role === 'owner' || user.role === 'admin') { <button class="mini gcash-settings-trigger" title="GCash receiving settings" type="button" (click)="openSettings()">{{ compactToolbar && user.role === 'owner' ? 'Settings' : 'GCash receiving details' }}</button>@if (!compactToolbar) { <small>Review tenant receipts before marking rent paid.</small> } }
+</div>}
 @if (mode()) {
   <div class="details-overlay payment-flow-overlay" (click)="close()">
-    <section class="details-modal payment-flow-modal" role="dialog" aria-modal="true" aria-labelledby="payment-flow-title" tabindex="-1" [attr.aria-busy]="busy() || loading()" (click)="$event.stopPropagation()">
-      <header class="payment-flow-header"><p class="eyebrow">{{ mode() === 'pay' ? 'ROOM FEE' : mode() === 'settings' ? 'RECEIVING ACCOUNT' : mode() === 'merchant' ? 'OWNER MERCHANT ACCOUNT' : 'PAYMENT RECORD' }}</p><h2 id="payment-flow-title">{{ mode() === 'pay' ? 'Pay through GCash' : mode() === 'settings' ? 'Set up GCash payments' : mode() === 'merchant' ? 'Configure online GCash' : 'Payment details' }}</h2><button class="modal-close payment-modal-close" type="button" aria-label="Close payment card" [disabled]="busy()" (click)="close()">&times;</button></header>
+    <section class="details-modal payment-flow-modal" [class.payment-details-card]="mode() === 'details'" [class.payment-submission-card]="mode() === 'pay'" role="dialog" aria-modal="true" aria-labelledby="payment-flow-title" tabindex="-1" [attr.aria-busy]="busy() || loading()" (click)="$event.stopPropagation()">
+      <header class="payment-flow-header"><p class="eyebrow">{{ mode() === 'pay' ? (monthlyInvoice()?'MONTHLY BILL RECEIPT':depositBooking()?'DEPOSIT RECEIPT':utilityCharge()?'UTILITY RECEIPT':'RENT RECEIPT') : mode() === 'settings' ? 'RECEIVING ACCOUNT' : 'PAYMENT RECORD' }}</p><h2 id="payment-flow-title">{{ mode() === 'pay' ? (monthlyInvoice()?'Pay your monthly bill':depositBooking()?'Submit your room deposit':utilityCharge()?'Submit your utility payment':'Submit your rent payment') : mode() === 'settings' ? 'GCash receiving details' : 'Payment details' }}</h2><button class="modal-close payment-modal-close" type="button" aria-label="Close payment card" [disabled]="busy()" (click)="close()">&times;</button></header>
       <div class="payment-flow-body">
-        @if (loading()) { <p role="status">Loading payment information...</p> }
-        @if (mode() === 'merchant' && !loading()) {
-          <p class="payment-info">KALIrent connects to the owner's PayMongo account through a secure invitation. Rent settles to that owner's wallet. Owners never enter API keys in KALIrent.</p>
-          @if (user.role === 'admin') {
-            @if (!platformStatus()?.configured) { <p class="payment-warning">Configure the KALIrent platform account on the server before inviting owners.</p> }
-            <label>Property owner<select class="platform-owner-select" [(ngModel)]="platformOwnerId" (ngModelChange)="onPlatformOwnerChange()" [disabled]="busy() || confirming() || editChanges().length > 0">@for (owner of platformOwners(); track owner.id) { <option [value]="owner.id">{{ owner.name }} · {{ owner.email }}</option> }</select></label>
-            @if (platformStatus()?.webhookUrl; as webhook) { <details><summary>Platform webhook setup</summary><div class="merchant-webhook"><code>{{ webhook }}</code><button class="mini" type="button" (click)="copyWebhook()">{{ copied() ? 'Copied' : 'Copy URL' }}</button></div></details> }
-            @if (!platformOwners().length) { <p>No active owners are available to invite.</p> }
-          }
-          @if (merchant(); as connection) {
-            <div class="merchant-status"><strong>{{ connection.connected ? (connection.mode === 'test' ? 'Connected · TEST MODE' : 'GCash checkout ready') : !connection.active && connection.saved ? 'Online payments disabled' : connection.invitationStatus === 'pending' ? 'Invitation ready · complete onboarding' : connection.saved ? 'Verification required' : 'Not linked yet' }}</strong>@if (connection.verifiedAt) { <small>Last checked {{ connection.verifiedAt | date:'medium' }}</small> }</div>
-            @if (connection.setupMessage) { <p class="payment-warning" role="status">{{ connection.setupMessage }}</p> }
-            @if (connection.mode === 'test') { <p class="payment-warning">Sandbox mode does not collect real rent.</p> }
-            @if (connection.saved) { <dl class="payment-detail-grid payment-field-grid"><div><dt>Merchant verification</dt><dd>{{ connection.activationStatus || 'Awaiting onboarding' | titlecase }}</dd></div><div><dt>GCash acceptance</dt><dd>{{ connection.gcashEnabled ? 'Enabled' : 'Not enabled yet' }}</dd></div></dl> }
-            @if (onboardingUrl(); as signup) {
-              <p class="payment-info">{{ user.role === 'admin' ? 'Share this invitation with the selected owner. PayMongo does not email it automatically.' : 'Open your invitation and complete PayMongo verification using your registered owner email.' }}</p>
-              <a class="primary merchant-onboarding-link" [href]="signup" target="_blank" rel="noopener noreferrer">{{ user.role === 'admin' ? 'Open owner invitation' : 'Complete PayMongo onboarding' }}</a>
-              <div class="merchant-webhook"><code>{{ signup }}</code>@if (user.role === 'owner') { <button class="mini" type="button" (click)="copyWebhook()">{{ copied() ? 'Copied' : 'Copy invitation' }}</button> }</div>
-            }
-            <p class="payment-info">Account activation and GCash approval are separate. If GCash is unavailable, request activation in your PayMongo dashboard, then check the connection here.</p>
-            <fieldset class="payment-form" [disabled]="busy() || confirming()">
-              @if (user.role === 'admin' || user.role === 'owner') {
-                <label>Current KALIrent password<input class="merchant-password" type="password" [(ngModel)]="merchantPassword" autocomplete="current-password" maxlength="200" placeholder="Confirm your KALIrent account password" /></label>
-              }
-              @if (!connection.saved || !connection.active) { <label class="transfer-confirmed merchant-ownership"><input type="checkbox" [(ngModel)]="merchantOwnershipConfirmed" />{{ user.role === 'admin' ? 'Invite this owner to link their PayMongo merchant account to KALIrent.' : 'I approve linking my PayMongo merchant account to KALIrent for rent payments.' }}</label> }
-              @if (user.role === 'admin' && connection.saved && (connection.invitationStatus === 'unknown' || connection.invitationStatus === 'creating')) { <label>Existing PayMongo invitation ID<input class="merchant-recovery-id" [(ngModel)]="recoveryInvitationId" placeholder="lr_…" maxlength="103" /><small>Use the existing invitation from the platform dashboard to recover an interrupted request.</small></label> }
-            </fieldset>
-            @if (connection.active && connection.saved && user.role === 'owner') { <p class="payment-info">Disable online payments only after pending rent checkouts are reconciled. This preserves payment history and does not close your PayMongo account.</p> }
-          }
-        }
+        @if (loading()) { <p role="status">Loading payment information…</p> }
         @if (mode() === 'pay' && !loading()) {
           @if (options().length) {
-            <fieldset class="payment-form" [disabled]="busy() || reading() || confirming()">
-              <h3>1. Choose your room and rent month</h3>
-              <label>Room<select [(ngModel)]="bookingId" (ngModelChange)="onRoomChange()">@for (room of options(); track room.booking_id) { <option [value]="room.booking_id">{{ room.boarding_house_name }} &middot; {{ room.room_number }}</option> }</select></label>
-              @if (option(); as room) {
-                <div class="payment-field-grid"><label>Rent month<input type="month" [(ngModel)]="rentMonth" [min]="room.start_month" [max]="room.end_month || ''" /></label><div class="room-fee"><small>Monthly room fee</small><strong>{{ room.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></div></div>
-                <small>Booking: {{ room.booking_reference }}</small>
-                <p class="payment-info">You approve only the selected month's room fee. This does not authorize recurring or background charges.</p>
-                @if (gatewayReady()) {
-                  <h3>2. Secure GCash checkout</h3>
-                  <p class="payment-info">Pay through this owner's PayMongo merchant account. Confirmation updates your rent record automatically. No receipt upload is needed. Only enter your GCash PIN or OTP on the official payment screen, never here.</p>
-                  @if (room.gateway_test_mode) { <p class="payment-warning"><strong>TEST MODE</strong> &mdash; this simulates checkout. No real money is collected and it does not count toward rent received.</p> }
-                  @if (!manualTransfer()) { <button class="mini" type="button" (click)="showManualTransfer()">Already transferred manually? Submit a receipt instead</button> }
-                } @else { <p class="payment-info">Online GCash is not enabled for this owner yet. The manual transfer option below requires owner verification.</p> }
-                @if (manualTransfer()) {
-                <h3>2. Transfer using the GCash app</h3>
-                @if (accountReady()) {
-                  <div class="gcash-payee"><span class="gcash-label">GCash</span><small>Registered account name</small><strong>{{ room.gcash_account_name }}</strong><small>Receiving mobile number</small><div><strong class="gcash-number">{{ room.gcash_number }}</strong><button type="button" class="mini" (click)="copyNumber()">{{ copied() ? 'Copied' : 'Copy number' }}</button></div></div>
-                  <p class="payment-info">Send the room fee to this account in your GCash app. Check the recipient name and number before transferring. This website does not move money or ask for your GCash PIN or OTP.</p>
-                  <h3>3. Submit your transfer receipt</h3>
-                  <label>GCash reference number<input type="text" [(ngModel)]="referenceNumber" maxlength="100" autocomplete="off" placeholder="Reference shown on your transfer receipt" /></label>
-                  <label class="receipt-picker">Receipt screenshot<input type="file" accept="image/jpeg,image/png,image/webp" (change)="selectProof($event)" /><small>JPG, PNG, or WebP &middot; Maximum 5 MB</small></label>
-                  @if (proof()) { <figure class="receipt-preview"><img [src]="proof()" alt="Selected GCash transfer receipt" /><figcaption>{{ proofName() }}</figcaption><button type="button" class="mini reject" (click)="removeProof()">Remove receipt</button></figure> }
-                } @else { <p class="payment-warning">The owner has not set up a GCash receiving account for this property. Message the owner before transferring. Do not send money to an unconfirmed number.</p> }
+            <p class="payment-info payment-submission-hint">Upload the receipt for a payment you’ve already made. Your owner verifies it before marking it paid.</p>
+            @if(monthlyInvoice();as invoice){<section class="payment-info monthly-submit-items"><strong>Included bills</strong>@for(item of invoice.items;track item.id){@if(item.can_pay){<p>{{roomLabel(item.room_number)}} · {{item.type==='rent'?'Rent':'Utilities'}} · {{item.month+'-01'|date:'MMM y'}} <strong>{{item.amount|currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></p>@if(item.utility_charge_id){<app-utility-bill-receipts [chargeId]="item.utility_charge_id" [token]="token"/>}}}</section>}<fieldset class="payment-form rent-receipt-form" [disabled]="busy() || reading() || confirming()">
+              <div class="payment-fields">
+                <label class="payment-room-field">{{monthlyInvoice()?"Receiving property":"Room"}}<select [disabled]="!!depositBooking() || !!monthlyInvoice()" [(ngModel)]="bookingId" (ngModelChange)="onRoomChange()">@for (room of options(); track room.booking_id) { <option [value]="room.booking_id">{{ room.boarding_house_name }} · {{ roomLabel(room.room_number) }}</option> }</select></label>
+                @if (option(); as room) {
+                  <div class="payment-field-grid">@if(!depositBooking()&&!monthlyInvoice()){<label>{{ utilityCharge()?"Billing month":"Rent month" }}<input [disabled]="!!utilityCharge()" type="month" [(ngModel)]="rentMonth" [min]="room.start_month" [max]="room.end_month || ''" /></label>}<div class="room-fee"><small>{{ monthlyInvoice()?"Total monthly bill":depositBooking()?"One-time deposit balance":utilityCharge()?"Your utility share":"Monthly rent" }}</small><strong>{{ rentAmount(room) | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></div></div>
+                  @if(utilityCharge();as charge){<p class="payment-info">Electricity {{ +charge.electricity_cents/100|currency:'PHP':'symbol-narrow':'1.2-2' }} · Water {{ +charge.water_cents/100|currency:'PHP':'symbol-narrow':'1.2-2' }}</p>}
+                  <div class="payment-field-grid"><label>Payment method<select [(ngModel)]="paymentMethod"><option value="gcash">GCash transfer</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash with receipt</option></select></label><label><span class="payment-field-label">Reference <small>(optional)</small></span><input [(ngModel)]="referenceNumber" maxlength="100" placeholder="Receipt reference" autocomplete="off" /></label></div>
+                  @if (paymentMethod === 'gcash' && accountReady()) { <div class="gcash-payee"><div><span><small>GCash receiving account</small><strong>{{ room.gcash_account_name }}</strong><span>{{ room.gcash_number }}</span></span><button class="mini" type="button" (click)="copyNumber()">{{ copied() ? 'Copied' : 'Copy' }}</button></div></div> }
                 }
-              }
+              </div>
+              <section class="receipt-upload-card" aria-label="Receipt photo">
+                <p class="upload-privacy-note">Shared with the property owner and authorized administrators for payment review. Crop unrelated account details. <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></p><div class="receipt-upload-heading"><h3>Receipt photo</h3><small>JPG, PNG or WebP · Optimized automatically</small></div>
+                @if (proof()) { <div class="receipt-preview"><app-room-photos #receiptPreview [photos]="[proof()]" [viewerOnly]="true" [allowLocalPreviews]="true" label="Payment receipt" /><button class="receipt-photo-open" type="button" aria-label="View receipt larger" aria-haspopup="dialog" (click)="receiptPreview.openAt(0,$event)"><img [src]="proof()" alt="Selected payment receipt" /><span>View larger ↗</span></button><div class="receipt-preview-caption"><small [title]="proofName()">{{ proofName() }}</small><button class="mini reject" type="button" (click)="removeProof()">Remove</button></div></div> }
+                <label class="receipt-picker" [class.receipt-picker-selected]="!!proof()"><input class="receipt-upload" type="file" aria-label="Choose receipt photo" accept="image/jpeg,image/png,image/webp" (change)="selectProof($event)" /><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5" /></svg><strong>{{ proof() ? 'Change photo' : 'Choose receipt photo' }}</strong>@if (!proof()) { <small>A clear photo of the full receipt</small> }</label>
+              </section>
             </fieldset>
-          } @else if (!error()) { <p class="payment-info">No rooms are eligible for payment yet. Your booking must be accepted and have an active lease before you can submit room fees.</p> }
+          } @else if (!error()) { <div class="payment-empty"><strong>No active lease</strong><p>You need an active lease before submitting a rent receipt.</p></div> }
         }
         @if (mode() === 'settings' && !loading()) {
           @if (accounts().length) {
-            <p class="payment-info">These details are for manual GCash transfers only. For automatic checkout, use the separate Online GCash setup card. A mobile number does not enable the payment gateway.</p>
-            <p class="payment-info">Online checkout: <strong>{{ receivingAccount()?.gateway_ready ? (receivingAccount()?.gateway_test_mode ? 'Test mode only' : 'Enabled') : 'Not configured' }}</strong></p>
-            <p class="payment-info">Set the receiving account tenants should use for this property. These details are shown before they transfer money. Verify the account name and number carefully.</p>
+            <p class="payment-info">Optional receiving details for tenants who pay through GCash. Receipt submission also supports bank transfers and cash receipts.</p>
             <fieldset class="payment-form" [disabled]="busy() || confirming()">
               <label>Property<select #receivingProperty [value]="propertyId" (change)="requestPropertyChange(receivingProperty.value); receivingProperty.value = propertyId">@for (account of accounts(); track account.id) { <option [value]="account.id">{{ account.name }}</option> }</select></label>
-              <label>Registered GCash account name<input [(ngModel)]="accountName" maxlength="120" placeholder="Name registered on your receiving account" autocomplete="off" /></label>
-              <label>GCash mobile number<input type="tel" [(ngModel)]="accountNumber" maxlength="20" placeholder="09XXXXXXXXX or +639XXXXXXXXX" autocomplete="off" /></label>
+              <label>Registered GCash account name<input [(ngModel)]="accountName" maxlength="120" autocomplete="off" /></label><label>GCash mobile number<input type="tel" [(ngModel)]="accountNumber" maxlength="20" placeholder="09XXXXXXXXX" autocomplete="off" /></label>
             </fieldset>
           } @else if (!error()) { <p>Add a property before setting up a receiving account.</p> }
         }
         @if (mode() === 'details' && details(); as payment) {
-          <div class="payment-detail-heading"><strong>{{ payment.amount | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong><span class="badge" [attr.data-status]="payment.payment_status">{{ statusLabel(payment) }}</span></div>
-          @if (payment.gateway_livemode === false) { <p class="payment-warning"><strong>Sandbox checkout</strong> &mdash; no real rent was received. This record is excluded from payment totals.</p> }
-          @if (payment.payment_provider) { <p class="payment-info">GCash checkout through the owner's PayMongo merchant account. {{ user.role === 'owner' ? 'Use Check GCash confirmation to verify receipt with PayMongo. An unpaid checkout cannot be manually marked paid.' : 'Payment status is confirmed by the provider, not manually approved.' }}</p> }
-          <dl class="payment-detail-grid">
-            <div><dt>Tenant</dt><dd>{{ payment.tenant_name || 'Not provided' }}<small>{{ payment.tenant_email }}</small></dd></div>
-            <div><dt>Property / room</dt><dd>{{ payment.boarding_house_name }}<small>{{ payment.room_number }}</small></dd></div>
-            <div><dt>Payment / booking</dt><dd>#{{ payment.id }}<small>{{ payment.booking_reference || ('Booking #' + payment.booking_id) }}</small></dd></div>
-            <div><dt>Payment method</dt><dd>{{ payment.payment_method === 'gcash' ? 'GCash' : (payment.payment_method | titlecase) }}</dd></div>
-            <div><dt>Rent month / purpose</dt><dd>{{ payment.rent_month || 'Not recorded' }} &middot; {{ payment.payment_for | titlecase }}</dd></div>
-            <div><dt>{{ payment.payment_provider ? 'Provider payment reference' : 'GCash reference' }}</dt><dd>{{ payment.reference_number || 'Not recorded' }}</dd></div>
-            @if (payment.payment_provider) { <div><dt>Provider checkout</dt><dd>{{ payment.provider_session_id || 'Being prepared' }}<small>{{ payment.provider_payment_id }}</small></dd></div> }
-            @else { <div><dt>Receiving account at submission</dt><dd>{{ payment.gcash_account_name || 'Not recorded' }}<small>{{ payment.gcash_number }}</small></dd></div> }
-            <div><dt>Submitted</dt><dd>{{ payment.created_at | date:'medium' }}</dd></div>
-            @if (payment.approved_at) { <div><dt>Tenant's monthly approval</dt><dd>{{ payment.approved_at | date:'medium' }}<small>One selected month only &middot; no recurring deductions</small></dd></div> }
-            @if (payment.reviewed_at) { <div><dt>Reviewed</dt><dd>{{ payment.reviewed_at | date:'medium' }}</dd></div> }
-            @if (payment.paid_at) { <div><dt>Verified paid</dt><dd>{{ payment.paid_at | date:'medium' }}</dd></div> }
-          </dl>
-          @if (payment.review_note) { <section class="payment-review-note"><h3>{{ payment.payment_provider ? 'Provider confirmation' : 'Owner review note' }}</h3><p>{{ payment.review_note }}</p></section> }
-          @if (payment.proof_image) { <section class="payment-receipt"><h3>GCash transfer receipt</h3><img [src]="payment.proof_image" alt="GCash receipt submitted by the tenant" /></section> }
-          @if (canReview()) { <p class="payment-warning">Check your own GCash transaction history before marking this paid. A submitted screenshot is not automatic confirmation of receipt.</p> }
-          @if (user.role === 'tenant' && payment.payment_status === 'pending') { <p class="payment-info">{{ payment.payment_provider ? 'Awaiting provider confirmation. If you canceled checkout, the record stays pending until the provider confirms payment or expiration. Resume the same room and month from Pay room fee; do not pay twice.' : 'Your owner will verify this transfer. It is not marked paid until the owner confirms receiving it.' }}</p> }
-        }
-        @if (reading()) { <p role="status">Preparing receipt preview...</p> }
-      </div>
-      <footer class="payment-flow-footer">
-        @if (error()) { <p class="payment-flow-error" role="alert">{{ error() }}</p> }
-        @if (confirming() && mode() === 'merchant') {
-          <div class="payment-confirmation"><strong>{{ merchantAction() === 'disconnect' ? 'Disable online rent payments?' : merchantAction() === 'refresh' ? 'Verify this linked owner?' : 'Link owner payments through KALIrent?' }}</strong><p>{{ merchantAction() === 'disconnect' ? 'New online payments will be disabled. Existing records are preserved.' : 'KALIrent will verify the PayMongo connection. A new invitation requires owner onboarding and GCash activation. No charge will be created.' }}</p><div class="payment-actions"><button class="mini payment-confirm-cancel" type="button" [disabled]="busy()" (click)="cancelConfirmation()">Keep editing</button><button class="primary merchant-connect-final" type="button" [disabled]="busy()" (click)="saveMerchant()">{{ busy() ? 'Checking…' : merchantAction() === 'disconnect' ? 'Disable payments' : merchantAction() === 'refresh' ? 'Verify connection' : 'Confirm connection' }}</button></div></div>
-        } @else if (confirming() && mode() === 'pay' && !manualTransfer()) {
-          <div class="payment-confirmation"><strong>{{ option()?.gateway_test_mode ? 'Approve TEST monthly GCash checkout?' : 'Approve this month’s GCash payment?' }}</strong><p>{{ option()?.boarding_house_name }} &middot; {{ option()?.room_number }} &middot; {{ rentMonth }}<br />{{ option()?.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}<br />You will pay this property's owner through their merchant account. Approval applies to this month only; no recurring deduction is enabled.</p><label class="transfer-confirmed monthly-payment-consent"><input type="checkbox" [(ngModel)]="monthlyPaymentApproved" [disabled]="busy()" />I reviewed my payment history and approve this selected month's payment only.</label><div class="payment-actions"><button class="mini payment-confirm-cancel" type="button" [disabled]="busy()" (click)="cancelConfirmation()">Cancel</button><button class="primary payment-checkout-final" type="button" [disabled]="busy() || !monthlyPaymentApproved" (click)="checkout()">{{ busy() ? 'Preparing checkout...' : option()?.gateway_test_mode ? 'Open test checkout' : 'Approve & continue to GCash' }}</button></div></div>
-        } @else if (confirming() && mode() === 'pay') {
-          <div class="payment-confirmation"><strong>Submit this payment for verification?</strong><p>{{ option()?.boarding_house_name }} &middot; {{ option()?.room_number }} &middot; {{ rentMonth }}<br />{{ option()?.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }} to {{ option()?.gcash_account_name }} ({{ option()?.gcash_number }})</p><label class="transfer-confirmed"><input type="checkbox" [(ngModel)]="transferConfirmed" [disabled]="busy()" />I have already transferred this amount in GCash. Submitting this form does not transfer money.</label><div class="payment-actions"><button class="mini payment-confirm-cancel" type="button" [disabled]="busy()" (click)="cancelConfirmation()">Keep editing</button><button class="primary payment-submit-final" type="button" [disabled]="busy() || !transferConfirmed" (click)="submit()">{{ busy() ? 'Submitting...' : 'Submit receipt' }}</button></div></div>
-        } @else if (confirming() && mode() === 'settings') {
-          <div class="payment-confirmation"><strong>Use this receiving account?</strong><p>{{ accountName }} &middot; {{ accountNumber }}<br />New payments will show these details to your tenants.</p><div class="payment-actions"><button class="mini payment-confirm-cancel" type="button" [disabled]="busy()" (click)="cancelConfirmation()">Keep editing</button><button class="primary" type="button" [disabled]="busy()" (click)="saveSettings()">{{ busy() ? 'Saving...' : 'Confirm account' }}</button></div></div>
-        } @else if (reviewAction()) {
-          <div class="payment-confirmation"><strong>{{ reviewAction() === 'paid' ? 'Confirm you received this GCash transfer?' : 'Decline this submission?' }}</strong><p>{{ details()?.tenant_name || 'Tenant' }} &middot; {{ details()?.boarding_house_name }} &middot; {{ details()?.room_number }}<br />{{ details()?.amount | currency:'PHP':'symbol-narrow':'1.2-2' }} &middot; Rent {{ details()?.rent_month }}<br />Reference: {{ details()?.reference_number }}</p>@if (reviewAction() === 'paid') { <label class="transfer-confirmed owner-receipt-consent"><input type="checkbox" [(ngModel)]="receiptReceivedConfirmed" [disabled]="busy()" />I checked my GCash transaction history and received this payment. A screenshot alone is not proof of receipt.</label> }<label>{{ reviewAction() === 'failed' ? 'Reason for declining (required)' : 'Review note (optional)' }}<textarea [(ngModel)]="reviewNote" rows="2" maxlength="500" [disabled]="busy()"></textarea></label><div class="payment-actions"><button class="mini payment-confirm-cancel" type="button" [disabled]="busy()" (click)="cancelConfirmation()">Cancel</button><button class="primary payment-review-final" type="button" [disabled]="busy() || (reviewAction() === 'paid' && !receiptReceivedConfirmed)" (click)="review()">{{ busy() ? 'Saving...' : reviewAction() === 'paid' ? 'Confirm received & mark paid' : 'Decline payment' }}</button></div></div>
-        } @else {
-          <div class="payment-actions"><button class="mini" type="button" [disabled]="busy()" (click)="close()">Close</button>
-            @if (mode() === 'pay' && gatewayReady() && !loading()) { <button class="primary payment-checkout-trigger" type="button" [disabled]="busy()" (click)="requestCheckout()">{{ option()?.gateway_test_mode ? 'Test GCash checkout' : 'Pay online with GCash' }}</button> }
-            @if (mode() === 'pay' && manualTransfer() && accountReady() && !loading()) { <button class="primary payment-review-submit" type="button" [disabled]="reading()" (click)="requestSubmit()">Review submission</button> }
-            @if (mode() === 'settings' && accounts().length && !loading()) { <button class="primary receiving-account-save" type="button" [disabled]="!editChanges().length || busy() || discarding()" (click)="requestSettingsSave()">Save receiving account</button> }
-            @if (mode() === 'merchant' && merchant() && !loading()) {
-              @if (!merchant()?.saved || (user.role === 'owner' && !merchant()?.active)) { <button class="primary merchant-connect-trigger" type="button" [disabled]="!merchant()?.canConfigure || busy() || !merchantPassword || !merchantOwnershipConfirmed" (click)="requestMerchantConnect()">{{ merchant()?.saved ? 'Enable online payments' : 'Create owner invitation' }}</button> }
-              @if (merchant()?.saved) { <button class="mini merchant-refresh-trigger" type="button" [disabled]="busy()" (click)="refreshMerchant()">Check connection</button> }
-              @if (user.role === 'owner' && merchant()?.active && merchant()?.saved) { <button class="mini reject merchant-disconnect-trigger" type="button" [disabled]="busy() || !merchantPassword" (click)="requestMerchantDisconnect()">Disable online payments</button> }
-            }
-            @if (mode() === 'details' && canReview()) { <button class="mini reject" type="button" (click)="requestReview('failed')">Decline</button><button class="primary payment-verify-trigger" type="button" (click)="requestReview('paid')">Confirm received payment</button> }
-            @if (mode() === 'details' && canCheckGateway()) { <button class="primary payment-provider-check" type="button" [disabled]="busy()" (click)="checkGateway()">{{ busy() ? 'Checking...' : 'Check GCash confirmation' }}</button> }
+          <div class="payment-detail-heading"><div><small>Payment reference: {{ payment.public_reference || 'Not recorded' }}</small><strong>{{ payment.amount | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></div><span class="badge" [attr.data-status]="payment.payment_status">{{ statusLabel(payment) }}</span></div>
+          <p class="payment-detail-context"><strong>{{ roomLabel(payment.room_number) }}</strong><span>{{ payment.boarding_house_name }}</span></p>
+          @if (payment.gateway_livemode === false) { <p class="payment-warning">Historical test payment. No real rent was received; it is excluded from rent totals.</p> }
+          @if (payment.payment_provider) { <p class="payment-info">Historical online payment, preserved for your records. It cannot be confirmed through receipt review.</p> }
+          @if(payment.utility_charge;as charge){<p class="payment-info">Electricity {{ +charge.electricity_cents/100|currency:'PHP':'symbol-narrow':'1.2-2' }} · Water {{ +charge.water_cents/100|currency:'PHP':'symbol-narrow':'1.2-2' }} · Shared among {{ charge.tenant_count }} active tenants when issued.</p>}
+          @if(payment.utility_charge_id && !payment.allocations?.length){<app-utility-bill-receipts [chargeId]="payment.utility_charge_id" [token]="token"/>}
+          @if(payment.payment_for==='reservation'){<app-reservation-payment [bookingId]="+(payment.booking_id||0)" (changed)="changed.emit('Reservation updated.')" />}@if(payment.allocations;as items){<section class="payment-info monthly-submit-items"><strong>Receipt breakdown</strong>@for(item of items;track item.id){<p>{{roomLabel(item.room_number)}} · {{item.payment_for==='rent'?'Rent':'Utilities'}} · {{item.rent_month+'-01'|date:'MMM y'}} <strong>{{item.amount|currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></p>@if(item.utility_charge_id){<app-utility-bill-receipts [chargeId]="item.utility_charge_id" [token]="token"/>}}</section>}<div class="payment-details-layout">
+            <dl class="payment-detail-grid">
+              <div><dt>Payment for</dt><dd>{{ payment.payment_for==='combined'?'Monthly bill':payment.payment_for==='utility'?'Electricity & water':(payment.payment_for|titlecase) }}</dd></div><div><dt>{{payment.payment_for==='deposit'?'Payment schedule':'Billing month'}}</dt><dd>@if(payment.payment_for==='deposit'){One-time room deposit} @else { {{ payment.rent_month ? (payment.rent_month+'-01' | date:'MMMM y') : payment.payment_for==='combined'?'Multiple billing months':(payment.payment_for | titlecase) }} }</dd></div><div><dt>Payment method</dt><dd>{{ payment.payment_method === 'gcash' ? 'GCash' : payment.payment_method === 'bank_transfer' ? 'Bank transfer' : (payment.payment_method | titlecase) }}</dd></div>
+              <div><dt>Tenant</dt><dd class="person-identity"><app-profile-avatar [name]="payment.tenant_name" [photo]="payment.tenant_profile_image" [size]="36" /><div class="person-copy"><strong>{{ payment.tenant_name || 'Not provided' }}</strong><small>{{ payment.tenant_email }}</small></div></dd></div><div><dt>Reference number</dt><dd>{{ payment.reference_number || 'Not provided' }}</dd></div>
+              <div><dt>Booking</dt><dd>{{ payment.booking_reference || 'Not recorded' }}</dd></div><div><dt>Submitted</dt><dd>{{ payment.created_at | date:'MMM d, y' }}<small>{{ payment.created_at | date:'shortTime' }}</small></dd></div>
+              @if (payment.reviewed_at) { <div><dt>Reviewed</dt><dd>{{ payment.reviewed_at | date:'MMM d, y' }}</dd></div> }@if (payment.paid_at) { <div><dt>Confirmed paid</dt><dd>{{ payment.paid_at | date:'MMM d, y' }}</dd></div> }
+            </dl>
+            <section class="payment-receipt"><h3>{{ payment.payment_for==='combined'?'Combined bill receipt':payment.payment_for==='deposit'?'Deposit receipt':payment.payment_for==='utility'?'Utility receipt':'Rent receipt' }}</h3>@if (payment.proof_image) { <app-room-photos #receiptViewer [photos]="[payment.proof_image]" [viewerOnly]="true" [allowLocalPreviews]="true" label="Submitted payment receipt" /><button class="receipt-photo-open" type="button" aria-label="View submitted receipt larger" aria-haspopup="dialog" (click)="receiptViewer.openAt(0,$event)"><img [src]="payment.proof_image" alt="Payment receipt submitted by the tenant" /><span>View larger ↗</span></button> } @else { <div class="receipt-empty">No receipt photo attached.</div> }</section>
           </div>
+          <details class="payment-history"><summary><span>Payment timeline</span><svg class="payment-history-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></summary><ol><li><strong>{{ payment.submitted_by_role === 'owner' || payment.submitted_by_role === 'admin' ? 'Payment recorded' : 'Receipt submitted' }}</strong><time>{{ payment.created_at | date:'MMM d, y · h:mm a' }}</time></li>@for(event of payment.history||[];track event.id){@if(event.action!=='submitted'){<li><strong>{{ event.to_status==='failed'?'Declined':(event.to_status|titlecase) }}</strong><time>{{ event.created_at | date:'MMM d, y · h:mm a' }}</time>@if(event.actor_name){<small>By {{ event.actor_name }}</small>}@if(event.note){<p>{{ event.note }}</p>}</li>}}@if(!payment.history?.length&&payment.reviewed_at){<li><strong>{{ statusLabel(payment) }}</strong><time>{{ payment.reviewed_at | date:'MMM d, y' }}</time></li>}</ol></details>
+          @if((payment.payment_status==='paid'||payment.payment_status==='refunded')&&payment.gateway_livemode!==false){<app-payment-acknowledgment [paymentId]="payment.id" [token]="token" />}
+          @if (payment.review_note) { <section class="payment-review-note"><h3>Review note</h3><p>{{ payment.review_note }}</p></section> }
+          @if (canReview()) { <p class="payment-warning">Review the receipt and verify that you received the payment before confirming.</p> }
+          @if (user.role === 'tenant' && payment.payment_status === 'pending' && !payment.payment_provider) { <p class="payment-info">Awaiting owner verification. This payment will show as paid once confirmed.</p> }
+        }
+        @if (reading()) { <p role="status">Preparing receipt preview…</p> }
+      </div>
+      @if ((error() && !reviewAction()) || (confirming() && mode() === 'settings') || (!reviewAction() && ((mode() === 'pay' && option() && !loading()) || (mode() === 'settings' && accounts().length && !loading()) || (mode() === 'details' && (canReview() || canRefund()))))) {
+      <footer class="payment-flow-footer">
+        @if (error() && !reviewAction()) { <p class="payment-flow-error" role="alert">{{ error() }}</p> }
+        @if (confirming() && mode() === 'settings') {
+          <div class="payment-confirmation confirmation-card confirmation-inline confirmation-positive"><strong>Save these receiving details?</strong><p>{{ accountName }} · {{ accountNumber }}</p><div class="payment-actions"><button class="mini payment-confirm-cancel" type="button" [disabled]="busy()" (click)="cancelConfirmation()">Cancel</button><button class="primary" type="button" [disabled]="busy()" (click)="saveSettings()">{{ busy() ? 'Saving…' : 'Save account' }}</button></div></div>
+        } @else if (!reviewAction()) {
+          <div class="payment-actions">@if (mode() === 'pay' && option() && !loading()) { <button class="primary payment-review-submit" type="button" [disabled]="busy() || reading()" (click)="requestSubmit()">{{ busy() ? 'Sending…' : 'Submit payment' }}</button> }@if (mode() === 'settings' && accounts().length && !loading()) { <button class="primary receiving-account-save" type="button" [disabled]="!editChanges().length || busy() || discarding()" (click)="requestSettingsSave()">Save receiving account</button> }@if (mode() === 'details' && canRefund()) { <button type="button" class="mini reject payment-refund-trigger" [disabled]="busy()" (click)="openRefund()">Refund</button> }@if (mode() === 'details' && canReview()) { <button class="mini reject payment-decline-trigger" type="button" (click)="requestReview('failed')">Decline receipt</button><button class="primary payment-verify-trigger" type="button" (click)="requestReview('paid')">Confirm payment</button> }</div>
         }
       </footer>
+      }
     </section>
   </div>
 }
-@if (discarding()) {
-  @defer (on immediate) { <app-editor-confirmation [decision]="{editor:mode() === 'settings' ? 'receiving account' : 'merchant connection',action:'discard'}" [name]="mode() === 'settings' ? (receivingAccount()?.name || 'GCash account') : 'Online GCash setup'" [changes]="editChanges()" [busy]="busy()" (cancelled)="keepEditing()" (confirmed)="discardEdits()" /> }
+@if (discarding()) { @defer (on immediate) { <app-editor-confirmation [decision]="{editor:'receiving account',action:'discard'}" [name]="receivingAccount()?.name || 'GCash account'" [changes]="editChanges()" [busy]="busy()" (cancelled)="keepEditing()" (confirmed)="discardEdits()" /> } }
+
+@if (reviewAction(); as action) {
+  @if (details(); as payment) {
+    <app-payment-review-confirmation [payment]="payment" [action]="action" [busy]="busy()" [error]="error()" [receiptConfirmed]="receiptReceivedConfirmed" (receiptConfirmedChange)="receiptReceivedConfirmed = $event" [note]="reviewNote" (noteChange)="reviewNote = $event" (cancelled)="cancelConfirmation()" (confirmed)="review()" />
+  }
+}
+
+@if(refunding() && mode()==='details') {
+  @if(details();as refundPayment) {
+    <app-payment-refund-form
+      [payment]="refundPayment" [reason]="refundReason" [returned]="refundConfirmed"
+      [busy]="busy()" [suspended]="refundConfirmation()" [error]="error()"
+      (reasonChange)="refundReason=$event" (returnedChange)="refundConfirmed=$event"
+      (cancelled)="closeRefundForm()" (continued)="requestRefund()"
+    />
+  }
+}
+
+@if(refundConfirmation() && details()) {
+  <app-action-confirmation
+    title="Record this refund?"
+    description="Confirm the money was returned to the tenant."
+    [records]="[refundSummary()]"
+    [destructive]="true"
+    confirmLabel="Record refund"
+    [busy]="busy()"
+    [error]="error()"
+    [disabled]="!canRefund() || !refundConfirmed || refundReason.trim().length < 5"
+    (cancelled)="cancelRefund()"
+    (confirmed)="refund()"
+  />
 }

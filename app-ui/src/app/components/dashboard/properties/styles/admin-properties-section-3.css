@@ -1,0 +1,34 @@
+.admin-property-information dd { margin: 0; color: #304d42; font-size: .78rem; line-height: 1.5; overflow-wrap: anywhere; }
+.admin-property-information a { color: #197367; text-decoration: underline; text-decoration-color: #c3dfd4; text-underline-offset: 2px; }
+.admin-property-gallery h3 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem; }
+.admin-property-gallery h3 small { color: #789087; font-size: .65rem; font-weight: 400; }
+.admin-property-main-photo, .admin-property-no-photo { height: 190px; overflow: hidden; border: 1px solid #dce6e0; border-radius: 9px; background: #f1f5f2; }
+.admin-property-photo-open { position: relative; display: grid; place-items: center; width: 100%; height: 100%; padding: .5rem .5rem 1.7rem; border: 0; background: transparent; color: #6b8176; font: inherit; font-size: .75rem; }
+.admin-property-main-photo img { display: block; width: 100%; height: 100%; min-height: 0; max-height: 154px; object-fit: contain; }
+.admin-property-photo-hint { position: absolute; bottom: 0; inset-inline: 0; padding: .3rem; background: #e4eee8; color: #246b58; font-size: .64rem; text-align: center; }
+.admin-property-photo-controls { display: flex; justify-content: center; align-items: center; gap: .75rem; margin-top: .35rem; color: #668074; font-size: .7rem; }
+.admin-property-photo-controls .mini { min-width: 36px; min-height: 32px; padding: .2rem; border-radius: 6px; font-size: 1.15rem; }
+.admin-property-no-photo { display: grid; place-items: center; padding: .75rem; color: #7c9187; font-size: .77rem; text-align: center; }
+.admin-property-text-section { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid #e9efeb; }
+.admin-property-text-section p { margin: 0; color: #60766a; font-size: .78rem; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.admin-property-details-footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem 1.1rem; border-top: 1px solid #e2eae6; background: #fff; }
+.admin-property-details-footer :is(.mini,.primary) { min-height: 40px; padding: .5rem .8rem; margin: 0; border-radius: 8px; font-size: .76rem; }
+body .details-modal.admin-property-action-dialog { width: min(490px,100%); max-height: calc(100dvh - 2rem); padding: 1.2rem; overflow: auto; overscroll-behavior: contain; }
+.admin-property-action-dialog h2 { margin: 0 0 .8rem; font-size: 1.2rem; line-height: 1.4; }
+.admin-property-action-summary { display: flex; flex-direction: column; gap: .3rem; padding: .8rem; border-radius: 9px; background: #f1f5f3; overflow-wrap: anywhere; }
+.admin-property-action-summary strong { font-size: .88rem; }
+.admin-property-action-summary span, .admin-property-action-summary small { color: #6b7f75; font-size: .73rem; line-height: 1.5; }
+.admin-property-action-dialog p { margin: .8rem 0; color: #536d5f; font-size: .8rem; line-height: 1.6; overflow-wrap: anywhere; }
+.admin-property-action-dialog .admin-property-action-error { padding: .7rem; border: 1px solid #efb8bb; border-radius: 8px; background: #fff0f0; color: #a22d36; }
+.admin-property-blocked { margin-top: .9rem; padding: .8rem; border: 1px solid #eddd9b; border-radius: 8px; background: #fff5cc; color: #775e19; }
+.admin-property-blocked > strong::before { content: '⚠ '; }
+.admin-property-blocked p { margin: .35rem 0 0; color: #705e30; }
+.admin-property-linked-records { margin: .8rem 0; padding-left: 1.2rem; font-size: .78rem; line-height: 1.8; color: #526957; }
+.admin-property-delete-ack { display: flex; gap: .6rem; align-items: flex-start; margin: 1rem 0; color: #536a5d; font-size: .78rem; line-height: 1.5; }
+.admin-property-delete-ack input { flex: 0 0 20px; width: 20px; height: 20px; margin: 0; accent-color: #a42c36; }
+.admin-property-action-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.admin-property-action-buttons :is(.primary,.mini) { min-height: 42px; padding: .6rem .8rem; border-radius: 8px; font-size: .78rem; }
+.admin-property-action-buttons .destructive:not(:disabled) { background: #b7353f; color: #fff; }
+.admin-property-action-buttons .destructive:not(:disabled):is(:hover,:active) { background: #962631; }
+.admin-property-action-buttons .admin-property-action-confirm:disabled { background: #e8ecea; color: #8b9690; opacity: 1; box-shadow: none; }
+.admin-property-already-inactive { padding: .5rem; color: #7a8b81; font-size: .76rem; }

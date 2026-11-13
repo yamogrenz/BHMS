@@ -1,0 +1,140 @@
+import { UtilityBillReceiptsComponent } from '../utility-bills/utility-bill-receipts.component';
+import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
+import { CommonModule } from '@angular/common';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import {
+  Component,
+  Input,
+  Output,
+  EventEmitter,
+  OnChanges,
+  OnDestroy,
+  inject,
+  signal,
+} from '@angular/core';
+import { timeout } from 'rxjs';
+import { User } from '../../models';
+import { automaticRefresh } from '../../services/automatic-refresh';
+import { RoomPaymentsComponent, PaymentRecord } from '../room-payments/room-payments.component';
+import { MonthlyInvoice, MonthlyBillItem, MonthlyPaymentRequest } from './monthly-bill';
+@Component({
+  selector: 'app-monthly-bills',
+  imports: [UtilityBillReceiptsComponent,CommonModule, RoomPaymentsComponent],
+  templateUrl: './monthly-bills.component.html',
+  styleUrl: './monthly-bills.component.css',
+})
+export class MonthlyBillsComponent implements OnChanges, OnDestroy {
+  @Input({ required: true }) user!: User;
+  @Input({ required: true }) token = '';
+  @Input() highlightChargeId: number | null = null;
+  @Output() changed = new EventEmitter<string>();
+  readonly invoices = signal<MonthlyInvoice[]>([]);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly requested = signal<MonthlyPaymentRequest | null>(null);
+  readonly selected = signal<PaymentRecord | null>(null);
+  readonly expandedInvoice = signal<string | null>(null);
+  readonly breakdown = signal<string | null>(null);
+  private readonly http = inject(HttpClient);
+  private stop?: () => void;
+  private version = 0;
+  private fetching = false;
+  private requestId = 0;
+  ngOnChanges(changes?: import('@angular/core').SimpleChanges): void {
+    changes = sessionInputChanges(changes, this.token, this.user);
+    if (changes && !changes['token'] && !changes['user']) return;
+    this.stop?.();
+    this.version++;
+    this.fetching = false;
+    this.invoices.set([]);
+    this.expandedInvoice.set(null);
+    this.breakdown.set(null);
+    this.requested.set(null);
+    this.selected.set(null);
+    if (this.token && this.user?.role === 'tenant') {
+      this.load();
+      this.stop = automaticRefresh(() => this.load());
+    }
+  }
+  ngOnDestroy(): void {
+    this.version++;
+    this.stop?.();
+  }
+  load(): void {
+    if (this.fetching) return;
+    this.fetching = true;
+    this.loading.set(true);
+    const version = this.version;
+    this.http
+      .get<MonthlyInvoice[]>('http://localhost:5000/api/payments/monthly-bills', {
+        headers: new HttpHeaders({ Authorization: 'Bearer ' + this.token }),
+      })
+      .pipe(timeout(12000))
+      .subscribe({
+        next: (rows) => {
+          if (version !== this.version) return;
+          this.invoices.set(rows);
+          this.loading.set(false);
+          this.fetching = false;
+          this.error.set('');
+        },
+        error: (error) => {
+          if (version !== this.version) return;
+          this.loading.set(false);
+          this.fetching = false;
+          this.error.set(
+            error.error?.message || 'Could not load outstanding bills. Please try again.',
+          );
+        },
+      });
+  }
+  invoiceExpanded(invoice: MonthlyInvoice): boolean {
+    return (
+      this.expandedInvoice() === invoice.key ||
+      (this.highlightChargeId !== null &&
+        invoice.items.some((item) => item.utility_charge_id === this.highlightChargeId))
+    );
+  }
+  toggleInvoice(invoice: MonthlyInvoice): void {
+    this.expandedInvoice.set(this.expandedInvoice() === invoice.key ? null : invoice.key);
+  }
+  roomLabel(value: string): string {
+    return /^room\b/i.test(value) ? value.replace(/^room\b/i, 'Room') : 'Room ' + value;
+  }
+  statusLabel(value: string): string {
+    return (
+      (
+        {
+          pending: 'Awaiting verification',
+          overdue: 'Overdue',
+          due_today: 'Due today',
+          upcoming: 'Due soon',
+          unpaid: 'Unpaid',
+          needs_review: 'Contact owner',
+        } as Record<string, string>
+      )[value] || value
+    );
+  }
+  pay(invoice: MonthlyInvoice): void {
+    if (!this.error() && Number(invoice.total) > 0) {
+      this.selected.set(null);
+      this.requested.set({ requestId: ++this.requestId, invoice });
+    }
+  }
+  receipt(item: MonthlyBillItem): void {
+    if (!item.payment_id) return;
+    this.requested.set(null);
+    this.selected.set({
+      id: item.payment_id,
+      payment_for: item.type,
+      payment_status: 'pending',
+      amount: item.amount,
+      created_at: '',
+    });
+  }
+  saved(message: string): void {
+    this.requested.set(null);
+    this.load();
+    this.changed.emit(message);
+  }
+}

@@ -1,4 +1,7 @@
 export interface Room {
+  public_reference?: string;
+ reservation_fee_cents?:number;reservation_refund_policy?:string;reservation_hold_hours?:number;reservation_policy_note?:string;
+  deposit_months?: number | null; security_deposit?: number; deposit_amount?: number;
   id: number;
   boarding_house_id?: number;
   room_number: string;

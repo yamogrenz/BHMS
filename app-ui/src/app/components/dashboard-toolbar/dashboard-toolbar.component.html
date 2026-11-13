@@ -1,69 +1,510 @@
 <div class="dashboard-toolbar" aria-label="Dashboard shortcuts">
-  @if (openPanel()) { <button class="toolbar-backdrop" type="button" tabindex="-1" aria-label="Close dashboard menu" (click)="close()"></button> }
+  @if (openPanel()) {
+    <button
+      class="toolbar-backdrop"
+      type="button"
+      tabindex="-1"
+      aria-label="Close dashboard menu"
+      (click)="close()"
+    ></button>
+  }
   <div class="toolbar-buttons">
     @if (user.role !== 'admin') {
-    <button class="toolbar-circle" type="button" aria-label="Open apps and shortcuts" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'apps'" [class.is-active]="openPanel() === 'apps'" (click)="toggle('apps')">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="3" y="3" width="5" height="5" rx="1.5"/><rect x="9.5" y="3" width="5" height="5" rx="1.5"/><rect x="16" y="3" width="5" height="5" rx="1.5"/><rect x="3" y="9.5" width="5" height="5" rx="1.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.5"/><rect x="16" y="9.5" width="5" height="5" rx="1.5"/><rect x="3" y="16" width="5" height="5" rx="1.5"/><rect x="9.5" y="16" width="5" height="5" rx="1.5"/><rect x="16" y="16" width="5" height="5" rx="1.5"/></g></svg>
-    </button>
+      <button
+        class="toolbar-circle"
+        type="button"
+        aria-label="Open apps and shortcuts"
+        aria-controls="dashboard-toolbar-panel"
+        [attr.aria-expanded]="openPanel() === 'apps'"
+        [class.is-active]="openPanel() === 'apps'"
+        (click)="toggle('apps')"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g fill="currentColor">
+            <rect x="3" y="3" width="5" height="5" rx="1.5" />
+            <rect x="9.5" y="3" width="5" height="5" rx="1.5" />
+            <rect x="16" y="3" width="5" height="5" rx="1.5" />
+            <rect x="3" y="9.5" width="5" height="5" rx="1.5" />
+            <rect x="9.5" y="9.5" width="5" height="5" rx="1.5" />
+            <rect x="16" y="9.5" width="5" height="5" rx="1.5" />
+            <rect x="3" y="16" width="5" height="5" rx="1.5" />
+            <rect x="9.5" y="16" width="5" height="5" rx="1.5" />
+            <rect x="16" y="16" width="5" height="5" rx="1.5" />
+          </g>
+        </svg>
+      </button>
     }
-    <button class="toolbar-circle" type="button" aria-label="Open messages" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'messages'" [class.is-active]="openPanel() === 'messages'" (click)="toggle('messages')">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8 16l-1 4 4.5-1.5A10 10 0 1 0 12 2Z"/><path d="m6.5 14 4-4 3 2.5 4-3.5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      @if (user.role !== 'admin' && messaging.unreadCount()) { <span class="toolbar-message-count">{{ messaging.unreadCount() > 99 ? '99+' : messaging.unreadCount() }}</span> }
+    <button
+      #messagesButton
+      class="toolbar-circle"
+      type="button"
+      [attr.aria-label]="
+        user.role === 'admin'
+          ? 'Open support messages, ' + messageUnreadCount() + ' unread conversations'
+          : 'Open messages'
+      "
+      aria-controls="dashboard-toolbar-panel"
+      [attr.aria-expanded]="openPanel() === 'messages'"
+      [class.is-active]="openPanel() === 'messages'"
+      (click)="toggle('messages')"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="currentColor" d="M12 2a10 10 0 0 0-8 16l-1 4 4.5-1.5A10 10 0 1 0 12 2Z" />
+        <path
+          d="m6.5 14 4-4 3 2.5 4-3.5"
+          fill="none"
+          stroke="white"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      @if (messageUnreadCount()) {
+        <span class="toolbar-message-count" aria-hidden="true">{{
+          messageUnreadCount() > 99 ? '99+' : messageUnreadCount()
+        }}</span>
+      }
     </button>
-    <button class="toolbar-circle" type="button" [attr.aria-label]="'Open notifications, ' + unreadCount() + ' unread'" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'notifications'" [class.is-active]="openPanel() === 'notifications'" (click)="toggle('notifications')">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a2 2 0 0 0-2 2v.3A6 6 0 0 0 6 10v4l-2 3v1h16v-1l-2-3v-4a6 6 0 0 0-4-5.7V4a2 2 0 0 0-2-2Zm-3 18a3 3 0 0 0 6 0H9Z"/></svg>
-      @if (unreadCount()) { <span class="toolbar-message-count" aria-hidden="true">{{ unreadCount() > 99 ? '99+' : unreadCount() }}</span> }
+    <button
+      class="toolbar-circle"
+      type="button"
+      [attr.aria-label]="'Open notifications, ' + unreadCount() + ' unread'"
+      aria-controls="dashboard-toolbar-panel"
+      [attr.aria-expanded]="openPanel() === 'notifications'"
+      [class.is-active]="openPanel() === 'notifications'"
+      (click)="toggle('notifications')"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M12 2a2 2 0 0 0-2 2v.3A6 6 0 0 0 6 10v4l-2 3v1h16v-1l-2-3v-4a6 6 0 0 0-4-5.7V4a2 2 0 0 0-2-2Zm-3 18a3 3 0 0 0 6 0H9Z"
+        />
+      </svg>
+      @if (unreadCount()) {
+        <span class="toolbar-message-count" aria-hidden="true">{{
+          unreadCount() > 99 ? '99+' : unreadCount()
+        }}</span>
+      }
     </button>
-    <button class="toolbar-circle toolbar-profile" type="button" aria-label="Open account menu" aria-controls="dashboard-toolbar-panel" [attr.aria-expanded]="openPanel() === 'profile'" [class.is-active]="openPanel() === 'profile'" (click)="toggle('profile')">
-      @if (profilePhoto(); as photo) { <img [src]="photo" [alt]="user.full_name" (error)="photoFailed = true" /> } @else { <span class="toolbar-initial">{{ user.full_name.slice(0, 1) | uppercase }}</span> }
-      <span class="toolbar-profile-chevron" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="m3 4.5 3 3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <button
+      #accountButton
+      class="toolbar-circle toolbar-profile"
+      type="button"
+      aria-label="Open account menu"
+      aria-controls="dashboard-toolbar-panel"
+      [attr.aria-expanded]="openPanel() === 'profile'"
+      [class.is-active]="openPanel() === 'profile'"
+      (click)="toggle('profile')"
+    >
+      @if (profilePhoto(); as photo) {
+        <img [src]="photo" [alt]="user.full_name" (error)="photoFailed = true" />
+      } @else {
+        <span class="toolbar-initial">{{ user.full_name.slice(0, 1) | uppercase }}</span>
+      }
+      <span class="toolbar-profile-chevron" aria-hidden="true"
+        ><svg viewBox="0 0 12 12">
+          <path
+            d="m3 4.5 3 3 3-3"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+      ></span>
     </button>
   </div>
   @if (openPanel()) {
-    <section id="dashboard-toolbar-panel" class="toolbar-panel" [attr.aria-label]="openPanel() | titlecase">
+    <section
+      #profilePanel
+      id="dashboard-toolbar-panel"
+      class="toolbar-panel"
+      [class.toolbar-support-panel]="openPanel() === 'messages' && user.role === 'admin'"
+      [attr.aria-label]="
+        openPanel() === 'messages' && user.role === 'admin'
+          ? 'Support messages'
+          : (openPanel() | titlecase)
+      "
+    >
       @switch (openPanel()) {
         @case ('apps') {
           <h2>Apps &amp; shortcuts</h2>
           <nav class="toolbar-app-grid" aria-label="Dashboard pages">
-            @for (shortcut of shortcuts; track shortcut.id) { <button type="button" (click)="openTab(shortcut.id)"><span aria-hidden="true">{{ shortcut.icon }}</span>{{ shortcut.label }}</button> }
+            @for (shortcut of shortcuts; track shortcut.id) {
+              <button type="button" (click)="openTab(shortcut.id)">
+                <span aria-hidden="true">{{ shortcut.icon }}</span
+                >{{ shortcut.label }}
+              </button>
+            }
           </nav>
         }
         @case ('messages') {
-          <h2>Messages</h2>
+          <h2>{{ user.role === 'admin' ? 'Support messages' : 'Messages' }}</h2>
           @if (user.role === 'admin') {
-            <div class="toolbar-coming-soon" role="status">
-              <span class="coming-soon-label">Coming soon</span>
-              <strong>Admin messaging is on the way</strong>
-              <p>Messaging for administrators will be available in a future update.</p>
+            @if (support.error()) {
+              <div class="toolbar-support-error" role="status">
+                <p>{{ support.error() }}</p>
+                <button type="button" [disabled]="support.loading()" (click)="support.refresh()">
+                  Retry
+                </button>
+              </div>
+            }
+            @if (support.loading() && !support.tickets().length) {
+              <p class="toolbar-empty" role="status">Loading support messages…</p>
+            }
+            <div class="toolbar-support-list" aria-label="Recent support conversations">
+              @for (ticket of supportPreviews(); track ticket.id) {
+                <button
+                  class="toolbar-support-preview"
+                  [class.is-unread]="ticket.unread_count > 0"
+                  type="button"
+                  (click)="openSupportTicket(ticket.id)"
+                >
+                  <app-profile-avatar
+                    [name]="ticket.requester_name"
+                    [photo]="ticket.requester_photo"
+                    [size]="32"
+                  />
+                  <span class="support-preview-copy"
+                    ><span class="support-preview-sender"
+                      ><strong>{{ ticket.requester_name || 'Support requester' }}</strong
+                      ><small class="support-preview-role">{{
+                        ticket.requester_role | titlecase
+                      }}</small></span
+                    ><span class="support-preview-subject">{{ ticket.subject }}</span
+                    ><small class="support-preview-message">{{
+                      ticket.last_message || 'View conversation'
+                    }}</small
+                    ><time [attr.datetime]="ticket.updated_at">{{
+                      ticket.updated_at | date: 'MMM d, h:mm a'
+                    }}</time></span
+                  >
+                  @if (ticket.unread_count > 0) {
+                    <b
+                      class="support-preview-unread"
+                      [attr.aria-label]="ticket.unread_count + ' unread messages'"
+                      >{{ ticket.unread_count > 99 ? '99+' : ticket.unread_count }}</b
+                    >
+                  }
+                </button>
+              } @empty {
+                @if (!support.loading() && !support.error()) {
+                  <p class="toolbar-empty">No support conversations yet.</p>
+                }
+              }
             </div>
+            <button
+              class="toolbar-account-action toolbar-support-all"
+              type="button"
+              (click)="openTab('support')"
+            >
+              View all support requests
+            </button>
           } @else {
-          @if (messaging.inboxError()) { <p class="toolbar-empty">{{ messaging.inboxError() }}</p> }
-          @for (chat of messaging.conversations().slice(0, 5); track chat.id) {
-            <button class="toolbar-chat-preview" type="button" (click)="openConversation(chat.id)"><span><strong>{{ chat.contact_name }}</strong><small>{{ chat.last_message || 'Start the conversation' }}</small></span>@if (chat.unread_count) { <b>{{ chat.unread_count }}</b> }</button>
-          } @empty { <p class="toolbar-empty">No conversations yet. Start a message from your inbox.</p> }
-          <button class="toolbar-account-action" type="button" (click)="openTab('messages')">Open messages</button>
+            @if (messaging.inboxError()) {
+              <p class="toolbar-empty">{{ messaging.inboxError() }}</p>
+            }
+            @for (chat of inboxChats(); track chat.id) {
+              <button
+                class="toolbar-chat-preview"
+                type="button"
+                (click)="openConversation(chat.id)"
+              >
+                <span
+                  ><strong>{{ chat.contact_name }}</strong
+                  ><small>{{ chat.last_message || 'Start the conversation' }}</small></span
+                >
+                @if (chat.unread_count) {
+                  <b>{{ chat.unread_count }}</b>
+                }
+              </button>
+            } @empty {
+              <p class="toolbar-empty">No conversations yet. Start a message from your inbox.</p>
+            }
+            <button class="toolbar-account-action" type="button" (click)="openTab('messages')">
+              Open messages
+            </button>
           }
         }
         @case ('notifications') {
-          <div class="notification-heading"><h2>Notifications</h2><button type="button" class="mark-all-read" [disabled]="!unreadCount()" (click)="markAllRead()">Mark all as read</button></div>
-          <div class="notification-filters" role="group" aria-label="Filter notifications"><button type="button" [attr.aria-pressed]="alertFilter() === 'all'" (click)="alertFilter.set('all')">All</button><button type="button" [attr.aria-pressed]="alertFilter() === 'unread'" (click)="alertFilter.set('unread')">Unread</button></div>
+          <div class="notification-heading">
+            <h2>Notifications</h2>
+            <button
+              type="button"
+              class="mark-all-read"
+              [disabled]="!unreadCount()"
+              (click)="markAllRead()"
+            >
+              Mark all as read
+            </button>
+          </div>
+          <div class="notification-filters" role="group" aria-label="Filter notifications">
+            <button
+              type="button"
+              [attr.aria-pressed]="alertFilter() === 'all'"
+              (click)="alertFilter.set('all')"
+            >
+              All</button
+            ><button
+              type="button"
+              [attr.aria-pressed]="alertFilter() === 'unread'"
+              (click)="alertFilter.set('unread')"
+            >
+              Unread
+            </button>
+          </div>
           <div class="toolbar-alert-list">
             @for (group of alertGroups(); track group.label) {
               <h3 class="notification-group-title">{{ group.label }}</h3>
               @for (alert of group.records; track alert.id) {
                 <article class="has-destination" [class.is-unread]="isUnread(alert)">
-                  <button class="toolbar-alert-record" type="button" [attr.aria-label]="(isUnread(alert) ? 'Unread: ' : 'Read: ') + alert.message" (click)="openAlert(alert)"><span class="notification-icon" [attr.data-kind]="alert.target?.type" aria-hidden="true">{{ alertIcon(alert) }}</span><span class="notification-copy"><p>{{ alert.message }}</p><time [attr.datetime]="alert.createdAt">{{ alert.createdAt | date:'MMM d, h:mm a' }}</time></span>@if (isUnread(alert)) {<i class="notification-unread-dot" aria-hidden="true"></i>}</button>
+                  <button
+                    class="toolbar-alert-record"
+                    type="button"
+                    [attr.aria-label]="(isUnread(alert) ? 'Unread: ' : 'Read: ') + alert.message"
+                    (click)="openAlert(alert)"
+                  >
+                    <span
+                      class="notification-icon"
+                      [attr.data-kind]="alert.target?.type"
+                      aria-hidden="true"
+                      >{{ alertIcon(alert) }}</span
+                    ><span class="notification-copy"
+                      ><p>{{ alert.message }}</p>
+                      <time [attr.datetime]="alert.createdAt">{{
+                        alert.createdAt | date: 'MMM d, h:mm a'
+                      }}</time></span
+                    >
+                    @if (isUnread(alert)) {
+                      <i class="notification-unread-dot" aria-hidden="true"></i>
+                    }
+                  </button>
                 </article>
-                }
-            } @empty { <p class="toolbar-empty">{{ alertFilter() === 'unread' ? 'You’re all caught up. No unread notifications.' : 'No notifications yet.' }}</p> }
+              }
+            } @empty {
+              <p class="toolbar-empty">
+                {{
+                  alertFilter() === 'unread'
+                    ? 'You’re all caught up. No unread notifications.'
+                    : 'No notifications yet.'
+                }}
+              </p>
+            }
           </div>
         }
         @case ('profile') {
-          <h2>{{ user.full_name }}</h2><p class="toolbar-email">{{ user.email }}</p><span class="toolbar-role">{{ user.role | titlecase }}</span>
-          <button class="toolbar-account-action" type="button" (click)="openTab('overview')">Dashboard overview</button>
-          <button class="toolbar-account-action toolbar-signout" type="button" (click)="logout()">Sign out</button>
+          <div class="person-identity profile-menu-identity">
+            <app-profile-avatar [name]="user.full_name" [photo]="user.profile_image" [size]="44" />
+            <div class="person-copy">
+              <h2>{{ user.full_name }}</h2>
+              <p class="toolbar-email">{{ user.email }}</p>
+            </div>
+          </div>
+          <span class="toolbar-role role-pill" [attr.data-role]="user.role">{{
+            user.role | titlecase
+          }}</span>
+          <button class="toolbar-account-action" type="button" (click)="openTab('overview')">
+            Dashboard overview
+          </button>
+          @if (user.role === 'owner') {
+            <button class="toolbar-account-action" type="button" (click)="openOwnerApplication()">
+              Owner verification
+            </button>
+          }
+          <details
+            class="toolbar-legal toolbar-security"
+            [open]="profileSection() === 'security'"
+            (toggle)="sectionChanged('security', $event)"
+          >
+            <summary class="toolbar-account-action">
+              Account security<svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <div class="toolbar-legal-options" aria-label="Account security">
+              <button
+                type="button"
+                data-security-action="password"
+                (click)="openSecurity('password')"
+              >
+                Change password
+              </button>
+              <button
+                type="button"
+                data-security-action="authenticator"
+                (click)="openSecurity('authenticator')"
+              >
+                <span>Authenticator</span
+                ><span class="toolbar-security-status" [class.is-on]="authenticatorEnabled()">{{
+                  authenticatorEnabled() ? 'On' : 'Off'
+                }}</span>
+              </button>
+              <button
+                type="button"
+                data-security-action="devices"
+                (click)="openSecurity('devices')"
+              >
+                Signed-in devices
+              </button>
+            </div>
+          </details>
+          <details
+            class="toolbar-legal"
+            [open]="profileSection() === 'legal'"
+            (toggle)="sectionChanged('legal', $event)"
+          >
+            <summary class="toolbar-account-action">
+              Privacy and terms<svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <nav aria-label="Privacy and terms" class="toolbar-legal-options">
+              <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a>
+              <a href="/terms" target="_blank" rel="noopener">Terms of Use</a>
+              <button type="button" data-acknowledgments (click)="openAcknowledgments()">
+                My acknowledgments
+              </button>
+            </nav>
+          </details>
+          <div class="toolbar-profile-actions">
+            <button
+              class="toolbar-account-action toolbar-upload-photo"
+              type="button"
+              (click)="editPhoto()"
+            >
+              {{ user.profile_image ? 'Change profile photo' : 'Upload profile photo' }}</button
+            ><button
+              class="toolbar-account-action toolbar-signout"
+              type="button"
+              (click)="logout()"
+            >
+              Sign out
+            </button>
+          </div>
         }
       }
     </section>
   }
 </div>
+
+@if (photoEditorOpen()) {
+  <dialog
+    #photoDialog
+    class="profile-photo-dialog"
+    aria-label="Update profile photo"
+    (cancel)="cancelPhoto($event)"
+  >
+    <app-profile-photo-editor
+      [name]="user.full_name"
+      [currentPhoto]="user.profile_image || ''"
+      (busyChanged)="photoSaving.set($event)"
+      (saved)="savePhoto($event)"
+      (cancelled)="closePhoto()"
+    />
+  </dialog>
+}
+@if (photoNotice()) {
+  <div class="profile-photo-notice" role="status">
+    <span>{{ photoNotice() }}</span
+    ><button
+      type="button"
+      aria-label="Dismiss profile photo notification"
+      (click)="photoNotice.set('')"
+    >
+      ×
+    </button>
+  </div>
+}
+
+@if (securityOpen()) {
+  <dialog
+    #securityDialog
+    class="account-security-dialog"
+    (cancel)="$event.preventDefault(); securityCard.close()"
+  >
+    <app-account-security
+      #securityCard
+      [initialAction]="securityAction()"
+      (backRequested)="backSecurity()"
+      (dismissed)="closeSecurity()"
+    />
+  </dialog>
+}
+
+@if (acknowledgmentsOpen()) {
+  <dialog
+    #acknowledgmentsDialog
+    class="acknowledgments-dialog"
+    aria-labelledby="acknowledgments-title"
+    (cancel)="$event.preventDefault(); !privacyCard.saving() && closeAcknowledgments()"
+  >
+    <header class="acknowledgments-header">
+      <div>
+        <button
+          type="button"
+          aria-label="Back to privacy and terms options"
+          [disabled]="privacyCard.saving()"
+          (click)="closeAcknowledgments(true)"
+        >
+          &#8592;
+        </button>
+        <h2 id="acknowledgments-title">My acknowledgments</h2>
+      </div>
+      <button
+        type="button"
+        aria-label="Close my acknowledgments"
+        [disabled]="privacyCard.saving()"
+        (click)="closeAcknowledgments()"
+      >
+        &#215;
+      </button>
+    </header>
+    <div class="acknowledgments-body"><app-account-privacy #privacyCard [autoLoad]="true" /></div>
+    <footer>
+      <button type="button" [disabled]="privacyCard.saving()" (click)="closeAcknowledgments()">
+        Close
+      </button>
+    </footer>
+  </dialog>
+}
+
+@if (popupConversation(); as conversation) {
+  @if (conversation.kind === 'support') {
+    @defer (on immediate) {
+      <app-customer-support
+        [threadOnly]="true"
+        [requestedRecord]="{ id: conversation.id, sequence: 1 }"
+        (conversationClosed)="closeConversationPopup()"
+      />
+    }
+  } @else {
+    @defer (on immediate) {
+      <app-conversation-popup
+        [conversationId]="conversation.id"
+        (closed)="closeConversationPopup()"
+      />
+    }
+  }
+}
+
+@if (signOutOpen()) {
+  <app-action-confirmation
+    title="Sign out?"
+    description="You’ll need to sign in again."
+    confirmLabel="Sign out"
+    (cancelled)="cancelSignOut()"
+    (confirmed)="confirmSignOut()"
+  />
+}

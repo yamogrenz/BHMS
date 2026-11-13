@@ -10,7 +10,7 @@ describe('Property photo editor', () => {
   let dashboard: DashboardComponent;
   let http: HttpTestingController;
   const photo = 'data:image/png;base64,aGVsbG8=';
-  const property = { id: 1, name: 'Cozy House', address_line: 'Main Street', barangay: 'Estancia', municipality: 'Kalibo', province: 'Aklan', status: 'approved', permit_images: ['/uploads/old.png', '/uploads/keep.png'] };
+  const property = { id: 1, name: 'Cozy House', address_line: 'Main Street', barangay: 'Estancia', municipality: 'Kalibo', province: 'Aklan', status: 'approved', property_images: ['/uploads/old.png', '/uploads/keep.png'] };
   let readers: { result: string; onload: (() => void) | null; onerror: (() => void) | null }[];
   const select = (files: File[]) => ({ target: { files, value: 'photo.png' } }) as unknown as Event;
   beforeEach(() => {
@@ -39,12 +39,12 @@ describe('Property photo editor', () => {
   it('stages removals and discards them on cancel without changing the original record', () => {
     dashboard.removeEditPropertyPhoto(0);
     expect(dashboard.editPropertyPhotos()).toEqual(['/uploads/keep.png']);
-    expect(property.permit_images).toHaveLength(2);
+    expect(property.property_images).toHaveLength(2);
     expect(http.match(() => true)).toHaveLength(0);
     dashboard.closePropertyEditor();
     expect(dashboard.editorDecision()).toEqual({editor:'property',action:'discard'});dashboard.confirmEditorDecision();
     dashboard.updateProperty(property);
-    expect(dashboard.editPropertyPhotos()).toEqual(property.permit_images);
+    expect(dashboard.editPropertyPhotos()).toEqual(property.property_images);
   });
   it('defaults the editing location to Kalibo and Aklan without changing the original record before saving', () => {
     const legacy = {...property,municipality:'Other municipality',province:'Other province'};
@@ -70,7 +70,7 @@ describe('Property photo editor', () => {
     expect(dashboard.confirmingPropertySave()).toBe(false);
     readers[0].onload!();
     await pending;
-    expect(dashboard.editPropertyPhotos()).toEqual([...property.permit_images, photo]);
+    expect(dashboard.editPropertyPhotos()).toEqual([...property.property_images, photo]);
     expect(dashboard.readingPropertyPhotos()).toBe(false);
   });
   it('ignores a late file read after the editor is closed and reopened', async () => {
@@ -80,20 +80,20 @@ describe('Property photo editor', () => {
     dashboard.updateProperty(property);
     readers[0].onload!();
     await pending;
-    expect(dashboard.editPropertyPhotos()).toEqual(property.permit_images);
+    expect(dashboard.editPropertyPhotos()).toEqual(property.property_images);
   });
   it('keeps existing photos when reading a new file fails', async () => {
     const pending = dashboard.onEditPropertyPhotosSelected(select([new File(['photo'], 'photo.png', { type: 'image/png' })]));
     readers[0].onerror!();
     await pending;
-    expect(dashboard.editPropertyPhotos()).toEqual(property.permit_images);
+    expect(dashboard.editPropertyPhotos()).toEqual(property.property_images);
     expect(dashboard.propertyEditorError()).toContain('Could not read');
   });
   it('rejects unsupported, oversized, and too many photos', async () => {
     await dashboard.onEditPropertyPhotosSelected(select([new File(['svg'], 'photo.svg', { type: 'image/svg+xml' })]));
     expect(dashboard.propertyEditorError()).toContain('JPG');
-    await dashboard.onEditPropertyPhotosSelected(select([new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' })]));
-    expect(dashboard.propertyEditorError()).toContain('5 MB');
+    await dashboard.onEditPropertyPhotosSelected(select([Object.defineProperty(new File(['photo'], 'big.png', {type:'image/png'}), 'size', {value:100 * 1024 * 1024 + 1})]));
+    expect(dashboard.propertyEditorError()).toMatch(/valid|100 MB/);
     await dashboard.onEditPropertyPhotosSelected(select(Array.from({ length: 4 }, () => new File(['photo'], 'photo.png', { type: 'image/png' }))));
     expect(dashboard.propertyEditorError()).toContain('5 photos');
     expect(readers).toHaveLength(0);
@@ -116,8 +116,8 @@ describe('Property photo editor', () => {
     dashboard.closePropertyEditor();
     expect(dashboard.editingProperty()).not.toBeNull();
     const request = http.expectOne(req => req.method === 'PUT');
-    expect(request.request.body.permitImages).toEqual(['/uploads/keep.png', photo]);
-    const updated = { ...property, permit_images: ['/uploads/keep.png', photo] };
+    expect(request.request.body.propertyImages).toEqual(['/uploads/keep.png', photo]);
+    const updated = { ...property, property_images: ['/uploads/keep.png', photo] };
     request.flush(updated);
     expect(dashboard.properties()).toEqual([updated]);
     expect(dashboard.selectedProperty()).toEqual(updated);
@@ -139,11 +139,11 @@ describe('Property photo editor', () => {
     http.expectOne(req => req.method === 'PUT').flush({ message: 'Still unavailable' }, { status: 500, statusText: 'Error' });
   });
   it('preserves legacy no-photo listings on details-only edits', () => {
-    dashboard.updateProperty({ ...property, permit_images: [] });
+    dashboard.updateProperty({ ...property, property_images: [] });
     dashboard.editPropertyForm.description='Updated description';dashboard.requestPropertySave();
     dashboard.savePropertyChanges();
     const request = http.expectOne(req => req.method === 'PUT');
-    expect(request.request.body.permitImages).toBeUndefined();
+    expect(request.request.body.propertyImages).toBeUndefined();
     request.flush({ message: 'Unavailable' }, { status: 500, statusText: 'Error' });
   });
 });

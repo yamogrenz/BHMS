@@ -1,0 +1,37 @@
+@media (min-width: 701px) and (max-height: 550px) {
+  .owner-records-page .filter-panel-content { max-height: 35dvh; overflow: auto; }
+  .app-shell .owner-records-page .filter-panel-content .lease-filter-bar { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .app-shell .owner-records-page .payment-summary-and-filters { grid-template-columns: minmax(0, .85fr) minmax(0, 1.3fr); align-items: end; }
+  .app-shell .owner-records-page .payment-summary-and-filters .payment-filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* Bound document previews independently of the image's intrinsic aspect ratio. */
+.app-shell .owner-records-page .property-card-grid .property-icon { position: relative; overflow: hidden; }
+.app-shell .owner-records-page .property-card-grid .property-icon img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 0; max-height: 100%; object-fit: cover; }
+/* List mode uses the same records and actions, with compact horizontal rows. */
+.app-shell .owner-records-page .property-card-grid.owner-property-list-view { grid-template-columns: minmax(0,1fr); gap: .5rem; margin-top: 0; }
+.app-shell .owner-records-page .owner-property-list-view .property-row { grid-template-columns: 64px minmax(0,1fr) auto auto; align-items: center; gap: .7rem; min-height: 88px; padding: .65rem; }
+.app-shell .owner-records-page .owner-property-list-view .property-icon { position: relative; display: grid; place-items: center; grid-row: 1; align-self: center; width: 64px; height: 64px; min-width: 0; overflow: hidden; }
+.app-shell .owner-records-page .owner-property-list-view .property-icon img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 0; max-width: 100%; max-height: 100%; object-fit: cover; border-radius: inherit; }
+.app-shell .owner-records-page .owner-property-list-view .property-row > div:nth-child(2) { padding: 0; }
+.app-shell .owner-records-page .owner-property-list-view .property-row strong { font-size: .9rem; }
+.app-shell .owner-records-page .owner-property-list-view .property-row p { margin-block: .2rem; font-size: .75rem; }
+.app-shell .owner-records-page .owner-property-list-view .property-row .badge { position: static; grid-column: 3; grid-row: 1; justify-self: end; font-size: .68rem; }
+.app-shell .owner-records-page .owner-property-list-view .property-card-actions { grid-column: 4; grid-row: 1; margin: 0; flex-wrap: nowrap; gap: .35rem; }
+.app-shell .owner-records-page .owner-property-list-view .property-card-actions > button { flex: 0 0 auto; min-height: 36px; padding: .45rem .6rem; font-size: .7rem; }
+.app-shell .owner-records-page .owner-room-grid.owner-room-list-view { grid-template-columns: minmax(0,1fr); grid-auto-rows: max-content; gap: .5rem; }
+.app-shell .owner-records-page .owner-room-list-view .owner-room-card { display: grid; grid-template-columns: 88px minmax(0,1fr); min-height: 112px; }
+.app-shell .owner-records-page .owner-room-list-view .owner-room-image { width: 88px; height: 100%; min-height: 112px; max-height: none; }
+.owner-records-page .owner-room-list-view .owner-room-image small { display: none; }
+.owner-records-page .owner-room-list-view .room-status { right: .25rem; bottom: .4rem; padding: .25rem .35rem; font-size: .6rem; }
+.app-shell .owner-records-page .owner-room-list-view .owner-room-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,16rem); align-content: center; align-items: center; gap: .2rem .8rem; min-width: 0; padding: .6rem .75rem; }
+.owner-records-page .owner-room-list-view .room-property { grid-column: 1; }
+.app-shell .owner-records-page .owner-room-list-view .owner-room-card h4 { grid-column: 1; margin: 0; font-size: .9rem; white-space: normal; overflow-wrap: anywhere; }
+.app-shell .owner-records-page .owner-room-list-view .room-description { display: -webkit-box; grid-column: 1; min-height: 0; margin: 0; -webkit-line-clamp: 2; font-size: .72rem; }
+.app-shell .owner-records-page .owner-room-list-view .room-stat-row { grid-column: 2; grid-row: 1 / 3; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6rem; width: 100%; margin: 0; }
+.app-shell .owner-records-page .owner-room-list-view .room-card-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-column: 2; grid-row: 3; gap: .6rem; width: 100%; margin: .35rem 0 0; }
+.app-shell .owner-records-page .owner-room-list-view .room-card-actions > button { flex: 1; min-height: 36px; }
+@media (max-width: 1100px) {
+  .app-shell .owner-records-page .owner-property-list-view .property-row { grid-template-columns: 64px minmax(0,1fr) auto; }
+  .app-shell .owner-records-page .owner-property-list-view .property-icon { grid-row: 1 / 3; }
+  .app-shell .owner-records-page .owner-property-list-view .property-card-actions { grid-column: 2 / -1; grid-row: 2; justify-self: end; }
+}

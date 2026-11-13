@@ -1,0 +1,55 @@
+.lease-detail-actions .lease-delete-confirm { background: #b63844; color: #fff; }
+.lease-end-confirmation > p, .lease-delete-confirmation > p { margin: .3rem 0 .65rem; color: #61777a; font-size: .76rem; line-height: 1.5; }
+.lease-end-confirmation { padding: .65rem; border: 1px solid #ebd39f; border-radius: 8px; background: #fff8e8; }
+.lease-end-confirmation h3 { color: #7a571e; }
+.lease-delete-confirmation h3 { color: #98343f; }
+.lease-end-confirmation label { display: grid; gap: .3rem; margin-bottom: .6rem; font-size: .75rem; font-weight: 700; }
+.lease-end-confirmation input { width: 100%; box-sizing: border-box; padding: .5rem; min-height: 40px; border: 1px solid #c4d6d3; border-radius: 7px; font: inherit; }
+.lease-details-modal .lease-action-error { padding: .5rem .6rem; border: 1px solid #e9b9bf; border-radius: 7px; background: #fff0f1; color: #a43440; font-size: .75rem; }
+.lease-details-modal button:disabled { opacity: .55; cursor: wait; }
+body .lease-details-modal button { transition: background-color .15s ease,color .15s ease; }
+body .lease-details-modal button:not(:disabled):is(:hover,:active) { background: #d5e5dd; color: #264f45; transform: none; }
+body .lease-details-modal button.approve:not(:disabled):is(:hover,:active) { background: #baddc9; color: #1c563c; }
+body .lease-details-modal button:is(.reject,.lease-delete-trigger,.lease-delete-confirm):not(:disabled):is(:hover,:active) { background: #ac3341; color: #fff; }
+body .lease-details-modal button:not(:disabled):active { box-shadow: inset 0 1px 3px #173b342b; }
+body .lease-details-modal button:focus-visible { outline: 2px solid #16847d; outline-offset: 2px; }
+.lease-hint { font-size: .75rem; color: #647980; }
+.lease-payment-context { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: .5rem; background: #edf7f5; padding: .6rem .8rem; margin-bottom: .6rem; border-radius: 8px; font-size: .85rem; }
+.lease-payment-context span { min-width: 0; overflow-wrap: anywhere; }
+.lease-payment-context small { display: block; }
+@media (max-width: 700px) {
+  .owner-leases-table .owner-lease-desktop-table { display: none; }
+  .owner-lease-mobile-cards { display: grid; gap: .8rem; padding: .2rem; }
+  .lease-mobile-card { border: 1px solid #d9e5e2; border-radius: 12px; background: #fff; overflow: hidden; box-shadow: 0 3px 10px #153d3410; }
+  .lease-mobile-card > header, .lease-mobile-card > footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .75rem; }
+  .lease-mobile-card > div { padding: .75rem; border-block: 1px solid #e2ebe9; }
+  .lease-mobile-card p { margin: .5rem 0 0; }
+  .lease-mobile-card > footer { background: #f8fbfa; }
+  .lease-mobile-card :is(small, p) { overflow-wrap: anywhere; }
+  .lease-mobile-card > footer > span { font-size: .8rem; }
+  .lease-details-header, .lease-details-body, .lease-details-footer { padding: .7rem; }
+  .lease-details-header { padding-right: 3.25rem; }
+  .lease-details-header h2 { font-size: 1.05rem; }
+  .lease-info-columns { grid-template-columns: minmax(0,1fr); gap: .55rem; margin-bottom: .6rem; }
+  .lease-detail-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .lease-details-footer .lease-detail-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .4rem; }
+  .lease-details-footer .lease-normal-actions { display: flex; flex-wrap: wrap; }
+  .lease-details-footer .lease-normal-actions > button { flex: 1 1 calc(50% - .2rem); min-width: 0; }
+  body .lease-details-modal .lease-details-footer .lease-detail-actions button { min-height: 44px; padding-inline: .3rem; font-size: .72rem; }
+  .lease-details-header .modal-close { width: 40px; height: 40px; }
+  .lease-key-metrics { gap: .4rem; padding: .55rem; }
+  .lease-key-metrics dd { font-size: .75rem; }
+  .lease-key-metrics dt { font-size: .63rem; }
+  .lease-end-confirmation input { min-height: 44px; font-size: 16px; }
+  .lease-payment-context { align-items: flex-start; }
+  .lease-payment-context button { flex: 0 0 auto; max-width: 100px; }
+}
+@media (max-height: 550px) {
+  .lease-details-header, .lease-details-footer { padding-block: .55rem; }
+  .lease-details-header h2 { font-size: 1rem; }
+}
+/* A pending invitation reserves inventory without enabling rent actions. */
+.lease-invitation-pending{padding:.65rem .75rem;border:1px solid #eadbb6;border-radius:8px;background:#fff8e8;color:#755321;font-size:.76rem;line-height:1.5}
+.lease-heading-meta .badge[data-status='pending_verification']{background:#ffedd5;color:#9a3412}
+.lease-heading-meta { min-width:0; }
+.lease-heading-meta .eyebrow { overflow-wrap:anywhere; }

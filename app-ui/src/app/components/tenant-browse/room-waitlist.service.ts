@@ -1,3 +1,4 @@
+import { sameCredentials } from '../../services/session-identity';
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { transientMessage } from '../../services/transient-message';
@@ -16,6 +17,7 @@ export class RoomWaitlistService {
   readonly feedback = transientMessage();
   connect(token:string): void {
     if(token===this.token) return;
+    if(sameCredentials(token,this.token)){this.token=token;return;}
     this.token=token;this.version++;this.revision++;this.refreshing=false;
     this.joined.set(new Set());this.busy.set(new Set());this.ready.set(false);this.feedback.set('');this.refresh();
   }

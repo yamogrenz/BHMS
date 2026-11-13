@@ -6,6 +6,7 @@ function seed(title = 'Door handle is loose') {
   const id = Math.max(0, ...rows.map((row) => row.id)) + 1;
   const row = {
     id,
+    public_reference:'MNT-'+id.toString(16).toUpperCase().padStart(24,'A'),
     lease_id: 11,
     room_id: 4,
     title,
@@ -42,6 +43,16 @@ function reset() {
 }
 function response(endpoint, request) {
   const body = request.postData ? JSON.parse(request.postData) : {};
+  if(endpoint.endsWith('/maintenance/bulk') && request.method==='DELETE') {
+    assert.equal(body.confirmDeletion,true);
+    const selected=body.records.map(item=>{
+      const row=rows.find(row=>row.id===item.id);
+      assert(row&&['resolved','declined','cancelled'].includes(row.status));
+      assert.equal(item.expectedStatus,row.status);assert.equal(item.expectedVersion,row.version);
+      return row.id;
+    });
+    writes.push({type:'bulk-delete',body});rows=rows.filter(row=>!selected.includes(row.id));return {deletedIds:selected};
+  }
   if (endpoint.endsWith('/options'))
     return [
       {
@@ -55,6 +66,11 @@ function response(endpoint, request) {
   const match = endpoint.match(/\/maintenance\/(\d+)$/);
   if (match) {
     const row = rows.find((row) => row.id === Number(match[1]));
+    if (request.method === 'DELETE') {
+      assert(row && ['resolved','declined','cancelled'].includes(row.status));
+      assert.equal(body.confirmDeletion,true);assert.equal(body.expectedVersion,row.version);assert.equal(body.expectedStatus,row.status);
+      writes.push({type:'delete',body,id:row.id});rows=rows.filter(item=>item.id!==row.id);return {deletedId:row.id};
+    }
     if (request.method === 'PATCH') {
       writes.push({ type: 'update', body });
       const previous = row.status;
@@ -129,6 +145,11 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
     assert(Math.abs(dimensions.cardGap)<=3 && Math.abs(dimensions.listGap)<=3 && dimensions.recordHeight>70,
       'Maintenance card and records must fill the remaining dashboard space: '+JSON.stringify(dimensions));
   }
+  async function textHierarchy() {
+    assert(await evaluate(`(()=>{const row=document.querySelector('.maintenance-record');if(!row)return true;const title=getComputedStyle(row.querySelector('.maintenance-record-main strong')),meta=getComputedStyle(row.querySelector('.maintenance-record-main small')),room=getComputedStyle(row.querySelector('.maintenance-record-room strong')),property=getComputedStyle(row.querySelector('.maintenance-record-room>span'));return title.color!==meta.color&&room.color!==property.color&&parseFloat(title.fontSize)>parseFloat(meta.fontSize)})()`),'Request titles, room names, and secondary metadata must have distinct emphasis');
+    if(width>850)assert(await evaluate(`(()=>{const head=document.querySelector('.maintenance-table-heading'),row=document.querySelector('.maintenance-record'),visible=el=>[...el.children].flatMap(child=>getComputedStyle(child).display==='contents'?visible(child):getComputedStyle(child).display==='none'?[]:[child]);const headers=visible(head),cells=visible(row).sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left);return headers.length===cells.length&&headers.every((header,index)=>Math.abs(header.getBoundingClientRect().left-cells[index].getBoundingClientRect().left)<2)})()`),'Maintenance table headers must align with records at tablet and desktop sizes');
+    else assert(await evaluate(`(()=>{const card=document.querySelector('.maintenance-record'),header=card.querySelector('.record-card-header'),body=card.querySelector('.record-card-body'),footer=card.querySelector('.record-card-footer');return getComputedStyle(header).display==='flex'&&getComputedStyle(body).display==='grid'&&getComputedStyle(footer).display==='flex'&&parseFloat(getComputedStyle(header).borderBottomWidth)>0&&parseFloat(getComputedStyle(footer).borderTopWidth)>0&&header.querySelector('.maintenance-select-record')&&header.querySelector('.maintenance-status')&&footer.querySelector('.maintenance-record-submitted')})()`),'Mobile maintenance cards have matching selection/status headers, body and separated footer');
+  }
   async function saveOwner() {
     await click('.maintenance-save');
     await ready('.editor-confirmation[open]');
@@ -145,9 +166,10 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
     await click('.filter-summary');
     await ready('.filters-expanded .filter-panel');
     await layout('mobile filter sheet');
-    await fill('.maintenance-filters input', 'faucet');
+    assert(await evaluate(`!document.querySelector('.maintenance-filters input')`),'Filter card excludes inline search');
+    await fill('.maintenance-filters select', 'pending', 'change');
     await click('.filter-reset');
-    assert.equal(await evaluate(`document.querySelector('.maintenance-filters input').value`), '');
+    assert.equal(await evaluate(`document.querySelector('.maintenance-filters select').value`), 'all');
     await click('.filter-show-results');
     assert(await evaluate(`!document.querySelector('.filters-expanded')`));
   }
@@ -197,9 +219,10 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   assert.equal(writes[0].body.tenantId, undefined);
   assert.equal(writes[0].body.photos.length, 2);
   await layout('tenant sent request');
+  await textHierarchy();
   await fillsRecordSpace();
   if ([1920, 390, 320].includes(width)) await screenshot(`maintenance-tenant-list-${width}`);
-  await evaluate(`(()=>{const row=document.querySelector('[aria-label^="Open request #1:"]');row.focus();row.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));})()`);
+  await evaluate(`(()=>{const row=document.querySelector('[aria-label^="Open request MNT-AAAAAAAAAAAAAAAAAAAAAAA1:"]');row.focus();row.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));})()`);
   await ready('.maintenance-awaiting');
   await layout('tenant pending details');
   if ([1920, 390, 320].includes(width)) await screenshot(`maintenance-tenant-details-${width}`);
@@ -208,20 +231,23 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await visit('owner');
   await ready('.maintenance-record');
   await layout('owner request list');
+  await textHierarchy();
   await fillsRecordSpace();
   assert(await evaluate(`document.querySelector('.maintenance-record-tenant')?.textContent.includes('Jamie Tenant') && !document.querySelector('.maintenance-row-cancel,.maintenance-create-trigger')`));
   if ([1920,390,320].includes(width)) await screenshot(`maintenance-owner-list-${width}`);
   if ([1920,390].includes(width)) {
+    await evaluate(`localStorage.setItem('bhms_user',JSON.stringify(window.__fixtureBrowserUser));`);
     await send('Page.navigate', {url: origin + '/dashboard'});
     await ready('app-owner-overview');
     const incoming = seed('New maintenance issue from tenant');
-    incoming.id = 100;
+    incoming.id = 100; incoming.public_reference="MNT-"+Number(100).toString(16).toUpperCase().padStart(24,"A");
+    await evaluate(`localStorage.setItem('bhms_user',JSON.stringify(window.__fixtureBrowserUser));`);
     await send('Page.reload', {ignoreCache: true});
     await ready('app-owner-overview');
     await ready('.users-nav-badge');
     assert.equal(await evaluate(`[...document.querySelectorAll('.nav-item')].find(item=>item.textContent.includes('Maintenance'))?.querySelector('.users-nav-badge')?.textContent.trim()`), '1');
     await evaluate(`[...document.querySelectorAll('.nav-item')].find(item=>item.textContent.includes('Maintenance')).click()`);
-    await ready('[aria-label^="Open request #100:"].record-unread .record-new-badge');
+    await ready('[aria-label^="Open request MNT-AAAAAAAAAAAAAAAAAAAAAA64:"].record-unread .record-new-badge');
     assert(await evaluate(`![...document.querySelectorAll('.nav-item')].find(item=>item.textContent.includes('Maintenance'))?.querySelector('.users-nav-badge')`));
     await layout('owner new request highlight');
     if ([1920,390].includes(width)) await screenshot(`maintenance-owner-new-record-${width}`);
@@ -231,7 +257,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
     await layout('owner maintenance notification');
     await evaluate(`[...document.querySelectorAll('.toolbar-alert-record')].find(item=>item.textContent.includes('New maintenance issue from tenant')).click()`);
     await ready('.maintenance-dialog[open]');
-    assert(await evaluate(`document.querySelector('.maintenance-dialog').textContent.includes('New maintenance issue from tenant') && !document.querySelector('[aria-label^="Open request #100:"].record-unread')`));
+    assert(await evaluate(`document.querySelector('.maintenance-dialog').textContent.includes('New maintenance issue from tenant') && !document.querySelector('[aria-label^="Open request MNT-AAAAAAAAAAAAAAAAAAAAAA64:"].record-unread')`));
     await layout('owner notification opens request');
     await click('.maintenance-close');
     rows = rows.filter(row=>row.id !== 100);
@@ -239,11 +265,12 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   }
   if (width <= 700) {
     await click('.filter-search-button');
-    await ready('.filters-expanded .filter-panel');
-    await layout('owner mobile filters');
-    await fill('.maintenance-filters input', 'faucet');
-    await click('.filter-show-results');
+    await ready('.filter-inline-input');
+    await layout('owner mobile inline search');
+    await fill('.filter-inline-input', 'faucet');
     assert.equal(await evaluate(`document.querySelectorAll('.maintenance-record').length`),1);
+    await fill('.filter-inline-input', '');
+    await click('.filter-search-button');
     await click('.filter-summary');
     await ready('.filters-expanded .filter-panel');
     await click('.filter-reset');
@@ -255,7 +282,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
     ),
     'Owner must have Maintenance navigation',
   );
-  await click('[aria-label="Review request #1"]');
+  await click('[aria-label="Review request MNT-AAAAAAAAAAAAAAAAAAAAAAA1"]');
   await ready('.maintenance-owner-form');
   assert(await evaluate(`document.querySelector('.maintenance-review-dialog').matches(':modal') && document.querySelector('#maintenance-dialog-title').textContent.includes('Update maintenance request')`));
   await layout('owner focused update card');
@@ -286,13 +313,13 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await saveOwner();
   assert.equal(rows[0].status, 'in_progress');
   assert.equal(rows[0].events.length, 2);
-  await click('[aria-label="Review request #1"]');
+  await click('[aria-label="Review request MNT-AAAAAAAAAAAAAAAAAAAAAAA1"]');
   await ready('.maintenance-owner-form');
   await fill('.maintenance-update-status', 'resolved', 'change');
   await fill('.maintenance-owner-note', 'Faucet replaced and tested. No more leaks.');
   await saveOwner();
   assert.equal(rows[0].status, 'resolved');
-  await click('[aria-label="Review request #2"]');
+  await click('[aria-label="Review request MNT-AAAAAAAAAAAAAAAAAAAAAAA2"]');
   await ready('.maintenance-owner-form');
   await fill('.maintenance-update-status', 'declined', 'change');
   assert(
@@ -308,7 +335,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   seed('Kitchen light needs replacement');
   await visit('tenant');
   await ready('.maintenance-record');
-  await click('[aria-label^="Open request #1:"]');
+  await click('[aria-label^="Open request MNT-AAAAAAAAAAAAAAAAAAAAAAA1:"]');
   await ready('.maintenance-history li');
   await click('.maintenance-issue-photos .maintenance-photo-open');
   await ready('.room-photo-viewer[open]');
@@ -323,7 +350,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await layout('tenant repair history');
   if ([1920, 390].includes(width)) await screenshot(`maintenance-tenant-history-${width}`);
   await click('.maintenance-close');
-  await click('[aria-label="Cancel request #3"]');
+  await click('[aria-label="Cancel request MNT-AAAAAAAAAAAAAAAAAAAAAAA3"]');
   await ready('.maintenance-cancel-confirm[open]');
   assert(await evaluate(`document.querySelector('.maintenance-cancel-confirm').matches(':modal') && !document.querySelector('.maintenance-dialog[open]') && document.activeElement.classList.contains('maintenance-keep-request')`));
   await layout('tenant cancellation confirmation');
@@ -331,14 +358,14 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await click('.maintenance-keep-request');
   assert(await evaluate(`!document.querySelector('.maintenance-cancel-confirm') && !document.querySelector('.maintenance-dialog')`));
   assert.equal(rows[2].status, 'pending');
-  await click('[aria-label="Cancel request #3"]');
+  await click('[aria-label="Cancel request MNT-AAAAAAAAAAAAAAAAAAAAAAA3"]');
   await ready('.maintenance-cancel-confirm[open]');
   await click('.maintenance-cancel-confirm-button');
   await ready('.maintenance-toast');
   assert.equal(rows[2].status, 'cancelled');
-  if (width <= 700) { await click('.filter-summary'); await ready('.filters-expanded .filter-panel'); }
+  await click('.filter-summary'); await ready('.filters-expanded .filter-panel');
   await fill('.maintenance-filters select', 'resolved', 'change');
-  if (width <= 700) await click('.filter-show-results');
+  await click('.filter-show-results');
   await layout('tenant status filter');
   assert(await evaluate(`document.querySelectorAll('.maintenance-record').length===1`));
   for (let index = 0; index < 30; index++) seed(`Maintenance issue ${index + 4}`);
@@ -351,8 +378,38 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await fillsRecordSpace();
   await layout('owner long request list');
   assert(await evaluate(`(()=>{const list=document.querySelector('.maintenance-list');list.scrollTop=list.scrollHeight;return list.scrollHeight>list.clientHeight&&list.scrollTop>0;})()`), 'Owner long lists must remain scrollable');
+  for(const role of ['owner','tenant']) {
+    if(role==='tenant')for(const status of ['resolved','declined','cancelled'])Object.assign(seed('Finished '+status+' request'),{status,version:2});
+    await visit(role);await ready('.maintenance-select-record');
+    assert(await evaluate(`[...document.querySelectorAll('.maintenance-record[data-status="pending"],.maintenance-record[data-status="in_progress"]')].every(record=>record.querySelector('.maintenance-select-record').disabled)`),'Active requests cannot be selected');
+    assert(await evaluate(`!document.querySelector('.maintenance-bulk-delete')&&document.querySelectorAll('.maintenance-row-delete').length===3`),'Bulk Delete stays hidden until selected; finished records offer individual Delete');
+    assert(await evaluate(`[...document.querySelectorAll('.maintenance-record[data-status="pending"],.maintenance-record[data-status="in_progress"]')].every(record=>!record.querySelector('.maintenance-row-delete'))`),'Active requests cannot offer individual Delete');
+    await click('.maintenance-row-delete');await ready('.maintenance-delete-confirm[open]');
+    assert(await evaluate(`document.querySelector('.maintenance-delete-confirm').textContent.includes('Delete this maintenance request?')&&!document.querySelector('.maintenance-dialog[open]')`),'Row Delete opens its own confirmation without opening details');
+    await click('.maintenance-keep-request');await ready('.maintenance-row-delete');
+    assert(await evaluate(`!document.querySelector('.maintenance-bulk-delete')`),'Keeping a single request does not create a bulk selection');
+    await click('.maintenance-select-all');
+    assert.equal(await evaluate(`document.querySelectorAll('.maintenance-select-record:checked').length`),3);
+    assert(await evaluate(`!document.querySelector('.maintenance-dialog[open]')&&!document.querySelector('.maintenance-bulk-delete').disabled`),'Selecting records must not open details');
+    await layout(role+' selected finished requests');
+    if([1920,390,320].includes(width))await screenshot(`maintenance-${role}-bulk-selection-${width}`);
+    const before=rows.length;
+    await click('.maintenance-bulk-delete');await ready('.maintenance-delete-confirm[open]');
+    assert(await evaluate(`document.querySelector('.maintenance-delete-confirm').matches(':modal')&&document.querySelector('.maintenance-delete-confirm').textContent.includes('Delete 3 maintenance requests?')&&document.activeElement.classList.contains('maintenance-keep-request')`));
+    assert.equal(rows.length,before);await layout(role+' bulk deletion confirmation');
+    if([1920,390,320].includes(width))await screenshot(`maintenance-${role}-bulk-confirmation-${width}`);
+    await click('.maintenance-keep-request');assert.equal(rows.length,before);
+    await ready('.maintenance-bulk-delete');
+    assert(await evaluate(`document.activeElement.classList.contains('maintenance-bulk-delete')`),'Closing confirmation restores focus to Delete selected');
+    assert.equal(await evaluate(`document.querySelectorAll('.maintenance-select-record:checked').length`),3,'Keeping requests preserves selection');
+    await click('.maintenance-bulk-delete');await ready('.maintenance-delete-confirm[open]');await click('.maintenance-delete-confirm-button');await ready('.maintenance-toast');
+    assert.equal(rows.length,before-3);
+    assert(await evaluate(`!document.querySelector('.maintenance-delete-confirm')&&!document.querySelector('.maintenance-bulk-delete')&&document.querySelectorAll('.maintenance-select-record:checked').length===0`));
+    await layout(role+' finished requests deleted');
+  }
+  assert.equal(writes.filter(write=>write.type==='bulk-delete').length,2);
   console.log(
-    `PASS ${width}x${height}: tenant submission, owner progress/resolution/decline, history and cancellation`,
+    `PASS ${width}x${height}: maintenance submission, review, cancellation and protected tenant/owner bulk deletion`,
   );
   return checks;
 }

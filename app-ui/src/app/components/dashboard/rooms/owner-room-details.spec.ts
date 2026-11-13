@@ -86,7 +86,7 @@ describe('Owner room details',() => {
     expect(editor.getAttribute('role')).toBe('dialog');
     expect(editor.getAttribute('aria-labelledby')).toBe('room-editor-title');
     expect(editor.querySelector('h2')?.textContent).toContain('101');
-    expect([...editor.querySelectorAll('.room-editor-fields [name]')].map(el=>el.getAttribute('name'))).toEqual(['editRoomNumber','editRoomType','editRoomRate','editRoomCapacity','editRoomStatus','editRoomDescription']);
+    expect([...editor.querySelectorAll('.room-editor-fields [name]')].map(el=>el.getAttribute('name'))).toEqual(['editRoomNumber','editRoomType','editRoomRate','editRoomDepositMonths','editRoomCapacity','editRoomStatus','editRoomDescription']);
     expect(editor.querySelectorAll('.editable-photo-grid figure')).toHaveLength(2);
     expect(editor.querySelector('.room-editor-body')?.contains(editor.querySelector('footer'))).toBe(false);
     expect(root.querySelector('.app-shell')?.hasAttribute('inert')).toBe(true);
@@ -107,6 +107,14 @@ describe('Owner room details',() => {
     dashboard.confirmEditorDecision();fixture.detectChanges();expect(dashboard.editingRoom()).toBeNull();
     expect(root.querySelector('.app-shell')?.hasAttribute('inert')).toBe(false);fixture.destroy();
   });
+  it('detects reservation-only changes and submits the accepted owner policy settings',()=>{
+    const fixture=create(),dashboard=fixture.componentInstance,http=TestBed.inject(HttpTestingController);
+    dashboard.updateRoom(room);dashboard.editReservation={fee:'500',policy:'non_refundable',hours:12,note:'Contact the owner before arrival.'};fixture.detectChanges();
+    expect(dashboard.roomHasChanges()).toBe(true);expect(dashboard.editorChanges('room')).toContain('Reservation amount');
+    fixture.nativeElement.querySelector('.room-editor [type="submit"]').click();fixture.detectChanges();dashboard.confirmEditorDecision();
+    const update=http.expectOne('http://localhost:5000/api/rooms/10');expect(update.request.body).toMatchObject({reservationFee:'500',reservationRefundPolicy:'non_refundable',reservationHoldHours:12,reservationPolicyNote:'Contact the owner before arrival.'});
+    update.flush({message:'Please refresh.'},{status:409,statusText:'Conflict'});fixture.destroy();
+  });
   it('submits the existing room update only from the explicit confirmation action',() => {
     const fixture=create(),dashboard=fixture.componentInstance,root=fixture.nativeElement as HTMLElement,http=TestBed.inject(HttpTestingController);
     dashboard.updateRoom(room);dashboard.editRoomForm.monthlyRate='1800';fixture.detectChanges();
@@ -115,7 +123,7 @@ describe('Owner room details',() => {
     dashboard.confirmEditorDecision();
     const update=http.expectOne('http://localhost:5000/api/rooms/10');
     expect(update.request.method).toBe('PUT');
-    expect(update.request.body).toEqual({roomNumber:'101',roomType:'single',description:room.description,monthlyRate:1800,capacity:2,status:'available'});
+    expect(update.request.body).toEqual({roomNumber:'101',roomType:'single',description:room.description,monthlyRate:1800,depositMonths:0,capacity:2,status:'available'});
     update.flush({message:'Could not update room.'},{status:409,statusText:'Conflict'});
     expect(dashboard.editingRoom()?.id).toBe(room.id);expect(dashboard.editRoomForm.monthlyRate).toBe('1800');fixture.destroy();
   });

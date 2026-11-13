@@ -1,3 +1,4 @@
+import { SupportService, type SupportTicket } from '../../../../services/support.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -20,11 +21,12 @@ describe('Admin incoming notifications', () => {
     dashboard.load();
     for (const request of http.match(() => true)) request.flush(request.request.url.endsWith('/users') ? users : request.request.url.includes('/boarding-houses') ? properties : []);
   };
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers(); localStorage.removeItem(key);
-    TestBed.configureTestingModule({providers: [provideHttpClient(), provideHttpClientTesting(),
+    TestBed.configureTestingModule({imports:[DashboardToolbarComponent],providers: [provideHttpClient(), provideHttpClientTesting(),
       {provide: Router, useValue: {navigate: vi.fn()}}, {provide: ActivatedRoute, useValue: {}},
       {provide: MessagingService, useValue: {unreadCount: signal(9), conversations: signal([{id: 1, contact_name: 'Private conversation'}]), inboxError: signal('Private inbox error')}}]});
+    await TestBed.compileComponents();
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent());
     dashboard.user = admin; dashboard.token = 'admin-test'; dashboard.activity.restore(`admin:${admin.id}`);
     http = TestBed.inject(HttpTestingController);
@@ -88,20 +90,52 @@ describe('Admin incoming notifications', () => {
     expect(restored.alerts().map(alert => alert.id)).toEqual([2, 3]); expect(restored.alerts()[0].read).toBe(true);
     restored.observe('user', [user]); restored.observe('property', [property]); expect(restored.alerts()).toHaveLength(2);
   });
-  it('renders admin messages and bell controls, showing only Coming soon for messages', () => {
-    const fixture = TestBed.createComponent(DashboardToolbarComponent);
-    fixture.componentRef.setInput('user', admin); fixture.detectChanges();
-    const root: HTMLElement = fixture.nativeElement;
+  const ticket = (id:number, unread=1):SupportTicket => ({id,reference:'SUP-'+id,subject:'Request '+id,category:'account',status:'open',requester_id:2,requester_name:'Requester '+id,requester_role:'tenant',version:1,created_at:'2026-11-01T00:00:00Z',updated_at:'2026-11-01T00:00:00Z',unread_count:unread,last_message:'Latest message '+id});
+  function supportToolbar() {
+    const fixture=TestBed.createComponent(DashboardToolbarComponent);fixture.componentRef.setInput('user',admin);fixture.detectChanges();
+    return {fixture,toolbar:fixture.componentInstance,root:fixture.nativeElement as HTMLElement,service:TestBed.inject(SupportService)};
+  }
+  it('shows support unread conversations and recent requests without exposing the private chat inbox',()=>{
+    const {fixture,root,service,toolbar}=supportToolbar();
+    service.tickets.set(Array.from({length:7},(_,i)=>ticket(i+1,i%2)));fixture.detectChanges();
+    const button=root.querySelector<HTMLButtonElement>('[aria-label^="Open support messages"]')!;
     expect(root.querySelectorAll('.toolbar-circle')).toHaveLength(3);
-    expect(root.querySelector('[aria-label="Open apps and shortcuts"]')).toBeNull();
-    const message = root.querySelector<HTMLButtonElement>('[aria-label="Open messages"]')!;
-    expect(message.querySelector('.toolbar-message-count')).toBeNull(); message.click(); fixture.detectChanges();
-    expect(root.querySelector('.toolbar-coming-soon')?.textContent).toContain('Coming soon');
+    expect(button.querySelector('.toolbar-message-count')?.textContent).toBe('3');
+    expect(dashboard.sidebarCount('support')).toBe(toolbar.messageUnreadCount());
+    const read=vi.spyOn(service,'read');button.click();fixture.detectChanges();
+    expect(root.querySelector('.toolbar-panel h2')?.textContent).toBe('Support messages');
+    expect(root.querySelectorAll('.toolbar-support-preview')).toHaveLength(5);
+    expect(toolbar.supportPreviews().map(row=>row.id)).toEqual([7,6,5,4,3]);
+    expect(service.tickets().map(row=>row.id)).toEqual([1,2,3,4,5,6,7]);
+    expect(root.querySelector('.toolbar-support-preview')?.textContent).toContain('Requester 7');
+    expect(root.querySelector('.toolbar-support-preview')?.textContent).toContain('Latest message 7');
     expect(root.querySelector('.toolbar-panel')?.textContent).not.toContain('Private');
-    expect(root.querySelector('.toolbar-chat-preview,.toolbar-account-action')).toBeNull();
-    root.querySelector<HTMLButtonElement>('[aria-label^="Open notifications"]')!.click(); fixture.detectChanges();
-    expect(root.querySelector('.toolbar-coming-soon')).toBeNull();
-    expect(root.querySelector('.toolbar-panel')?.textContent).toContain('No notifications yet.');
-    fixture.destroy();
+    expect(root.querySelector('.toolbar-coming-soon,.toolbar-chat-preview')).toBeNull();expect(read).not.toHaveBeenCalled();
+    const navigate=TestBed.inject(Router).navigate;
+    root.querySelector<HTMLButtonElement>('.toolbar-support-preview')!.click();expect(toolbar.popupConversation()).toEqual({kind:'support',id:7});expect(navigate).not.toHaveBeenCalled();expect(toolbar.openPanel()).toBeNull();expect(read).not.toHaveBeenCalled();
+    service.tickets.update(rows=>rows.map(row=>({...row,unread_count:0})));fixture.detectChanges();
+    expect(button.querySelector('.toolbar-message-count')).toBeNull();expect(dashboard.sidebarCount('support')).toBe(0);fixture.destroy();
+  });
+  it('shows a support empty state and opens all requests without marking them read',()=>{
+    const {fixture,root,toolbar,service}=supportToolbar(),read=vi.spyOn(service,'read'),requested=vi.fn();toolbar.tabRequested.subscribe(requested);
+    toolbar.toggle('messages');fixture.detectChanges();expect(root.textContent).toContain('No support conversations yet.');
+    root.querySelector<HTMLButtonElement>('.toolbar-support-all')!.click();expect(requested).toHaveBeenCalledWith('support');expect(toolbar.openPanel()).toBeNull();expect(read).not.toHaveBeenCalled();fixture.destroy();
+  });
+  it('keeps cached conversations during an error and retries without showing a false empty state',()=>{
+    const {fixture,root,toolbar,service}=supportToolbar();service.tickets.set([ticket(1)]);service.error.set('Support requests could not be loaded.');toolbar.toggle('messages');fixture.detectChanges();
+    expect(root.querySelectorAll('.toolbar-support-preview')).toHaveLength(1);expect(root.textContent).not.toContain('No support conversations');
+    const retry=vi.spyOn(service,'refresh');root.querySelector<HTMLButtonElement>('.toolbar-support-error button')!.click();expect(retry).toHaveBeenCalledOnce();fixture.destroy();
+  });
+  it('keeps support conversations separate from administrator system notifications',()=>{
+    const {fixture,root,toolbar}=supportToolbar();toolbar.alerts=[{id:1,message:'Support reply',createdAt:'',target:{type:'support',recordId:1}},{id:2,message:'New owner',createdAt:'',target:{type:'user',recordId:2}}];
+    toolbar.toggle('notifications');fixture.detectChanges();expect(toolbar.unreadCount()).toBe(1);expect(root.querySelectorAll('.toolbar-alert-record')).toHaveLength(1);expect(root.querySelector('.toolbar-panel')?.textContent).not.toContain('Support reply');
+    const read=vi.fn();toolbar.alertsRead.subscribe(read);toolbar.markAllRead();expect(read).toHaveBeenCalledWith([2]);
+    fixture.componentRef.setInput('user',{...admin,role:'tenant'});fixture.detectChanges();expect(toolbar.unreadCount()).toBe(2);fixture.destroy();
+  });
+  it('opens a single support conversation in place and clears it when the account changes',()=>{
+    const {fixture,toolbar}=supportToolbar();toolbar.openSupportTicket(23);expect(toolbar.popupConversation()).toEqual({kind:'support',id:23});expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
+    toolbar.closeConversationPopup();expect(toolbar.popupConversation()).toBeNull();toolbar.openSupportTicket(23);expect(toolbar.popupConversation()?.id).toBe(23);
+    fixture.componentRef.setInput('user',{...admin,id:55,role:'tenant'});fixture.detectChanges();expect(toolbar.popupConversation()).toBeNull();toolbar.openSupportTicket(24);expect(toolbar.popupConversation()).toBeNull();
+    toolbar.openConversation(18);expect(toolbar.popupConversation()).toEqual({kind:'chat',id:18});expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();fixture.destroy();
   });
 });

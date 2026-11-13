@@ -1,3 +1,4 @@
+const {eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const {
@@ -9,9 +10,14 @@ const {
   isAdmin,
 } = require('../../shared/http-helpers');
 const router = express.Router();
-const ref = () => `BK-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+router.use(require('./reservation.routes'));
+const { depositAmount: calculateDeposit } = require('../rooms/deposit-rules');
+const ref = () => `BK-${require('node:crypto').randomBytes(12).toString('hex').toUpperCase()}`;
 const { positiveId } = require('../payments/payment-fields');
 const reviewBooking = require('./booking-review')(db);
+const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
+const unleasedReservationSlots = require('../rooms/unleased-reservations');
+const { validDate } = require('../leases/lease-billing');
 const deleteTenantBookings = require('./tenant-deletions')(db);
 router.post('/mine/deletions', authenticateToken, deleteTenantBookings);
 router.post('/owner-cancellations', authenticateToken, require('./owner-cancellations')(db));
@@ -29,6 +35,7 @@ async function cancelTenantBooking(req, res) {
     const booking = (await client.query('SELECT b.* FROM bookings b WHERE b.id=$1 AND b.tenant_id=$2 FOR UPDATE OF b', [Number(req.params.id), req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
     if (!booking) return await reject(404, 'Booking request not found in your account.');
+    if(Number(booking.reservation_fee_cents)>0)return await reject(409,'Use the reservation cancellation action in booking details.');
     if (booking.status !== 'pending') return await reject(409, 'Only pending requests can be cancelled. This booking has changed; refresh and contact the property owner.');
     const linked = (await client.query(`SELECT EXISTS(SELECT 1 FROM leases WHERE booking_id=$1)
       OR EXISTS(SELECT 1 FROM payments WHERE booking_id=$1 AND payment_status IN ('paid','pending')) AS protected`, [booking.id])).rows[0];
@@ -47,9 +54,12 @@ router.post('/:id/cancel', authenticateToken, cancelTenantBooking);
 router.get('/', authenticateToken, async (req, res) => {
   try {
     let query = `SELECT b.*,r.room_number,r.room_type,bh.name AS boarding_house_name,bh.owner_id,
+      r.capacity,r.status AS room_status,${occupancyFields},
       (SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS room_thumbnail,
       ARRAY(SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 5) AS room_image_urls,
-      COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,u.email AS tenant_email,u.phone_number AS tenant_phone FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN users u ON u.id=b.tenant_id`;
+      COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,u.email AS tenant_email,u.phone_number AS tenant_phone,
+      u.public_id AS tenant_public_id,(SELECT public_id FROM users WHERE id=bh.owner_id) AS owner_public_id,
+      u.profile_image AS tenant_profile_image FROM bookings b JOIN rooms r ON r.id=b.room_id ${occupancyJoin} JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN users u ON u.id=b.tenant_id`;
     let values = [];
     if (!isAdmin(req.user)) {
       query += ' WHERE b.tenant_id=$1 OR bh.owner_id=$1';
@@ -69,7 +79,8 @@ router.get('/:id', authenticateToken, async (req, res) => {
     if (!booking) return res.status(404).json({ message: 'Booking not found.' });
     if (!canAccessBooking(req.user, booking))
       return res.status(403).json({ message: 'Not allowed to view this booking.' });
-    res.json(booking);
+    const tenant = (await db.query('SELECT profile_image FROM users WHERE id=$1', [booking.tenant_id])).rows[0];
+    res.json({ ...booking, tenant_profile_image: tenant?.profile_image || null });
   } catch (e) {
     res.status(500).json({ message: e.message });
   }
@@ -77,12 +88,14 @@ router.get('/:id', authenticateToken, async (req, res) => {
 router.post('/', authenticateToken, authorize('bookings:create'), async (req, res) => {
   const { roomId, moveInDate, moveOutDate, numberOfOccupants = 1, lengthOfStayMonths, isOpenEnded = false, primaryPurpose, notes, houseRulesAccepted } = req.body;
   const openEndedLease = isOpenEnded === true || isOpenEnded === 'true' || lengthOfStayMonths === null || lengthOfStayMonths === '';
-  if (!roomId || !moveInDate)
+  if (!positiveId(roomId) || !validDate(moveInDate))
     return res.status(400).json({ message: 'roomId and moveInDate are required.' });
   if (Number(numberOfOccupants) !== 1 || !['number','string'].includes(typeof numberOfOccupants))
     return res.status(400).json({ message: 'Each new booking is for one tenant only.' });
+  let client;
   try {
     const room = await getRoomWithOwner(roomId);
+    if(room?.permit_current===false)return res.status(409).json({message:'This property needs a verified current permit before new bookings can be accepted.'});
     if (!room || room.boarding_house_status !== 'approved' || room.status !== 'available')
       return res.status(400).json({ message: 'Room is not available for booking.' });
     if (!Number.isInteger(Number(numberOfOccupants)) || Number(numberOfOccupants) < 1 || Number(numberOfOccupants) > room.capacity)
@@ -98,14 +111,33 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
       end.setUTCMonth(end.getUTCMonth() + Number(lengthOfStayMonths));
       return end.toISOString().slice(0, 10);
     })());
-    const overlap = await db.query(
-      `SELECT 1 FROM bookings WHERE room_id=$1 AND status IN ('pending','confirmed','checked_in') AND move_in_date < COALESCE($3::date,'infinity') AND COALESCE(move_out_date,'infinity') > $2::date`,
-      [roomId, moveInDate, calculatedMoveOutDate],
+    if (calculatedMoveOutDate !== null && (!validDate(calculatedMoveOutDate) || calculatedMoveOutDate <= moveInDate))
+      return res.status(400).json({ message: 'Choose a valid move-out date after the move-in date.' });
+    client = await db.connect();
+    await client.query('BEGIN');
+    const reject = async (code, message) => { await client.query('ROLLBACK'); return res.status(code).json({ message }); };
+    // Share the inventory lock with confirmation so a request cannot slip into
+    // the queue halfway through confirming and declining its competitors.
+    const lockedRoom = (await client.query(`SELECT r.*,bh.status AS boarding_house_status,${eligibleSql()} AS permit_current FROM rooms r
+      JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 FOR UPDATE OF r,bh`, [Number(roomId)])).rows[0];
+    if(lockedRoom?.permit_current===false)return await reject(409,'This property needs a verified current permit before new bookings can be accepted.');
+    if (!lockedRoom || lockedRoom.boarding_house_status !== 'approved' || lockedRoom.status !== 'available')
+      return await reject(409, 'Room is not available for booking.');
+    if(!require('./reservation-rules').accepted(req.body,lockedRoom))return await reject(409,'Reservation payment terms changed. Reopen the room and accept its current amount and cancellation policy.');
+    const inventory = (await client.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [Number(roomId)])).rows[0];
+    const reserved = await unleasedReservationSlots(client, Number(roomId), moveInDate, calculatedMoveOutDate);
+    const available = Number(inventory?.available_slots);
+    if (inventory?.available_slots == null || !Number.isSafeInteger(available) || reserved === null || available-reserved < 1)
+      return await reject(409, 'This room has no available slots for a new booking request.');
+    const duplicate = await client.query(
+      `SELECT 1 FROM bookings WHERE room_id=$1 AND tenant_id=$4 AND status IN ('pending','awaiting_payment','payment_review')
+       AND move_in_date < COALESCE($3::date,'infinity') AND COALESCE(move_out_date,'infinity') > $2::date`,
+      [Number(roomId), moveInDate, calculatedMoveOutDate, req.user.sub],
     );
-    if (overlap.rowCount)
-      return res.status(409).json({ message: 'Room already has an overlapping booking.' });
-    const r = await db.query(
-      `INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,move_out_date,number_of_occupants,length_of_stay_months,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+    if (duplicate.rowCount)
+      return await reject(409, 'You already have a pending booking request for this room and these dates.');
+    const r = await client.query(
+      `INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,move_out_date,number_of_occupants,length_of_stay_months,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,notes,deposit_months) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
       [
         ref(),
         roomId,
@@ -116,14 +148,24 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
         openEndedLease ? null : Number(lengthOfStayMonths),
         primaryPurpose,
         true,
-        room.monthly_rate,
-        room.security_deposit,
+        lockedRoom.monthly_rate,
+        lockedRoom.deposit_months == null ? lockedRoom.security_deposit : calculateDeposit(lockedRoom.monthly_rate,lockedRoom.deposit_months),
         notes || null,
+        lockedRoom.deposit_months ?? null,
       ],
     );
+    if(Number(lockedRoom.reservation_fee_cents)>0){
+      const snapshot=(await client.query(`UPDATE bookings SET reservation_fee_cents=$2,reservation_refund_policy=$3,reservation_policy_note=$4,reservation_hold_hours=$5,reservation_terms_accepted_at=NOW(),reservation_state='requested' WHERE id=$1 RETURNING *`,[r.rows[0].id,lockedRoom.reservation_fee_cents,lockedRoom.reservation_refund_policy,lockedRoom.reservation_policy_note,lockedRoom.reservation_hold_hours])).rows[0];
+      r.rows[0]=snapshot;
+      await require('./reservation-payments').audit(client,snapshot.id,req.user.sub,'terms_accepted','Reservation amount and owner cancellation policy accepted.');
+    }
+    await client.query('COMMIT');
     res.status(201).json(r.rows[0]);
   } catch (e) {
-    res.status(500).json({ message: e.message });
+    if (client) await client.query('ROLLBACK');
+    res.status(500).json({ message: 'Could not submit this booking request. No changes were saved.' });
+  } finally {
+    client?.release();
   }
 });
 router.put('/:id', authenticateToken, async (req, res) => {
@@ -140,6 +182,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     if (!isAdmin(req.user) && !tenant && !owner)
       return res.status(403).json({ message: 'Not allowed to update this booking.' });
     const b = req.body;
+    if(Number(booking.reservation_fee_cents)>0)return res.status(409).json({message:'Reservation terms are fixed. Use the actions in booking details, or cancel and submit a new request.'});
     const status = isAdmin(req.user) || owner ? b.status : null;
     if (status && !['confirmed','rejected'].includes(status)) return res.status(409).json({ message:'Use the booking cancellation or lease lifecycle flow to keep booking and lease statuses consistent.' });
     if (tenant && b.status && !['cancelled'].includes(b.status))

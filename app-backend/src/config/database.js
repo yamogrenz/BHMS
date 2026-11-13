@@ -3,11 +3,26 @@ require('./environment');
 
 // Create a new pool instance using environment variables
 const pool = new Pool({
-  user: process.env.DB_USER,
+  user:
+    process.env.KALIRENT_DATABASE_ADMIN === '1'
+      ? process.env.MIGRATION_DB_USER || process.env.DB_USER
+      : process.env.DB_USER,
   host: process.env.DB_HOST,
   database: process.env.DB_DATABASE,
-  password: process.env.DB_PASSWORD,
+  password:
+    process.env.KALIRENT_DATABASE_ADMIN === '1'
+      ? process.env.MIGRATION_DB_PASSWORD || process.env.DB_PASSWORD
+      : process.env.DB_PASSWORD,
   port: process.env.DB_PORT,
+  ssl:
+    process.env.DB_SSL === 'true'
+      ? {
+          rejectUnauthorized: true,
+          ...(process.env.DB_SSL_CA_FILE
+            ? { ca: require('node:fs').readFileSync(process.env.DB_SSL_CA_FILE, 'utf8') }
+            : {}),
+        }
+      : undefined,
 });
 
 // Test the connection setup

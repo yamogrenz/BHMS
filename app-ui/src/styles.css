@@ -1,25 +1,13 @@
-/* Global style entry. Preserve this order: later rules intentionally override earlier ones.
-   Feature-owned files below remain global; component CSS stays in its component folder. */
+/* Public/shared styles. Dashboard feature rules load with its route. */
 @import './styles/base/responsive.css';
 @import './styles/shared/filters.css';
-@import './app/components/dashboard/bookings/styles/booking-cards.css';
+@import './styles/shared/profile-identities.css';
 @import './styles/shared/bulk-record-actions.css';
-@import './app/components/dashboard/bookings/styles/owner-bookings-desktop.css';
-@import './app/components/dashboard/layout/owner-records.css';
-@import './app/components/dashboard/rooms/styles/owner-room-details.css';
-@import './app/components/dashboard/rooms/styles/owner-room-editor.css';
 @import './styles/shared/record-activity.css';
-@import './app/components/dashboard/visits/styles/tenant-visit-actions.css';
-@import './app/components/dashboard/layout/dashboard-notice.css';
-@import './app/components/dashboard/visits/styles/owner-visit-details.css';
-@import './app/components/dashboard/properties/styles/property-editor.css';
-@import './app/components/dashboard/properties/styles/owner-property-details.css';
-@import './app/components/dashboard/properties/styles/property-create.css';
-@import './app/components/dashboard/leases/styles/lease-records.css';
-@import './app/components/dashboard/users/styles/users-records.css';
-@import './app/components/dashboard/users/styles/account-details.css';
-@import './app/components/dashboard/layout/admin-dashboard.css';
-@import './app/components/dashboard/properties/styles/admin-properties.css';
-@import './app/components/dashboard/overview/admin/admin-overview.css';
 @import './styles/shared/interaction-overrides.css';
-
+@import './styles/shared/accessibility.css';
+@import './styles/shared/record-filter-toolbar.css';
+@import './styles/shared/confirmations.css';
+@import './styles/shared/confirmations-section-2.css';
+@import './styles/shared/confirmations-section-3.css';
+@import './styles/shared/upload-privacy.css';

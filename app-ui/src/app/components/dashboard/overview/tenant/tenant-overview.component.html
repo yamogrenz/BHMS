@@ -1,78 +1,411 @@
-<section class="intro">
-  <div>
-    <h2>
-      {{
-        role() === 'tenant'
-          ? 'Your stay, at a glance.'
-          : 'System activity, at a glance.'
-      }}
-    </h2>
-    <p>Data is loaded from your permitted KALIrent API endpoints.</p>
-  </div>
-  <button class="secondary" (click)="refreshRequested.emit()">↻ Refresh data</button>
-</section>
-<section class="metric-grid">
-  @if (role() === 'tenant') {
-    <article class="metric blue">
-      <span>◷</span>
-      <p>My bookings</p>
-      <strong>{{ bookings().length }}</strong
-      ><small>{{ activeBookingCount() }} active</small>
-    </article>
-    <article class="metric teal">
-      <span>₱</span>
-      <p>Payment records</p>
-      <strong>{{ paymentCount() }}</strong
-      ><small>View payment history</small>
-    </article>
-    <article class="metric violet">
-      <span>✓</span>
-      <p>Active stays</p>
-      <strong>{{ activeBookingCount() }}</strong
-      ><small>Confirmed or checked in</small>
-    </article>
-  }
-</section>
-<section class="content-card">
-  <div class="card-heading">
+<section
+  class="tenant-overview"
+  aria-label="Your stay overview"
+  [attr.aria-busy]="loading()"
+  [attr.inert]="modalOpen() ? '' : null"
+>
+  <header class="tenant-overview-header">
     <div>
-      <h3>Recent bookings</h3>
-      <p>Records available under your account permissions.</p>
+      <h2>Your overview</h2>
+      <p>Your room, upcoming dates and requests.</p>
     </div>
-    <button class="text-button" (click)="navigateRequested.emit('bookings')">View all →</button>
+    <span class="tenant-overview-live"><i aria-hidden="true"></i>Live updates</span>
+  </header>
+
+  <div class="tenant-overview-metrics" aria-label="At a glance">
+    <article class="tenant-overview-highlight">
+      <button
+        type="button"
+        [disabled]="!nextRent()"
+        aria-haspopup="dialog"
+        (click)="openPayment(nextRent(), $event)"
+      >
+        <small>{{
+          rentBalance() > 0
+            ? 'Outstanding rent'
+            : nextRent()?.action === 'View receipt'
+              ? 'Rent payment'
+              : 'Next rent date'
+        }}</small>
+        <strong>
+          @if (loading() && !nextRent()) {
+            …
+          } @else if (rentBalance() > 0) {
+            {{ rentBalance() | currency: 'PHP' : 'symbol-narrow' : '1.0-2' }}
+          } @else if (nextRent()?.action === 'View receipt') {
+            In review
+          } @else if (nextRent()?.date; as date) {
+            {{ date | date: 'MMM d' : '+0800' }}
+          } @else {
+            —
+          }
+        </strong>
+        <span>{{
+          nextRent()?.action === 'View receipt'
+            ? 'Awaiting owner verification'
+            : rentBalance() > 0
+              ? 'View your payment details'
+              : nextRent()
+                ? 'Based on your lease schedule'
+                : 'No rent scheduled'
+        }}</span>
+      </button>
+    </article>
+    <article>
+      <button type="button" (click)="navigateRequested.emit('visits')">
+        <small>Upcoming visits</small><strong>{{ upcomingVisits().length }}</strong
+        ><span>{{
+          approvedVisits() ? approvedVisits() + ' approved' : 'Room viewing requests'
+        }}</span>
+      </button>
+    </article>
+    <article>
+      <button type="button" (click)="navigateRequested.emit('bookings')">
+        <small>Booking requests</small><strong>{{ pending() }}</strong
+        ><span>Awaiting owner approval</span>
+      </button>
+    </article>
+    <article>
+      <button type="button" (click)="navigateRequested.emit('maintenance')">
+        <small>Maintenance</small><strong>{{ openIssues().length }}</strong
+        ><span>Pending or in progress</span>
+      </button>
+    </article>
   </div>
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Reference</th>
-          <th>Property / Room</th>
-          <th>Move-in</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (booking of bookings().slice(0, 5); track booking.id) {
-          <tr>
-            <td>
-              <strong>{{ booking.booking_reference }}</strong>
-            </td>
-            <td>
-              {{ booking.boarding_house_name }} <small>Room {{ booking.room_number }}</small>
-            </td>
-            <td>{{ booking.move_in_date | date: 'mediumDate' }}</td>
-            <td>
-              <span class="badge" [attr.data-status]="booking.status">{{
-                booking.status | titlecase
-              }}</span>
-            </td>
-          </tr>
+
+  <div class="tenant-overview-panels">
+    <article class="tenant-overview-card tenant-overview-tenancy">
+      <header class="tenant-panel-heading">
+        <h3>Your room</h3>
+        <button type="button" class="text-button" (click)="navigateRequested.emit('leases')">
+          My leases <span aria-hidden="true">↗</span>
+        </button>
+      </header>
+      @if (stay(); as lease) {
+        <button
+          type="button"
+          class="tenant-current-stay"
+          aria-haspopup="dialog"
+          (click)="openLease(lease, $event)"
+        >
+          <span class="tenant-stay-heading"
+            ><strong>{{ room(lease.room_number) }}</strong
+            ><span class="tenant-state tenant-state-active">Active lease</span></span
+          >
+          <span class="tenant-stay-property">{{ lease.boarding_house_name }}</span>
+          <span class="tenant-stay-facts"
+            ><span
+              ><small>Monthly rent</small
+              ><strong>{{
+                lease.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-2'
+              }}</strong></span
+            ><span
+              ><small>Lease period</small
+              ><strong
+                >{{ lease.start_date | date: 'MMM d, y' : '+0800' }} –
+                {{
+                  lease.end_date ? (lease.end_date | date: 'MMM d, y' : '+0800') : 'Open ended'
+                }}</strong
+              ></span
+            ></span
+          >
+          @if (stays().length > 1) {
+            <span class="tenant-stay-more"
+              >+ {{ stays().length - 1 }} other current
+              {{ stays().length === 2 ? 'lease' : 'leases' }}</span
+            >
+          }
+        </button>
+      } @else {
+        <div class="tenant-stay-empty">
+          <strong>{{
+            loading()
+              ? 'Loading your lease…'
+              : activeLeases()
+                ? 'Your move-in is coming up'
+                : 'No current lease'
+          }}</strong>
+          <p>
+            {{
+              activeLeases()
+                ? 'Your accepted lease is ready. Check your move-in date in My leases.'
+                : 'Your next home starts here. An accepted lease appears here when your stay begins.'
+            }}
+          </p>
+        </div>
+      }
+      <div class="tenant-requests-heading">
+        <h4>
+          Booking requests <span>{{ pending() }}</span>
+        </h4>
+        <button type="button" class="text-button" (click)="navigateRequested.emit('bookings')">
+          View all <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+      @if (stay() && pending()) {
+        <p class="tenant-request-explanation">Applications separate from your current lease.</p>
+      }
+      <div class="tenant-overview-requests">
+        @for (booking of pendingRequests().slice(0, 2); track booking.id) {
+          <button
+            type="button"
+            class="tenant-overview-booking"
+            aria-haspopup="dialog"
+            (click)="openBooking(booking, $event)"
+          >
+            <span class="tenant-booking-copy"
+              ><strong>{{ room(booking.room_number) }}</strong
+              ><small>{{ booking.boarding_house_name }}</small
+              ><time>Move-in · {{ booking.move_in_date | date: 'MMM d, y' : '+0800' }}</time
+              ><span class="tenant-booking-reference">{{ booking.booking_reference }}</span></span
+            >
+            <span class="tenant-state" data-status="pending">Awaiting approval</span>
+          </button>
         } @empty {
-          <tr>
-            <td colspan="4" class="empty">No booking records yet.</td>
-          </tr>
+          <p class="tenant-overview-empty">
+            {{ loading() ? 'Loading requests…' : 'No booking requests awaiting approval.' }}
+          </p>
         }
-      </tbody>
-    </table>
+      </div>
+    </article>
+
+    <article class="tenant-overview-card tenant-overview-next">
+      <header class="tenant-panel-heading">
+        <div>
+          <h3>Coming up</h3>
+          <p>What needs your attention next</p>
+        </div>
+        <button
+          type="button"
+          class="text-button tenant-payments-view-all"
+          (click)="navigateRequested.emit('payments')"
+        >
+          View all payments ↗
+        </button>
+      </header>
+      <ol class="tenant-milestones">
+        @for (item of milestones(); track item.id) {
+          <li [class.tenant-milestone-urgent]="item.urgent" [attr.data-kind]="item.kind">
+            <button
+              type="button"
+              class="tenant-milestone-record"
+              [attr.aria-label]="
+                (item.kind === 'rent' ? 'View payment details' : item.action) + ': ' + item.title
+              "
+              [attr.aria-haspopup]="
+                item.kind === 'rent' || item.kind === 'request' ? 'dialog' : null
+              "
+              (click)="openMilestone(item, $event)"
+            >
+              <span class="tenant-milestone-marker" aria-hidden="true">{{
+                item.kind === 'rent'
+                  ? '₱'
+                  : item.kind === 'visit'
+                    ? '◷'
+                    : item.kind === 'request'
+                      ? '↗'
+                      : '⌂'
+              }}</span>
+              <div class="tenant-milestone-copy">
+                <strong>{{ item.title }}</strong>
+                <p>{{ item.detail }}</p>
+                @if (item.date) {
+                  <time [attr.datetime]="item.date">{{
+                    item.date | date: 'MMM d, y' : '+0800'
+                  }}</time>
+                }
+              </div>
+            </button>
+          </li>
+        } @empty {
+          <li class="tenant-milestone-empty">
+            <span class="tenant-empty-icon" aria-hidden="true">✓</span
+            ><strong>{{ loading() ? 'Checking your next steps…' : 'You’re all caught up' }}</strong>
+            <p>
+              {{
+                loading()
+                  ? 'Loading your latest dates and requests.'
+                  : 'Upcoming rent dates, room visits and lease updates will appear here.'
+              }}
+            </p>
+          </li>
+        }
+      </ol>
+    </article>
   </div>
+
+  <nav class="tenant-overview-actions" aria-label="Tenant shortcuts">
+    <button type="button" (click)="navigateRequested.emit('payments')">
+      <span class="tenant-shortcut-title"
+        >Payments
+        @if (pendingReceipts()) {
+          <em
+            class="tenant-shortcut-count"
+            [attr.aria-label]="pendingReceipts() + ' receipts awaiting review'"
+            >{{ pendingReceipts() }}</em
+          >
+        }</span
+      ><small
+        >{{ paymentCount() }} receipt records
+        @if (pendingReceipts()) {
+          · {{ pendingReceipts() }} in review
+        }</small
+      ><b aria-hidden="true">↗</b>
+    </button>
+    <button type="button" (click)="navigateRequested.emit('maintenance')">
+      <span class="tenant-shortcut-title"
+        >Maintenance
+        @if (openIssues().length) {
+          <em
+            class="tenant-shortcut-count"
+            [attr.aria-label]="openIssues().length + ' open requests'"
+            >{{ openIssues().length }}</em
+          >
+        }</span
+      ><small>{{
+        openIssues().length
+          ? openIssues().length + ' open repair requests'
+          : 'Report or track an issue'
+      }}</small
+      ><b aria-hidden="true">↗</b>
+    </button>
+    <button type="button" [disabled]="!messageTarget()" [attr.title]="messageTarget() ? null : 'Choose a room to message its owner from Browse rooms.'" (click)="messageOwner()">
+      <span class="tenant-shortcut-title"
+        >Message owner
+        @if (ownerUnreadCount() > 0) {
+          <em
+            class="tenant-shortcut-count tenant-unread-count"
+            [attr.aria-label]="ownerUnreadCount() + ' unread messages from owners'"
+            >{{ ownerUnreadCount() > 99 ? '99+' : ownerUnreadCount() }}</em
+          >
+        }</span
+      ><small>{{
+        ownerUnreadCount() > 0
+          ? ownerUnreadCount() + ' unread messages'
+          : 'Questions about your stay'
+      }}</small
+      ><b aria-hidden="true">↗</b>
+    </button>
+    <button type="button" (click)="navigateRequested.emit('leases')">
+      <span class="tenant-shortcut-title"
+        >My leases
+        @if (activeLeases()) {
+          <em class="tenant-shortcut-count" [attr.aria-label]="activeLeases() + ' active leases'">{{
+            activeLeases()
+          }}</em>
+        }</span
+      ><small>Dates, rent and property rules</small><b aria-hidden="true">↗</b>
+    </button>
+  </nav>
 </section>
+
+@if (selectedBooking(); as booking) {
+  <app-tenant-bookings
+    [detailsOnly]="true"
+    [record]="booking"
+    [bookings]="bookings()"
+    [leases]="leases()"
+    [token]="token()"
+    (recordClosed)="closeRecord()"
+    (changed)="refreshRequested.emit()"
+    (messageRequested)="messageRequested.emit($event)"
+  />
+}
+@if (selectedPayment(); as payment) {
+  @if (user(); as account) {
+    <app-room-payments
+      [user]="account"
+      [token]="token()"
+      [hideToolbar]="true"
+      [record]="payment"
+      (recordClosed)="closeRecord()"
+    />
+  }
+}
+@if (selectedBill(); as bill) {
+  <div class="tenant-bill-overlay" (click)="closeRecord()">
+    <section
+      class="tenant-bill-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="overview-bill-title"
+      tabindex="-1"
+      (click)="$event.stopPropagation()"
+      (keydown)="billKey($event)"
+    >
+      <header>
+        <div>
+          <p>RENT DETAILS</p>
+          <h2 id="overview-bill-title">{{ bill.title }}</h2>
+        </div>
+        <button
+          type="button"
+          class="tenant-bill-close"
+          aria-label="Close rent details"
+          (click)="closeRecord()"
+        >
+          ×
+        </button>
+      </header>
+      <div class="tenant-bill-body">
+        @if (billAmount() != null) {
+          <strong class="tenant-bill-amount">{{
+            billAmount() | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+          }}</strong>
+        }
+        <p>{{ bill.detail }}</p>
+        <dl>
+          <div>
+            <dt>Room</dt>
+            <dd>{{ room(billLease()?.room_number || billReminder()?.room_number) }}</dd>
+          </div>
+          <div>
+            <dt>Property</dt>
+            <dd>
+              {{
+                billLease()?.boarding_house_name ||
+                  billReminder()?.boarding_house_name ||
+                  'Not recorded'
+              }}
+            </dd>
+          </div>
+          <div>
+            <dt>Due date</dt>
+            <dd>{{ bill.date | date: 'MMM d, y' : '+0800' }}</dd>
+          </div>
+          <div>
+            <dt>Billing month</dt>
+            <dd>{{ bill.rentMonth + '-01' | date: 'MMMM y' }}</dd>
+          </div>
+        </dl>
+        <p class="tenant-bill-note">
+          {{
+            bill.action === 'View receipt'
+              ? 'Your rent is awaiting owner verification. No matching receipt record is currently available in this overview.'
+              : 'This is a scheduled rent bill. A payment record appears after a receipt is submitted or your owner records a payment.'
+          }}
+        </p>
+      </div>
+      <footer>
+        <button type="button" (click)="closeRecord(); navigateRequested.emit('payments')">
+          View all payments ↗
+        </button>
+      </footer>
+    </section>
+  </div>
+}
+
+@if (selectedLease(); as lease) {
+  <app-tenant-leases
+    [detailsOnly]="true"
+    [record]="lease"
+    [leases]="leases()"
+    [paymentRecords]="payments()"
+    [paymentError]="paymentError()"
+    (recordClosed)="closeRecord()"
+    (payRequested)="payRequested.emit($event)"
+    (depositRequested)="depositRequested.emit($event)"
+    (messageRequested)="messageRequested.emit($event)"
+    (paymentsRequested)="navigateRequested.emit('payments')"
+  />
+}

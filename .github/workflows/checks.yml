@@ -1,0 +1,65 @@
+name: KALIrent checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: kalirent_ci
+          POSTGRES_PASSWORD: ci_only_password
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_DATABASE: kalirent_ci
+      DB_PASSWORD: ci_only_password
+      JWT_SECRET: ci_only_local_test_secret_never_for_deployment
+    defaults:
+      run:
+        working-directory: app-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app-backend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run db:setup
+      - run: npm run db:migrate
+      - run: npm run db:migrate
+      - run: npm run check:database
+      - run: npm run test:integration
+      - run: npm ci
+        working-directory: app-ui
+      - run: npm run build
+        working-directory: app-ui
+      - run: npm run test:e2e
+        env:
+          BROWSER_PATH: google-chrome
+  frontend:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm ci
+        working-directory: app-backend
+      - run: npm test -- --watch=false --runner-config=vitest.config.mjs
+      - run: npm run build
+      - run: npm run test:tooling
+        working-directory: app-backend
+      - run: npm run test:browser
+        working-directory: app-backend

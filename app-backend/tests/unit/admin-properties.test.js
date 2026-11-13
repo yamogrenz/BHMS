@@ -15,7 +15,7 @@ const query = async (sql, values) => {
   if (sql.startsWith('UPDATE boarding_houses'))
     return { rows: [{ ...property, status: values[0] }] };
   if (sql.startsWith('DELETE FROM boarding_houses')) return { rows: [{ id: property.id }] };
-  if (sql.includes('SELECT bh.*, u.full_name'))
+  if (sql.includes('SELECT bh.*, u.public_id AS owner_public_id, u.full_name'))
     return {
       rows: [{ ...property, room_count: 2, available_room_count: 1, pending_booking_count: 3 }],
     };

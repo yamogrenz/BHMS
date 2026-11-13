@@ -1,0 +1,39 @@
+@media (max-width: 850px) {
+  .app-shell .owner-bookings-table { display: none; }
+  .owner-booking-mobile-list { display: grid; flex: 1; min-height: 0; align-content: start; grid-auto-rows: max-content; gap: 1rem; padding: 0 .15rem .5rem; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .booking-mobile-selection { display: flex; justify-content: space-between; align-items: center; gap: .5rem; color: #617773; font-size: .75rem; }
+  .booking-mobile-selection label { display: flex; align-items: center; gap: .5rem; min-height: 40px; }
+  .booking-mobile-selection input, .booking-mobile-header > input { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: #177a72; }
+  .booking-mobile-card { min-width: 0; border: 1px solid #d7e1df; border-radius: 12px; background: #fff; box-shadow: 0 3px 8px #203e3514; cursor: pointer; }
+  .booking-mobile-card.booking-card-selected { border-color: #549d92; background: #f1f9f6; }
+  .app-shell .booking-mobile-card .booking-mobile-header { display: flex; align-items: center; gap: .4rem; min-width: 0; padding: .6rem .75rem; border-bottom: 1px solid #e0e7e5; }
+  .booking-mobile-reference { display: flex; align-items: baseline; flex: 1; min-width: 0; gap: .3rem; padding: .15rem 0; border: 0; background: transparent; color: #21332f; font: inherit; font-size: .88rem; text-align: left; }
+  .booking-mobile-reference > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .booking-copy-reference { display: grid; place-items: center; flex: 0 0 28px; padding: .2rem; border: 0; border-radius: 5px; background: transparent; color: #667a73; cursor: pointer; }
+  .booking-copy-reference svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .booking-mobile-card .booking-mobile-status { flex: 0 0 auto; padding: .3rem .55rem; border-radius: 999px; font-size: .67rem; font-weight: 600; text-transform: uppercase; line-height: 1.2; }
+  .booking-mobile-card .booking-mobile-status:is([data-status='confirmed'], [data-status='checked_in']) { background: #4d9e70; color: #fff; }
+  .booking-mobile-card .booking-mobile-status[data-status='rejected'] { background: #bf4949; color: #fff; }
+  .booking-mobile-card .booking-mobile-status[data-status='cancelled'] { background: #e5e9e8; color: #566762; }
+  .booking-mobile-info { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: .85rem; padding: .85rem .75rem; color: #22362f; }
+  .booking-mobile-info > div { display: grid; align-content: start; gap: .25rem; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+  .booking-mobile-info > div:first-child > span, .booking-mobile-info small { color: #6b7c76; font-size: .78rem; }
+  .booking-mobile-footer { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .6rem; padding: .6rem .75rem; border-top: 1px solid #e0e7e5; font-size: .8rem; color: #263b34; }
+  .booking-mobile-footer > span:first-child { flex: 1 1 auto; }
+  .booking-mobile-rate { white-space: nowrap; font-weight: 600; }
+  .booking-mobile-rate small { font-size: inherit; font-weight: 400; }
+  .booking-mobile-footer .booking-action-menu { margin-left: auto; }
+  .booking-mobile-footer .booking-menu-toggle { width: 40px; height: 40px; }
+  .booking-mobile-footer .booking-mobile-menu { top: auto; bottom: calc(100% + .35rem); width: 180px; max-width: calc(100vw - 3rem); }
+  .booking-mobile-menu button { min-height: 44px; font-weight: 600; }
+  .booking-mobile-menu .booking-view-action { color: #334b43; }
+  .booking-mobile-menu .booking-confirm-action { color: #177a60; }
+  .booking-mobile-menu .booking-delete-action { border-top: 1px solid #e5ebe8; border-radius: 0 0 6px 6px; }
+}
+/* Match the visible Delete action used by Visit requests. */
+.owner-bookings-card .booking-row-delete { min-width:84px; min-height:36px; margin:0; padding:8px 14px; border:1px solid #e6cbd0; border-radius:8px; background:#fff4f4; color:#a53343; font:inherit; font-size:.75rem; font-weight:650; cursor:pointer; }
+.owner-bookings-card .booking-row-delete:hover:not(:disabled) { background:#fbe6e8; border-color:#d7aaaf; }
+.owner-bookings-card .booking-row-delete:focus-visible { outline:2px solid #a53343; outline-offset:2px; }
+.owner-bookings-card .booking-row-delete:disabled { opacity:.5; cursor:not-allowed; }
+.owner-bookings-card .booking-no-actions { color:#879791; }
+@media(max-width:850px) { .owner-bookings-card .booking-mobile-footer .booking-row-delete { flex:1 1 100%; width:100%; min-width:0; min-height:44px; } }

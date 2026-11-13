@@ -1,0 +1,136 @@
+<section class="ack-actions" aria-label="Payment acknowledgment">
+  <button #openButton type="button" [disabled]="busy()" (click)="view()">
+    View acknowledgment
+  </button>
+  <button type="button" [disabled]="busy()" (click)="download()">Download PDF</button>
+  <button type="button" [disabled]="busy()" (click)="print()">Print</button>
+</section>
+@if (error() && !opened()) {
+  <p class="ack-error" role="alert">{{ error() }}</p>
+}
+@if (opened()) {
+  <dialog
+    #dialog
+    class="ack-dialog"
+    aria-labelledby="ack-title"
+    (cancel)="$event.preventDefault(); close()"
+  >
+    <header>
+      <div>
+        <small>PAYMENT RECORD</small>
+        <h2 id="ack-title">Payment acknowledgment</h2>
+      </div>
+      <button type="button" class="ack-close" aria-label="Close acknowledgment" (click)="close()">
+        &times;
+      </button>
+    </header>
+    <div class="ack-body" [attr.aria-busy]="busy()">
+      @if (busy()) {
+        <p role="status">Preparing acknowledgment…</p>
+      }
+      @if (error()) {
+        <p class="ack-error" role="alert">{{ error() }}</p>
+      }
+      @if (record(); as ack) {
+        <div class="ack-summary">
+          <div>
+            <small>{{ ack.number }}</small
+            ><strong>{{ ack.amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong
+            ><span>Amount received</span>
+          </div>
+          <b [class.ack-refunded]="ack.status !== 'confirmed'">{{
+            ack.status.replaceAll('_', ' ') | titlecase
+          }}</b>
+        </div>
+        <dl class="ack-parties">
+          <div>
+            <dt>Tenant</dt>
+            <dd>{{ ack.tenant }}</dd>
+          </div>
+          <div>
+            <dt>Received by</dt>
+            <dd>{{ ack.owner }}</dd>
+          </div>
+          <div>
+            <dt>Method</dt>
+            <dd>{{ method(ack.method) }}</dd>
+          </div>
+          <div>
+            <dt>Transaction reference</dt>
+            <dd>{{ ack.reference || 'Not recorded' }}</dd>
+          </div>
+          <div>
+            <dt>Issued</dt>
+            <dd>{{ ack.issuedAt | date: 'MMM d, y · h:mm a' : '+0800' }}</dd>
+          </div>
+          <div>
+            <dt>Confirmed by</dt>
+            <dd>{{ ack.confirmedBy || 'Not recorded' }}</dd>
+          </div>
+        </dl>
+        @for (item of ack.items; track item.paymentId) {
+          <section class="ack-item">
+            <div class="ack-item-heading">
+              <strong>{{ label(item.paymentFor) }}</strong
+              ><strong>{{ item.amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong>
+            </div>
+            <p>{{ item.property }} · {{ item.room }}</p>
+            <small
+              >Booking {{ item.bookingReference || 'Not recorded' }} ·
+              {{ item.period || 'One-time / unallocated' }}</small
+            >
+            <small
+              >Payment recorded {{ item.paidAt | date: 'MMM d, y · h:mm a' : '+0800'
+              }}<br />Confirmed {{ item.confirmedAt | date: 'MMM d, y · h:mm a' : '+0800' }}</small
+            >
+            @if (item.utility) {
+              <p>
+                Electricity
+                {{ item.utility.electricity | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }} · Water
+                {{ item.utility.water | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
+              </p>
+            }
+            @if (item.reservationCredit) {
+              <p>
+                Reservation credit applied:
+                {{ item.reservationCredit | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
+              </p>
+            }
+            <p class="ack-balance">
+              Remaining bill balance at confirmation:
+              <strong>{{
+                item.remaining == null
+                  ? 'Not available'
+                  : (item.remaining | currency: 'PHP' : 'symbol-narrow' : '1.2-2')
+              }}</strong>
+            </p>
+            @for (refund of item.refunds; track $index) {
+              <p class="ack-refund">
+                Refund recorded {{ refund.date | date: 'MMM d, y' : '+0800' }} ·
+                {{ refund.reason || 'See payment history' }}
+              </p>
+            }
+            @if (item.status === 'refunded' && !item.refunds.length) {
+              <p class="ack-refund">Refunded · See payment history.</p>
+            }
+          </section>
+        }
+        @if (ack.historical) {
+          <p class="ack-note">
+            Created from historical payment records. Party details reflect the records available at
+            issuance; the original remaining balance could not be reconstructed.
+          </p>
+        }
+        <p class="ack-note">
+          Acknowledges the amount received, not payment of every outstanding bill. This is a payment
+          acknowledgment, not a tax invoice. Original details are preserved; refunds are listed
+          separately.
+        </p>
+      }
+    </div>
+    <footer>
+      <button type="button" [disabled]="busy()" (click)="download()">Download PDF</button
+      ><button type="button" [disabled]="busy()" (click)="print()">Print</button>
+    </footer>
+  </dialog>
+}

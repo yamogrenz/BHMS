@@ -1,0 +1,24 @@
+.overview-recent-card { display:flex; flex-direction:column; min-height:0; }
+.overview-recent-list { min-width:0; min-height:0; max-height:320px; overflow:auto; overscroll-behavior:contain; }
+.admin-overview .overview-recent-record { display:flex; align-items:center; gap:9px; width:100%; min-width:0; padding:9px 0; border:0; border-top:1px solid #e5ede8; background:#fff; color:#172e32; text-align:left; }
+.admin-overview .overview-recent-record:hover { background:#f1f8f4; }
+.overview-record-avatar { display:grid; flex:0 0 30px; place-items:center; width:30px; height:30px; border-radius:8px; background:#e3f3ee; color:#19766a; font-size:12px; font-weight:700; }
+.overview-record-avatar.owners { background:#f0ecfa; color:#7965ae; }
+.overview-record-avatar.listings { background:#fff1df; color:#9a6013; }
+.overview-record-identity { display:grid; flex:1; min-width:0; gap:3px; }
+.overview-record-identity > strong { overflow:hidden; color:#172e32; font-size:12px; line-height:1.4; text-overflow:ellipsis; white-space:nowrap; }
+.overview-record-identity > small { overflow:hidden; color:#526967; font-size:10px; line-height:1.4; text-overflow:ellipsis; white-space:nowrap; }
+.overview-record-identity > time { color:#526967; font-size:10px; }
+.overview-record-role,.overview-property-status { flex:0 0 auto; max-width:95px; padding:4px 7px; border-radius:12px; background:#e3f3ee; color:#19766a; font-size:10px; line-height:1.4; text-align:center; }
+.overview-record-role.owners { background:#f0ecfa; color:#7965ae; }
+.overview-property-status[data-status=pending] { background:#fff1df; color:#965516; }
+.overview-property-status[data-status=suspended] { background:#edf3ef; color:#526967; }
+.overview-footnote { margin:0; color:#526967; font-size:10px; line-height:1.5; }
+.overview-error { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding:10px 12px; border:1px solid #e7bfc1; border-radius:8px; background:#fff3f3; color:#a23745; font-size:12px; line-height:1.5; }
+.overview-error button { min-height:32px; padding:6px 10px; border:1px solid #e0b8bc; border-radius:6px; background:#fff; color:#a23745; font-size:11px; font-weight:700; }
+.overview-chart-empty { display:grid; place-items:center; min-height:90px; margin:0; padding:15px 7px; color:#526967; font-size:12px; line-height:1.5; text-align:center; }
+.overview-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.admin-overview .overview-title { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; }
+.admin-overview .overview-review-heading h3 { margin:0; }
+.admin-overview .overview-account-record { cursor:pointer; }
+.admin-overview .overview-recent-record:focus-visible { outline:2px solid #6ab3a1; outline-offset:-2px; border-radius:4px; }

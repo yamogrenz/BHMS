@@ -1,18 +1,17 @@
 <div class="sidebar-heading">
   <div class="logo"><app-brand-logo /></div>
-  <button #navigationToggle class="mobile-navigation-toggle" type="button" aria-controls="dashboard-navigation" [attr.aria-expanded]="open()" (click)="open.set(!open())"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>{{ open() ? 'Close' : 'Menu' }}</button>
+  <button #navigationToggle class="mobile-navigation-toggle" type="button" [attr.aria-label]="open() ? 'Close navigation menu' : 'Open navigation menu'" aria-controls="dashboard-navigation" [attr.aria-expanded]="open()" (click)="open.set(!open())"><svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="open() ? 'm6 6 12 12M18 6 6 18' : 'M4 6h16M4 12h16M4 18h16'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>{{ open() ? '' : 'Menu' }}</button>
 </div>
 <div id="dashboard-navigation" class="sidebar-navigation" [class.is-open]="open()">
 <p class="nav-label">WORKSPACE</p>
 <nav aria-label="Dashboard navigation">
-  @for (item of items(); track item.id) {
-    <button class="nav-item" type="button" [class.active]="page() === item.id" [attr.aria-current]="page() === item.id ? 'page' : null" (click)="navigationRequested.emit(item.id)">
-      <span>{{ item.icon }}</span
+  @for (item of navigationItems(); track item.id) {
+    <button class="nav-item" [class.nav-support]="item.id === 'support'" type="button" [class.active]="page() === item.id" [attr.aria-current]="page() === item.id ? 'page' : null" (click)="navigate(item.id)">
+      <span aria-hidden="true">@if (item.id === 'support') {<svg class="nav-support-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-1a8 8 0 0 1 16 0v1M4 12H3v6h4v-6H4Zm16 0h1v6h-4v-6h3ZM20 18v1a2 2 0 0 1-2 2h-5"/><path d="M10 20h3v2h-3z"/></svg>}@else {{{ item.icon }}}</span
       >{{ item.label }}
       @let count = item.count ?? 0;
       @if (count > 0) { <span class="users-nav-badge" role="status" aria-live="polite" aria-atomic="true" [attr.aria-label]="count + (item.id === 'users' ? ' new users' : item.id === 'messages' ? ' new messages' : ' new items')">{{ count }}</span> }
     </button>
   }
-  @if (userRole() === 'tenant') { <button class="nav-item" type="button" (click)="open.set(false); browseRequested.emit()"><span aria-hidden="true">⌂</span>Browse rooms</button> }
 </nav>
 </div>

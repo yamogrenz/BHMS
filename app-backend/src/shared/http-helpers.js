@@ -1,7 +1,9 @@
+const {eligibleSql}=require('../features/properties/permit-compliance');
 const db = require('../config/database');
 
 function idParam(value) {
-  const id = Number.parseInt(value, 10);
+  if (!['string','number'].includes(typeof value) || !/^[1-9]\d*$/.test(String(value))) return null;
+  const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
@@ -20,7 +22,8 @@ async function isHouseOwner(user, houseId) {
 
 async function getRoomWithOwner(roomId) {
   const result = await db.query(
-    `SELECT r.*, bh.owner_id, bh.status AS boarding_house_status
+    `SELECT r.*, bh.owner_id, bh.status AS boarding_house_status,${eligibleSql()} AS permit_current,
+       (SELECT public_id FROM users WHERE id=bh.owner_id) AS owner_public_id
      FROM rooms r JOIN boarding_houses bh ON bh.id = r.boarding_house_id
      WHERE r.id = $1`,
     [roomId],
@@ -30,7 +33,9 @@ async function getRoomWithOwner(roomId) {
 
 async function getBookingWithAccess(bookingId) {
   const result = await db.query(
-    `SELECT b.*, bh.owner_id
+    `SELECT b.*, bh.owner_id,
+       (SELECT public_id FROM users WHERE id=b.tenant_id) AS tenant_public_id,
+       (SELECT public_id FROM users WHERE id=bh.owner_id) AS owner_public_id
      FROM bookings b
      JOIN rooms r ON r.id = b.room_id
      JOIN boarding_houses bh ON bh.id = r.boarding_house_id

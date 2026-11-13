@@ -67,7 +67,8 @@ describe('Admin new-record indicators', () => {
     expect(record.querySelector('.admin-property-card-summary .record-new-badge')).not.toBeNull();
     record.querySelector<HTMLButtonElement>('.admin-property-more')!.click(); render();
     expect(dashboard.activity.isNew('property', 18)).toBe(true);
-    record.querySelector<HTMLButtonElement>('.admin-property-view')!.click(); render();
+    expect(record.querySelector('.admin-property-view')).toBeNull();
+    record.click(); render();
     expect(dashboard.selectedProperty()?.name).toBe(newProperty.name);
     expect(root.querySelector('.admin-property-card.record-unread')).toBeNull();
     expect(dashboard.activity.isNew('user', 6)).toBe(true); expect(dashboard.dashboardAlerts()).toHaveLength(2);

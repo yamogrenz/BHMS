@@ -17,7 +17,7 @@ before(async () => {
   client = await pool.connect();
   await client.query('BEGIN');
   await client.query('SET LOCAL search_path=pg_temp,public');
-  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY);
+  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TEMP TABLE payment_gateway_attempts(id UUID PRIMARY KEY,owner_id BIGINT);
     INSERT INTO users VALUES(7),(8);
     INSERT INTO payment_gateway_attempts VALUES('00000000-0000-4000-8000-000000000001',7);`);

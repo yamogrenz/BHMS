@@ -1,70 +1,358 @@
-<section class="tenant-leases-card" aria-labelledby="tenant-leases-title" [attr.inert]="selected() ? '' : null">
-  <header class="leases-heading">
-    <div><h3 id="tenant-leases-title">My leases</h3><p>Your tenancy, monthly rent and payment status in one place.</p></div>
-    <button type="button" class="lease-button" (click)="payments()">All payments <span aria-hidden="true">↗</span></button>
+@if (!detailsOnly()) {
+<section
+  class="tenant-leases-card"
+  aria-labelledby="tenant-leases-title"
+  [attr.inert]="selected() ? '' : null"
+>
+  <header class="dashboard-record-heading leases-heading">
+    <div>
+      <h3 id="tenant-leases-title">My leases</h3>
+      <p>Your tenancy, monthly rent and payment status in one place.</p>
+    </div>
+    <button type="button" class="lease-button" (click)="payments()">
+      All payments <span aria-hidden="true">↗</span>
+    </button>
+    <app-responsive-filters [hasActiveFilters]="status() !== 'all'"
+      [iconOnly]="true"
+      [inlineSearch]="true"
+      [searchQuery]="search()"
+      (searchQueryChange)="search.set($event)"
+      searchPlaceholder="Room, property or reference…"
+      title="Lease filters"
+      [searchable]="true"
+      [summary]="
+        (status() === 'all' ? 'All leases' : (status() | titlecase)) +
+        (search() ? ' · ' + search() : '')
+      "
+      (resetRequested)="search.set(''); status.set('all')"
+    >
+      <div class="lease-filters">
+        <label
+          >Status<select [ngModel]="status()" (ngModelChange)="status.set($event)">
+            <option value="all">All leases</option>
+            <option value="active">Active</option>
+            <option value="ended">Ended</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="pending_verification">Pending verification</option>
+          </select></label
+        >
+      </div>
+    </app-responsive-filters>
   </header>
   <div class="lease-summary" aria-label="Lease summary">
-    <div><small>Active leases</small><strong>{{ active().length }}</strong></div>
-    <div><small>Monthly rent · active leases</small><strong>{{ monthlyRent() | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></div>
-    <div><small>Current month remaining</small><strong>{{ balance() | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></div>
+    <div>
+      <small>Active leases</small><strong>{{ active().length }}</strong>
+    </div>
+    <div>
+      <small>Monthly rent · active leases</small
+      ><strong>{{ monthlyRent() | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong>
+    </div>
+    <div>
+      <small>Current month remaining</small
+      ><strong>{{ balance() | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong>
+    </div>
   </div>
-  <app-responsive-filters title="Lease filters" [searchable]="true" [summary]="(status() === 'all' ? 'All leases' : (status() | titlecase)) + (search() ? ' · ' + search() : '')" (resetRequested)="search.set(''); status.set('all')">
-  <div class="lease-filters">
-    <label>Search leases<input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Room, property or reference…" /></label>
-    <label>Status<select [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">All leases</option><option value="active">Active</option><option value="ended">Ended</option><option value="cancelled">Cancelled</option><option value="pending_verification">Pending verification</option></select></label>
+
+  @if (paymentError()) {
+    <p class="lease-warning" role="alert">
+      Payment status could not be refreshed. Review your payments before paying again.
+    </p>
+  }
+  <div class="lease-results">
+    <small>{{ filtered().length }} of {{ leases().length }} leases</small
+    ><small>Select a record for full details</small>
   </div>
-  </app-responsive-filters>
-  @if (paymentError()) { <p class="lease-warning" role="alert">Payment status could not be refreshed. Review your payments before paying again.</p> }
-  <div class="lease-results"><small>{{ filtered().length }} of {{ leases().length }} leases</small><small>Select a record for full details</small></div>
   <div class="tenant-lease-records" role="region" aria-label="Your leases" tabindex="0">
     <table>
-      <thead><tr><th>Room / property</th><th>Lease period</th><th>Monthly rent</th><th>Current month</th><th>Actions</th></tr></thead>
+      <thead>
+        <tr>
+          <th>Room / property</th>
+          <th>Lease period</th>
+          <th>Monthly rent</th>
+          <th>Current month</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
       <tbody>
         @for (lease of filtered(); track lease.id) {
-          <tr class="tenant-lease-row" recordActivity="lease" [recordId]="lease.id" tabindex="0" [attr.aria-label]="'View lease details for ' + roomName(lease)" (click)="open(lease, $event)" (keydown)="rowKey(lease, $event)">
-            <td class="lease-room"><strong>{{ roomName(lease) }}<span class="room-type">{{ lease.room_type | titlecase }}</span></strong><span>{{ lease.boarding_house_name }}</span><small>{{ lease.booking_reference || ('Lease #' + lease.id) }}</small></td>
-            <td class="lease-period"><strong>{{ lease.start_date | date:'mediumDate' }}</strong><small>{{ lease.end_date ? 'Until ' + (lease.end_date | date:'mediumDate') : 'Open ended' }}</small><span class="lease-badge" [attr.data-status]="lease.status">{{ lease.status.replaceAll('_', ' ') | titlecase }}</span></td>
-            <td class="lease-rate"><strong>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong><small>/ month</small></td>
-            <td class="lease-billing"><span class="lease-badge" [attr.data-status]="lease.current_payment_status">{{ rentStatus(lease) }}</span>
-              @if (lease.current_due_date) { <small>Due {{ lease.current_due_date | date:'mediumDate' }}</small><small>{{ lease.current_remaining_amount | currency:'PHP':'symbol-narrow':'1.2-2' }} remaining</small> }
-              @else { <small>{{ lease.status === 'active' ? 'No current charge' : 'View payments for history' }}</small> }
+          <tr
+            class="tenant-lease-row"
+            recordActivity="lease"
+            [recordId]="lease.id"
+            tabindex="0"
+            [attr.aria-label]="'View lease details for ' + roomName(lease)"
+            (click)="open(lease, $event)"
+            (keydown)="rowKey(lease, $event)"
+          >
+            <td class="lease-room">
+              <strong
+                >{{ roomName(lease)
+                }}<span class="room-type">{{ lease.room_type | titlecase }}</span></strong
+              ><span>{{ lease.boarding_house_name }}</span
+              ><small>{{ lease.public_reference || lease.booking_reference || 'Lease record' }}</small>
+            </td>
+            <td class="lease-period">
+              <strong>{{ lease.start_date | date: 'mediumDate' }}</strong
+              ><small>{{
+                lease.end_date ? 'Until ' + (lease.end_date | date: 'mediumDate') : 'Open ended'
+              }}</small
+              ><span class="lease-badge" [attr.data-status]="lease.status">{{
+                lease.status.replaceAll('_', ' ') | titlecase
+              }}</span>
+            </td>
+            <td class="lease-rate">
+              <strong>{{ lease.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong
+              ><small>/ month</small>
+            </td>
+            <td class="lease-billing">
+              <span class="lease-badge" [attr.data-status]="lease.current_payment_status">{{
+                rentStatus(lease)
+              }}</span>
+              @if (lease.current_due_date) {
+                <small>Due {{ lease.current_due_date | date: 'mediumDate' }}</small
+                ><small
+                  >{{
+                    lease.current_remaining_amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+                  }}
+                  remaining</small
+                >
+              } @else {
+                <small>{{
+                  lease.status === 'active' ? 'No current charge' : 'View payments for history'
+                }}</small>
+              }
             </td>
             <td class="lease-actions">
-              @if (canPay(lease)) { <button type="button" class="lease-button pay-rent" [attr.aria-label]="'Pay rent for ' + roomName(lease)" (click)="$event.stopPropagation(); pay(lease)">Pay rent</button> }
-              @else { <button type="button" class="lease-button" (click)="$event.stopPropagation(); payments()">View payments</button> }
-              <button type="button" class="lease-button" [disabled]="!lease.owner_id" (click)="$event.stopPropagation(); message(lease)">Message owner</button>
+              @if (depositBalance(lease).canPay) {
+                <button type="button" class="lease-button pay-deposit" (click)="payDeposit(lease)">
+                  Pay deposit
+                </button>
+              }
+              @if (canPay(lease)) {
+                <button
+                  type="button"
+                  class="lease-button pay-rent"
+                  [attr.aria-label]="'Pay rent for ' + roomName(lease)"
+                  (click)="$event.stopPropagation(); pay(lease)"
+                >
+                  Pay rent
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="lease-button"
+                  (click)="$event.stopPropagation(); payments()"
+                >
+                  View payments
+                </button>
+              }
+              <button
+                type="button"
+                class="lease-button"
+                [disabled]="!lease.owner_id"
+                (click)="$event.stopPropagation(); message(lease)"
+              >
+                Message owner
+              </button>
             </td>
           </tr>
         } @empty {
-          <tr><td colspan="5" class="lease-empty"><strong>{{ leases().length ? 'No matching leases' : 'No leases yet' }}</strong><p>{{ leases().length ? 'Try another room, property or status.' : 'Your lease will appear here when your booking is accepted or your owner adds it.' }}</p></td></tr>
+          <tr>
+            <td colspan="5" class="lease-empty">
+              <strong>{{ leases().length ? 'No matching leases' : 'No leases yet' }}</strong>
+              <p>
+                {{
+                  leases().length
+                    ? 'Try another room, property or status.'
+                    : 'Your lease will appear here when your booking is accepted or your owner adds it.'
+                }}
+              </p>
+            </td>
+          </tr>
         }
       </tbody>
     </table>
   </div>
-  <p class="lease-footnote">Balances are for the current billing month, not an all-time statement. Payments require your approval; no automatic charges.</p>
+  <p class="lease-footnote">
+    Balances are for the current billing month, not an all-time statement. Payments require your
+    approval; no automatic charges.
+  </p>
 </section>
+}
 
 @if (selected(); as lease) {
   <div class="tenant-lease-backdrop" (click)="close()">
-    <section class="tenant-lease-dialog" role="dialog" aria-modal="true" aria-labelledby="tenant-lease-detail-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown)="modalKey($event)">
-      <header class="lease-dialog-heading"><div><small>LEASE DETAILS <span class="lease-badge" [attr.data-status]="lease.status">{{ lease.status.replaceAll('_', ' ') | titlecase }}</span></small><h2 id="tenant-lease-detail-title">{{ roomName(lease) }}</h2><p>{{ lease.boarding_house_name }}<span>{{ lease.room_type | titlecase }}</span></p></div><button type="button" class="lease-button lease-close" aria-label="Close lease details" (click)="close()">×</button></header>
+    <section
+      class="tenant-lease-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tenant-lease-detail-title"
+      tabindex="-1"
+      (click)="$event.stopPropagation()"
+      (keydown)="modalKey($event)"
+    >
+      <header class="lease-dialog-heading">
+        <div>
+          <small
+            >LEASE DETAILS
+            <span class="lease-badge" [attr.data-status]="lease.status">{{
+              lease.status.replaceAll('_', ' ') | titlecase
+            }}</span></small
+          >
+          <h2 id="tenant-lease-detail-title">{{ roomName(lease) }}</h2>
+          <p>
+            {{ lease.boarding_house_name }}<span>{{ lease.room_type | titlecase }}</span>
+          </p>
+        </div>
+        <button
+          type="button"
+          class="lease-button lease-close"
+          aria-label="Close lease details"
+          (click)="close()"
+        >
+          ×
+        </button>
+      </header>
       <div class="lease-dialog-body">
-        <section class="lease-current-rent" aria-label="Current rent status"><div><small>{{ lease.billing_month ? ('Billing month · ' + lease.billing_month) : 'Current rent status' }}</small><strong>{{ rentStatus(lease) }}</strong>@if (lease.current_due_date) { <small>Due {{ lease.current_due_date | date:'mediumDate' }}</small> }</div><div><small>Remaining this month</small><strong>{{ (lease.current_remaining_amount || 0) | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></div></section>
-        @if (lease.current_payment_status === 'pending') { <p class="lease-warning">A payment is awaiting confirmation. Check your payments before making another transfer.</p> }
-        @if (rentStatus(lease) === 'Partially paid') { <p class="lease-warning">Part of this month's rent is already verified. Message your owner to reconcile the balance before submitting another full monthly payment.</p> }
-        @if (lease.has_unallocated_payments) { <p class="lease-warning">Some older rent payments have no billing month. Confirm them with your owner before paying again.</p> }
+        <section class="lease-current-rent" aria-label="Current rent status">
+          <div>
+            <small>{{
+              lease.billing_month ? 'Billing month · ' + lease.billing_month : 'Current rent status'
+            }}</small
+            ><strong>{{ rentStatus(lease) }}</strong>
+            @if (lease.current_due_date) {
+              <small>Due {{ lease.current_due_date | date: 'mediumDate' }}</small>
+            }
+          </div>
+          <div>
+            <small>Remaining this month</small
+            ><strong>{{
+              lease.current_remaining_amount || 0 | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+            }}</strong>
+          </div>
+        </section>
+        @if (lease.current_payment_status === 'pending') {
+          <p class="lease-warning">
+            A payment is awaiting confirmation. Check your payments before making another transfer.
+          </p>
+        }
+        @if (rentStatus(lease) === 'Partially paid') {
+          <p class="lease-warning">
+            Part of this month's rent is already verified. Message your owner to reconcile the
+            balance before submitting another full monthly payment.
+          </p>
+        }
+        @if (lease.has_unallocated_payments) {
+          <p class="lease-warning">
+            Some older rent payments have no billing month. Confirm them with your owner before
+            paying again.
+          </p>
+        }
         <dl class="lease-detail-grid">
-          <div><dt>Start date</dt><dd>{{ lease.start_date | date:'mediumDate' }}</dd></div><div><dt>End date</dt><dd>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</dd></div>
-          <div><dt>Monthly rent</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div><div><dt>Monthly due day</dt><dd>{{ lease.due_day ? 'Day ' + lease.due_day : 'Not recorded' }}@if (lease.due_day) { <small>Last day applies in shorter months.</small> }</dd></div>
-          <div><dt>Verified rent this month</dt><dd>{{ (lease.current_paid_amount || 0) | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div><div><dt>Agreed security deposit</dt><dd>{{ (lease.deposit_amount || 0) | currency:'PHP':'symbol-narrow':'1.2-2' }}<small>Agreement amount, not proof of payment.</small></dd></div>
-          <div><dt>Booking reference</dt><dd>{{ lease.booking_reference || 'Not recorded' }}</dd></div><div><dt>Lease reference</dt><dd>#{{ lease.id }}</dd></div>
+          <div>
+            <dt>Start date</dt>
+            <dd>{{ lease.start_date | date: 'mediumDate' }}</dd>
+          </div>
+          <div>
+            <dt>End date</dt>
+            <dd>{{ lease.end_date ? (lease.end_date | date: 'mediumDate') : 'Open ended' }}</dd>
+          </div>
+          <div>
+            <dt>Monthly rent</dt>
+            <dd>{{ lease.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</dd>
+          </div>
+          <div>
+            <dt>Monthly due day</dt>
+            <dd>
+              {{ rentDueLabel(lease)
+              }}<small>First due: {{ firstRentDue(lease) | date: 'mediumDate' }}</small>
+              @if (
+                (!lease.rent_due_timing || lease.rent_due_timing === 'lease_start') &&
+                lease.due_day &&
+                lease.due_day > 28
+              ) {
+                <small>Last day applies in shorter months.</small>
+              }
+            </dd>
+          </div>
+          <div>
+            <dt>Verified rent this month</dt>
+            <dd>
+              {{ lease.current_paid_amount || 0 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
+            </dd>
+          </div>
+          <div>
+            <dt>Upfront estimate</dt>
+            <dd><app-upfront-costs [record]="lease" [compact]="true" /></dd>
+          </div>
+          <div>
+            <dt>Booking reference</dt>
+            <dd>{{ lease.booking_reference || 'Not recorded' }}</dd>
+          </div>
+          <div>
+            <dt>Lease reference</dt>
+            <dd>{{ lease.public_reference || 'Not recorded' }}</dd>
+          </div>
         </dl>
-        @if (lease.address_line || lease.barangay || lease.municipality || lease.province) { <section class="lease-detail-section"><h4>Property address</h4><p>{{ lease.address_line }} {{ lease.barangay }} {{ lease.municipality }} {{ lease.province }}</p></section> }
-        @if (lease.notes) { <section class="lease-detail-section"><h4>Tenancy notes</h4><p>{{ lease.notes }}</p></section> }
-        @if (lease.property_rules) { <details class="lease-detail-section"><summary>Property rules</summary><p>{{ lease.property_rules }}</p></details> }
-        <p class="lease-footnote">Pay rent opens a review for this lease and billing month. You approve each payment separately.</p>
+        @if (lease.address_line || lease.barangay || lease.municipality || lease.province) {
+          <section class="lease-detail-section">
+            <h4>Property address</h4>
+            <p>
+              {{ lease.address_line }} {{ lease.barangay }} {{ lease.municipality }}
+              {{ lease.province }}
+            </p>
+          </section>
+        }
+        @if (lease.notes) {
+          <section class="lease-detail-section">
+            <h4>Tenancy notes</h4>
+            <p>{{ lease.notes }}</p>
+          </section>
+        }
+        @if (lease.property_rules) {
+          <details class="lease-detail-section">
+            <summary>Property rules</summary>
+            <p>{{ lease.property_rules }}</p>
+          </details>
+        }
+        @if (+lease.deposit_amount! > 0) {
+          <section class="lease-detail-section lease-deposit-status">
+            <h4>Room deposit � one-time</h4>
+            <p>
+              {{ depositBalance(lease).status }}
+              @if (depositBalance(lease).remaining > 0) {
+                �
+                {{
+                  depositBalance(lease).remaining | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+                }}
+                remaining
+              }
+            </p>
+          </section>
+        }
+        <p class="lease-footnote">
+          Pay rent opens the receipt form for this lease and billing month. Your owner confirms the
+          payment. Deposit requirements are not proof of payment.
+        </p>
       </div>
-      <footer class="lease-dialog-actions"><button type="button" class="lease-button" (click)="payments()">All payments</button><div><button type="button" class="lease-button" [disabled]="!lease.owner_id" (click)="message(lease)">Message owner</button>@if (canPay(lease)) { <button type="button" class="lease-button pay-rent" (click)="pay(lease)">Pay rent</button> }</div></footer>
+      <footer class="lease-dialog-actions">
+        <button type="button" class="lease-button" (click)="payments()">All payments</button>
+        <div>
+          <button
+            type="button"
+            class="lease-button"
+            [disabled]="!lease.owner_id"
+            (click)="message(lease)"
+          >
+            Message owner
+          </button>
+          @if (canPay(lease)) {
+            <button type="button" class="lease-button pay-rent" (click)="pay(lease)">
+              Pay rent
+            </button>
+          }
+        </div>
+      </footer>
     </section>
   </div>
 }

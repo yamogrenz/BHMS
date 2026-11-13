@@ -50,7 +50,7 @@ async function deliverInvitation(db, invitation, record) {
   catch { /* The owner can safely resend a new invitation for this saved lease. */ }
   return { delivery_status:result.delivery_status, expires_at:invitation.expires_at };
 }
-function rateLimit(limit, windowMs) {
+function rateLimit(limit, windowMs, options = {}) {
   const clients = new Map();
   return (req,res,next) => {
     const now=Date.now(), key=String(req.user?.sub || req.ip);
@@ -58,7 +58,22 @@ function rateLimit(limit, windowMs) {
     const item=clients.get(key) || { count:0,until:now+windowMs };
     if(clients.size>=10000 && !clients.has(key)) return res.status(429).json({message:'Please try again later.'});
     clients.set(key,item);
-    if(++item.count>limit) { res.set('Retry-After',String(Math.ceil((item.until-now)/1000))); return res.status(429).json({message:'Too many requests. Please try again later.'}); }
+    if(item.count>=limit) {
+      const retryAfter=Math.max(1,Math.ceil((item.until-now)/1000));
+      res.set('Retry-After',String(retryAfter));
+      return res.status(429).json({message:options.message?.(retryAfter) || 'Too many requests. Please try again later.',retryAfter});
+    }
+    item.count++;
+    if(options.skipFailedRequests) {
+      let settled=false;
+      const settle=()=>{
+        if(settled)return;
+        settled=true;
+        if(!res.writableFinished || res.statusCode>=400) item.count=Math.max(0,item.count-1);
+      };
+      res.once('finish',settle);
+      res.once('close',settle);
+    }
     next();
   };
 }

@@ -1,0 +1,370 @@
+<section class="utilities" [class.utility-workspace]="workspace" aria-labelledby="utility-heading">
+  <header class="utility-heading">
+    <div>
+      <h3 id="utility-heading">Electricity &amp; water</h3>
+      <p>
+        {{
+          user.role === 'owner'
+            ? 'Split monthly room bills among current tenants.'
+            : 'Your monthly share of room utility bills.'
+        }}
+      </p>
+    </div>
+    <div class="utility-heading-actions">
+      @if (!workspace) {
+        <button
+          class="utility-secondary utility-toggle"
+          type="button"
+          [attr.aria-expanded]="expanded()"
+          (click)="expanded.set(!expanded())"
+        >
+          Bills ({{ user.role === 'owner' ? bills().length : charges().length }})
+          @if (user.role === 'tenant' && newBillCount()) {
+            <span class="utility-new">{{ newBillCount() }} new</span>
+          }
+          <span aria-hidden="true">{{ expanded() ? '⌃' : '⌄' }}</span>
+        </button>
+      }
+      @if (user.role === 'owner') {
+        <button class="utility-primary" type="button" (click)="open()">+ Create bill</button>
+      }
+    </div>
+  </header>
+  @if (error()) {
+    <p class="utility-error" role="alert">{{ error() }}</p>
+  }
+  <div
+    class="utility-list"
+    [class.is-expanded]="expanded()"
+    [class.owner-list]="user.role === 'owner'"
+    tabindex="0"
+    role="region"
+    aria-label="Monthly electricity and water charges"
+  >
+    @if (user.role === 'tenant') {
+      @for (charge of charges(); track charge.id) {
+        <article
+          class="utility-charge"
+          [class.record-unread]="activity.isNew('utility_bill', +charge.id)"
+          [attr.data-charge-id]="charge.id"
+          tabindex="-1"
+        >
+          <div>
+            <strong
+              >{{ roomLabel(charge.room_number) }}
+              @if (activity.isNew('utility_bill', +charge.id)) {
+                <span class="utility-new">New</span>
+              }
+              <span class="utility-status" [attr.data-status]="charge.payment_status">{{
+                label(charge.payment_status)
+              }}</span></strong
+            ><small
+              >{{ charge.boarding_house_name }} ·
+              {{ charge.billing_month + '-01' | date: 'MMM y' }}</small
+            >
+            <p>
+              Electricity
+              {{ +charge.electricity_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
+              <span>·</span> Water
+              {{ +charge.water_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+              }}<small>Shared among {{ charge.tenant_count }} active tenants when issued.</small>
+            </p>
+          </div>
+          <div class="utility-bill-photos" aria-label="Owner utility bill receipts">
+            @if (charge.electricity_receipt_url) {
+              <app-utility-bill-photo
+                label="Electricity bill receipt"
+                [source]="charge.electricity_receipt_url!"
+                [token]="token"
+              />
+            }
+            @if (charge.water_receipt_url) {
+              <app-utility-bill-photo
+                label="Water bill receipt"
+                [source]="charge.water_receipt_url!"
+                [token]="token"
+              />
+            }
+          </div>
+          <div class="utility-charge-action">
+            <strong>{{ charge.amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong>
+            @if (canPay(charge)) {
+              <button class="utility-primary" type="button" (click)="pay(charge)">
+                {{ charge.payment_status === 'failed' ? 'Resubmit receipt' : 'Pay utilities' }}
+              </button>
+            } @else if (charge.payment_id) {
+              <button class="utility-secondary" type="button" (click)="viewReceipt(charge)">
+                View receipt
+              </button>
+            }
+          </div>
+        </article>
+      } @empty {
+        <p class="utility-empty">Your owner has not issued any utility bills yet.</p>
+      }
+    } @else {
+      @for (bill of bills(); track bill.bill_id) {
+        <details class="utility-bill">
+          <summary>
+            <div>
+              <strong>{{ roomLabel(bill.room_number) }}</strong
+              ><small
+                >{{ bill.boarding_house_name }} · {{ bill.billing_month + '-01' | date: 'MMM y' }} ·
+                {{ bill.tenant_count }} tenants</small
+              >
+            </div>
+            <strong>{{
+              (+bill.room_electricity_cents + +bill.room_water_cents) / 100
+                | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+            }}</strong
+            ><span aria-hidden="true">⌄</span>
+          </summary>
+          <p>
+            Room electricity:
+            {{ +bill.room_electricity_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }} ·
+            Water: {{ +bill.room_water_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
+          </p>
+          <div class="utility-bill-photos" aria-label="Owner utility bill receipts">
+            @if (bill.electricity_receipt_url) {
+              <app-utility-bill-photo
+                label="Electricity bill receipt"
+                [source]="bill.electricity_receipt_url!"
+                [token]="token"
+              />
+            }
+            @if (bill.water_receipt_url) {
+              <app-utility-bill-photo
+                label="Water bill receipt"
+                [source]="bill.water_receipt_url!"
+                [token]="token"
+              />
+            }
+          </div>
+          @for (charge of participants(bill.bill_id); track charge.id) {
+            <div class="utility-person">
+              <strong>{{ charge.tenant_name }}</strong
+              ><span
+                >{{ +charge.electricity_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
+                electricity +
+                {{ +charge.water_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
+                water</span
+              ><strong>{{ charge.amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong
+              ><span class="utility-status" [attr.data-status]="charge.payment_status">{{
+                label(charge.payment_status)
+              }}</span>
+              @if (charge.payment_id) {
+                <button type="button" class="utility-secondary" (click)="viewReceipt(charge)">
+                  {{ charge.payment_status === 'pending' ? 'Review receipt' : 'View receipt' }}
+                </button>
+              }
+            </div>
+          }
+        </details>
+      } @empty {
+        <p class="utility-empty">
+          {{
+            workspace && charges().length
+              ? 'No utility bills match the selected filters.'
+              : 'No room utility bills issued. Add a monthly bill to calculate each tenant’s share.'
+          }}
+        </p>
+      }
+    }
+  </div>
+</section>
+<app-room-payments
+  [user]="user"
+  [token]="token"
+  [hideToolbar]="true"
+  [requestedUtility]="requestedPayment()"
+  (paymentRequestClosed)="requestedPayment.set(null)"
+  [record]="selectedPayment()"
+  (recordClosed)="selectedPayment.set(null)"
+  (changed)="paymentChanged($event)"
+  (reviewed)="paymentChanged($event)"
+/>
+@if (opened()) {
+  <div class="utility-overlay" (click)="close()">
+    <section
+      class="utility-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="utility-dialog-title"
+      [attr.aria-busy]="busy()"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div>
+          <small>MONTHLY UTILITIES</small>
+          <h2 id="utility-dialog-title">
+            {{ reviewing() ? 'Review the equal split' : 'Add a room utility bill' }}
+          </h2>
+        </div>
+        <button
+          type="button"
+          class="utility-secondary utility-close"
+          aria-label="Close utility bill"
+          [disabled]="busy()"
+          (click)="close()"
+        >
+          ×
+        </button>
+      </header>
+      <div class="utility-body">
+        @if (loading()) {
+          <p role="status">Loading current tenants…</p>
+        } @else if (!reviewing()) {
+          <p class="utility-info">
+            Enter the total for the room. Only tenants with an active lease who have moved in are
+            included. Vacant slots and pending bookings are excluded.
+          </p>
+          <label
+            >Room / property<select [(ngModel)]="roomId">
+              <option value="">Choose a room</option>
+              @for (room of rooms(); track room.id) {
+                <option [value]="room.id" [disabled]="!room.tenants.length">
+                  {{ roomLabel(room.room_number) }} · {{ room.boarding_house_name }} ({{
+                    room.tenants.length
+                  }}
+                  active)
+                </option>
+              }
+            </select></label
+          >
+          <label>Billing month<input type="month" [(ngModel)]="month" /></label>
+          <div class="utility-input-grid">
+            <label
+              >Total electricity (PHP)<input
+                type="number"
+                min="0"
+                step="0.01"
+                [(ngModel)]="electricity"
+                placeholder="0.00" /></label
+            ><label
+              >Total water (PHP)<input
+                type="number"
+                min="0"
+                step="0.01"
+                [(ngModel)]="water"
+                placeholder="0.00"
+            /></label>
+          </div>
+          <div class="utility-bill-photos utility-photo-upload">
+            <app-utility-bill-photo
+              label="Electricity bill receipt"
+              [source]="photos().electricity || ''"
+              [token]="token"
+              [editable]="true"
+              [disabled]="busy()"
+              (changed)="setPhoto('electricity', $event)"
+              (readingChanged)="setPhotoReading('electricity', $event)"
+            />
+            <app-utility-bill-photo
+              label="Water bill receipt"
+              [source]="photos().water || ''"
+              [token]="token"
+              [editable]="true"
+              [disabled]="busy()"
+              (changed)="setPhoto('water', $event)"
+              (readingChanged)="setPhotoReading('water', $event)"
+            />
+          </div>
+          <p class="utility-photo-privacy">
+            Optional supporting photos, shared with tenants charged for this bill. Crop unrelated
+            account details. <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a>
+          </p>
+          @if (room(); as selected) {
+            <p class="utility-info">
+              <strong>{{ selected.tenants.length }} active tenants</strong> · Each tenant receives a
+              separate electricity and water charge.
+            </p>
+          }
+        } @else {
+          <p>
+            <strong>{{ roomLabel(room()!.room_number) }}</strong> · {{ room()!.boarding_house_name
+            }}<small
+              >{{ month + '-01' | date: 'MMMM y' }} · {{ room()!.tenants.length }} active
+              tenants</small
+            >
+          </p>
+          <div class="utility-totals">
+            <span
+              >Electricity<strong>{{
+                electricity | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+              }}</strong></span
+            ><span
+              >Water<strong>{{ water | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong></span
+            ><span
+              >Room total<strong>{{
+                +electricity! + +water! | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+              }}</strong></span
+            >
+          </div>
+          @if (photos().electricity || photos().water) {
+            <div class="utility-bill-photos">
+              @if (photos().electricity) {
+                <app-utility-bill-photo
+                  label="Electricity bill receipt"
+                  [source]="photos().electricity!"
+                />
+              }
+              @if (photos().water) {
+                <app-utility-bill-photo label="Water bill receipt" [source]="photos().water!" />
+              }
+            </div>
+          }
+          <div class="utility-split-table">
+            <div class="utility-split-head">
+              <span>Tenant</span><span>Electricity</span><span>Water</span><span>Total</span>
+            </div>
+            @for (share of shares(); track share.tenant.tenant_id) {
+              <div>
+                <strong>{{ share.tenant.tenant_name }}</strong
+                ><span>{{ share.electricity | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</span
+                ><span>{{ share.water | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</span
+                ><strong>{{ share.total | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong>
+              </div>
+            }
+          </div>
+          <p class="utility-info">
+            Shares are fixed when issued. Any rounding centavos are distributed across tenants. This
+            creates unpaid charges; payment is recorded only after receipt verification. One bill
+            per room per month.
+          </p>
+        }
+        @if (formError()) {
+          <p class="utility-error" role="alert">{{ formError() }}</p>
+        }
+      </div>
+      <footer>
+        <button
+          class="utility-secondary"
+          type="button"
+          [disabled]="busy()"
+          (click)="reviewing() ? reviewing.set(false) : close()"
+        >
+          {{ reviewing() ? 'Keep editing' : 'Cancel' }}
+        </button>
+        @if (reviewing()) {
+          <button
+            class="utility-primary utility-issue"
+            type="button"
+            [disabled]="busy()"
+            (click)="issue()"
+          >
+            {{ busy() ? 'Issuing…' : 'Issue utility charges' }}
+          </button>
+        } @else {
+          <button
+            class="utility-primary"
+            type="button"
+            [disabled]="loading() || preparingPhotos() || !room()?.tenants?.length"
+            (click)="review()"
+          >
+            Review split
+          </button>
+        }
+      </footer>
+    </section>
+  </div>
+}

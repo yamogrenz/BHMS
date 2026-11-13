@@ -5,11 +5,13 @@ Newly received bookings, visit requests, tenant payments and leases have a subtl
 - Visiting a tab still clears its sidebar counter, but does not clear the record's New marker or remove notifications.
 - Opening a record or its notification marks related notifications read. History remains in the bell, under Earlier.
 - Opening the bell alone does not mark anything read. All / Unread filters and Mark all as read provide explicit control.
-- The existing five-second polling detects incoming records. Repeated responses, temporarily missing records and numeric/string ID differences do not create duplicates. A real gateway pending-to-paid transition can create a separate verified-payment notification.
+- Five-second visible-tab polling detects incoming records. Locked snapshots prevent duplicates from repeated responses or concurrent devices. Rent payments use owner-reviewed receipts; gateway processing is removed.
 - The first successful load establishes a baseline: historical records are not all labeled new. Subsequent records, including arrivals between visits, are detected against saved IDs.
 - Owner-entered lease booking mirrors (`LS-` references), owner/admin payment entries and sandbox gateway payments do not generate incoming booking/payment alerts. The lease itself can generate a lease notification.
 
-History and read state are stored per role/account in this browser's localStorage (`bhms:<role>:<id>:activity-v1`), with the latest 100 notifications retained. They survive refresh, tab changes and signing back into the same account. They are not synchronized between devices/browsers; clearing site data clears this history. If storage is blocked, the current session still works in memory. No database records are modified by reading notifications.
+History and read state are stored per recipient in PostgreSQL (`account_notifications` and `notification_snapshots`), with the latest 100 returned to the bell. Reading alerts synchronizes across devices and browsers. The old per-account localStorage cache remains a fallback while the API is unavailable; rent-due reminders remain derived from current billing data.
+
+`GET /api/notifications` reconciles the authenticated account's records under a database lock. `POST /api/notifications/read` updates up to 100 alert IDs belonging to that account. Owner alerts come from tenant requests; tenant alerts come from owner decisions, lease changes and repair updates. Admin alerts cover new registrations and pending properties. Changes entirely between polls may produce one final-state alert; payment and maintenance audit tables preserve their detailed events.
 
 Historical notifications can outlive deleted records. Clicking one still opens its relevant tab; no deleted record is recreated. Old tenant rent reminders also remain as history, but cannot initiate a stale or duplicate checkout.
 

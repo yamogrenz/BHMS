@@ -1,0 +1,47 @@
+@media (min-width: 851px) {
+  .tenant-col { width: 15%; }.room-col { width: 16%; }.rate-col { width: 11%; }.due-col { width: 11%; }.payment-col { width: 12%; }.action-col { width: 14%; }
+  .owner-lease-desktop-table .lease-amount { padding-right: clamp(.75rem,1.1vw,1.1rem); }
+  .owner-lease-desktop-table .lease-due { padding-left: clamp(.75rem,1.1vw,1.1rem); }
+  .owner-lease-desktop-table td:is(.lease-amount,.lease-due) { vertical-align: top; }
+  .owner-lease-desktop-table td:is(.lease-amount,.lease-due) > strong { display: block; line-height: 1.5; }
+  .owner-lease-desktop-table .lease-due small { margin-top: .3rem; line-height: 1.5; }
+  .owner-lease-desktop-table .lease-pill { box-sizing: border-box; overflow-wrap: normal; word-break: normal; }
+  .owner-lease-desktop-table .lease-row-actions { flex-wrap: nowrap; align-items: center; gap: .4rem; }
+  .owner-lease-desktop-table .lease-row-actions > button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: .35rem; height: 34px; min-height: 34px; border-radius: 6px; font-size: .7rem; line-height: 1; transform: none; transition: background-color .15s ease,border-color .15s ease,color .15s ease; }
+  .owner-lease-desktop-table .lease-view-button { padding: 0 .55rem; border-color: #d0e2d9; background: #f1f7f4; color: #2c6254; white-space: nowrap !important; }
+  .owner-lease-desktop-table .lease-view-button:hover { border-color: #abcdbd; background: #e1eee7; }
+  .owner-lease-desktop-table .lease-delete-button { width: auto; height: auto; min-height: 34px; padding: 7px 10px; border-color: #eccbd1; border-radius: 7px; background: #fff3f4; color: #a42f43; font-size: 11px; font-weight: 700; line-height: 1.5; }
+  .owner-lease-desktop-table .lease-delete-button:is(:hover,:active):not(:disabled) { border-color: #d7a3ae; background: #f9e0e5; color: #a42f43; }
+  .owner-lease-desktop-table .lease-row-actions > .lease-delete-button:focus-visible { outline-color: #a42f43; }
+  .owner-lease-desktop-table .lease-row-actions svg { flex: 0 0 15px; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .owner-lease-desktop-table .lease-row-actions > button:focus-visible { outline: 2px solid #16847d; outline-offset: 2px; }
+}
+@media (min-width: 851px) and (max-width: 1279px) {
+  .owner-lease-desktop-table .lease-view-label { display: none; }
+  .owner-lease-desktop-table .lease-view-button { width: 34px; padding: 0; }
+}
+@media (min-width: 1280px) and (max-width: 1399px) {
+  .owner-lease-desktop-table .lease-view-prefix { display: none; }
+}
+@media (max-width: 700px) { :host .owner-leases-card .lease-filter-bar { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 850px) { .lease-delete-button { min-height: 40px; } }
+.lease-record:focus-visible { outline: 2px solid #16847d; outline-offset: -2px; }
+.lease-payment-warning { color: #8a5c17 !important; }
+.lease-feedback { position:fixed; right:40px; bottom:max(24px,env(safe-area-inset-bottom)); z-index:23; display:flex; align-items:center; gap:8px; box-sizing:border-box; width:min(360px,calc(100vw - 32px)); max-height:35dvh; overflow:auto; margin:0; padding:.65rem; border:1px solid #c5dfd7; border-left:3px solid #16766d; border-radius:7px; background:#e4f4eb; color:#32664c; box-shadow:0 6px 24px #153d3c26; font-size:.77rem; line-height:1.5; }
+.lease-feedback>div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.lease-feedback .lease-success,.lease-feedback .lease-invitation-notice { margin:0; padding:0; border:0; background:none; color:inherit; font:inherit; }
+.lease-feedback .lease-invitation-notice { margin-top:.3rem; }
+.lease-feedback-warning { border-color:#e6d7b2; border-left-color:#aa731e; background:#fff8e8; color:#755321; }
+:host .lease-feedback-close { flex:0 0 40px; width:40px; min-height:40px; margin:0; padding:0; border:0; border-radius:6px; background:transparent; color:inherit; font-size:22px; cursor:pointer; }
+:host .lease-feedback-close:is(:hover,:active) { background:#d5e9de; }
+:host .lease-feedback-close:focus-visible { outline:2px solid #16766d; outline-offset:-2px; }
+@media(max-width:480px) { .lease-feedback { right:16px; bottom:max(16px,env(safe-area-inset-bottom)); } }
+.lease-editor-backdrop { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 12px; background: #183a42a6; }
+.lease-editor { display: flex; flex-direction: column; width: min(660px,100%); max-height: calc(100dvh - 24px); min-height: 0; margin: 0; padding: 0; border: 1px solid #d7e4e0; border-radius: 15px; overflow: hidden; background: #fff; box-shadow: 0 16px 65px #122c453b; color: #19393c; }
+.lease-editor > header, .lease-editor > footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: .5rem; padding: .8rem 1rem; }
+.lease-editor > header { border-bottom: 1px solid #dfebe7; }
+.lease-editor header p { margin: 0 0 .2rem; color: #66847e; font-size: .65rem; font-weight: 800; letter-spacing: .1em; }
+.lease-editor h2 { margin: 0; font-size: 1.2rem; }
+.lease-editor-body { min-height: 0; padding: .85rem 1rem; overflow: auto; overscroll-behavior: contain; }
+.lease-editor-note { margin: 0 0 1rem; color: #60777b; font-size: .78rem; line-height: 1.5; }
+.lease-editor fieldset { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem; min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }

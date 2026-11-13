@@ -1,0 +1,19 @@
+:host {
+  --ink: #172027;
+  --muted: #6d7782;
+  --line: #e6e9ec;
+  --paper: #fff;
+  --canvas: #f6f8fa;
+  --navy: #16343b;
+  --teal: #0d7771;
+  display: block;
+  min-height: 100vh;
+  color: var(--ink);
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}

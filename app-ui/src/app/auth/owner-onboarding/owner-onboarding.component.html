@@ -1,0 +1,293 @@
+<main class="onboarding" [class.support-view]="tab() === 'support'">
+  <header class="topbar">
+    <a routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
+    <div>
+      <span>{{ session.user()?.full_name }}</span
+      ><button (click)="signOut()" [disabled]="busy() || photoBusy()">Sign out</button>
+    </div>
+  </header>
+  <div class="workspace-header">
+    <section class="heading" aria-labelledby="onboarding-title">
+      <h1 id="onboarding-title">Owner setup</h1>
+      <p>Verify your email and identity to list your property.</p>
+    </section>
+  <nav class="tabs" aria-label="Owner onboarding">
+    <button [class.active]="tab() === 'application'" [attr.aria-pressed]="tab() === 'application'" [disabled]="photoBusy()" (click)="tab.set('application')">
+      My application</button
+    ><button [class.active]="tab() === 'support'" [attr.aria-pressed]="tab() === 'support'" [disabled]="photoBusy()" (click)="tab.set('support')">
+      KALIrent Support
+      @if (support.unread()) {
+        <b>{{ support.unread() }}</b>
+      }
+    </button>
+  </nav>
+  </div>
+  @if (tab() === 'support') {
+    <app-customer-support />
+  } @else {
+    @if (error()) {
+      <p role="alert" class="error">
+        {{ error() }} <button (click)="load()" [disabled]="busy()">Reload application</button>
+      </p>
+    }
+    @if (notice()) {
+      <p role="status" class="notice">
+        {{ notice() }}<button aria-label="Dismiss message" (click)="notice.set('')">×</button>
+      </p>
+    }
+    @if (application(); as a) {
+      <ol class="steps" aria-label="Application progress">
+        <li [class.done]="a.user.email_verified_at" [class.current]="!a.user.email_verified_at" [attr.aria-current]="!a.user.email_verified_at ? 'step' : null"><span>1</span>Verify email</li>
+        <li [class.done]="['pending', 'approved', 'rejected'].includes(a.status)" [class.current]="editable()" [attr.aria-current]="editable() ? 'step' : null"><span>2</span>Identity details</li>
+        <li [class.done]="a.status === 'approved'" [class.current]="['pending', 'rejected'].includes(a.status)" [attr.aria-current]="['pending', 'rejected'].includes(a.status) ? 'step' : null"><span>3</span>Admin review</li>
+        <li [class.current]="a.status === 'approved'" [attr.aria-current]="a.status === 'approved' ? 'step' : null"><span>4</span>Set up property</li>
+      </ol>
+      <div class="application-grid">
+        <section class="panel application-panel" aria-label="Owner verification form">
+          <header>
+            <div>
+              <h2>
+                {{ a.user.email_verified_at ? 'Identity verification' : 'Verify your email' }}
+              </h2>
+              <p>
+                {{
+                  a.user.email_verified_at
+                    ? 'Your documents are private and reviewed by administrators.'
+                    : 'Confirm your email before uploading identity documents.'
+                }}
+              </p>
+            </div>
+            <span class="status" [attr.data-status]="a.status">{{ label(a.status) }}</span>
+          </header>
+          @if (!a.user.email_verified_at) {
+            <div class="email-box">
+              <strong>{{ a.user.email }}</strong>
+              <p>We will send a six-digit code. It expires in 10 minutes.</p>
+              <button
+                class="primary"
+                (click)="requestCode()"
+                [disabled]="busy() || remaining() > 0"
+              >
+                {{
+                  remaining()
+                    ? 'Resend in ' + remaining() + 's'
+                    : challenge
+                      ? 'Resend code'
+                      : 'Send verification code'
+                }}
+              </button>
+              @if (challenge) {
+                <form (ngSubmit)="verify()">
+                  <label
+                    >Email code<input
+                      name="code"
+                      autocomplete="one-time-code"
+                      inputmode="numeric"
+                      maxlength="6"
+                      pattern="[0-9]{6}"
+                      [(ngModel)]="code"
+                      placeholder="6-digit code"
+                      required /></label
+                  ><button class="primary" [disabled]="busy() || code.length !== 6">
+                    Verify email
+                  </button>
+                </form>
+              }
+            </div>
+          } @else {
+            <div class="identity">
+              <div class="verified">✓ Email verified · {{ a.user.email }}</div>
+              @if (a.reason) {
+                <div class="feedback" [attr.data-status]="a.status">
+                  <strong>Administrator feedback</strong>
+                  <p>{{ a.reason }}</p>
+                </div>
+              }
+              @if (a.status === 'pending') {
+                <p class="status-copy">
+                  Your application is with our administrators. You can view your documents and
+                  contact KALIrent Support while you wait.
+                </p>
+              }
+              @if (a.status === 'rejected') {
+                <p class="status-copy">
+                  Contact KALIrent Support if you need clarification or want to discuss your application.
+                </p>
+                <button (click)="tab.set('support')">Contact KALIrent Support</button>
+              }
+              @if (a.status === 'approved') {
+                <div class="approved">
+                  <strong>Your owner account is ready.</strong>
+                  <p>
+                    Add your property, its permit, and rooms next. Each property needs separate
+                    approval before it appears in browsing.
+                  </p>
+                  <button class="primary" (click)="continue()">Continue to property setup →</button>
+                </div>
+              }
+              <label
+                >I am a<select
+                  [ngModel]="applicantType()"
+                  (ngModelChange)="applicantType.set($event)"
+                  [disabled]="!editable() || busy()"
+                >
+                  <option value="owner">Property owner</option>
+                  <option value="manager">Authorized property manager</option>
+                </select></label
+              >
+              <section class="identity-consent-note"><h3>Identity verification</h3><p>Your ID and, for managers, authorization are used by KALIrent administrators to check your identity and authority to manage property. They are kept out of public listings. <a href="/privacy" target="_blank" rel="noopener">Read the Privacy Notice</a>.</p><label><input type="checkbox" [checked]="identityConsent()" (change)="identityConsent.set($any($event.target).checked)" [disabled]="busy() || !!a.identityConsent" /><span>I consent to KALIrent processing my ID and authorization documents for owner identity verification.</span></label>@if(a.identityConsent){<small>Permission recorded {{ a.identityConsent.acknowledgedAt | date:'mediumDate' }}. Contact corelink.bhms@gmail.com for withdrawal requests.</small>}</section><div class="document-grid">
+                <app-owner-document
+                  label="Government-issued ID"
+                  [source]="source('government_id')"
+                  [local]="draft().government_id"
+                  [editable]="editable() && !busy() && identityConsent()"
+                  (readingChanged)="documentRead('government_id', $event)" (selected)="document('government_id', $event)"
+                  (removed)="document('government_id', null)"
+                />
+                @if (applicantType() === 'manager') {
+                  <app-owner-document
+                    label="Owner authorization"
+                    [source]="source('authorization')"
+                    [local]="draft().authorization"
+                    [editable]="editable() && !busy() && identityConsent()"
+                    (readingChanged)="documentRead('authorization', $event)" (selected)="document('authorization', $event)"
+                    (removed)="document('authorization', null)"
+                  />
+                }
+              </div>
+              @if (editable()) {
+                <div class="verification-bottom">
+                <p class="help">
+                  Use a clear ID photo showing your name. Managers must also provide authorization
+                  from the property owner. Upload property permits when adding the property after
+                  approval.
+                </p>
+                <label class="check"
+                  ><input type="checkbox" [(ngModel)]="accepted" [disabled]="busy()" />I confirm
+                  these details are accurate and authorize KALIrent administrators to review my
+                  documents for account verification.</label
+                >
+                <footer class="form-actions">
+                  @if (dirty()) {
+                    <button (click)="discard.set(true)" [disabled]="busy()">Discard changes</button>
+                  }
+                  <button (click)="save()" [disabled]="busy() || documentReading() || !dirty()">Save draft</button
+                  ><button
+                    class="primary"
+                    (click)="requestSubmit()"
+                    [disabled]="
+                      busy() || documentReading() || !identityConsent() ||
+                      !accepted ||
+                      !hasDocument('government_id') ||
+                      (applicantType() === 'manager' && !hasDocument('authorization'))
+                    "
+                  >
+                    {{
+                      busy()
+                        ? 'Saving…'
+                        : a.status === 'changes_requested'
+                          ? 'Resubmit application'
+                          : 'Submit for review'
+                    }}
+                  </button>
+                </footer>
+                </div>
+              }
+            </div>
+          }
+        </section>
+        <aside class="aside">
+          <section class="panel summary">
+            <h2>Account details</h2>
+            <dl>
+              <div>
+                <dt>Name</dt>
+                <dd>{{ a.user.full_name }}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd>{{ a.user.email }}</dd>
+              </div>
+              <div>
+                <dt>Mobile</dt>
+                <dd>{{ a.user.phone_number }}</dd>
+              </div>
+              @if (a.submittedAt) {
+                <div>
+                  <dt>Submitted</dt>
+                  <dd>{{ a.submittedAt | date: 'mediumDate' }}</dd>
+                </div>
+              }
+            </dl>
+            <p>
+              Rental management becomes available after approval. You can use KALIrent Support at any stage.
+            </p>
+          </section>
+          <section class="panel photo" aria-label="Optional profile photo">
+            <h2>Profile photo <small>Optional</small></h2>
+            @if (photo()) {
+              <app-profile-photo-editor
+                [name]="a.user.full_name"
+                [currentPhoto]="session.user()?.profile_image || ''"
+                [embedded]="true"
+                [compact]="true"
+                [optional]="true"
+                (busyChanged)="photoBusy.set($event)"
+                (saved)="photoSaved($event)"
+                (cancelled)="skipPhoto()"
+              />
+            } @else {
+              <div class="photo-summary">
+                <app-profile-avatar [name]="a.user.full_name" [photo]="session.user()?.profile_image" [size]="64" />
+                <div>
+                  <p>{{ session.user()?.profile_image ? 'Your profile photo is saved.' : 'You can add a photo whenever you are ready.' }}</p>
+                  <button type="button" (click)="photo.set(true)">{{ session.user()?.profile_image ? 'Change photo' : 'Add profile photo' }}</button>
+                </div>
+              </div>
+            }
+          </section>
+          @if (a.history.length) {
+            <details class="panel history">
+              <summary>Application updates <span>{{ a.history.length }}</span></summary>
+              @for (item of a.history; track $index) {
+                <article>
+                  <strong>{{ label(item.status) }}</strong
+                  ><time>{{ item.created_at | date: 'MMM d, h:mm a' }}</time>
+                  @if (item.reason) {
+                    <p>{{ item.reason }}</p>
+                  }
+                </article>
+              }
+            </details>
+          }
+        </aside>
+      </div>
+    } @else {
+      <p role="status">Loading your application…</p>
+    }
+  }
+</main>
+@if (discard()) {
+  <app-editor-confirmation
+    [decision]="{ editor: 'owner application', action: 'discard' }"
+    name="Owner verification"
+    title="Discard your changes?"
+    description="Your saved application will stay unchanged."
+    confirmLabel="Discard changes"
+    (confirmed)="discardDraft()"
+    (cancelled)="cancelDiscard()"
+  />
+}
+@if (confirmSubmit()) {
+  <app-editor-confirmation
+    [decision]="{ editor: 'owner application', action: 'save' }"
+    name="Owner verification"
+    [changes]="['Identity documents and applicant details']"
+    title="Submit your owner application?"
+    description="Editing pauses until the administrator finishes reviewing."
+    confirmLabel="Submit for review"
+    [busy]="busy()"
+    (confirmed)="save(true)"
+    (cancelled)="confirmSubmit.set(false)"
+  />
+}

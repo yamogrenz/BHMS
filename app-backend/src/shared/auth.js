@@ -37,10 +37,29 @@ const ROLE_PERMISSIONS = Object.freeze({
   admin: ['*'],
 });
 
-function createAccessToken(user) {
-  return jwt.sign({ sub: user.id, email: user.email, role: user.role }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '1d',
-  });
+function createAccessToken(user, sid, timing) {
+  if (!sid) throw new Error('An active server session is required.');
+  return jwt.sign(
+    {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      ver: Number(user.session_version || 0),
+      sid,
+      ...(timing ? {
+        session_exp: Math.floor(timing.expiresAt / 1000),
+        idle_exp: Math.floor(timing.idleExpiresAt / 1000),
+        idle_seconds: timing.idleSeconds,
+      } : {}),
+    },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: '15m',
+      issuer: 'kalirent',
+      audience: 'kalirent-api',
+      algorithm: 'HS256',
+    },
+  );
 }
 
 function authenticateToken(req, res, next) {
@@ -51,7 +70,9 @@ function authenticateToken(req, res, next) {
   }
 
   try {
-    req.user = jwt.verify(authorization.slice(7), process.env.JWT_SECRET);
+    req.user = jwt.verify(authorization.slice(7), process.env.JWT_SECRET, {
+      algorithms: ['HS256'],
+    });
     next();
   } catch {
     return res.status(401).json({ message: 'Access token is invalid or expired.' });

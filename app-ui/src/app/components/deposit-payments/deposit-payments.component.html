@@ -1,0 +1,78 @@
+@if (error()) {
+  <p class="deposit-error" role="alert">{{ error() }}</p>
+}
+@if (rows().length) {
+  <details class="deposit-card" aria-label="Room deposit payments">
+    <summary>
+      <span class="deposit-summary-copy"
+        ><strong>Room deposit</strong><small>One-time · separate from monthly bills</small></span
+      >
+      <span class="deposit-summary-state">
+        @if (outstandingAmount() > 0) {
+          <strong>{{ outstandingAmount() | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong
+          ><small class="deposit-due">Deposit due</small>
+        } @else if (pendingCount()) {
+          <small class="deposit-pending">Awaiting verification</small>
+        } @else if (heldAmount() > 0) {
+          <strong>{{ heldAmount() | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong
+          ><small class="deposit-held-summary">Security deposit · Held asset</small>
+        } @else {
+          <small>View status</small>
+        }
+      </span>
+    </summary>
+    <div class="deposit-items">
+      @for (row of rows(); track row.booking_id) {
+        <article class="deposit-item">
+          <div>
+            <strong>{{ roomLabel(row.room_number) }}</strong
+            ><small>{{ row.boarding_house_name }}</small
+            ><small
+              >{{ row.can_pay ? 'Balance due' : 'Required' }}
+              {{
+                (row.can_pay ? row.amount : row.deposit_amount)
+                  | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
+              }}</small
+            >
+          </div>
+          <div class="deposit-action">
+            <span class="deposit-status" [attr.data-status]="row.payment_status">{{
+              row.payment_status === 'pending'
+                ? 'Pending verification'
+                : row.payment_status === 'unpaid'
+                  ? 'Unpaid'
+                  : row.payment_status === 'refunded'
+                    ? 'Refund recorded'
+                    : 'Held asset'
+            }}</span>
+            @if (row.can_pay) {
+              <button
+                class="pay-deposit"
+                type="button"
+                [disabled]="!!error() || loading()"
+                (click)="pay(row)"
+              >
+                Submit deposit receipt
+              </button>
+            } @else if (row.payment_id) {
+              <button type="button" class="deposit-receipt" (click)="view(row)">
+                View deposit receipt
+              </button>
+            }
+          </div>
+        </article>
+      }
+    </div>
+  </details>
+}
+<app-room-payments
+  [hideToolbar]="true"
+  [user]="user"
+  [token]="token"
+  [requestedDeposit]="requested()"
+  [record]="selected()"
+  (paymentRequestClosed)="requested.set(null)"
+  (recordClosed)="selected.set(null)"
+  (changed)="saved($event)"
+  (reviewed)="saved($event)"
+/>

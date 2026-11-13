@@ -3,7 +3,7 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
-  color: #111;
+  color: #203740;
   font-size: 0.88rem;
 }
 * {
@@ -51,6 +51,7 @@ textarea:focus-visible {
   margin: 0 0 4px;
 }
 .maintenance-heading p {
+  color: #637b84;
   margin: 0;
   line-height: 1.5;
 }
@@ -124,6 +125,7 @@ textarea:focus-visible {
 }
 .maintenance-filters label,
 .maintenance-form label {
+  color: #405c65;
   display: grid;
   gap: 6px;
   font-weight: 700;
@@ -137,7 +139,7 @@ textarea:focus-visible {
   border: 1px solid #c8dad5;
   border-radius: 8px;
   background: #fff;
-  color: #111;
+  color: #203740;
   min-height: 42px;
 }
 .maintenance-form textarea {
@@ -145,6 +147,7 @@ textarea:focus-visible {
   line-height: 1.5;
 }
 .maintenance-form small {
+  color: #637b84;
   font-weight: 400;
   text-align: right;
 }
@@ -178,7 +181,7 @@ textarea:focus-visible {
   text-align: left;
   background: #fff;
   padding: 12px 14px;
-  color: #111;
+  color: #203740;
 }
 .maintenance-record:last-child {
   border-bottom: 1px solid #dce7e3;
@@ -259,6 +262,7 @@ textarea:focus-visible {
   line-height: 1.6;
 }
 .maintenance-empty p {
+  color: #637b84;
   margin: 5px 0;
 }
 .maintenance-error {
@@ -286,7 +290,7 @@ textarea:focus-visible {
   border-radius: 14px;
   padding: 0;
   background: #fff;
-  color: #111;
+  color: #203740;
   box-shadow: 0 24px 70px #0004;
   overflow: hidden;
 }
@@ -308,6 +312,7 @@ textarea:focus-visible {
   flex-shrink: 0;
 }
 .maintenance-dialog-header small {
+  color: #637b84;
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -353,6 +358,7 @@ textarea:focus-visible {
   gap: 12px;
 }
 .maintenance-hint {
+  color: #526c73;
   padding: 10px;
   border-radius: 8px;
   background: #eff6f2;

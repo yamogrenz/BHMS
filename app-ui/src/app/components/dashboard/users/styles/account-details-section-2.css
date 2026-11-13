@@ -1,0 +1,42 @@
+.account-document-empty > span { padding: .55rem; border: 1px solid #c9d8d2; border-radius: 7px; color: #90a29a; font-size: .8rem; font-weight: 700; }
+.account-review .account-document-empty p { color: #71847a; font-size: .77rem; line-height: 1.5; }
+.account-documents-not-required { margin-top: 1.1rem; padding: .85rem; border: 1px solid #e0eae5; border-radius: 9px; background: #f5f9f7; color: #35594b; font-size: .8rem; }
+.account-review .account-documents-not-required p { margin-top: .3rem; font-size: .77rem; color: #72847c; }
+.account-review .account-details-footer { flex: 0 0 auto; padding: .85rem 1.2rem; border-top: 1px solid #e1e9e6; background: #fff; }
+.account-review .account-details-footer > p { margin: 0 0 .55rem; color: #6e807a; font-size: .72rem; line-height: 1.45; }
+.account-details-actions { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.account-review .account-details-footer .review-actions { display: flex; gap: .5rem; margin: 0; }
+.account-review .account-details-footer button { min-height: 40px; padding: .6rem .85rem; border-radius: 8px; font: inherit; font-size: .77rem; font-weight: 700; }
+.account-details-close-footer { background: #edf2f0; color: #4f685e; }
+.account-details-close-footer:hover { background: #dfe9e3; }
+.account-details-footer .danger { border: 1px solid #e4bfc1; background: #fff7f7; color: #a43239; }
+body .account-document-viewer { padding: 1rem; z-index: 150; }
+.account-document-viewer-card { display: flex; flex-direction: column; width: min(1100px,100%); max-height: calc(100dvh - 2rem); overflow: hidden; border: 1px solid #637977; border-radius: 12px; background: #102b2e; color: #fff; }
+.account-document-viewer-card > header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 1rem; padding: .8rem 1rem; background: #17383c; }
+.account-document-viewer-card header p { color: #b1cfca; font-size: .61rem; letter-spacing: .1em; }
+.account-document-viewer-card h2 { margin: .2rem 0 0; font-size: 1rem; line-height: 1.4; overflow-wrap: anywhere; }
+.account-document-viewer .document-close { position: static; display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #6b8586; border-radius: 8px; background: #24474c; color: #fff; font-size: 1.7rem; }
+.account-document-stage { display: grid; flex: 1 1 auto; min-height: 0; place-items: center; overflow: auto; padding: .7rem; }
+.account-document-viewer .account-document-stage img { display: block; max-width: 100%; max-height: calc(100dvh - 11rem); object-fit: contain; border-radius: 5px; box-shadow: none; }
+.account-document-stage > p { padding: 1.5rem; color: #f3cfcb; line-height: 1.6; }
+.account-document-viewer-card > footer { flex: 0 0 auto; padding: .7rem 1rem; border-top: 1px solid #3d5858; color: #b5ceca; font-size: .72rem; }
+@media (max-width: 540px) {
+  .account-review .account-details-header, .account-review .account-details-body { padding: .85rem; }
+  .account-review .account-details-header { gap: .6rem; }
+  .account-details-avatar { flex-basis: 42px; width: 42px; height: 42px; border-radius: 11px; font-size: .9rem; }
+  .account-details-badges { gap: .25rem; }
+  .account-details-badges :is(.badge,.role-pill) { font-size: .63rem; }
+  .account-details-grid { gap: .4rem; }
+  .account-details-grid > div { padding: .6rem; }
+  .account-details-grid dd { font-size: .78rem; }
+  .account-details-grid .account-email-field, .account-details-grid .account-registered-field { grid-column: 1 / -1; }
+  .account-document-grid { grid-template-columns: minmax(0,1fr); gap: .6rem; }
+  .account-document-image { height: 126px; }
+  .account-document-image img { max-height: 106px; }
+  .account-document-empty { min-height: 148px; }
+  .account-review .account-details-footer { padding: .65rem .85rem; }
+  .account-review .account-details-footer button { min-height: 42px; padding: .6rem .65rem; font-size: .73rem; }
+  .account-review .account-details-footer .review-actions { gap: .4rem; }
+  .account-document-viewer-card header p { display: none; }
+}
+.account-details-header .eyebrow span { display:block; white-space:normal; overflow-wrap:anywhere; }

@@ -8,7 +8,7 @@ import { MessagingService } from '../../../services/messaging.service';
 
 describe('Admin property management',() => {
   let dashboard:DashboardComponent,http:HttpTestingController;
-  const property = { id:1,name:'Cozy House',address_line:'Main Street',barangay:'Estancia',municipality:'Kalibo',province:'Aklan',status:'approved',owner_name:'Real Owner',owner_email:'owner@example.com',permit_images:['/uploads/one.jpg','/uploads/two.jpg'],room_count:2,available_room_count:1,pending_booking_count:3 };
+  const property = { id:1,name:'Cozy House',address_line:'Main Street',barangay:'Estancia',municipality:'Kalibo',province:'Aklan',status:'approved',owner_name:'Real Owner',owner_email:'owner@example.com',property_images:['/uploads/one.jpg','/uploads/two.jpg'],room_count:2,available_room_count:1,pending_booking_count:3 };
   const api = 'http://localhost:5000/api/boarding-houses/manage/1';
   const deletionCheck = (canDelete = true) => { dashboard.requestAdminPropertyAction(property,'delete'); http.expectOne(api+'/deletion-check').flush({ property:{ id:1,name:property.name,status:property.status },canDelete,linkedRecordCounts:canDelete ? {} : { rooms:2,bookings:3,payments:1 } }); };
   beforeEach(() => {
@@ -16,6 +16,21 @@ describe('Admin property management',() => {
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:9,role:'admin',full_name:'Admin',email:'admin@example.com' }; dashboard.token = 'admin-token'; dashboard.properties.set([property,{ ...property,id:2,name:'Other House' }]); http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); vi.useRealTimers(); });
+  it('prioritizes upload only for properties that need an owner action', () => {
+    const managed = { ...property, permit_workflow_enabled: true };
+    expect(dashboard.propertyPermitAction(property)).toBeNull();
+    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'needs_verification' })).toBe('Upload current permit');
+    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'expired' })).toBe('Upload renewal');
+    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'expiring' })).toBe('Renew permit');
+    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'valid' })).toBeNull();
+    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'expired', permit_renewal_pending: true })).toBeNull();
+    dashboard.user = { ...dashboard.user, role: 'owner' };
+    dashboard.viewProperty(managed, undefined, true);
+    expect(dashboard.selectedProperty()).toEqual(managed);
+    expect(dashboard.propertyPermitUpload()).toBe(true);
+    dashboard.viewProperty(managed);
+    expect(dashboard.propertyPermitUpload()).toBe(false);
+  });
   it('searches property, owner, email and location without changing source records',() => {
     for (const query of [' COZY HOUSE ','real OWNER','OWNER@EXAMPLE.COM','main street','Kalibo','Aklan']) {
       dashboard.adminPropertySearchQuery = query;
@@ -57,7 +72,7 @@ describe('Admin property management',() => {
     dashboard.viewProperty(property); dashboard.openDocument(dashboard.propertyImageUrls(property)[0],'Property photo'); expect(dashboard.selectedDocumentLabel()).toBe('Property photo'); dashboard.onNavigationEscape(); expect(dashboard.selectedDocument()).toBeNull(); expect(dashboard.selectedProperty()).toEqual(property); dashboard.onNavigationEscape(); expect(dashboard.selectedProperty()).toBeNull();
   });
   it('closes a property photo viewer with its parent and records broken previews safely',() => {
-    dashboard.viewProperty(property); dashboard.openDocument('image'); dashboard.markAdminPropertyImageFailed('image'); dashboard.closeDetails(); expect(dashboard.selectedDocument()).toBeNull(); expect(dashboard.failedAdminPropertyImages().has('image')).toBe(true); expect(property.permit_images).toHaveLength(2);
+    dashboard.viewProperty(property); dashboard.openDocument('image'); dashboard.markAdminPropertyImageFailed('image'); dashboard.closeDetails(); expect(dashboard.selectedDocument()).toBeNull(); expect(dashboard.failedAdminPropertyImages().has('image')).toBe(true); expect(property.property_images).toHaveLength(2);
   });
   it('limits new management actions to admins and valid review states',() => {
     dashboard.requestAdminPropertyAction(property,'approve'); dashboard.requestAdminPropertyAction(property,'reject'); dashboard.requestAdminPropertyAction(property,'activate'); expect(dashboard.adminPropertyAction()).toBeNull();
@@ -99,5 +114,9 @@ describe('Admin property management',() => {
   });
   it('clears actions on logout and ignores late writes',() => {
     dashboard.requestAdminPropertyAction(property,'deactivate'); dashboard.confirmAdminPropertyAction(); const req = http.expectOne(api+'/status'); dashboard.token = ''; dashboard.ngOnChanges({ token:{ currentValue:'',previousValue:'admin-token',firstChange:false,isFirstChange:() => false } }); req.flush({ ...property,status:'suspended' }); expect(dashboard.adminPropertyAction()).toBeNull(); expect(dashboard.savingAdminProperty()).toBe(false); expect(dashboard.selectedProperty()).toBeNull();
+  });
+  it('never uses a private permit as the public cover photo',()=>{
+    expect(dashboard.propertyImageSrc({...property,property_images:[],permit_images:['/uploads/private-permit.jpg']})).toBeNull();
+    expect(dashboard.propertyImageUrls({...property,property_images:[],permit_images:['/uploads/private-permit.jpg']})).toEqual([]);
   });
 });

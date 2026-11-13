@@ -14,6 +14,16 @@ describe('Dashboard request notifications', () => {
   let dashboard: DashboardComponent;
   let http: HttpTestingController;
   const navigate = vi.fn();
+  it('routes a utility bill alert to the tenant payment workspace and acknowledges it',()=>{
+    dashboard.user={...owner,role:'tenant'};dashboard.activity.restore('tenant:99192');
+    dashboard.activity.add('New electricity and water bill',{type:'utility_bill',recordId:39},'payments');
+    expect(dashboard.sidebarCount('payments')).toBe(1);
+    const alert=dashboard.dashboardAlerts()[0];dashboard.openDashboardAlert(alert);
+    expect(dashboard.highlightedUtilityCharge()).toBe(39);expect(alert.target?.type).toBe('utility_bill');
+    expect(dashboard.dashboardAlerts()[0].read).toBe(true);expect(navigate).toHaveBeenCalled();
+    localStorage.removeItem('bhms:tenant:99192:activity-v1');
+  });
+
   const owner = { id: 1, role: 'owner' as const, full_name: 'Owner', email: 'owner@example.com' };
   const booking = (id: number | string) => ({ id, status: 'pending', tenant_name: 'Alice Brown', room_number: '101', boarding_house_name: 'Cozy House' });
   const visit = (id: number | string) => ({ ...booking(id), created_at: '2026-10-02T08:00:00Z' });
@@ -26,12 +36,12 @@ describe('Dashboard request notifications', () => {
     }
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     for (const account of ['owner:1', 'owner:2', 'tenant:1']) { localStorage.removeItem(`bhms:${account}:activity-v1`); localStorage.removeItem(`bhms:${account}:sidebar-seen-v1`); }
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 9, 2, 12));
     navigate.mockClear();
-    TestBed.configureTestingModule({
+    await TestBed.configureTestingModule({imports:[DashboardToolbarComponent],
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
         { provide: Router, useValue: { navigate } },
@@ -39,6 +49,7 @@ describe('Dashboard request notifications', () => {
         { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
       ],
     });
+    await TestBed.compileComponents();
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent());
     dashboard.user = owner; dashboard.activity.restore('owner:1');
     dashboard.token = 'owner-token';
@@ -163,7 +174,11 @@ describe('Dashboard request notifications', () => {
     dashboard.toggleAllVisitSelections();
     expect([...dashboard.selectedVisitIds()]).toEqual([1, 2, 3]);
     expect(dashboard.selectedPendingVisitIds()).toEqual([1]);
+    expect(dashboard.selectedDeletableVisitIds()).toEqual([3]);
     dashboard.approveSelectedVisits();
+    http.expectNone(request => request.method === 'PATCH');
+    expect(dashboard.requestReview()?.ids).toEqual([1]);
+    dashboard.confirmRequestReview();
     const request = http.expectOne((request) => request.method === 'PATCH');
     expect(request.request.body).toEqual({ ids: [1], status: 'approved' });
     request.flush([{ ...visit(1), status: 'approved' }]);
@@ -172,7 +187,7 @@ describe('Dashboard request notifications', () => {
   });
 
   it('requires confirmation, deletes selected visits only once, and clears removed details and selection', () => {
-    refresh([], [visit(1), { ...visit(2), status: 'declined' }, visit(3)]);
+    refresh([], [{...visit(1),status:'cancelled'}, { ...visit(2), status: 'declined' }, visit(3)]);
     dashboard.toggleVisitSelection(1);
     dashboard.toggleVisitSelection(2);
     dashboard.requestSelectedVisitsDelete();
@@ -201,7 +216,7 @@ describe('Dashboard request notifications', () => {
   });
 
   it('keeps the visit confirmation and selection available after a deletion error', () => {
-    refresh([], [visit(1)]);
+    refresh([], [{...visit(1),status:'declined'}]);
     dashboard.toggleVisitSelection(1);
     dashboard.requestSelectedVisitsDelete();
     dashboard.confirmVisitDelete();
@@ -225,6 +240,18 @@ describe('Dashboard request notifications', () => {
     dashboard.confirmVisitDelete();
     expect(dashboard.visitPendingDeleteIds()).toEqual([]);
     expect(http.match(() => true)).toHaveLength(0);
+  });
+
+  it('protects pending and recent approved visits, and filters mixed selections to eligible records', () => {
+    refresh([], [visit(1), {...visit(2),status:'approved',preferred_visit_date:'2099-01-01',preferred_visit_time:'10:00'}, {...visit(3),status:'approved',preferred_visit_date:'2020-01-01',preferred_visit_time:'10:00'}, {...visit(4),status:'declined'}]);
+    dashboard.requestSelectedVisitsDelete(dashboard.visitRequests()[0]);
+    expect(dashboard.visitPendingDeleteIds()).toEqual([]);
+    dashboard.toggleAllVisitSelections();
+    expect(dashboard.selectedPendingVisitIds()).toEqual([1]);
+    expect(dashboard.selectedDeletableVisitIds()).toEqual([3,4]);
+    dashboard.requestSelectedVisitsDelete();
+    expect(dashboard.visitPendingDeleteIds()).toEqual([3,4]);
+    expect(http.match(request=>request.method==='DELETE')).toHaveLength(0);
   });
 
   it('copies the full booking reference and reports clipboard failures without changing records', async () => {
@@ -600,7 +627,7 @@ describe('Notification navigation through Angular Router', () => {
     const harness = await RouterTestingHarness.create('/dashboard?tab=properties');
     const http = TestBed.inject(HttpTestingController);
     for (const request of http.match(() => true)) request.flush([]);
-    for (const [tab, records] of [['properties', '.property-card-grid'], ['rooms', '.owner-room-grid'], ['payments', '.payment-records-table'], ['leases', '.owner-leases-table']]) {
+    for (const [tab, records] of [['properties', '.property-card-grid'], ['rooms', '.owner-room-grid'], ['payments', '.owner-payment-columns'], ['leases', '.owner-leases-table']]) {
       await harness.navigateByUrl(`/dashboard?tab=${tab}`);
       harness.detectChanges();
       if (tab === 'leases') for (const block of await harness.fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
@@ -664,10 +691,9 @@ describe('Notification navigation through Angular Router', () => {
     expect(dashboard.selectedBooking()).toBeNull();
     expect(cards[0].querySelector('.booking-delete-action')).toBeNull();
     expect(TestBed.inject(HttpTestingController).match(() => true)).toHaveLength(0);
-    cards[1].querySelector<HTMLButtonElement>('.booking-menu-toggle')!.click();
-    harness.detectChanges();
-    expect(cards[1].querySelector('.booking-confirm-action')).toBeNull();
-    cards[1].querySelector<HTMLButtonElement>('.booking-view-action')!.click();
+    expect(cards[1].querySelector('.booking-menu-toggle')).toBeNull();
+    expect(cards[1].querySelector('.booking-view-action')).toBeNull();
+    cards[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     harness.detectChanges();
     expect(dashboard.selectedBooking()).toEqual(records[1]);
     expect(dashboard.bookingMenuId()).toBeNull();
@@ -742,6 +768,9 @@ describe('Notification navigation through Angular Router', () => {
     expect(dashboard.page()).toBe(tab);
     expect(toolbar.openPanel()).toBeNull();
     if (tab === 'payments') {
+      TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/payments/utilities').flush([]);
+      for (const block of await harness.fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+      harness.detectChanges();
       TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/payments/1').flush({ id: 1, amount: 1500, payment_for: 'rent', payment_status: 'pending', created_at: '2026-10-02', tenant_name: 'Alice Brown' });
       harness.detectChanges();
       expect(harness.routeNativeElement!.querySelector('.payment-flow-modal')).not.toBeNull();

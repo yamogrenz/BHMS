@@ -18,7 +18,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   for(const[role,route,selector,label]of cases){
     phase=0;setRole(role,route.includes('tab=')?route.split('tab=')[1]:'overview');
     await evaluate(`for(const account of ['owner:1','tenant:2','admin:1']){localStorage.removeItem('bhms:'+account+':activity-v1');}`);
-    await evaluate(role==='guest'?`localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');localStorage.removeItem('bhms_rooms_cache');localStorage.removeItem('bhms_properties_cache');`:`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({id:role==='tenant'?2:1,role,full_name:'Example Account',email:'example@test.invalid'}))});`);
+    await evaluate(role==='guest'?`localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');sessionStorage.clear();localStorage.removeItem('bhms_rooms_cache');localStorage.removeItem('bhms_properties_cache');`:`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({id:role==='tenant'?2:1,role,full_name:'Example Account',email:'example@test.invalid'}))});`);
     await send('Page.navigate',{url:origin+route});await ready(selector);
     await evaluate(`window.__automaticRefreshPage='same-page';`);
     if(role==='owner'){

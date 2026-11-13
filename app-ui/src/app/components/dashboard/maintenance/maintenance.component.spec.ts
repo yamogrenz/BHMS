@@ -42,6 +42,7 @@ describe('Maintenance requests', () => {
   } as User;
   const record: MaintenanceRequest = {
     id: 1,
+    public_reference:'MNT-1234567890ABCDEF12345678',
     lease_id: 11,
     room_id: 4,
     title: 'Leaking faucet',
@@ -117,6 +118,8 @@ describe('Maintenance requests', () => {
   };
   it('loads authenticated records and filters by search, status and priority', () => {
     expect(panel.requests()).toHaveLength(1);
+    panel.search.set('mnt-1234567890abcdef12345678');
+    expect(panel.filtered()).toHaveLength(1);
     panel.search.set('garden');
     expect(panel.filtered()).toHaveLength(1);
     panel.search.set('missing');
@@ -309,7 +312,7 @@ describe('Maintenance requests', () => {
     panel.requests.set([{ ...record, title: '<img src=x onerror=alert(1)>' }]);
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.querySelector('.maintenance-record strong')?.textContent).toContain('<img');
+    expect(root.querySelector('.maintenance-record-main strong')?.textContent).toContain('<img');
     expect(root.querySelector('.maintenance-record img')).toBeNull();
   });
   it('creates retry-safe request IDs on local HTTP mobile previews without randomUUID', () => {
@@ -363,9 +366,9 @@ describe('Maintenance requests', () => {
     await panel.addPhotos(upload([new File(['svg'], 'issue.svg', { type: 'image/svg+xml' })]));
     expect(panel.photoError()).toContain('JPG');
     await panel.addPhotos(
-      upload([new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' })]),
+      upload([Object.defineProperty(new File(['photo'], 'big.png', {type:'image/png'}), 'size', {value:100 * 1024 * 1024 + 1})]),
     );
-    expect(panel.photoError()).toContain('2 MB');
+    expect(panel.photoError()).toContain('100 MB');
     await panel.addPhotos(
       upload(
         Array.from({ length: 3 }, () => new File(['png'], 'issue.png', { type: 'image/png' })),
@@ -602,4 +605,97 @@ describe('Maintenance requests', () => {
     expect(panel.selected()?.id).toBe(1);
     http.expectNone((req) => req.url.endsWith('/maintenance'));
   });
+  const becomeOwner = (rows: MaintenanceRequest[]) => {
+    fixture.componentRef.setInput('user',{id:7,role:'owner',full_name:'Owner',email:'owner@example.test'});fixture.detectChanges();
+    http.expectOne(req=>req.method==='GET'&&req.url.endsWith('/maintenance')).flush(rows);fixture.detectChanges();
+  };
+  it('offers owner Delete only for cancelled, declined and resolved requests',()=>{
+    const states=['pending','in_progress','resolved','declined','cancelled'] as const;
+    becomeOwner(states.map((status,index)=>({...record,id:index+1,status})));
+    const root:HTMLElement=fixture.nativeElement;
+    expect(root.querySelectorAll('.maintenance-select-record:not(:disabled)')).toHaveLength(3);
+    expect(root.querySelectorAll('.maintenance-row-delete')).toHaveLength(3);
+    expect(root.querySelectorAll('.maintenance-owner-review')).toHaveLength(2);
+    for(const row of root.querySelectorAll('.maintenance-record'))expect(!(row.querySelector('input') as HTMLInputElement).disabled).toBe(['resolved','declined','cancelled'].includes(row.getAttribute('data-status')!));
+    panel.requestDelete({...record,status:'pending'});panel.requestDelete({...record,status:'in_progress'});expect(panel.deleting()).toBeNull();
+  });
+  it('requires a noticeable confirmation before deletion and keeps the safe action focused',async()=>{
+    becomeOwner([{...record,status:'resolved'}]);
+    const selected=vi.fn();panel.recordOpened.subscribe(selected);
+    fixture.nativeElement.querySelector('.maintenance-row-delete').click();fixture.detectChanges();await fixture.whenStable();
+    expect(selected).not.toHaveBeenCalled();http.expectNone(req=>req.method==='DELETE');
+    expect(fixture.nativeElement.querySelector('.maintenance-delete-confirm')?.textContent).toContain('This can’t be undone');
+    expect(document.activeElement?.classList.contains('maintenance-keep-request')).toBe(true);
+    fixture.nativeElement.querySelector('.maintenance-keep-request').click();fixture.detectChanges();expect(panel.deleting()).toBeNull();expect(panel.requests()).toHaveLength(1);
+  });
+  it('deletes once using the reviewed status and version, closes details and emits updated records',()=>{
+    const done={...record,status:'resolved' as const,version:3};becomeOwner([done]);const changed=vi.fn();panel.recordsChanged.subscribe(changed);
+    panel.openRequest(1);http.expectOne(req=>req.method==='GET').flush(done);
+    panel.requestDelete(done);panel.confirmDeletion();panel.confirmDeletion();panel.dismissDeletion();
+    const request=http.expectOne(req=>req.method==='DELETE');expect(request.request.headers.get('Authorization')).toBe('Bearer maintenance-token');expect(request.request.body).toEqual({confirmDeletion:true,expectedVersion:3,expectedStatus:'resolved'});
+    request.flush({deletedId:'1'});expect(panel.requests()).toHaveLength(0);expect(panel.selected()).toBeNull();expect(panel.deleting()).toBeNull();expect(panel.mode()).toBeNull();expect(changed).toHaveBeenCalledWith([]);expect(panel.success()).toContain('deleted');
+  });
+  it('keeps deletion failures visible and refreshes stale requests without deleting them locally',()=>{
+    const done={...record,status:'declined' as const};becomeOwner([done]);panel.requestDelete(done);panel.confirmDeletion();
+    http.expectOne(req=>req.method==='DELETE').flush({message:'This request changed.'},{status:409,statusText:'Conflict'});
+    expect(panel.deleteError()).toBe('This request changed.');expect(panel.busy()).toBe(false);expect(panel.deleting()).not.toBeNull();
+    http.expectOne(req=>req.method==='GET').flush([{...record,status:'in_progress'}]);expect(panel.requests()[0].status).toBe('in_progress');
+    panel.dismissDeletion();expect(panel.deleteError()).toBe('');
+  });
+  it('does not restore a deleted request from an older in-flight list response',()=>{
+    const done={...record,status:'cancelled' as const};becomeOwner([done]);panel.load(true);const old=http.expectOne(req=>req.method==='GET');
+    panel.requestDelete(done);panel.confirmDeletion();http.expectOne(req=>req.method==='DELETE').flush({deletedId:1});old.flush([done]);expect(panel.requests()).toHaveLength(0);
+  });
+  it('ignores a previous account deletion response and permits tenants to delete finished requests',()=>{
+    panel.requestDelete({...record,status:'resolved'});expect(panel.deleting()?.id).toBe(1);panel.dismissDeletion();http.expectNone(req=>req.method==='DELETE');
+    const done={...record,status:'resolved' as const};becomeOwner([done]);panel.requestDelete(done);panel.confirmDeletion();const deletion=http.expectOne(req=>req.method==='DELETE');
+    fixture.componentRef.setInput('token','new-session');fixture.detectChanges();http.expectOne(req=>req.method==='GET').flush([record]);deletion.flush({deletedId:1});expect(panel.requests()).toHaveLength(1);expect(panel.deleting()).toBeNull();expect(panel.success()).toBe('');
+  });
+
+  for (const role of ['tenant','owner'] as const) it(role+' selects only finished requests and confirms one atomic batch',async()=>{
+    const rows=(['pending','in_progress','resolved','declined','cancelled'] as const).map((status,index)=>({...record,id:index+1,status}));
+    if(role==='owner')becomeOwner(rows);else{panel.requests.set(rows);fixture.detectChanges();}
+    expect(fixture.nativeElement.querySelector('.maintenance-bulk-delete')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('.maintenance-row-delete')).toHaveLength(3);
+    const checkbox=fixture.nativeElement.querySelector('.maintenance-select-record:not(:disabled)') as HTMLInputElement;
+    checkbox.click();fixture.detectChanges();await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.maintenance-bulk-delete')?.textContent).toContain('(1)');
+    checkbox.click();fixture.detectChanges();await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.maintenance-bulk-delete')).toBeNull();
+    panel.toggleAll();fixture.detectChanges();await fixture.whenStable();
+    expect([...panel.checkedIds()].sort()).toEqual([3,4,5]);
+    expect(panel.allChecked()).toBe(true);expect(panel.partlyChecked()).toBe(false);
+    panel.toggleChecked(rows[0]);expect(panel.checkedRecords()).toHaveLength(3);
+    panel.toggleChecked(rows[2]);expect(panel.partlyChecked()).toBe(true);panel.toggleChecked(rows[2]);
+    const changed=vi.fn();panel.recordsChanged.subscribe(changed);
+    panel.requestBulkDeletion();fixture.detectChanges();await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('.maintenance-delete-confirm').textContent).toContain('Delete 3 maintenance requests?');
+    expect(document.activeElement?.classList.contains('maintenance-keep-request')).toBe(true);
+    http.expectNone(req=>req.method==='DELETE');
+    panel.confirmDeletion();panel.confirmDeletion();
+    const deletion=http.expectOne(req=>req.method==='DELETE'&&req.url.endsWith('/maintenance/bulk'));
+    expect(deletion.request.body.records.map((row:{id:number})=>row.id).sort()).toEqual([3,4,5]);
+    deletion.flush({deletedIds:[3,4,5]});fixture.detectChanges();await fixture.whenStable();
+    expect(panel.requests().map(row=>row.id)).toEqual([1,2]);expect(panel.checkedIds().size).toBe(0);
+    expect(panel.deleting()).toBeNull();expect(changed).toHaveBeenCalledWith(rows.slice(0,2));
+    expect(fixture.nativeElement.querySelector('.maintenance-bulk-delete')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.maintenance-row-delete')).toBeNull();
+  });
+  it('clears hidden selections and prunes requests that become active during refresh',async()=>{
+    const done={...record,status:'resolved' as const};becomeOwner([done]);panel.toggleAll();fixture.detectChanges();await fixture.whenStable();
+    expect(panel.checkedRecords()).toHaveLength(1);
+    panel.requests.set([{...record,status:'in_progress'}]);fixture.detectChanges();await fixture.whenStable();expect(panel.checkedIds().size).toBe(0);
+    panel.requests.set([done]);fixture.detectChanges();panel.toggleAll();panel.search.set('different room');fixture.detectChanges();await fixture.whenStable();expect(panel.checkedIds().size).toBe(0);
+  });
+  it('keeps a failed batch intact and ignores stale list responses after successful deletion',()=>{
+    const rows=[{...record,status:'resolved' as const},{...record,id:2,status:'declined' as const}];becomeOwner(rows);
+    panel.toggleAll();panel.requestBulkDeletion();panel.confirmDeletion();
+    http.expectOne(req=>req.method==='DELETE').flush({message:'Request changed. Nothing was deleted.'},{status:409,statusText:'Conflict'});
+    expect(panel.requests()).toHaveLength(2);expect(panel.deleteError()).toContain('Nothing was deleted');
+    http.expectOne(req=>req.method==='GET').flush(rows);panel.dismissDeletion();
+    panel.load(true);const old=http.expectOne(req=>req.method==='GET');
+    panel.requestBulkDeletion();panel.confirmDeletion();http.expectOne(req=>req.method==='DELETE').flush({deletedIds:[1,2]});old.flush(rows);
+    expect(panel.requests()).toHaveLength(0);
+  });
+
 });

@@ -1,0 +1,313 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.permit-renewal {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #d6e5df;
+  border-radius: 12px;
+  background: #f7faf8;
+  color: #25463f;
+  font-size: 13px;
+}
+.permit-renewal header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.permit-renewal h3,
+.permit-renewal h4 {
+  margin: 0;
+  font-size: 14px;
+}
+.permit-renewal small,
+.permit-renewal dt {
+  font-size: 11px;
+  color: #637e73;
+}
+.permit-renewal p {
+  margin: 10px 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.permit-state {
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #e0ede7;
+  font-size: 11px;
+  font-weight: 700;
+}
+.permit-state[data-status='expired'],
+.permit-state[data-status='needs_verification'] {
+  background: #fbe6e8;
+  color: #a33142;
+}
+.permit-state[data-status='expiring'] {
+  background: #fff0cf;
+  color: #906116;
+}
+.permit-notice {
+  border-left: 3px solid #d29b3b;
+  background: #fff8e9;
+  padding: 9px;
+  border-radius: 6px;
+}
+.permit-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.permit-primary,
+.permit-secondary {
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #d1e0d9;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.permit-primary {
+  background: #11756b;
+  color: white;
+}
+.permit-secondary {
+  background: white;
+  color: #2b5d50;
+}
+.permit-danger {
+  color: #aa3343;
+}
+.permit-primary:disabled,
+.permit-secondary:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.permit-upload-form,
+.permit-pending,
+.permit-review,
+.permit-historical {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #dce7e1;
+}
+.permit-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.permit-renewal label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+.permit-renewal input:not([type='checkbox']):not([type='file']),
+.permit-renewal textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #c9dcd2;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+  color: inherit;
+}
+.permit-renewal input[readonly] {
+  background: #eaf2ed;
+}
+.permit-renewal .permit-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.permit-check input[type='checkbox'] {
+  width: 18px !important;
+  height: 18px;
+  min-height: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+  accent-color: #11756b;
+}
+.permit-photo-picker {
+  position: relative;
+  border: 1px dashed #65a99b;
+  border-radius: 8px;
+  background: #eaf5ef;
+  padding: 12px;
+  text-align: center;
+  cursor: pointer;
+  margin: 10px 0;
+}
+.permit-photo-picker input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.permit-renewal dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.permit-renewal dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.permit-error {
+  color: #a33142;
+}
+.permit-history {
+  margin-top: 12px;
+}
+.permit-history summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.permit-link {
+  display: block;
+  border: 0;
+  background: none;
+  color: #176e60;
+  font: inherit;
+  text-decoration: underline;
+  padding: 5px 0;
+  cursor: pointer;
+}
+.permit-renewal button:focus-visible,
+.permit-renewal input:focus-visible,
+.permit-renewal textarea:focus-visible {
+  outline: 2px solid #2f9683;
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .permit-renewal {
+    padding: 12px;
+  }
+  .permit-renewal input:not([type='checkbox']):not([type='file']),
+  .permit-renewal textarea {
+    font-size: 16px;
+  }
+  .permit-actions button {
+    flex: 1;
+  }
+  .permit-renewal .permit-field-grid {
+    gap: 8px;
+  }
+  .permit-renewal .permit-field-grid label {
+    font-size: 11px;
+  }
+}
+
+.permit-renewal {
+  margin: 0;
+  padding: 14px;
+  background: #fff;
+}
+.permit-renewal[data-state='needs_verification'],
+.permit-renewal[data-state='expired'] {
+  border-color: #e8d6ac;
+  background: #fffbf2;
+}
+.permit-renewal[data-state='valid'] {
+  background: #f3faf7;
+}
+.permit-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.permit-renewal header > div:first-child {
+  min-width: 0;
+}
+.permit-renewal h3 {
+  line-height: 1.4;
+}
+.permit-renewal header small {
+  display: block;
+  margin-top: 3px;
+}
+.permit-state {
+  white-space: nowrap;
+  padding: 4px 8px;
+}
+.permit-state[data-status='under_review'] {
+  background: #eaf0ff;
+  color: #345b9a;
+}
+.permit-renewal .permit-notice {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  margin: 9px 0 12px;
+}
+.permit-notice small {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+.permit-renewal .permit-upload-action {
+  display: block;
+  width: 100%;
+}
+.permit-toggle {
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid #c9dfd4;
+  border-radius: 7px;
+  background: #fff;
+  color: #246654;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.permit-renewal .permit-history {
+  border-top: 1px solid #e1e8e3;
+  margin-top: 12px;
+  padding-top: 4px;
+}
+.permit-renewal .permit-history summary {
+  font-size: 12px;
+  color: #557067;
+}
+@media (max-width: 480px) {
+  .permit-renewal {
+    padding: 12px;
+  }
+  .permit-renewal > header {
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .permit-renewal h3 {
+    font-size: 13px;
+  }
+  .permit-header-actions {
+    max-width: 45%;
+  }
+  .permit-state {
+    font-size: 10px;
+  }
+  .permit-renewal .permit-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .permit-actions {
+    gap: 6px;
+  }
+}
+
+@media(max-width:380px){.permit-field-grid label:nth-child(3),.permit-field-grid label:nth-child(6){grid-column:1/-1;}}

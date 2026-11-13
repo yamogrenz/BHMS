@@ -1,0 +1,206 @@
+<section class="reservation-card" aria-label="Reservation payment">
+  @if (reservation(); as r) {
+    <header>
+      <div>
+        <small>RESERVATION PAYMENT</small>
+        <h3>{{ amount() | currency: 'PHP' : 'symbol-narrow' }}</h3>
+      </div>
+      <span class="reservation-badge">{{ label(r.reservation_state) | titlecase }}</span>
+    </header>
+    <p class="reservation-credit">Credited to your first rent bill · One spot</p>
+    <p>
+      <strong
+        >{{ r.reservation_refund_policy === 'refundable' ? 'Refundable' : 'Non-refundable' }} for
+        tenant cancellation.</strong
+      >
+      Owner cancellations receive a full refund.
+    </p>
+    @if (r.reservation_policy_note) {
+      <p>{{ r.reservation_policy_note }}</p>
+    }
+    @if (r.status === 'pending') {
+      <p>
+        Payment is requested after owner acceptance. You will have
+        {{ r.reservation_hold_hours }} hours to submit proof.
+      </p>
+    }
+    @if (r.status === 'awaiting_payment') {
+      <p class="reservation-highlight">
+        Pay by {{ r.reservation_expires_at | date: 'MMM d, h:mm a' }}. The unpaid hold expires
+        automatically.
+      </p>
+    }
+    @if (r.status === 'payment_review') {
+      <p class="reservation-highlight">Spot held · Receipt under review. Do not pay again.</p>
+      <small>Review due {{ r.reservation_review_due_at | date: 'MMM d, h:mm a' }}</small>
+    }
+    @if (r.review_overdue) {
+      <p role="status">Review overdue. KALIrent Support has been notified.</p>
+    }
+    @if (r.reservation_state === 'refund_review') {
+      <p class="reservation-highlight">
+        Payment needs review. Your accepted cancellation policy applies; no spot is held.
+      </p>
+    }
+    @if (r.reservation_state === 'refund_required') {
+      <p class="reservation-highlight">
+        Full refund due: {{ amount() | currency: 'PHP' : 'symbol-narrow' }}. The owner must return
+        the funds.
+      </p>
+    }
+    @if (r.reservation_state === 'expired') {
+      <p>No spot held. Already paid? Submit the receipt for refund review.</p>
+    }
+    @if (r.reservation_credit_cents > 0) {
+      <p class="reservation-highlight">
+        First rent credit:
+        {{ r.reservation_credit_cents / 100 | currency: 'PHP' : 'symbol-narrow' }} ·
+        {{ r.reservation_credit_month | date: 'MMM y' }}
+      </p>
+    }
+    @if (r.reservation_account_number && r.status === 'awaiting_payment') {
+      <div class="reservation-account">
+        <small>GCash receiving account</small><strong>{{ r.reservation_account_name }}</strong
+        ><span>{{ r.reservation_account_number }}</span>
+      </div>
+    }
+    <div class="reservation-actions">
+      @if (
+        !r.can_manage &&
+        ['awaiting_payment', 'expired'].includes(r.status) &&
+        !['refund_review', 'refund_required', 'refunded'].includes(r.reservation_state)
+      ) {
+        <button type="button" (click)="request('receipt')">Submit receipt</button>
+      }
+      @if (r.can_manage && r.payments[0]?.payment_status === 'pending') {
+        <button type="button" (click)="request('approve')">Verify payment</button
+        ><button type="button" class="secondary" (click)="request('decline')">
+          Decline receipt
+        </button>
+      }
+      @if (r.can_manage && r.status === 'awaiting_payment') {
+        <button type="button" (click)="request('record')">Record received payment</button>
+      }
+      @if (r.can_manage && r.reservation_state === 'refund_required') {
+        <button type="button" (click)="request('refund')">Record full refund</button>
+      }
+      @if (canCancel()) {
+        <button type="button" class="danger" (click)="request('cancel')">Cancel reservation</button>
+      }
+    </div>
+    @if (action(); as a) {
+      <div class="reservation-editor">
+        <h4>{{ title() }}</h4>
+        @if (a === 'receipt' || a === 'record') {
+          <label
+            >Payment method<select [(ngModel)]="method" [ngModelOptions]="{ standalone: true }">
+              <option value="gcash">GCash</option>
+              <option value="bank_transfer">Bank transfer</option>
+              <option value="cash">Cash</option>
+            </select></label
+          >
+        }
+        @if (a === 'receipt' || a === 'record' || a === 'refund') {
+          <label
+            >{{ a === 'refund' ? 'Refund reference' : 'Reference (optional)'
+            }}<input
+              [(ngModel)]="reference"
+              [ngModelOptions]="{ standalone: true }"
+              maxlength="100"
+          /></label>
+        }
+        @if (a === 'receipt') {
+            <p class="upload-privacy-note">Shared with the property owner and authorized administrators for payment review. Crop unrelated account details. <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></p>
+          <label
+            >Receipt photo · Optimized automatically<input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              (change)="choose($event)"
+          /></label>
+          @if (proof()) {
+            <img class="reservation-proof" [src]="proof()" alt="Selected receipt" />
+          }
+        }
+        @if (a === 'cancel' || a === 'decline' || a === 'refund') {
+          <label
+            >Reason<textarea
+              [(ngModel)]="note"
+              [ngModelOptions]="{ standalone: true }"
+              minlength="5"
+              maxlength="500"
+              rows="2"
+            ></textarea>
+          </label>
+        }
+        @if (a === 'approve' || a === 'record' || a === 'refund') {
+          <label class="reservation-check"
+            ><input
+              type="checkbox"
+              [(ngModel)]="verified"
+              [ngModelOptions]="{ standalone: true }"
+            />{{
+              a === 'refund'
+                ? 'I returned the full amount outside KALIrent.'
+                : 'I checked and received the actual funds.'
+            }}</label
+          >
+        }
+        <div class="reservation-actions">
+          <button type="button" [disabled]="!valid() || busy()" (click)="confirming.set(true)">
+            Continue</button
+          ><button type="button" class="secondary" [disabled]="busy()" (click)="action.set(null)">
+            Back
+          </button>
+        </div>
+      </div>
+    }
+    <details>
+      <summary>Receipt &amp; history</summary>
+      @for (p of r.payments; track p.id) {
+        <p>{{ p.public_reference || 'Payment receipt' }} · {{ label(p.payment_status) | titlecase }}</p>
+        @if (p.proof_image) {
+          <img class="reservation-proof" [src]="p.proof_image" alt="Reservation payment receipt" />
+        }
+        @if (p.review_note) {
+          <p>{{ p.review_note }}</p>
+        }
+      }
+      @for (h of r.history; track $index) {
+        <p>
+          <strong>{{ label(h.action) | titlecase }}</strong> ·
+          {{ h.created_at | date: 'MMM d, h:mm a' }}<br />{{ h.note }}
+        </p>
+      }
+    </details>
+  } @else {
+    <button type="button" class="secondary" (click)="load()">Load reservation</button>
+  }
+  @if (error() && !confirming()) {
+    <p class="reservation-error" role="alert">{{ error() }}</p>
+  }
+  @if (success()) {
+    <p role="status">{{ success() }}</p>
+  }
+</section>
+@if (confirming()) {
+  <app-action-confirmation
+    [title]="title()"
+    [description]="description()"
+    [records]="[amount().toLocaleString('en-PH', { style: 'currency', currency: 'PHP' })]"
+    [destructive]="action() === 'cancel' || action() === 'decline'"
+    [confirmLabel]="
+      action() === 'cancel'
+        ? 'Cancel reservation'
+        : action() === 'refund'
+          ? 'Record refund'
+          : action() === 'decline'
+            ? 'Decline'
+            : 'Confirm'
+    "
+    [busy]="busy()"
+    [error]="error()"
+    [disabled]="!valid()"
+    (confirmed)="save()"
+    (cancelled)="confirming.set(false)"
+  />
+}

@@ -69,3 +69,11 @@ for(const capacity of [0,-1,1.5,'',null,true,'bad'])test(`rejects invalid new-ro
   const response=await send({...room,roomType:'bedspace',capacity});
   assert.equal(response.status,400);assert.equal((await response.json()).field,'capacity');assert.equal(queries.length,0);
 });
+for(const months of [0,1,2])test(`room requirement stores ${months} deposit months and ignores raw amounts`,async()=>{
+  assert.equal((await send({...room,monthlyRate:'1234.57',depositMonths:months,securityDeposit:999})).status,201);
+  const values=queries.find(q=>q.sql.startsWith('INSERT')).values;
+  assert.equal(values[5],123457*months/100);assert.equal(values[10],months);
+});
+for(const months of [null,true,-1,3,1.5,[]])test(`invalid room deposit months ${JSON.stringify(months)}`,async()=>{
+  assert.equal((await send({...room,depositMonths:months})).status,400);assert.equal(queries.length,0);
+});

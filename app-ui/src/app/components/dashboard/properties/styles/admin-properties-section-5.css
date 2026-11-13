@@ -1,0 +1,25 @@
+@media(max-width:700px){
+ .app-shell .admin-properties-card>.dashboard-record-heading {flex-wrap:wrap;}
+ .app-shell .admin-properties-card .admin-property-view-toggle {margin-right:auto;}
+ .app-shell .admin-dashboard .admin-properties-grid.admin-properties-list {gap:0;padding:0;border:1px solid #dce7e2;border-radius:9px;}
+ .admin-properties-list .admin-property-card {grid-template-columns:36px minmax(0,1fr) 40px;align-items:start;gap:4px 8px;padding:10px 8px;border:0;border-bottom:1px solid #e1eae6;border-radius:0;box-shadow:none;}
+ .admin-properties-list .admin-property-card:last-child {border-bottom:0;}
+ .admin-properties-list .admin-property-card-header {display:contents;}
+ .admin-properties-list .admin-property-card-photo {grid-column:1;grid-row:1 / span 3;width:36px;height:48px;margin-top:2px;border-radius:5px;}
+ .admin-properties-list .admin-property-card-summary {grid-column:2;grid-row:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 5px;}
+ .admin-properties-list .admin-property-card-summary>strong {grid-column:1 / -1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.4;}
+ .admin-properties-list .admin-property-card-summary p {margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:1.4;}
+ .admin-properties-list .admin-property-card-summary .badge {padding:3px 5px;font-size:9px;white-space:nowrap;line-height:1.25;}
+ .admin-properties-list .admin-property-card .admin-property-more {grid-column:3;grid-row:1;justify-self:end;position:static;transform:none;width:36px;min-width:36px;height:40px;font-size:18px;}
+ .admin-properties-list .admin-property-owner {grid-column:2 / -1;grid-row:2;flex-wrap:nowrap;min-width:0;gap:4px;margin:0;padding:0;border:0;font-size:10px;line-height:1.3;}
+ .admin-properties-list .admin-property-owner>span {flex:0 0 auto;font-size:10px;}
+ .admin-properties-list .admin-property-owner .person-name-line {min-width:0;gap:4px;}
+ .admin-properties-list .admin-property-owner strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;}
+ .admin-properties-list .admin-property-owner app-profile-avatar {--avatar-size:20px!important;flex-shrink:0;}
+ .admin-properties-list .admin-property-owner small {display:none;}
+ .admin-properties-list .admin-property-card-statistics {grid-column:2 / -1;grid-row:3;gap:3px;margin:0;}
+ .admin-properties-list .admin-property-card-statistics span {padding:2px 4px;font-size:9px;line-height:1.3;}
+ .admin-properties-list .admin-property-card-footer {grid-column:2 / -1;grid-row:4;margin:2px 0 0;padding:0;border:0;}
+ .admin-properties-list .admin-property-card-footer .mini {min-height:36px;padding:5px 9px;font-size:11px;}
+}
+/* Mobile grid has portrait cards; the list keeps its compact horizontal rows. */

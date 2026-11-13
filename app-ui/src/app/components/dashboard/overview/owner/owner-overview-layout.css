@@ -1,0 +1,9 @@
+/* Allocate the desktop viewport to the owner report. */
+@media(min-width:851px) and (min-height:560px){
+ .app-shell .main-content.owner-overview-page{display:flex;flex-direction:column;min-height:0;overflow:auto;scrollbar-gutter:auto}
+ .app-shell .owner-overview-page>.member-dashboard-header{position:static;flex:0 0 auto}
+ .app-shell .owner-overview-page>app-owner-overview{display:flex;flex:1 1 0;min-height:0}
+}
+
+/* Keep positioned card help inside the dashboard scroll container. */
+.app-shell .main-content.owner-overview-page{position:relative}

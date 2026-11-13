@@ -1,0 +1,41 @@
+<dialog #dialog class="browse-message" aria-labelledby="browse-message-title" (cancel)="$event.preventDefault(); requestClose()" (click)="backdrop($event)" (keydown)="keydown($event)">
+  <header class="message-header">
+    <div><p class="eyebrow">{{ recipientRole() === 'tenant' ? 'TENANCY MESSAGE' : 'PROPERTY ENQUIRY' }}</p><h2 id="browse-message-title">{{ sent() ? 'Message sent' : recipientRole() === 'tenant' ? 'Message tenant' : 'Message owner' }}</h2></div>
+    <button class="dismiss" type="button" aria-label="Close message" [disabled]="busy()||videoBusy()" (click)="requestClose()">×</button>
+  </header>
+  @if (sent()) {
+    <div class="message-content sent-state" role="status">
+      <span class="sent-check" aria-hidden="true">✓</span>
+      <h3>Sent to {{ recipient()?.full_name }}</h3>
+      <p>{{ context() }}</p><p>You can continue the conversation in Messages.</p>
+    </div>
+    <footer class="message-footer"><button class="secondary" type="button" (click)="requestClose()">{{ recipientRole() === 'tenant' ? 'Back to record' : 'Keep browsing' }}</button><button class="primary" type="button" (click)="openConversation()">Open conversation ↗</button></footer>
+  } @else {
+    <form (ngSubmit)="send()">
+      <div class="message-content">
+        <div class="recipient"><span class="field-label">To</span><strong>{{ recipient()?.full_name || (loading() ? 'Loading recipient…' : recipientRole() === 'tenant' ? 'Tenant' : 'Property owner') }}</strong><span class="recipient-role" [attr.data-role]="recipientRole()">{{ recipientRole() === 'tenant' ? 'Tenant' : 'Owner' }}</span></div>
+        <div class="context"><span>Regarding</span><strong>{{ context() }}</strong></div>
+        <label class="field-label" for="browse-message-body">Your message</label>
+
+        <div class="enquiry-composer"><app-message-video-upload [compact]="true" [photoCount]="photos().length" [photoBusy]="readingPhotos()" (photosSelected)="choosePhotos($event)" [disabled]="busy()" (changed)="video.set($event)" (busyChange)="videoBusy.set($event)"><div attachmentPreviews>        @if (photos().length) {
+          <div class="attachment-previews" aria-label="Selected message photos">
+            @for (photo of photos(); track $index; let index = $index) {
+              <div class="attachment">
+                <button class="photo-preview" type="button" [attr.aria-label]="'View selected photo ' + (index + 1) + ' larger'" (click)="photoViewer.openAt(index, $event)"><img [src]="photo" alt="Selected message attachment" /><span>View larger ↗</span></button>
+                <button class="remove-photo" type="button" [disabled]="busy() || readingPhotos()" [attr.aria-label]="'Remove photo ' + (index + 1)" (click)="removePhoto(index)">Remove</button>
+              </div>
+            }
+          </div>
+        }
+</div>        <textarea messageField compactComposer #message id="browse-message-body" name="message" [(ngModel)]="draft" [maxlength]="maxLength()" [disabled]="busy()" rows="1" [placeholder]="recipientRole() === 'tenant' ? 'Write about rent, room updates, or the tenancy…' : 'Ask about the room, availability, or a visit…'"></textarea><button messageSend class="primary" aria-label="Send message" type="submit" [disabled]="!canSend()">{{ busy() ? '…' : 'Send' }}</button></app-message-video-upload></div>
+        <p class="message-hint">{{ draft.length }} / {{ maxLength() }}<span>Sent privately to this {{ recipientRole() }}.</span></p>
+        <app-room-photos #photoViewer [photos]="photos()" [viewerOnly]="true" [allowLocalPreviews]="true" label="Message photo" />
+        @if (error()) { <div class="message-error" role="alert">{{ error() }} @if (!recipient() && !loading()) { <button type="button" (click)="loadRecipient()">Try again</button> }</div> }
+      </div>
+
+    </form>
+  }
+</dialog>
+@if (discard()) {
+  <app-editor-confirmation [decision]="discardDecision" [name]="context()" title="Discard this message?" description="Your unsent message and attachments will be lost." confirmLabel="Discard message" [changes]="['Unsent message']" (confirmed)="closed.emit()" (cancelled)="keepEditing()" />
+}

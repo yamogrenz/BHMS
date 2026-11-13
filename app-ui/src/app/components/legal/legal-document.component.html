@@ -1,0 +1,63 @@
+<main class="legal-page">
+  <header class="legal-header">
+    <a href="/" aria-label="KALIrent home"><app-brand-logo /></a>
+    <nav aria-label="Site navigation">
+      <a href="/">Home</a
+      ><a [href]="privacy ? '/terms' : '/privacy'">{{
+        privacy ? 'Terms of Use' : 'Privacy Notice'
+      }}</a>
+    </nav>
+  </header>
+  <section class="legal-intro">
+    <p class="legal-eyebrow">YOUR ACCOUNT · YOUR INFORMATION</p>
+    <h1>{{ title }}</h1>
+    <p>
+      {{
+        privacy
+          ? 'How KALIrent handles personal data, and how to contact us about your rights.'
+          : 'Guidelines for using KALIrent accounts, listings and rental records.'
+      }}
+    </p>
+    <span class="legal-version">Version {{ version }} · Effective November 13, 2026</span>
+  </section>
+  <div class="legal-layout">
+    <aside>
+      <details class="legal-contents" open>
+        <summary>On this page</summary>
+        <nav aria-label="Document sections">
+          @for (section of sections; track section.id) {
+            <a [href]="'#' + section.id">{{ section.title }}</a>
+          }
+        </nav>
+      </details>
+      <a class="legal-contact" [href]="'mailto:' + contact"
+        >Contact us<br /><strong>{{ contact }}</strong></a
+      >
+    </aside>
+    <article class="legal-content" [attr.aria-label]="title">
+      @for (section of sections; track section.id) {
+        <section [id]="section.id">
+          <h2>{{ section.title }}</h2>
+          @for (paragraph of section.paragraphs; track $index) {
+            <p>{{ paragraph }}</p>
+          }
+        </section>
+      }
+      @if (privacy) {
+        <p class="legal-reference">
+          Learn about your rights from the
+          <a
+            href="https://privacy.gov.ph/the-right-to-be-informed/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >National Privacy Commission</a
+          >.
+        </p>
+      }
+    </article>
+  </div>
+  <footer class="legal-footer">
+    <span>KALIrent administration</span><a [href]="'mailto:' + contact">{{ contact }}</a
+    ><a href="/auth/signup">Create an account</a>
+  </footer>
+</main>

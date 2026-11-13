@@ -1,3 +1,4 @@
+import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
 import { automaticRefresh } from '../../services/automatic-refresh';
 import { finalize, timeout } from 'rxjs';
 import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
@@ -26,7 +27,7 @@ interface Room {
   boarding_house_id: number;
   room_number: string;
   room_type: string;
-  monthly_rate: number;
+  monthly_rate: number; deposit_months?: number | null; security_deposit?: number;
   capacity: number;
   available_slots?: number;
   leased_occupants?: number;
@@ -40,7 +41,7 @@ interface Room {
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [BrandLogoComponent, CommonModule, CurrencyPipe, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, RoomPhotosComponent],
+  imports: [UpfrontCostsComponent,BrandLogoComponent, CommonModule, CurrencyPipe, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, RoomPhotosComponent],
   templateUrl: './home.component.html',
   styleUrls: ['./home-room-cards.css', './home.component.css', './home-dialogs.css'],
 })

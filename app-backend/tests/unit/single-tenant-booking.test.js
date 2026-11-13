@@ -7,6 +7,9 @@ process.env.JWT_SECRET = 'single-tenant-booking-test';
 let queries, lookups, capacity, inserted;
 const query = async (sql, values) => {
   queries.push({ sql, values });
+  if(sql.startsWith('SELECT r.*'))return {rows:[{id:3,boarding_house_status:'approved',status:'available',capacity,monthly_rate:1500,security_deposit:0}]};
+  if(sql.includes('AS available_slots'))return {rows:[{available_slots:capacity}]};
+  if(sql.includes('AS reserved_occupants'))return {rows:[{reserved_occupants:0}]};
   if (sql.startsWith('INSERT INTO bookings')) {
     inserted = values;
     return { rows: [{ id: 1, number_of_occupants: values[5] }], rowCount: 1 };
@@ -15,7 +18,7 @@ const query = async (sql, values) => {
 };
 require.cache[require.resolve('../../src/shared/http-helpers')] = {
   id: require.resolve('../../src/shared/http-helpers'), filename: require.resolve('../../src/shared/http-helpers'), loaded: true,
-  exports: { db: { query }, isAdmin: user => user.role === 'admin', getRoomWithOwner: async () => {
+  exports: { db: { query,connect:async()=>({query,release(){}}) }, isAdmin: user => user.role === 'admin', getRoomWithOwner: async () => {
     lookups++;
     return { id: 3, boarding_house_status: 'approved', status: 'available', capacity, monthly_rate: 1500, security_deposit: 0 };
   } },

@@ -10,26 +10,21 @@
     </div>
   </nav>
   <section class="hero" aria-labelledby="home-heading">
+    <picture class="hero-background" aria-hidden="true">
+      <img src="/assets/home/kalibo-room-background.webp"
+        srcset="/assets/home/kalibo-room-background-small.webp 768w, /assets/home/kalibo-room-background.webp 1376w"
+        sizes="100vw" width="1376" height="768" alt="" fetchpriority="high" decoding="async" />
+    </picture>
     <div class="hero-inner">
       <div class="hero-copy">
-        <p class="eyebrow">YOUR NEXT HOME IN KALIBO, AKLAN</p>
-        <h1 id="home-heading">Find a place<br /><em>to feel at home.</em></h1>
-        <p class="hero-description">Compare rooms in verified properties. Find a space that fits your budget and your next chapter.</p>
+        <p class="eyebrow">BOARDING IN KALIBO, AKLAN</p>
+        <h1 id="home-heading">Feel at home<br /><em>in Kalibo.</em></h1>
+        <p class="hero-description">Discover boarding houses and rooms that fit your budget.</p>
         <div class="hero-actions">
           <button class="hero-primary" type="button" (click)="scrollTo('rooms')">Explore rooms <span aria-hidden="true">↗</span></button>
-          <button class="hero-secondary" type="button" (click)="requestBooking()">Get started</button>
+          <button class="hero-secondary" type="button" (click)="requestBooking()">Create account</button>
         </div>
-        <p class="hero-note">Browse a preview. Create a tenant account when you’re ready for more.</p>
       </div>
-      <aside class="hero-guide" aria-label="How KALIrent works">
-        <span class="guide-label">A SIMPLER WAY TO MOVE</span>
-        <h2>Your next place,<br />in three easy steps.</h2>
-        <ol>
-          <li><span>01</span><div><strong>Find your room</strong><p>Compare locations, rates and available slots.</p></div></li>
-          <li><span>02</span><div><strong>Plan a visit</strong><p>Connect with the owner and see the space.</p></div></li>
-          <li><span>03</span><div><strong>Make your next move</strong><p>Send a booking request from your tenant account.</p></div></li>
-        </ol>
-      </aside>
     </div>
   </section>
   <section class="section rooms-section" id="rooms" aria-labelledby="rooms-heading">
@@ -39,7 +34,7 @@
     </div>
     <app-responsive-filters title="Room filters" [summary]="(category === 'all' ? 'All room types' : (category | titlecase)) + ' · ' + (area === 'all' ? 'All barangays' : area)" (resetRequested)="resetFilters()">
       <div class="room-filters">
-        <label>Room type<select [(ngModel)]="category"><option value="all">All room types</option><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="shared">Shared</option><option value="transient">Transient</option></select></label>
+        <label>Room type<select [(ngModel)]="category"><option value="all">All room types</option><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option></select></label>
         <label>Barangay location<select [(ngModel)]="area"><option value="all">All Kalibo barangays</option>@for (barangay of areas(); track barangay) {<option [value]="barangay">{{ barangay }}</option>}</select></label>
       </div>
     </app-responsive-filters>
@@ -57,7 +52,7 @@
             <p class="home-room-location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>{{ propertyLocation(room) }}</span></p>
             <p class="home-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>
             <div class="home-room-stats"><div><span class="stat-label">Available slots</span><app-room-capacity [room]="room" /></div><div class="home-room-rent"><span class="stat-label">Monthly rent</span><strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>/ month</small></div></div>
-            <div class="home-room-actions"><button type="button" [disabled]="isFull(room)" (click)="$event.stopPropagation(); requestBooking()">Request visit</button><button class="home-book" type="button" [disabled]="isFull(room)" (click)="$event.stopPropagation(); requestBooking()">{{ isFull(room) ? 'Fully booked' : 'Book room' }}</button></div>
+            <app-upfront-costs [record]="room" [compact]="true" /><div class="home-room-actions"><button type="button" [disabled]="isFull(room)" (click)="$event.stopPropagation(); requestBooking()">Request visit</button><button class="home-book" type="button" [disabled]="isFull(room)" (click)="$event.stopPropagation(); requestBooking()">{{ isFull(room) ? 'Fully booked' : 'Book room' }}</button></div>
           </div>
         </article>
       } @empty {
@@ -69,7 +64,7 @@
       <button class="home-explore-button" type="button" (click)="exploreMore()">Explore more <span aria-hidden="true">→</span></button>
     </div>
   </section>
-  <footer><div class="home-footer-inner"><a class="home-logo" href="/" aria-label="KALIrent home"><app-brand-logo /></a><p>Boarding made simple in Kalibo, Aklan.</p><button type="button" (click)="openSignup()">Create your account <span aria-hidden="true">↗</span></button></div></footer>
+  <footer><div class="home-footer-inner"><a class="home-logo" href="/" aria-label="KALIrent home"><app-brand-logo /></a><p>Boarding made simple in Kalibo, Aklan.</p><nav class="home-legal-links" aria-label="Legal information"><a href="/privacy">Privacy Notice</a><a href="/terms">Terms of Use</a></nav><button type="button" (click)="openSignup()">Create your account <span aria-hidden="true">↗</span></button></div></footer>
 </main>
 @if (selectedRoom; as room) {
   <app-room-photos #homePhotoViewer [photos]="roomPhotos(room)" [label]="roomTitle(room)" [recordId]="room.id" [viewerOnly]="true" [allowLocalPreviews]="true" />
@@ -78,7 +73,7 @@
     <div class="public-modal-body">
       @if (roomPhotos(room).length) {<div class="public-gallery"><button class="public-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'View larger photo ' + (roomPhotoIndex + 1) + ' of ' + roomTitle(room)" (click)="homePhotoViewer.openAt(roomPhotoIndex, $event)"><img [src]="roomPhotos(room)[roomPhotoIndex]" [alt]="roomTitle(room) + ', photo ' + (roomPhotoIndex + 1)" /><span class="public-photo-hint">View larger ↗</span></button>@if (roomPhotos(room).length > 1) {<button class="public-gallery-arrow left" type="button" aria-label="Previous room photo" (click)="previousRoomPhoto()">‹</button><button class="public-gallery-arrow right" type="button" aria-label="Next room photo" (click)="nextRoomPhoto()">›</button><span>{{ roomPhotoIndex + 1 }} / {{ roomPhotos(room).length }}</span>}</div>} @else {<div class="public-gallery empty-gallery">No room photos uploaded.</div>}
       <p class="public-room-location">{{ propertyLocation(room) }}</p><p class="public-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>
-      <div class="public-detail-stats"><div><span class="stat-label">Available slots</span><app-room-capacity [room]="room" /></div><div class="home-room-rent"><span class="stat-label">Monthly rent</span><strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>/ month</small></div></div>
+      <app-upfront-costs [record]="room" /><div class="public-detail-stats"><div><span class="stat-label">Available slots</span><app-room-capacity [room]="room" /></div><div class="home-room-rent"><span class="stat-label">Monthly rent</span><strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>/ month</small></div></div>
     </div>
     <div class="public-modal-actions"><button type="button" [disabled]="isFull(room)" (click)="requestBooking()">Request visit</button><button class="public-book" type="button" [disabled]="isFull(room)" (click)="requestBooking()">{{ isFull(room) ? 'Fully booked' : 'Book room' }}</button></div>
   </dialog>

@@ -1,129 +1,170 @@
-@if (view === 'choice') {
+@if (challenge) {
   <div class="login-heading">
-    <p class="eyebrow">JOIN KALIrent</p>
-    <h2>Create your account</h2>
-    <p>Choose how you’ll use KALIrent.</p>
+    <h2>Check your email</h2>
+    <p>{{ registrationMessage }}</p>
   </div>
-  <div class="role-options">
-    <button type="button" class="role-option" (click)="chooseRole('tenant')">
-      <span class="role-icon">⌂</span
-      ><span><strong>Tenant</strong><small>Find and book a boarding room.</small></span
-      ><b>→</b></button
-    ><button type="button" class="role-option" (click)="chooseRole('owner')">
-      <span class="role-icon owner">▤</span
-      ><span
-        ><strong>Property owner</strong><small>List and manage your boarding house.</small></span
-      ><b>→</b>
-    </button>
-  </div>
-  <p class="switch-copy">
-    Already registered?
-    <button type="button" class="link-button" (click)="openLogin()">Sign in</button>
-  </p>
-} @else {
-  <div class="login-heading">
-    <p class="eyebrow">{{ isOwner ? 'OWNER ONBOARDING' : 'TENANT ACCOUNT' }}</p>
-    <h2>{{ isOwner ? 'Create your owner account' : 'Create your tenant account' }}</h2>
-    <p>
-      {{
-        isOwner
-          ? 'Verify your identity to start listing properties.'
-          : 'Find and book your next room in Kalibo.'
-      }}
-    </p>
-  </div>
-  @if (isOwner) {
-    <div class="stepper">
-      <span [class.current]="step() === 1">1</span><i></i
-      ><span [class.current]="step() === 2">2</span>
-    </div>
-  }
-  <form [class.verification-step]="isOwner && step() === 2" (ngSubmit)="isOwner && step() === 1 ? next() : submit()" #ngForm="ngForm">
-    @if (!isOwner || step() === 1) {
-      <label
-        >Full name<input
-          name="fullName" autocomplete="name"
-          [(ngModel)]="form.fullName"
-          required
-          placeholder="Juan Dela Cruz" /></label
-      ><label
-        >Email<input
-          type="email"
-          name="email" autocomplete="email"
-          [(ngModel)]="form.email"
-          required
-          placeholder="you@example.com" /></label
-      ><label
-        >Mobile number<input
-          name="phoneNumber" type="tel" autocomplete="tel"
-          [(ngModel)]="form.phoneNumber"
-          required
-          placeholder="09XX XXX XXXX" /></label
-      ><label
-        >Password<span class="password-field"><input
-          [type]="showPassword ? 'text' : 'password'"
-          name="password" autocomplete="new-password"
-          [(ngModel)]="form.password"
-          minlength="8"
-          required
-          placeholder="password123" /><button
-        type="button"
-        class="password-toggle"
-        [class.visible]="showPassword"
-        (click)="showPassword = !showPassword"
-        [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
-      >
-        {{ showPassword ? '◉̸' : '◉' }}
-      </button>
-      </span></label>
-    }
-    @if (isOwner && step() === 2) {
-      <div class="step-copy">
-        <strong>Identity & business verification</strong
-        ><span>Your ID and a permit, clearance, or ownership proof need admin approval.</span>
-      </div>
-      <label
-        >Government-issued ID<input
-          type="file"
-          accept="image/*"
-          name="governmentId"
-          (change)="onGovernmentIdSelected($event)"
-          required
-        /><small>{{ governmentIdImage ? 'ID ready to submit' : 'Required' }}</small></label
-      ><label
-        >Business documents<input
-          type="file"
-          accept="image/*"
-          name="businessDocuments"
-          multiple
-          (change)="onBusinessDocumentsSelected($event)"
-          required
-        /><small>{{ businessDocuments.length }} document photo(s) selected</small></label
-      >
-    }
+  <form (ngSubmit)="verifyRegistration()">
+    <label
+      >Email code<input
+        name="code"
+        [(ngModel)]="code"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        maxlength="6"
+        required
+    /></label>
     @if (errorMessage) {
       <p class="form-message" role="alert">{{ errorMessage }}</p>
     }
-    @if (isOwner && step() === 2) {
-      <button type="button" class="secondary-button" (click)="previous()">Back</button>
-    }
-    <button class="primary wide" [disabled]="ngForm.invalid || loading">
-      {{
-        isOwner
-          ? step() === 1
-            ? 'Continue to verification'
-            : loading
-              ? 'Submitting for review…'
-              : 'Submit for admin review'
-          : loading
-            ? 'Creating account…'
-            : 'Create tenant account'
-      }}
-    </button>
+    <button class="primary wide" [disabled]="loading || code.length !== 6">
+      {{ loading ? 'Verifying…' : 'Verify email & continue' }}</button
+    ><button
+      type="button"
+      class="link-button"
+      (click)="challenge = ''; code = ''"
+      [disabled]="loading"
+    >
+      Back</button
+    ><button type="button" class="link-button" (click)="openLogin()">Sign in instead</button>
   </form>
-  <p class="back-choice">
-    <button type="button" class="link-button" (click)="backToRoleChoice()">
-      ← Choose a different account type
-    </button>
-  </p>
+} @else {
+  @if (profileSetupToken) {
+    <p class="registration-photo-notice" role="status">
+      {{ registrationMessage }}
+    </p>
+    <app-profile-photo-editor
+      [setupToken]="profileSetupToken"
+      [name]="form.fullName"
+      [optional]="true"
+      (saved)="openLogin()"
+      (cancelled)="openLogin()"
+    />
+  } @else {
+    @if (view === 'choice') {
+      <div class="login-heading">
+        <p class="eyebrow">JOIN KALIrent</p>
+        <h2>Create your account</h2>
+        <p>Choose how you’ll use KALIrent.</p>
+      </div>
+      <div class="role-options">
+        <button type="button" class="role-option" (click)="chooseRole('tenant')">
+          <span class="role-icon" aria-hidden="true"
+            ><svg viewBox="0 0 24 24">
+              <path d="m3 10 9-7 9 7v10H4a1 1 0 0 1-1-1Zm6 11v-7h6v7" /></svg></span
+          ><span><strong>Tenant</strong><small>Find and book a boarding room.</small></span
+          ><b aria-hidden="true"
+            ><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg
+          ></b></button
+        ><button type="button" class="role-option" (click)="chooseRole('owner')">
+          <span class="role-icon owner" aria-hidden="true"
+            ><svg viewBox="0 0 24 24">
+              <rect x="5" y="3" width="14" height="18" rx="1" />
+              <path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 21v-6h4v6" /></svg></span
+          ><span
+            ><strong>Property owner</strong
+            ><small>List and manage your boarding house.</small></span
+          ><b aria-hidden="true"
+            ><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg
+          ></b>
+        </button>
+      </div>
+      <p class="switch-copy">
+        Already registered?
+        <button type="button" class="link-button" (click)="openLogin()">Sign in</button>
+      </p>
+    } @else {
+      <div class="login-heading">
+        <p class="eyebrow">
+          {{ isOwner ? 'OWNER ONBOARDING' : 'TENANT ACCOUNT' }}
+        </p>
+        <h2>
+          {{ isOwner ? 'Create your owner account' : 'Create your tenant account' }}
+        </h2>
+        <p>
+          {{
+            isOwner
+              ? 'Create your account, then verify your email and identity.'
+              : 'Find and book your next room in Kalibo.'
+          }}
+        </p>
+      </div>
+      <form (ngSubmit)="submit()" #ngForm="ngForm">
+        <label
+          >Full name<input
+            name="fullName"
+            autocomplete="name"
+            [(ngModel)]="form.fullName"
+            required
+            placeholder="Juan Dela Cruz" /></label
+        ><label
+          >Email<input
+            type="email"
+            name="email"
+            autocomplete="email"
+            [(ngModel)]="form.email"
+            required
+            placeholder="you@example.com" /></label
+        ><label class="contact-label"
+          >Mobile number<input
+            name="phoneNumber"
+            type="tel"
+            autocomplete="tel"
+            [(ngModel)]="form.phoneNumber"
+            required
+            placeholder="09XX XXX XXXX" /></label
+        ><label class="password-label"
+          >Password<span class="password-field"
+            ><input
+              [type]="showPassword ? 'text' : 'password'"
+              name="password"
+              autocomplete="new-password"
+              [(ngModel)]="form.password"
+              appPasswordPolicy
+              aria-describedby="signup-password-hint"
+              required
+              placeholder="At least 15 characters"
+            /><button
+              type="button"
+              class="password-toggle"
+              [class.visible]="showPassword"
+              (click)="showPassword = !showPassword"
+              [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
+            >
+              {{ showPassword ? '◉̸' : '◉' }}
+            </button>
+          </span></label
+        >
+        <app-password-feedback
+          [password]="form.password"
+          [context]="form.fullName + ' ' + form.email"
+          hintId="signup-password-hint"
+        />
+        <app-legal-acknowledgment
+          [(privacy)]="privacyAcknowledged"
+          [(terms)]="termsAccepted"
+          [disabled]="loading"
+        />
+        @if (errorMessage) {
+          <p class="form-message" role="alert">{{ errorMessage }}</p>
+        }
+        <button
+          class="primary wide"
+          [disabled]="ngForm.invalid || loading || !privacyAcknowledged || !termsAccepted"
+        >
+          {{
+            loading
+              ? 'Creating account…'
+              : isOwner
+                ? 'Create owner account'
+                : 'Create tenant account'
+          }}
+        </button>
+      </form>
+      <p class="back-choice">
+        <button type="button" class="link-button" (click)="backToRoleChoice()">
+          ← Choose a different account type
+        </button>
+      </p>
+    }
+  }
 }

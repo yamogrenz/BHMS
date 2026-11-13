@@ -1,0 +1,10 @@
+<div class="inline-video-frame" [class.video-loading]="!ready() && !error()">
+  <video [src]="source() || null" [style.aspect-ratio]="aspectRatio()" controls playsinline preload="auto"
+    aria-label="Message video" (loadedmetadata)="metadataLoaded($event)" (loadeddata)="frameReady()" (error)="playbackFailed()"></video>
+  @if (!ready() && !error()) {
+    <div class="video-state" role="status"><span class="video-spinner" aria-hidden="true"></span><span>Loading video…</span></div>
+  }
+  @if (error()) {
+    <div class="video-state video-failed" role="alert"><span>{{error()}}</span><button type="button" (click)="retry()">Retry video</button></div>
+  }
+</div>

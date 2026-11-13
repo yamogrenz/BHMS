@@ -1,0 +1,11 @@
+.maintenance-select-cell input { width:16px; height:16px; margin:0; accent-color:#147b6a; cursor:pointer; }
+.maintenance-select-cell input:disabled { cursor:not-allowed; opacity:.4; }
+.maintenance-selection-note { flex:0 0 auto; color:#637b84; font-size:11px; margin:0 0 8px; }
+.maintenance-tools .maintenance-bulk-delete { display:inline-flex; gap:4px; }
+@media(max-width:700px) {
+  .maintenance-card.maintenance-layout > .maintenance-heading { flex-wrap:wrap; }
+  .maintenance-layout .maintenance-heading > div:first-child { flex:1 1 100%; }
+  .maintenance-layout .maintenance-tools { flex:1; justify-content:flex-start; }
+  .maintenance-layout .maintenance-tools .maintenance-bulk-delete { font-size:10px; padding:6px 8px; min-height:40px; }
+  .maintenance-card .maintenance-select-cell { min-width:24px; min-height:28px; }
+}

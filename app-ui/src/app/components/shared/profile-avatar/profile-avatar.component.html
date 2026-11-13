@@ -1,0 +1,9 @@
+@if (url(); as src) {
+  <button class="person-avatar" type="button" aria-haspopup="dialog" [attr.aria-label]="'View profile photo of ' + (name || 'user')" (click)="open($event)" (keydown)="stopActivation($event)"><img [src]="src" [alt]="name || 'Profile photo'" (error)="failed.set(photo || '')" loading="lazy" /></button>
+} @else {<span class="person-avatar person-initials" aria-hidden="true">{{ initials() }}</span>}
+@if (expanded()) {
+  <dialog #viewer class="person-photo-viewer" aria-label="Profile photo viewer" (click)="backdrop($event)" (cancel)="close($event)">
+    <header><strong>{{ name || 'Profile photo' }}</strong><button class="person-photo-close" type="button" aria-label="Close profile photo viewer" (click)="close($event)">×</button></header>
+    <img [src]="url()" [alt]="(name || 'User') + ' profile photo, enlarged'" />
+  </dialog>
+}

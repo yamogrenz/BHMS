@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController,provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
@@ -7,7 +9,7 @@ describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes)],
+      providers: [provideRouter(routes),provideHttpClient(),provideHttpClientTesting()],
     }).compileComponents();
   });
 
@@ -23,6 +25,7 @@ describe('App', () => {
     await TestBed.inject(Router).navigateByUrl('/');
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.textContent).toContain('Find a place');
+    expect(compiled.querySelector('h1')?.textContent).toContain('Feel at home');
+    const http=TestBed.inject(HttpTestingController);for(const request of http.match(()=>true))request.flush([]);http.verify();
   });
 });

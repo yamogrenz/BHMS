@@ -112,9 +112,9 @@ describe('Admin overview API refresh integration', () => {
     dashboard.onAdminOverviewNavigate('users'); expect(dashboard.userRoleFilter).toBe('all'); expect(dashboard.userVerificationFilter).toBe('all');
   });
   it('keeps owner and tenant dashboards out of the new admin-navigation flow', () => { for (const role of ['owner','tenant'] as const) { dashboard.user = account(1,role); dashboard.onAdminOverviewNavigate('pendingOwners'); } expect(navigate).not.toHaveBeenCalled(); });
-  it('allows admin linked payments while keeping booking navigation restricted', () => {
-    expect(dashboard.nav().map(tab => tab.id)).toEqual(['overview','payments','users','properties']);
-    dashboard.go('bookings'); expect(navigate.mock.calls.every(call => !call[1].queryParams.tab)).toBe(true); dashboard.go('payments'); expect(navigate.mock.calls.at(-1)?.[1].queryParams.tab).toBe('payments');
+  it('limits admin navigation to overview, users and properties while preserving member payments', () => {
+    expect(dashboard.nav().map(tab => tab.id)).toEqual(['overview','users','properties','support']);
+    dashboard.go('bookings'); expect(navigate.mock.calls.every(call => !call[1].queryParams.tab)).toBe(true); dashboard.go('payments'); expect(navigate.mock.calls.at(-1)?.[1].queryParams).toEqual({});
     for (const role of ['owner','tenant'] as const) { dashboard.user = account(1,role); expect(dashboard.nav().map(tab => tab.id)).toContain('bookings'); expect(dashboard.nav().map(tab => tab.id)).toContain('payments'); dashboard.load(); const requests = http.match(() => true); expect(requests.some(req => req.request.url.endsWith('/bookings'))).toBe(true); expect(requests.some(req => req.request.url.endsWith('/payments'))).toBe(true); for (const req of requests) req.flush([]); }
   });
 });

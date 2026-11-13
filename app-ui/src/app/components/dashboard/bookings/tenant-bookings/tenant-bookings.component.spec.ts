@@ -77,7 +77,7 @@ describe('Tenant booking history and actions', () => {
     expect(component.leaseMode()).toBe(true);expect(fixture.nativeElement.querySelector('.tenant-booking-dialog').textContent).toContain('Original agreement notes.');component.open(booking);expect(component.selectedLease()).toBeUndefined();
   });
   it('messages the saved property owner rather than a guessed or tenant account',()=>{
-    const message=vi.fn();component.messageRequested.subscribe(message);component.message(booking);expect(message).toHaveBeenCalledWith(7);component.message({...booking,owner_id:undefined});expect(message).toHaveBeenCalledOnce();
+    const message=vi.fn();component.messageRequested.subscribe(message);component.message(booking);expect(message).toHaveBeenCalledWith({ownerId:7,context:booking.boarding_house_name+' · Room '+booking.room_number});component.message({...booking,owner_id:undefined});expect(message).toHaveBeenCalledOnce();
   });
   it('ignores late cancellation responses after a session change',async()=>{
     const changed=vi.fn();component.changed.subscribe(changed);component.open(booking,undefined,true);component.confirmCancel();const request=http.expectOne('http://localhost:5000/api/bookings/1/cancel');fixture.componentRef.setInput('token','new-session');await fixture.whenStable();request.flush({...booking,status:'cancelled'});expect(changed).not.toHaveBeenCalled();expect(component.records()[0].status).toBe('pending');expect(component.selected()).toBeNull();
@@ -147,7 +147,7 @@ describe('Tenant booking history and actions', () => {
     fixture.componentRef.setInput('bookings',[{...booking,status:'cancelled'},{...booking,id:2,status:'rejected'}]);await fixture.whenStable();
     const changed=vi.fn();component.changed.subscribe(changed);component.requestDelete([component.records()[0]]);await fixture.whenStable();
     expect(http.match(()=>true)).toHaveLength(0);expect(document.activeElement?.classList.contains('tenant-delete-keep')).toBe(true);
-    expect(fixture.nativeElement.querySelector('.tenant-delete-dialog').textContent).toContain('cannot be undone');
+    expect(fixture.nativeElement.querySelector('.tenant-delete-dialog').textContent).toContain('can’t be undone');
     component.confirmDelete();component.confirmDelete();component.closeDelete();
     const request=http.expectOne('http://localhost:5000/api/bookings/mine/deletions');expect(request.request.body).toEqual({confirmDeletion:true,bookings:[{id:1,expectedStatus:'cancelled'}]});
     expect(request.request.headers.get('Authorization')).toBe('Bearer tenant-token');request.flush({deletedIds:[1]});await fixture.whenStable();

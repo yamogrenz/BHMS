@@ -6,19 +6,19 @@ const { manilaToday } = require('../../src/features/payments/rent-reminders');
 const originalSecret = process.env.JWT_SECRET;
 process.env.JWT_SECRET = 'lease-edit-test-secret';
 const version = 'a'.repeat(32);
-const base = { id: 1, booking_id: 11, room_id: 3, tenant_id: 2, owner_id: 7, start_day: '2026-01-10', start_date: '2026-01-10', end_day: null, end_date: null, monthly_rate: 1500, deposit_amount: 500, number_of_occupants: 1, capacity: 5, status: 'active', booking_status: 'confirmed', edit_version: version, notes: '' };
+const base = { id: 1, booking_id: 11, room_id: 3, tenant_id: 2, owner_id: 7, start_day: '2026-01-10', start_date: '2026-01-10', end_day: null, end_date: null, monthly_rate: 1500, deposit_amount: 1500, deposit_months:1, number_of_occupants: 1, capacity: 5, status: 'active', booking_status: 'confirmed', edit_version: version, notes: '' };
 let queries, lease, conflict, failure, released;
 const query = async (sql, values) => {
   queries.push({ sql, values });
   if (sql.includes('FOR UPDATE')) return { rows: lease ? [{ ...lease }] : [] };
   if (sql.startsWith('SELECT 1 FROM bookings')) return { rows: [], rowCount: conflict ? 1 : 0 };
   if (sql.startsWith('UPDATE leases')) {
-    Object.assign(lease, { monthly_rate: values[1], end_date: values[2] });
+    Object.assign(lease, { monthly_rate: values[1], end_date: values[2], rent_due_timing: values[3], rent_due_date: values[4] });
     return { rows: [{ id: 1 }], rowCount: failure === 'lease-count' ? 0 : 1 };
   }
   if (sql.startsWith('UPDATE bookings')) {
     if (failure === 'booking') throw new Error('Private database details');
-    Object.assign(lease, { deposit_amount: values[2], number_of_occupants: values[3], notes: values[4], edit_version: 'b'.repeat(32) });
+    Object.assign(lease, { deposit_amount: values[2], deposit_months: values[6], number_of_occupants: values[3], notes: values[4], edit_version: 'b'.repeat(32) });
     return { rows: [{ id: 11 }], rowCount: failure === 'booking-count' ? 0 : 1 };
   }
   if (sql.startsWith('SELECT l.*')) return { rows: failure === 'missing-result' ? [] : [{ ...lease, rent_payments: [] }] };
@@ -35,16 +35,50 @@ before(async () => {
 });
 after(async () => { await new Promise(resolve => server.close(resolve)); if (originalSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = originalSecret; });
 beforeEach(() => { queries = []; lease = { ...base }; conflict = false; failure = ''; released = 0; });
-const draft = { confirmEdit: true, expectedVersion: version, monthlyRate: 1800, depositAmount: 600, numberOfOccupants: 1, endDate: null, notes: ' New desk ' };
+const draft = { confirmEdit: true, expectedVersion: version, monthlyRate: 1800, depositMonths: 1, numberOfOccupants: 1, endDate: null, notes: ' New desk ' };
 const edit = (body = draft, role = 'owner', id = '1') => fetch(`${url}/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ role, sub: 7 }, process.env.JWT_SECRET)}` }, body: JSON.stringify(body) });
+
+test('schedule-only edits persist, participate in concurrency checks and preserve existing receipts', async () => {
+  for (const timing of ['month_start','month_end']) {
+    lease={...base};queries=[];
+    const response=await edit({...draft,monthlyRate:1500,depositAmount:500,notes:'',rentDueTiming:timing});
+    assert.equal(response.status,200);assert.equal((await response.json()).rent_due_timing,timing);
+    assert.match(queries.find(item=>item.sql.includes('FOR UPDATE')).sql,/l.rent_due_timing/);
+    assert(!queries.some(item=>/^(UPDATE|INSERT|DELETE).*payments/.test(item.sql)));
+  }
+});
+test('older API clients preserve the saved schedule when editing other fields', async () => {
+  lease.rent_due_timing='month_end';
+  assert.equal((await edit()).status,200);
+  assert.equal(queries.find(item=>item.sql.startsWith('UPDATE leases')).values[3],'month_end');
+});
+test('custom dates are edited atomically and retained by older clients editing other fields',async()=>{
+  const response=await edit({...draft,rentDueTiming:'custom',rentDueDate:'2026-12-25'});assert.equal(response.status,200);
+  assert.equal((await response.json()).rent_due_date,'2026-12-25');
+  lease.edit_version=version;
+  assert.equal((await edit()).status,200);assert.equal(lease.rent_due_date,'2026-12-25');
+  lease.edit_version=version;
+  assert.equal((await edit({...draft,rentDueTiming:'after_first_month',rentDueDate:null})).status,200);
+  assert.equal(lease.rent_due_date,null);
+});
+test('rejects a custom date before move-in or on/after planned move-out',async()=>{
+  for(const extra of [{rentDueDate:'2026-01-09'},{rentDueDate:'2099-02-01',endDate:'2099-02-01'}]){
+    queries=[];assert.equal((await edit({...draft,rentDueTiming:'custom',...extra})).status,400);
+    assert(!queries.some(item=>item.sql.startsWith('UPDATE')));
+  }
+});
+test('invalid edit schedules are rejected before a transaction begins', async () => {
+  for (const timing of ['',null,true,'other']) assert.equal((await edit({...draft,rentDueTiming:timing})).status,400);
+  assert.equal(queries.length,0);
+});
 
 test('confirmed edits synchronize lease and booking terms atomically, preserving payment history and identity', async () => {
   const response = await edit(); assert.equal(response.status, 200); const updated = await response.json();
-  assert.equal(updated.monthly_rate, 1800); assert.equal(updated.deposit_amount, 600); assert.equal(updated.notes, 'New desk'); assert.equal(updated.edit_version, 'b'.repeat(32));
+  assert.equal(updated.monthly_rate, 1800); assert.equal(updated.deposit_amount, 1800); assert.equal(updated.notes, 'New desk'); assert.equal(updated.edit_version, 'b'.repeat(32));
   assert.equal(updated.status, 'active'); assert.equal(updated.start_date, base.start_date); assert.equal(updated.tenant_id, 2); assert.equal(updated.booking_id, 11);
   assert.equal(queries[0].sql, 'BEGIN'); assert.match(queries[1].sql, /WHERE l.id=\$1 AND bh.owner_id=\$2 FOR UPDATE OF r,b,l,bh/); assert.deepEqual(queries[1].values, [1, 7]);
   const writes = queries.filter(item => /^(UPDATE|INSERT|DELETE)/.test(item.sql)); assert.equal(writes.length, 2);
-  assert.deepEqual(writes[0].values, [1, 1800, null]); assert.deepEqual(writes[1].values, [11, 1800, 600, 1, 'New desk', null]);
+  assert.deepEqual(writes[0].values, [1, 1800, null, 'lease_start', null]); assert.deepEqual(writes[1].values, [11, 1800, 1800, 1, 'New desk', null, 1]);
   assert(!writes.some(item => /payments|SET status|SET tenant_id|SET room_id|SET start_date|SET move_in_date/.test(item.sql)));
   assert.equal(queries.at(-1).sql, 'COMMIT'); assert.equal(released, 1);
 });
@@ -78,3 +112,16 @@ for (const kind of ['booking', 'commit', 'lease-count', 'booking-count', 'missin
   failure = kind; const response = await edit(); assert.equal(response.status, 500); assert.match((await response.json()).message, /No changes were saved/); assert.equal(queries.at(-1).sql, 'ROLLBACK'); assert.equal(released, 1);
 });
 test('requires authentication', async () => { assert.equal((await fetch(`${url}/1`, { method: 'PUT' })).status, 401); assert.equal(queries.length, 0); });
+test('a legacy lease keeps its nonstandard deposit when no replacement rule is supplied',async()=>{
+  lease.deposit_months=null;lease.deposit_amount=500;
+  const response=await edit({...draft,depositMonths:undefined,depositAmount:999});assert.equal(response.status,200);
+  const body=await response.json();assert.equal(body.deposit_amount,500);assert.equal(body.deposit_months,null);
+});
+test('explicitly selecting None replaces the requirement without deleting past receipts',async()=>{
+  const response=await edit({...draft,depositMonths:0});assert.equal(response.status,200);
+  const body=await response.json();assert.equal(body.deposit_amount,0);assert.equal(body.deposit_months,0);
+  assert(!queries.some(item=>/^(UPDATE|INSERT|DELETE).*payments/.test(item.sql)));
+});
+for(const depositMonths of [null,true,-1,3,1.5,[]])test(`invalid edited deposit rule ${JSON.stringify(depositMonths)}`,async()=>{
+  assert.equal((await edit({...draft,depositMonths})).status,400);assert.equal(queries.length,0);
+});

@@ -1,0 +1,52 @@
+body .confirmation-card :is(.confirmation-actions,.modal-actions,.admin-property-action-buttons,.owner-review-buttons,.lease-detail-actions,.payment-actions),
+body .confirmation-card > footer {
+  display:grid!important; grid-template-columns:repeat(2,minmax(0,1fr))!important; align-items:stretch!important; gap:8px!important;
+  margin:16px -20px -20px!important; padding:12px 20px!important;
+  border:0!important; border-top:1px solid #e0e9e4!important; border-radius:0!important; background:#f8fbf9!important;
+}
+body .confirmation-card :is(.confirmation-actions,.modal-actions,.admin-property-action-buttons,.owner-review-buttons,.lease-detail-actions,.payment-actions) > button,
+body .confirmation-card > footer > button {
+  box-sizing:border-box!important; width:100%!important; min-width:0!important; min-height:44px!important; height:auto!important;
+  margin:0!important; padding:9px 10px!important; border:1px solid #cddfd6!important; border-radius:8px!important;
+  background:#fff!important; color:#294e43!important; font:700 12px/1.4 system-ui,sans-serif!important; white-space:normal!important; cursor:pointer;
+}
+body .confirmation-card :is(.confirmation-actions,.modal-actions,.admin-property-action-buttons,.owner-review-buttons,.lease-detail-actions,.payment-actions) > button:last-child,
+body .confirmation-card > footer > button:last-child { border-color:var(--confirmation-color)!important; background:var(--confirmation-color)!important; color:#fff!important; }
+body .confirmation-card button:focus-visible { outline:3px solid #6bb8a6; outline-offset:2px; }
+body .confirmation-card button:hover:not(:disabled) { filter:brightness(.94); transform:none; }
+body .confirmation-card button:disabled { opacity:.6; cursor:wait; }
+body .confirmation-card [role='alert'] { font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+body .confirmation-card :is(.owner-review-accounts,.room-delete-links,.admin-property-linked-records) { max-height:160px; overflow:auto; margin:12px 0; font-size:12px; }
+body .confirmation-card :is(.user-delete-acknowledgment,.admin-property-delete-ack) { margin:12px 0; padding:10px; border-radius:8px; font-size:12px; line-height:1.5; }
+body .confirmation-card .user-manage-profile { display:none; }
+body .confirmation-card .user-manage-account { margin:12px 0; padding:12px; border-radius:10px; }
+body .confirmation-card .user-manage-buttons { margin:12px 0 0!important; padding:0!important; border:0!important; background:transparent!important; }
+body .confirmation-card.confirmation-inline { width:100%!important; max-width:none!important; max-height:none!important; padding:14px!important; box-shadow:none!important; border-radius:12px!important; }
+body .confirmation-card.confirmation-inline::before { width:32px; height:32px; margin-bottom:10px; border-radius:9px; background-size:20px; }
+body .confirmation-card.confirmation-inline :is(h2,h3,strong) { font-size:15px!important; }
+body .confirmation-card.confirmation-inline :is(.lease-detail-actions,.payment-actions) { margin:12px -14px -14px!important; padding:12px 14px!important; }
+body .confirmation-card .lease-change-list { max-height:180px; overflow:auto; }
+body .confirmation-card .lease-change-list h3 { font-size:12px!important; }
+body .confirmation-card .lease-change-list :is(p,small) { font-size:11px; }
+body .confirmation-card .tenant-detail-facts,
+body .confirmation-card .tenant-detail-notes,
+body .confirmation-card .tenant-status,
+body .confirmation-card .tenant-cancel-warning h3 { display:none!important; }
+body .confirmation-card .tenant-cancel-warning { margin:0; padding:0; border:0; background:transparent; }
+body .confirmation-card.payment-review-dialog { width:min(420px,calc(100vw - 24px))!important; }
+body .confirmation-card .payment-review-amount strong { font-size:20px; }
+body .confirmation-card .owner-receipt-consent { margin:12px 0; }
+@media(max-width:480px) {
+  body .confirmation-card { width:calc(100vw - 24px)!important; }
+  body .confirmation-card :is(.payment-review-note-label,.owner-receipt-consent) { font-size:12px; }
+}
+/* Native modal dialogs must size to content rather than stretch between both insets. */
+body dialog.confirmation-card { position:fixed!important; inset:0!important; height:fit-content!important; margin:auto!important; }
+body dialog.editor-confirmation.confirmation-card[open] { display:flex!important; flex-direction:column; }
+body dialog.editor-confirmation.confirmation-card::before { flex:0 0 40px; }
+body dialog.editor-confirmation.confirmation-card > .editor-decision-content { flex:1 1 auto; min-height:0; overflow:auto!important; }
+body dialog.editor-confirmation.confirmation-card > header,
+body dialog.editor-confirmation.confirmation-card > footer { flex:0 0 auto; }
+/* Lease review keeps its close control and actions visible while changes scroll. */
+body .lease-editor-modal.confirmation-card { display:flex!important; flex-direction:column; }
+body .lease-editor-modal.confirmation-card::before { flex:0 0 40px; }

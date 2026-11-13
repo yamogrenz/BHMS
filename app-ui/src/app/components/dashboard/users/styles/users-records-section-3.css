@@ -1,0 +1,62 @@
+.owner-review-buttons .user-deactivate-confirm:disabled { background: #e3e7e8; color: #6d777b; opacity: 1; }
+.user-deactivation-success { padding: .65rem; border-radius: 8px; background: #e0f4e8; color: #21673e; overflow-wrap: anywhere; }
+@media (max-width: 400px) { .user-manage-buttons { gap: .45rem; } .user-manage-buttons .user-deactivate-confirm { flex: 1 1 190px; padding-inline: .65rem; font-size: .8rem; } }
+.users-desktop-table :is(th,td) { padding: .85rem .65rem; overflow-wrap: anywhere; }
+.users-desktop-table td { vertical-align: middle; }
+.users-desktop-table td .mini { margin: .25rem .2rem .1rem 0; min-height: 38px; }
+.users-desktop-table .badge { white-space: normal; }
+.users-identity { display: flex; align-items: center; gap: .6rem; }
+.users-avatar { flex: 0 0 36px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #def0eb; color: #14776d; font-weight: 800; }
+.users-mobile-list { display: none; }
+.users-empty { padding: 2.5rem 1rem !important; text-align: center; color: #647980; }
+.users-empty strong { color: #345c55; }
+.users-empty p { margin: .5rem 0 1rem; }
+@media (max-width: 1200px) { .users-filter-layout { grid-template-columns: minmax(0, 1fr); gap: .65rem; } }
+@media (max-width: 850px) {
+  .app-shell .users-records-page .dashboard-page-header { flex-wrap: nowrap; align-items: center; }
+  .app-shell .users-records-page .dashboard-page-header > div:first-child { flex: 1 1 auto; }
+  .app-shell .users-records-page .dashboard-page-header > .profile { flex: 0 0 auto; }
+  .users-desktop-table { display: none; }
+  .users-mobile-selection { display: block; position: sticky; top: 0; z-index: 1; padding: .6rem; background: #f1f6f5; border-bottom: 1px solid #dce7e3; }
+  .users-mobile-selection label { display: flex; align-items: center; gap: .5rem; font-size: .75rem; }
+  .users-mobile-list { display: grid; gap: .7rem; padding: .7rem; }
+  .users-mobile-card { min-width: 0; border: 1px solid #dce7e3; border-radius: 10px; background: #fff; }
+  .users-mobile-identity { display: flex; align-items: center; gap: .65rem; width: 100%; min-width: 0; padding: .85rem; border: 0; background: transparent; color: #203d43; text-align: left; font: inherit; }
+  .users-mobile-identity > span:last-child { min-width: 0; }
+  .users-mobile-identity strong { display: block; font-size: .95rem; overflow-wrap: anywhere; }
+  .users-mobile-identity small { display: block; margin-top: .2rem; font-size: .8rem; color: #647980; overflow-wrap: anywhere; }
+  .users-mobile-status { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0 .85rem .8rem; }
+  .users-mobile-status .badge { white-space: normal; }
+  .users-mobile-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; padding: .7rem .85rem; border-top: 1px solid #e3ece8; background: #f8fbfa; border-radius: 0 0 10px 10px; }
+  .users-mobile-actions .mini { flex: 1 1 100px; min-height: 40px; }
+  .users-mobile-actions .users-more-toggle { flex: 0 0 40px; min-width: 40px; padding-inline: .4rem; }
+}
+@media (max-width: 700px) {
+  .users-records-card > .card-heading { display: none; }
+  .users-toolbar { padding: 0; border: 0; background: transparent; }
+  .users-records-card .users-toolbar .filter-mobile-bar { min-height: 44px; padding: .3rem .4rem; }
+  .users-toolbar .filter-mobile-bar > span { display: none; }
+  .users-records-card .users-toolbar .filter-search-button { flex-basis: 40px; min-width: 40px; box-sizing: border-box; border: 1px solid #bdd8d0; background: #fff; }
+  .users-filter-layout { gap: 1rem; }
+  .app-shell .users-records-card .users-search-field input { font-size: 16px; }
+  .app-shell .users-records-page .users-records-card .user-filters { grid-template-columns: minmax(0, 1fr); }
+  .users-records-card .filter-panel-content .user-filters { gap: .9rem; }
+  .users-mobile-list { padding: .5rem; }
+}
+@media (max-height: 550px) {
+  .app-shell .users-records-page .users-records-card { padding: .75rem; }
+  .users-records-card > .card-heading, .users-search > small { display: none; }
+  .users-toolbar { padding: .45rem; }
+  .users-results-summary { padding: .25rem 0; }
+}
+@media (min-width: 701px) and (max-height: 550px) {
+  .users-filter-layout { grid-template-columns: minmax(180px, 1fr) minmax(290px, 1.8fr); }
+  .users-search > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .app-shell .users-records-page .users-records-card .user-filters label { font-size: 0; gap: 0; }
+  .app-shell .users-records-page .users-records-card .user-filters select { font-size: .8rem; }
+}
+@media (max-width: 700px) and (max-height: 650px) {
+  .users-records-card > .card-heading, .users-search > small { display: none; }
+  .users-results-summary > span:not(:first-child) { display: none; }
+}
+/* Distinct role colors apply to desktop rows, mobile cards and account details. */

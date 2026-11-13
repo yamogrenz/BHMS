@@ -1,0 +1,15 @@
+<dialog #dialog class="refund-form-dialog" aria-labelledby="refund-form-title" aria-describedby="refund-form-help" [attr.aria-busy]="busy()" (cancel)="$event.preventDefault();cancel()">
+  <form (ngSubmit)="next()">
+    <header><div><small>PAYMENT REFUND</small><h2 id="refund-form-title">Record a refund</h2></div><button type="button" class="refund-form-close" aria-label="Close refund form" [disabled]="busy()" (click)="cancel()">&times;</button></header>
+    <div class="refund-form-body">
+      <div class="refund-payment-summary"><strong>{{ payment().amount | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong><span>{{ payment().tenant_name || 'Tenant' }}</span><small>{{ roomLabel() }} · {{ payment().boarding_house_name || 'Property' }}</small></div>
+      <p id="refund-form-help">Record money already returned to the tenant. KALIrent does not transfer funds.</p>
+      <label for="refund-form-reason">Reason</label>
+      <textarea id="refund-form-reason" name="reason" [ngModel]="reason()" (ngModelChange)="reasonChange.emit($event)" rows="3" minlength="5" maxlength="500" required [disabled]="busy()" placeholder="Why was this payment refunded?"></textarea>
+      <small class="refund-reason-hint">5–500 characters</small>
+      <label class="refund-returned-consent"><input type="checkbox" name="returned" [ngModel]="returned()" (ngModelChange)="returnedChange.emit($event)" [disabled]="busy()" required /><span>I returned the full amount to the tenant.</span></label>
+      @if(error()){<p class="refund-form-error" role="alert">{{ error() }}</p>}
+    </div>
+    <footer><button type="button" class="refund-form-cancel" [disabled]="busy()" (click)="cancel()">Cancel</button><button type="submit" class="refund-form-continue" [disabled]="!valid()">Continue</button></footer>
+  </form>
+</dialog>

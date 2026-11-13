@@ -1,4 +1,8 @@
 export interface Payment {
+  public_reference?: string;
+  receipt_group_id?:string|null; allocations?:Payment[];
+  tenant_profile_image?: string | null;
+  owner_profile_image?: string | null;
   payment_provider?: string;
   gateway_livemode?: boolean | null;
   id: number;

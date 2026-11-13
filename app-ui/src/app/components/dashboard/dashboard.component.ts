@@ -1,3 +1,25 @@
+import { preparePhoto, photoDataUrl, photoSelectionError, photoPreparationError } from '../../services/photo-preparation';
+import { bookingApprovalIssue as capacityIssue } from './bookings/booking-capacity';
+import {PermitRenewalComponent} from './properties/permit-renewal/permit-renewal.component';
+import { ActionConfirmationComponent } from './shared/action-confirmation/action-confirmation.component';
+import { MessageOwnerComponent } from '../shared/message-owner/message-owner.component';
+import { ownerMessageFor, tenantMessageFor, type OwnerMessageRequest, type RecordMessageRequest } from '../shared/message-owner/owner-message';
+import { TenantBrowseComponent } from '../tenant-browse/tenant-browse.component';
+import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
+import { PermitDetailsComponent } from './properties/permit-details.component';
+import { PropertyCreateComponent } from './properties/property-create/property-create.component';
+import { SupportComponent } from './support/support.component';
+import { SupportService } from '../../services/support.service';
+import {groupReceipts} from '../room-payments/group-receipts';
+import { depositMonthsFor } from '../shared/upfront-costs/deposit-rule';
+import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
+import { firstRentDue, rentDueLabel } from './leases/rent-schedule';
+import { OwnerPaymentFiltersComponent, type OwnerPaymentFilters } from './payments/owner-payment-filters.component';
+import { UtilityBillsComponent } from '../utility-bills/utility-bills.component';
+import { ProfileAvatarComponent } from '../shared/profile-avatar/profile-avatar.component';
+import {AccountDetailsComponent} from './users/account-details/account-details.component';
+import { UserDirectoryService } from '../../services/user-directory.service';
+import { DashboardRefreshService } from '../../services/dashboard-refresh.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { automaticRefresh } from '../../services/automatic-refresh';
 import { CommonModule, CurrencyPipe, DatePipe, TitleCasePipe } from '@angular/common';
@@ -33,7 +55,7 @@ import { MessagesComponent } from '../messages/messages.component';
 import { MessagingService } from '../../services/messaging.service';
 import { ScrollableTableDirective } from './shared/scrollable-table/scrollable-table.directive';
 import { ResponsiveFiltersComponent } from './shared/responsive-filters/responsive-filters.component';
-import type { RentPaymentRequest } from '../room-payments/room-payments.component';
+import type { DepositPaymentRequest, RentPaymentRequest } from '../room-payments/room-payments.component';
 import { RoomPaymentsComponent } from '../room-payments/room-payments.component';
 import { AdminOverviewComponent } from './overview/admin/admin-overview.component';
 import { OwnerOverviewComponent } from './overview/owner/owner-overview.component';
@@ -60,7 +82,7 @@ import { VisitDetailsComponent } from './visits/visit-details/visit-details.comp
 import { TenantVisitActionsComponent } from './visits/tenant-visit-actions/tenant-visit-actions.component';
 import { RoomPhotosComponent } from './shared/room-photos/room-photos.component';
 import type { VisitRequest } from './visits/visit-request';
-import { KaliboBarangaySelectComponent } from './shared/kalibo-barangay-select/kalibo-barangay-select.component';
+import { ownerCanDeleteVisit } from './visits/visit-deletion';
 import { NOTIFICATION_DURATION_MS } from '../../services/transient-message';
 import { EditorConfirmationComponent } from './shared/editor-confirmation/editor-confirmation.component';
 import type { EditorDecision } from './shared/editor-confirmation/editor-decision';
@@ -74,16 +96,17 @@ import type { Booking } from './bookings/booking';
 import type { Property, AdminPropertyActionKind, AdminPropertyDeletionCheck } from './properties/property';
 import type { Room } from './rooms/room';
 import type { Payment } from './payments/payment';
+import { TenantPaymentsComponent } from './payments/tenant-payments/tenant-payments.component';
 import type { RentReminder } from './payments/rent-reminder';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, KaliboBarangaySelectComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
+  imports: [PermitRenewalComponent,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PermitDetailsComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
   templateUrl: './dashboard.component.html',
-  styleUrls: ['../../app.css', './visits/visit-requests.css', './layout/dashboard-header.css', './rooms/styles/room-deletion.css'],
+  styleUrls: ['./shared/dialog-actions.css', '../../app.css','../../app-section-2.css','../../app-section-3.css', './visits/visit-requests.css', './layout/dashboard-header.css', './rooms/styles/room-deletion.css', './payments/tenant-payments/tenant-payments-layout.css', './payments/owner-payments.css', './payments/owner-payment-columns.css', './overview/owner/owner-overview-layout.css', './layout/dashboard-docked-header.css'],
   styles: [
     `
-      .main-content:has(> app-tenant-bookings, > app-tenant-leases, > app-maintenance-requests) { display:flex; flex-direction:column; overflow:hidden; }
+      .main-content:has(> app-tenant-bookings, > app-tenant-leases, > app-maintenance-requests, > app-customer-support) { display:flex; flex-direction:column; overflow:hidden; }
       .clickable{cursor:pointer;color:#176b65}.clickable:hover{text-decoration:underline}.details-overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:#102f37aa;padding:1rem}.details-modal{position:relative;width:min(560px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:2rem;box-shadow:0 25px 80px #0004}.details-modal h2{margin:.4rem 0 1rem}.details-modal p{color:#647278;line-height:1.6}.modal-close{position:absolute;right:1rem;top:.7rem;border:0;background:none;font-size:1.5rem}.photo-strip{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}.photo-strip img{width:110px;height:80px;object-fit:cover;border-radius:8px}
     `,
     `.account-review{width:min(760px,100%)}.document-thumbnail{cursor:zoom-in}.document-lightbox{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:2rem;background:#071d22e0}.document-lightbox img{max-width:min(1100px,96vw);max-height:90vh;object-fit:contain;border-radius:10px;box-shadow:0 20px 70px #000}.document-close{position:fixed;top:1rem;right:1.25rem;z-index:51;color:#fff;font-size:2rem}`,
@@ -101,12 +124,16 @@ import type { RentReminder } from './payments/rent-reminder';
     `.owner-bookings-card,.owner-leases-card{padding:1.7rem}.booking-filter-bar label,.lease-filter-bar label{display:grid;gap:.35rem;color:#52676b;font-size:.72rem;font-weight:800}.booking-filter-bar input,.booking-filter-bar select,.lease-filter-bar input,.lease-filter-bar select{width:100%;box-sizing:border-box;min-height:42px;border:1px solid #cbdad7;border-radius:8px;padding:.55rem .65rem;background:#fff;color:#1c3439;font:inherit}.owner-bookings-table small,.owner-leases-table small{display:block;margin-top:.18rem;color:#687d80;font-size:.72rem}.owner-bookings-table .tenant-name,.owner-leases-table .tenant-name{color:#176b65}.owner-bookings-table td,.owner-leases-table td{vertical-align:middle}.owner-bookings-table .mini{margin:.1rem .25rem .1rem 0}.booking-record{cursor:pointer}.booking-record:hover td{background:#edf7f5}@media(max-width:650px){.owner-bookings-card,.owner-leases-card{padding:1rem}.owner-bookings-table,.owner-leases-table{font-size:.8rem}.owner-bookings-table th,.owner-bookings-table td,.owner-leases-table th,.owner-leases-table td{padding:.6rem .45rem}}`,
     `.delete-booking-confirmation{width:min(470px,100%);padding:1.8rem}.delete-booking-confirmation h2{margin:.25rem 0 .65rem}.delete-booking-confirmation p{color:#5e7074;line-height:1.55}.delete-booking-confirmation .modal-actions{margin-top:1.35rem}.delete-booking-confirmation .reject{border:0;background:#c24c45;color:#fff}`,
     `.selection-column{width:38px;text-align:center}.selection-column input{width:16px;height:16px;accent-color:#177a72;cursor:pointer}.booking-menu-column{width:1%;white-space:nowrap}.booking-action-menu{position:relative;display:flex;align-items:center;gap:.25rem}.booking-menu-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid #d4e1df;border-radius:8px;background:#fff;color:#31575a;font-size:1.25rem;line-height:1;cursor:pointer}.booking-menu-toggle:hover{background:#edf6f4}.booking-menu-popover{position:absolute;z-index:6;top:calc(100% + .35rem);right:0;min-width:126px;padding:.3rem;border:1px solid #d7e3e0;border-radius:9px;background:#fff;box-shadow:0 10px 24px #163a3726}.booking-menu-popover button{width:100%;border:0;border-radius:6px;padding:.55rem .65rem;background:transparent;color:#a83d39;text-align:left;font:inherit;font-size:.78rem;font-weight:800;cursor:pointer}.booking-menu-popover button:hover{background:#fce9e7}.bulk-booking-delete{width:auto;margin-left:auto;white-space:nowrap}@media(max-width:650px){.bulk-booking-delete{width:100%;margin-top:.6rem}.owner-bookings-card .card-heading{display:block}.booking-action-menu{gap:.15rem}.booking-menu-toggle{width:29px;height:29px}}`,
-    `.payment-records-card{padding:1.7rem}.payment-summary-and-filters{display:grid;grid-template-columns:minmax(360px,1.1fr) minmax(460px,1.7fr);gap:1rem;margin:1.1rem 0 1.35rem}.payment-summary,.payment-filter-bar{display:grid;align-items:stretch;border:1px solid #d8e4e2;border-radius:12px;background:#fbfdfd}.payment-summary{grid-template-columns:repeat(3,1fr);padding:.7rem}.payment-summary>div{display:grid;grid-template-columns:auto 1fr;column-gap:.55rem;align-content:center;padding:.25rem .65rem;border-right:1px solid #e0e9e7}.payment-summary>div:last-child{border-right:0}.payment-summary p{margin:0;color:#53666a;font-size:.73rem;font-weight:800}.payment-summary p small{display:block;margin-top:.18rem;color:#7a888c;font-weight:600}.payment-summary strong{grid-column:2;color:#172f35;font-size:1rem}.payment-summary-icon{display:grid;grid-row:span 2;place-items:center;width:29px;height:29px;border-radius:50%;font-weight:900}.payment-summary-icon.received{background:#dff4e9;color:#177863}.payment-summary-icon.pending{background:#e0f0fa;color:#2774a0}.payment-summary-icon.overdue{background:#fce5e2;color:#ba4541}.payment-filter-bar{grid-template-columns:repeat(4,1fr);gap:.7rem;padding:.8rem}.payment-filter-bar label{display:grid;gap:.35rem;color:#52676b;font-size:.72rem;font-weight:800}.payment-filter-bar input,.payment-filter-bar select{width:100%;min-height:40px;box-sizing:border-box;border:1px solid #cad9d6;border-radius:8px;padding:.5rem .6rem;background:#fff;color:#1d353a;font:inherit}.payment-records-table td{vertical-align:middle}.payment-records-table td small{display:block;margin-top:.17rem;color:#6d7e82;font-size:.71rem}.payment-records-table td:first-child strong{color:#176b65}@media(max-width:1120px){.payment-summary-and-filters{grid-template-columns:1fr}.payment-filter-bar{grid-template-columns:repeat(4,1fr)}}@media(max-width:700px){.payment-records-card{padding:1rem}.payment-summary{grid-template-columns:1fr}.payment-summary>div{border-right:0;border-bottom:1px solid #e0e9e7}.payment-summary>div:last-child{border-bottom:0}.payment-filter-bar{grid-template-columns:1fr 1fr}.payment-records-table{font-size:.8rem}.payment-records-table th,.payment-records-table td{padding:.6rem .45rem}}@media(max-width:420px){.payment-filter-bar{grid-template-columns:1fr}}`,
     `.visit-requests-card{padding:1.7rem}.visit-filter-bar{display:grid;grid-template-columns:minmax(240px,1.5fr) minmax(170px,.65fr);gap:.8rem;max-width:680px;margin:1.1rem 0 1.3rem;padding:1rem;border:1px solid #d9e5e2;border-radius:12px;background:#f8fbfa}.visit-filter-bar label{display:grid;gap:.35rem;color:#52676b;font-size:.72rem;font-weight:800}.visit-filter-bar input,.visit-filter-bar select{width:100%;min-height:42px;box-sizing:border-box;border:1px solid #cbdad7;border-radius:8px;padding:.55rem .65rem;background:#fff;color:#1c3439;font:inherit}.visit-requests-table td{vertical-align:middle}.visit-requests-table td small{display:block;margin-top:.18rem;color:#687d80;font-size:.72rem}.visit-requests-table td:first-child strong{color:#176b65}.visit-request-record{cursor:pointer}.visit-request-record:hover td,.visit-request-record:focus td{background:#edf7f5}.visit-request-record:focus{outline:2px solid #7ccbc0;outline-offset:-2px}.visit-details-modal{width:min(650px,100%)}@media(max-width:650px){.visit-requests-card{padding:1rem}.visit-filter-bar{grid-template-columns:1fr}.visit-requests-table{font-size:.8rem}.visit-requests-table th,.visit-requests-table td{padding:.6rem .45rem}}`,
   ],
   encapsulation: ViewEncapsulation.None,
 })
 export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
+  readonly support = inject(SupportService);
+  readonly requestedSupportRecord = signal<{id:number;sequence:number}|null>(null);
+  private supportAlertSequence = 0;
+  readonly rentDueLabel = rentDueLabel;
+  readonly firstRentDue = firstRentDue;
   private readonly photoInjector = inject(Injector);
   private readonly dataDestroyRef = inject(DestroyRef);
   private ownerPhotoViewer?: RoomPhotosComponent;
@@ -134,15 +161,23 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly messaging = inject(MessagingService);
+  readonly tenantOwnerUnread = computed(() => this.messaging.conversations().filter(chat => chat.contact_role === 'owner' && !chat.is_archived).reduce((sum,chat) => sum + Math.max(0,Number(chat.unread_count)||0),0));
   readonly sidebarBadges = new SidebarBadgeState();
   readonly activity = inject(RecordActivityService);
   private readonly api = 'http://localhost:5000/api';
+  private readonly refreshPolicy=inject(DashboardRefreshService);
+  private readonly directory=inject(UserDirectoryService);
+  readonly userPage=signal(1);
+  userPages():number{return Math.max(1,Math.ceil(this.filteredUsers().length/50));}
+  userPageRecords():User[]{const page=Math.min(this.userPage(),this.userPages());return this.filteredUsers().slice((page-1)*50,page*50);}
+  changeUserPage(delta:number):void{this.userPage.set(Math.max(1,Math.min(this.userPages(),this.userPage()+delta)));}
   @Input({ required: true }) user!: User;
   @Input() token = '';
   @Output() readonly logoutRequested = new EventEmitter<void>();
   @Output() readonly browseRequested = new EventEmitter<void>();
   readonly page = signal('overview');
   readonly ownerPropertyView = signal<'grid' | 'list'>('grid');
+  readonly adminPropertyView = signal<'grid' | 'list'>('grid');
   readonly ownerRoomView = signal<'grid' | 'list'>('grid');
   readonly mobileNavigationOpen = signal(false);
   @ViewChild(DashboardSidebarComponent) private sidebar?: DashboardSidebarComponent;
@@ -175,9 +210,56 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly filteredOwnerRooms = computed(() => filterRoomInventory(this.rooms(), this.ownerRoomFilters()));
   readonly propertyMenuId = signal<number | null>(null);
   readonly payments = signal<Payment[]>([]);
+  readonly ownerMessage = signal<RecordMessageRequest | null>(null);
+  readonly ownerMessageFor = ownerMessageFor;
+  readonly requestReview = signal<{kind:'booking'|'visit';ids:number[];status:'confirmed'|'rejected'|'approved'|'declined';records:string[]}|null>(null);
+  readonly savingRequestReview = signal(false);
+  readonly requestReviewError = signal('');
+  private requestReviewVersion = 0;
+  requestReviewTitle(): string {
+    const review=this.requestReview();if(!review)return '';
+    const approving=['confirmed','approved'].includes(review.status);
+    return (approving?'Approve ':'Decline ')+(review.ids.length===1?'':review.ids.length+' ')+review.kind+' request'+(review.ids.length===1?'?':'s?');
+  }
+  requestReviewDescription(): string {
+    const review=this.requestReview();if(!review)return '';
+    if(review.status==='confirmed')return this.bookings().find(b=>Number(b.id)===review.ids[0])?.reservation_fee_cents?'Holds one spot and requests the agreed reservation payment.':'Creates a lease for this tenant. Other requests stay pending.';
+    if(review.status==='approved')return 'Tenants will see their visits as approved.';
+    return 'Tenants will see their requests as declined.';
+  }
+  cancelRequestReview(): void {if(!this.savingRequestReview()){this.requestReview.set(null);this.requestReviewError.set('');}}
+  confirmRequestReview(): void {
+    const review=this.requestReview();if(!review||this.savingRequestReview())return;
+    const version=++this.requestReviewVersion,token=this.token;
+    this.savingRequestReview.set(true);this.requestReviewError.set('');
+    const action: Observable<VisitRequest[] | {status?:string;autoDeclinedIds?:Array<number|string>}>=review.kind==='visit'
+      ?this.http.patch<VisitRequest[]>(this.api+'/visits/status',{ids:review.ids,status:review.status},{headers:this.headers()})
+      :this.http.put<{status?:string;autoDeclinedIds?:Array<number|string>}>(this.api+'/bookings/'+review.ids[0],{status:review.status},{headers:this.headers()});
+    action.subscribe({next:result=>{
+      if(version!==this.requestReviewVersion||!sameCredentials(token,this.token))return;
+      if(review.kind==='visit'&&Array.isArray(result)){
+        const changed=new Map(result.map(visit=>[Number(visit.id),visit.status]));
+        this.visitRequests.update(rows=>rows.map(row=>changed.has(row.id)?{...row,status:changed.get(row.id)!}:row));
+        this.selectedVisitRequest.update(row=>row&&changed.has(row.id)?{...row,status:changed.get(row.id)!}:row);this.resetVisitSelection();
+      } else if(review.kind==='booking'){
+        const actualStatus=!Array.isArray(result)&&result.status?result.status:review.status;
+        this.bookings.update(rows=>rows.map(row=>row.id===review.ids[0]?{...row,status:actualStatus}:row));
+        this.selectedBooking.update(row=>row&&row.id===review.ids[0]?{...row,status:actualStatus}:row);
+      }
+      this.savingRequestReview.set(false);this.requestReview.set(null);
+
+      this.showNotice((review.kind==='visit'?'Visit request':'Booking request')+(review.ids.length===1?'':'s')+' '+(['approved','confirmed'].includes(review.status)?'approved.':'declined.'),false,review.kind==='visit'?'visits':'bookings');this.load();
+    },error:error=>{
+      if(version!==this.requestReviewVersion||!sameCredentials(token,this.token))return;
+      this.savingRequestReview.set(false);this.requestReviewError.set(error.error?.message??'Could not save this decision. Please try again.');
+    }});
+  }
+  private ownerMessageTrigger?: HTMLElement;
   readonly selectedPayment = signal<Payment | null>(null);
   readonly rentReminders = signal<RentReminder[]>([]);
   readonly rentReminderError = signal('');
+  readonly highlightedUtilityCharge=signal<number|null>(null);
+  readonly requestedDepositPayment=signal<DepositPaymentRequest|null>(null);
   readonly requestedRentPayment = signal<RentPaymentRequest | null>(null);
   private rentPaymentRequestId = 0;
   private rentReminderLoadVersion = 0;
@@ -197,6 +279,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private visitActionTrigger?: HTMLElement;
   private readonly cancelledVisitIds = new Set<number>();
   private readonly deletedVisitIds = new Set<number>();
+  ownerPaymentView: 'history' | 'bills' = 'history';
+  ownerPaymentType = 'all';
+  paymentSearch = '';
+  paymentStatusFilter = 'all';
   paymentMonth = '';
   paymentMethodFilter = 'all';
   paymentPropertyFilter = 'all';
@@ -229,7 +315,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   userVerificationFilter = 'all';
   userAccountFilter = 'all';
   adminPropertySearchQuery = '';
-  adminPropertyStatusFilter = 'all';
+  adminPropertyStatusFilter = 'all';adminPermitFilter='all';
+  permitLabel(p:Property):string{return p.permit_renewal_pending?'Under review':({expired:'Expired',expiring:'Expiring soon',valid:'Valid',needs_verification:'Verification needed',not_yet_valid:'Not yet valid'} as Record<string,string>)[p.permit_status||'']||'Verification needed';}
   adminPropertyBarangayFilter = 'all';
   readonly leases = signal<Lease[]>([]);
   readonly selectedLease = signal<Lease | null>(null);
@@ -255,6 +342,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   leaseEndDate = '';
   readonly showConfirmed = signal(false);
   readonly selectedProperty = signal<Property | null>(null);
+  readonly propertyPermitUpload = signal(false);
   readonly adminPropertyMenu = signal<{ property:Property;top:number;left:number } | null>(null);
   readonly adminPropertyAction = signal<{ property:Property;kind:AdminPropertyActionKind } | null>(null);
   readonly adminPropertyDeleteCheck = signal<AdminPropertyDeletionCheck | null>(null);
@@ -300,7 +388,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     return {...this.editPropertyForm, name:this.editPropertyForm.name.trim(), addressLine:this.editPropertyForm.addressLine.trim(), barangay:this.editPropertyForm.barangay.trim()};
   }
   private roomDraftValues(): Record<string, string | number> {
-    return {...this.editRoomForm, roomNumber:this.editRoomForm.roomNumber.trim(), monthlyRate:Number(this.editRoomForm.monthlyRate), capacity:Number(this.editRoomForm.capacity)};
+    return {...this.editRoomForm,reservationFee:Number(this.editReservation.fee),reservationRefundPolicy:this.editReservation.policy,reservationHoldHours:this.editReservation.hours,reservationPolicyNote:this.editReservation.note, roomNumber:this.editRoomForm.roomNumber.trim(), monthlyRate:Number(this.editRoomForm.monthlyRate), capacity:Number(this.editRoomForm.capacity)};
   }
   editorChanges(editor: 'property' | 'room'): string[] {
     const initial = editor === 'property' ? this.propertyEditInitial : this.roomEditInitial;
@@ -308,12 +396,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const current = editor === 'property' ? this.propertyDraftValues() : this.roomDraftValues();
     const labels: Record<string,string> = editor === 'property'
       ? {name:'Property name',description:'Description',addressLine:'Address',barangay:'Barangay',contactNumber:'Contact number',email:'Email',rules:'House rules'}
-      : {roomNumber:'Room number',roomType:'Room type',description:'Description',monthlyRate:'Monthly rate',capacity:'Capacity',status:'Status'};
+      : {roomNumber:'Room number',roomType:'Room type',description:'Description',monthlyRate:'Monthly rate',depositMonths:'Required deposit (months)',capacity:'Capacity',status:'Status',reservationFee:'Reservation amount',reservationRefundPolicy:'Cancellation policy',reservationHoldHours:'Payment window',reservationPolicyNote:'Reservation policy details'};
     const changes = Object.keys(labels).filter(key => current[key] !== initial[key]).map(key => labels[key]);
     if (editor === 'property' ? this.propertyPhotosChanged() || this.readingPropertyPhotos() : this.removedRoomPhotoUrls.length || this.editRoomPhotos.length || this.editRoomPhotoPreviews.length) changes.push('Photos');
     return changes;
   }
   propertyHasChanges(): boolean { return !!this.editingProperty() && this.editorChanges('property').length > 0; }
+  legacyRoomDeposit(): boolean { const room=this.editingRoom(); return !!room && depositMonthsFor(room) === null; }
   roomHasChanges(): boolean { return !!this.editingRoom() && this.editorChanges('room').length > 0; }
   cancelEditorDecision(): void {
     if (this.savingProperty() || this.savingRoom()) return;
@@ -378,20 +467,6 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     email: '',
     rules: '',
   };
-  propertyForm = {
-    name: '',
-    description: '',
-    addressLine: '',
-    barangay: '',
-    municipality: 'Kalibo',
-    province: 'Aklan',
-    latitude: '',
-    longitude: '',
-    contactNumber: '',
-    email: '',
-    rules: '',
-  };
-  permitImages: string[] = [];
   readonly showAddPropertyCard = signal(false);
   roomPhotos: File[] = [];
   roomPhotoPreviews: string[] = [];
@@ -400,18 +475,14 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   removedRoomPhotoUrls: string[] = [];
   readonly showAddRoomCard = signal(false);
   readonly addingRoom = signal(false);
+  readonly readingRoomPhotos=signal(false);
+  private roomPhotoSelectionVersion=0;
   readonly roomCreationError = signal('');
   roomPhotoError = '';
   private roomCreationVersion = 0;
-  roomForm = {
-    boardingHouseId: '',
-    roomNumber: '',
-    roomType: 'single',
-    description: '',
-    monthlyRate: '',
-    capacity: '1',
-  };
+  roomForm = this.emptyNewRoomForm();
   editRoomForm = {
+    depositMonths: '0',
     roomNumber: '',
     roomType: 'single',
     description: '',
@@ -421,6 +492,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   };
 
   constructor() {
+    effect(()=>{const tab=this.page();this.activity.alerts();if(this.activity.serverBacked())untracked(()=>this.activity.seeTab(tab));});
     effect(()=>{
       this.sidebarBadges.account();
       const chats=this.messaging.conversations(),active=this.page()==='messages';
@@ -428,7 +500,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     });
   }
   ngOnChanges(changes: SimpleChanges): void {
+    changes = sessionInputChanges(changes, this.token, this.user)!;
     if (changes['token'] || changes['user']) {
+      this.ownerMessage.set(null);
+      this.requestReviewVersion++;this.requestReview.set(null);this.savingRequestReview.set(false);this.requestReviewError.set('');
       this.editorSessionVersion++; this.editorDecision.set(null); this.editingProperty.set(null); this.editingRoom.set(null);
       this.savingProperty.set(false); this.savingRoom.set(false); this.propertyEditInitial = this.roomEditInitial = null;
       this.propertyPhotoReadVersion++; this.readingPropertyPhotos.set(false);
@@ -436,18 +511,19 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.sidebarBadges.restore(`${this.user.role}:${this.user.id}`);
       this.activity.restore(`${this.user.role}:${this.user.id}`);
       this.refreshSession++; this.pendingRefreshRequests = 0;
-      this.maintenanceActivityRequest++; this.maintenanceRequests.set([]); this.requestedMaintenanceRecord.set(null);
+      this.maintenanceActivityRequest++; this.maintenanceRequests.set([]); this.requestedMaintenanceRecord.set(null); this.requestedSupportRecord.set(null);
       this.ownerRoomFilters.set(defaultRoomInventoryFilters());
       this.selectedRoom.set(null); if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
       this.roomDeleteRequestVersion++; this.ownerRoomDeleteVersion++; this.roomPendingDelete.set(null); this.deletingRoom.set(false); this.checkingRoomDelete.set(false); this.roomDeleteCheck.set(null); this.roomDeleteError.set('');
       this.ownerPropertyDeleteVersion++; this.propertyPendingDelete.set(null); this.deletingProperty.set(false); this.propertyDeleteError.set('');
       if (this.ownerPropertyDeleteTimer) clearTimeout(this.ownerPropertyDeleteTimer);
       this.restoreOwnerRecordViews();
-      this.roomCreationVersion++; this.addingRoom.set(false); this.roomCreationError.set(''); this.showAddRoomCard.set(false);
+      this.restoreAdminPropertyView();
+      this.roomCreationVersion++; this.addingRoom.set(false); this.resetNewRoomDraft(); this.showAddRoomCard.set(false);
       this.adminOverviewVersion++; this.adminOverviewRequest = 0; this.adminOverviewApplied = { users:0,properties:0 }; this.adminOverviewSources.set({ users:'loading',properties:'loading' }); this.adminOverviewRefreshing.set(false); this.adminOverviewUpdatedAt.set(null);
       this.ownerOverviewSources.set({});
       this.adminPropertyMutationVersion++; this.adminPropertyMenu.set(null); this.adminPropertyAction.set(null); this.adminPropertyDeleteCheck.set(null); this.savingAdminProperty.set(false); this.checkingAdminProperty.set(false); this.adminPropertyError.set(''); this.adminPropertyDeleteAcknowledged = false; this.selectedProperty.set(null);
-      this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = 'all';
+      this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = this.adminPermitFilter = 'all';
       if (this.adminPropertyTimer) clearTimeout(this.adminPropertyTimer);
       this.selectedAccount.set(null); this.selectedDocument.set(null); this.failedAccountImages.set(new Set()); this.documentPreviewFailed.set(false);
       if (this.accountDetailsTimer) clearTimeout(this.accountDetailsTimer);
@@ -455,8 +531,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.ownerReviewVersion++; this.selectedUserIds.set([]); this.userActions.set(null); this.ownerReview.set(null); this.reviewingOwners.set(false); this.ownerReviewError.set('');
       this.pendingUserDeletion.set(null); this.deletingUsers.set(false); this.userDeletionError.set(''); this.blockedUserDeletions.set([]); this.userDeleteAcknowledged = false;
       this.checkingUserDeletion.set(false); this.userDeletionChecked.set(false); this.userDeletionBlocked.set(false); this.deactivatingUserId.set(null); this.userDeactivationNotice.set('');
-      this.rentReminderLoadVersion++; this.seenRentReminderKeys.clear();
-      this.rentReminders.set([]); this.rentReminderError.set(''); this.requestedRentPayment.set(null);
+      this.rentReminderLoadVersion++; this.seenRentReminderKeys.clear();this.highlightedUtilityCharge.set(null);
+      this.rentReminders.set([]); this.rentReminderError.set(''); this.requestedRentPayment.set(null); this.requestedDepositPayment.set(null);
       this.selectedPayment.set(null);
       this.leaseMutationVersion++;
       this.selectedBookingIds.set(new Set()); this.selectedBooking.set(null); this.bookingRemoval.set(null); this.bookingRecordBusy.set(false);
@@ -490,17 +566,20 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.markSidebarSeen(this.page());
       if (this.page() === 'users') this.markUsersAsSeen();
       else this.markUsersSeenOnLoad = false;
+      if (this.page() !== 'rooms' && this.showAddRoomCard() && !this.addingRoom()) this.closeAddRoom();
       if (this.page() !== 'maintenance') this.requestedMaintenanceRecord.set(null);
+      if (this.page() !== 'support') this.requestedSupportRecord.set(null);
       if (this.page() !== 'leases') this.closeLeaseDetails();
       if (this.page() !== 'payments') this.paymentLease.set(null);
       if (this.page() !== 'payments') this.selectedPayment.set(null);
-      if (this.page() !== 'payments') this.requestedRentPayment.set(null);
+      if (this.page() !== 'payments') {this.requestedRentPayment.set(null);this.requestedDepositPayment.set(null);}
       this.mobileNavigationOpen.set(false);
     });
     this.startAutoRefresh();
   }
 
   ngOnDestroy(): void {
+    this.requestReviewVersion++;
     this.refreshSession++; this.pendingRefreshRequests = 0;
     this.maintenanceActivityRequest++;
     this.editorSessionVersion++;
@@ -508,6 +587,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
     this.ownerPropertyDeleteVersion++; if (this.ownerPropertyDeleteTimer) clearTimeout(this.ownerPropertyDeleteTimer);
     this.roomCreationVersion++;
+    this.resetNewRoomDraft();
     this.adminOverviewVersion++;
     this.adminPropertyMutationVersion++; if (this.adminPropertyTimer) clearTimeout(this.adminPropertyTimer);
     if (this.accountDetailsTimer) clearTimeout(this.accountDetailsTimer);
@@ -525,7 +605,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private startAutoRefresh(): void {
     this.stopAutoRefresh?.();
     this.stopAutoRefresh = automaticRefresh(() => {
-      if (this.token && this.pendingRefreshRequests === 0) this.load();
+      if (this.token && this.pendingRefreshRequests === 0) this.refreshPolicy.poll(this.token,keys=>this.load(keys));
     });
   }
   private trackRefresh<T>(request: Observable<T>): Observable<T> {
@@ -541,7 +621,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.markSidebarSeen(page);
     if (page === 'users') this.markUsersAsSeen();
     else this.markUsersSeenOnLoad = false;
-    if (page !== 'payments') this.requestedRentPayment.set(null);
+    if (page !== 'payments') {this.requestedRentPayment.set(null);this.requestedDepositPayment.set(null);}
     if (page !== 'payments') this.selectedPayment.set(null);
     if (page !== 'leases') this.closeLeaseDetails();
     if (page !== 'payments') this.paymentLease.set(null);
@@ -615,15 +695,18 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
   }
   nav(): { id: string; label: string; icon: string }[] {
+    const supportItem = {id:'support',label:'Support',icon:'?'};
     const base = [{ id: 'overview', label: 'Overview', icon: '▦' }];
     if (this.user.role === 'tenant')
       return [
         ...base,
         { id: 'messages', label: 'Messages', icon: '✉' },
         { id: 'visits', label: 'My visit requests', icon: '◷' },
+        { id: 'saved', label: 'Saved rooms', icon: '♡' },
         { id: 'bookings', label: 'My bookings', icon: '◷' },
         { id: 'payments', label: 'Payments', icon: '₱' }, { id: 'leases', label: 'Leases', icon: '▣' },
         { id: 'maintenance', label: 'Maintenance', icon: '⚒' },
+        supportItem,
       ];
     if (this.user.role === 'guest') return base;
     if (this.user.role === 'owner')
@@ -636,12 +719,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         { id: 'bookings', label: 'Bookings', icon: '◷' },
         { id: 'payments', label: 'Payments', icon: '₱' }, { id: 'leases', label: 'Leases', icon: '▣' },
         { id: 'maintenance', label: 'Maintenance', icon: '⚒' },
+        supportItem,
       ];
     return [
       ...base,
-      { id: 'payments', label: 'Payments', icon: '₱' },
       { id: 'users', label: 'Users', icon: '♙' },
       { id: 'properties', label: 'Properties', icon: '⌂' },
+      supportItem,
     ];
   }
   sidebarItems(): DashboardNavItem[] { return this.nav().map(item => ({...item,count:this.sidebarCount(item.id)})); }
@@ -663,7 +747,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       else if (start || end) parts.push(`Dates: ${start || 'Any'} to ${end || 'Any'}`);
     } else if (kind === 'payments') {
       parts = [`Property: ${label(this.paymentPropertyFilter)}`, `Method: ${label(this.paymentMethodFilter)}`, `Room: ${label(this.paymentRoomFilter)}`];
-      if (this.paymentLease()) parts.unshift(`Lease #${this.paymentLease()!.id}`);
+      if (this.paymentLease()) parts.unshift(this.paymentLease()!.public_reference || 'Lease record');
       if (this.paymentMonth) parts.push(`Month: ${this.paymentMonth}`);
     } else if (kind === 'properties') {
       const status = ({ all:'All',pending:'Pending review',approved:'Active',suspended:'Inactive' } as Record<string,string>)[this.adminPropertyStatusFilter] || this.adminPropertyStatusFilter;
@@ -681,9 +765,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (kind === 'visits') { this.visitPropertyFilter = this.visitStatusFilter = 'all'; this.visitSearchQuery = ''; this.resetVisitSelection(); }
     if (kind === 'bookings') { this.bookingPropertyFilter = this.bookingStatusFilter = 'all'; this.bookingDateFilter = 'all'; this.bookingSearchQuery = this.bookingStartDate = this.bookingEndDate = ''; }
     if (kind === 'leases') { this.leasePropertyFilter = this.leaseStatusFilter = 'all'; this.leaseSearchQuery = this.leaseStartDate = this.leaseEndDate = ''; }
-    if (kind === 'payments') { this.paymentPropertyFilter = this.paymentMethodFilter = this.paymentRoomFilter = 'all'; this.paymentMonth = ''; this.paymentLease.set(null); }
+    if (kind === 'payments') { this.paymentSearch = ''; this.paymentStatusFilter = this.ownerPaymentType = 'all'; this.paymentPropertyFilter = this.paymentMethodFilter = this.paymentRoomFilter = 'all'; this.paymentMonth = ''; this.paymentLease.set(null); }
     if (kind === 'users') { this.userRoleFilter = this.userVerificationFilter = this.userAccountFilter = 'all'; this.userSearchQuery = ''; this.onUserFiltersChanged(); }
-    if (kind === 'properties') { this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = 'all'; this.onAdminPropertyFiltersChanged(); }
+    if (kind === 'properties') { this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = this.adminPermitFilter = 'all'; this.onAdminPropertyFiltersChanged(); }
   }
   filteredOwnerBookings(): Booking[] {
     const query = this.bookingSearchQuery.trim().toLowerCase();
@@ -722,7 +806,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   filteredOwnerLeases(): Lease[] {
     const query = this.leaseSearchQuery.trim().toLowerCase();
     return this.leases().filter((lease) => {
-      const text = `${lease.tenant_name ?? ''} ${lease.tenant_email ?? ''} ${lease.tenant_phone ?? ''} ${lease.booking_reference ?? ''} ${lease.id} ${lease.boarding_house_name} ${lease.room_number}`.toLowerCase();
+      const text = `${lease.tenant_name ?? ''} ${lease.tenant_email ?? ''} ${lease.tenant_phone ?? ''} ${lease.booking_reference ?? ''} ${lease.public_reference ?? ''} ${lease.boarding_house_name} ${lease.room_number}`.toLowerCase();
       return (!query || text.includes(query)) && (this.leaseStatusFilter === 'all' || lease.status === this.leaseStatusFilter) && (this.leasePropertyFilter === 'all' || lease.boarding_house_name === this.leasePropertyFilter) && (!this.leaseStartDate || lease.start_date.slice(0, 10) >= this.leaseStartDate) && (!this.leaseEndDate || lease.start_date.slice(0, 10) <= this.leaseEndDate);
     });
   }
@@ -757,7 +841,12 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   canSelectVisit(visit: VisitRequest): boolean { return this.user.role !== 'tenant' || ['pending', 'declined', 'cancelled'].includes(visit.status); }
   selectableVisits(): VisitRequest[] { return this.filteredVisitRequests().filter(visit => this.canSelectVisit(visit)); }
-  selectedDeletableVisitIds(record?: VisitRequest): number[] { return this.visitRequests().filter(visit => (record ? record.id === visit.id : this.selectedVisitIds().has(visit.id)) && (this.user.role === 'owner' || this.user.role === 'tenant' && ['declined', 'cancelled'].includes(visit.status))).map(visit => visit.id); }
+  canDeleteVisit(visit: VisitRequest): boolean {
+    return this.user.role === 'owner' ? ownerCanDeleteVisit(visit) : this.user.role === 'tenant' && ['declined', 'cancelled'].includes(visit.status);
+  }
+  selectedDeletableVisitIds(record?: VisitRequest): number[] {
+    return this.visitRequests().filter(visit => (record ? record.id === visit.id : this.selectedVisitIds().has(visit.id)) && this.canDeleteVisit(visit)).map(visit => visit.id);
+  }
   selectedPendingVisitIds(): number[] { return this.visitRequests().filter((visit) => visit.status === 'pending' && this.selectedVisitIds().has(visit.id)).map((visit) => visit.id); }
   resetVisitSelection(): void { this.selectedVisitIds.set(new Set()); }
   toggleVisitSelection(id: number): void {
@@ -779,25 +868,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.selectedVisitIds.set(this.allVisibleVisitsSelected() ? new Set() : new Set(this.selectableVisits().slice(0, 100).map((visit) => visit.id)));
   }
   updateVisitStatus(ids: number[], status: 'approved' | 'declined'): void {
-    if (this.user.role !== 'owner' && this.user.role !== 'admin') return;
-    if (!ids.length || this.updatingVisits() || this.deletingVisits()) return;
-    this.updatingVisits.set(true);
-    this.http.patch<VisitRequest[]>(`${this.api}/visits/status`, { ids, status }, { headers: this.headers() }).subscribe({
-      next: (updated) => {
-        const changed = new Map(updated.map((visit) => [Number(visit.id), visit.status]));
-        this.visitRequests.update((visits) => visits.map((visit) => changed.has(visit.id) ? { ...visit, status: changed.get(visit.id)! } : visit));
-        this.selectedVisitRequest.update((visit) => visit && changed.has(visit.id) ? { ...visit, status: changed.get(visit.id)! } : visit);
-        this.resetVisitSelection();
-        this.updatingVisits.set(false);
-        this.showNotice(`${updated.length} visit request${updated.length === 1 ? '' : 's'} ${status}.`, true, 'visits');
-        this.load();
-      },
-      error: (error) => {
-        this.updatingVisits.set(false);
-        this.fail(error.error?.message ?? 'Could not update visit requests.');
-        this.load();
-      },
-    });
+    if(!['owner','admin'].includes(this.user.role)||this.savingRequestReview()||this.updatingVisits()||this.deletingVisits()||!ids.length||ids.length>100)return;
+    const eligible=this.visitRequests().filter(row=>ids.includes(Number(row.id))&&row.status==='pending');
+    if(!eligible.length)return;
+    this.requestReviewError.set('');this.requestReview.set({kind:'visit',ids:eligible.map(row=>Number(row.id)),status,records:eligible.map(row=>(row.tenant_name||'Tenant')+' · '+(row.boarding_house_name||'Property')+' · '+(/^(room|bedspace)\b/i.test(row.room_number)?row.room_number:'Room '+row.room_number))});
   }
   approveSelectedVisits(): void { this.updateVisitStatus(this.selectedPendingVisitIds(), 'approved'); }
   private focusVisitAction(selector: string): void {
@@ -825,7 +899,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.updatingVisits.set(true); this.visitCancelError.set('');
     this.http.post<VisitRequest[]>(`${this.api}/visits/mine/cancel`, { ids, confirmAction: true }, { headers: this.headers() }).subscribe({
       next: rows => {
-        if (version !== this.visitActionVersion || token !== this.token) return;
+        if (version !== this.visitActionVersion || !sameCredentials(token, this.token)) return;
         const cancelled = new Set(rows.map(row => Number(row.id))); cancelled.forEach(id => this.cancelledVisitIds.add(id));
         this.visitRequests.update(visits => visits.map(visit => cancelled.has(visit.id) ? {...visit, status: 'cancelled'} : visit));
         this.selectedVisitRequest.update(visit => visit && cancelled.has(visit.id) ? {...visit, status: 'cancelled'} : visit);
@@ -833,7 +907,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         this.showNotice(`${cancelled.size} visit request${cancelled.size === 1 ? '' : 's'} cancelled. History was kept.`, false, 'visits'); this.load();
       },
       error: error => {
-        if (version !== this.visitActionVersion || token !== this.token) return;
+        if (version !== this.visitActionVersion || !sameCredentials(token, this.token)) return;
         this.updatingVisits.set(false); this.visitCancelError.set(error.error?.message ?? 'Could not cancel requests. Please try again.');
         if (error.status === 409) this.load();
       },
@@ -862,7 +936,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.visitDeleteError.set('');
     this.http.delete<{ id: number | string }[]>(`${this.api}/visits/${tenant ? 'mine/bulk' : 'bulk'}`, { headers: this.headers(), body: tenant ? { ids, confirmAction: true } : { ids } }).subscribe({
       next: (deleted) => {
-        if (this.token !== sessionToken || version !== this.visitActionVersion) return;
+        if (!sameCredentials(sessionToken, this.token) || version !== this.visitActionVersion) return;
         const removed = new Set(deleted.map((visit) => Number(visit.id)));
         for (const id of removed) this.deletedVisitIds.add(id);
         this.visitRequests.update((visits) => visits.filter((visit) => !removed.has(visit.id)));
@@ -874,55 +948,86 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         this.load();
       },
       error: (error) => {
-        if (this.token !== sessionToken || version !== this.visitActionVersion) return;
+        if (!sameCredentials(sessionToken, this.token) || version !== this.visitActionVersion) return;
         this.deletingVisits.set(false);
         this.visitDeleteError.set(error.error?.message ?? 'Could not delete visit requests. Please try again.');
-        if (tenant && error.status === 409) this.load();
+        if (error.status === 409) this.load();
       },
     });
   }
   viewVisitRequest(visit: VisitRequest): void { this.activity.open('visit', visit.id); this.selectedVisitRequest.set(visit); }
-  messageTenant(tenantId: number | undefined): void {
-    if (!tenantId) return;
-    this.messaging.startConversation(Number(tenantId)).subscribe({
-      next: (id) => {
-        this.selectedVisitRequest.set(null);
-        this.selectedBooking.set(null);
-        this.router.navigate(['/dashboard'], { queryParams: { tab: 'messages', conversation: id } });
-      },
-      error: (error) => this.fail(error.error?.message ?? 'Could not start a conversation.'),
-    });
+  messageOwner(request: OwnerMessageRequest): void {
+    if (this.user.role !== 'tenant' || !Number.isSafeInteger(request.ownerId) || request.ownerId < 1) return;
+    this.openRecordMessage(request);
+  }
+  private openRecordMessage(request: RecordMessageRequest): void {
+    this.ownerMessageTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.ownerMessage.set(request);
+  }
+  closeOwnerMessage(): void {
+    this.ownerMessage.set(null);
+    afterNextRender(() => { if (this.ownerMessageTrigger?.isConnected) this.ownerMessageTrigger.focus({ preventScroll: true }); }, { injector: this.photoInjector });
+  }
+  messageTenant(tenantId: number | string | undefined, record?: { tenant_public_id?: string; boarding_house_name?: string; room_number?: string }): void {
+    const id=typeof tenantId==='string'&&/^\d+$/.test(tenantId)?Number(tenantId):tenantId;
+    if(this.user.role!=='owner'||typeof id!=='number'||!Number.isSafeInteger(id)||id<1)return;
+    this.openRecordMessage(tenantMessageFor({...record,tenant_id:id}));
   }
   closeVisitRequestDetails(): void { this.selectedVisitRequest.set(null); }
+  ownerPaymentFilters(): OwnerPaymentFilters {
+    return {search:this.paymentSearch,month:this.paymentMonth,property:this.paymentPropertyFilter,room:this.paymentRoomFilter,method:this.paymentMethodFilter,status:this.paymentStatusFilter,type:this.ownerPaymentType};
+  }
+  setOwnerPaymentFilters(value: OwnerPaymentFilters): void {
+    this.paymentSearch=value.search; this.paymentMonth=value.month; this.paymentPropertyFilter=value.property;
+    this.paymentRoomFilter=value.room; this.paymentMethodFilter=value.method; this.paymentStatusFilter=value.status; this.ownerPaymentType=value.type || 'all';
+  }
+  paymentProperties(): string[] { return [...new Set([...this.properties().map(p=>p.name),...this.payments().map(p=>p.boarding_house_name)].filter((name): name is string=>!!name))].sort(); }
   filteredPayments(): Payment[] {
-    return this.payments().filter((payment) => {
-      const createdMonth = payment.created_at?.slice(0, 7);
-      return (
-        (!this.paymentLease() || Number(payment.booking_id) === Number(this.paymentLease()!.booking_id)) &&
-        (!this.paymentMonth || createdMonth === this.paymentMonth) &&
-        (this.paymentMethodFilter === 'all' || payment.payment_method === this.paymentMethodFilter) &&
-        (this.paymentPropertyFilter === 'all' || payment.boarding_house_name === this.paymentPropertyFilter) &&
-        (this.paymentRoomFilter === 'all' || payment.room_number === this.paymentRoomFilter)
-      );
-    });
+    const query=this.paymentSearch.trim().toLowerCase();
+    return this.payments().filter(payment =>
+      (!this.paymentLease() || Number(payment.booking_id) === Number(this.paymentLease()!.booking_id)) &&
+      (!this.paymentMonth || (payment.rent_month || payment.created_at?.slice(0,7)) === this.paymentMonth) &&
+      (this.paymentMethodFilter === 'all' || payment.payment_method === this.paymentMethodFilter) &&
+      (this.paymentPropertyFilter === 'all' || payment.boarding_house_name === this.paymentPropertyFilter) &&
+      (this.paymentRoomFilter === 'all' || payment.room_number === this.paymentRoomFilter) &&
+      (!query || [payment.tenant_name,payment.tenant_email,payment.room_number,payment.boarding_house_name,payment.reference_number,payment.public_reference,payment.booking_reference].some(value=>value?.toLowerCase().includes(query)))
+    );
+  }
+  ownerHistoryPayments(): Payment[] {
+    const matchingIds=new Set(this.filteredPayments().map(payment=>payment.id));
+    return groupReceipts(this.payments()).filter(payment=>matchingIds.has(payment.id)||(payment.allocations||[]).some(item=>matchingIds.has(item.id))).filter(payment =>
+      (this.ownerPaymentType === 'all' || (this.ownerPaymentType === 'other' ? !['rent','utility','deposit','combined'].includes(payment.payment_for) : payment.payment_for===this.ownerPaymentType || (payment.allocations||[]).some(p=>p.payment_for===this.ownerPaymentType))) &&
+      (this.paymentStatusFilter === 'all' || payment.payment_status === this.paymentStatusFilter)
+    ).sort((a,b)=>Number(b.payment_status==='pending')-Number(a.payment_status==='pending') || Date.parse(b.created_at)-Date.parse(a.created_at));
+  }
+  ownerRentPayments(): Payment[] { return this.filteredPayments().filter(payment => payment.payment_for !== 'utility'); }
+  ownerUtilityPayments(): Payment[] { return this.filteredPayments().filter(payment => payment.payment_for === 'utility'); }
+  ownerUtilityPaymentIds(): number[] { return this.ownerUtilityPayments().map(payment => Number(payment.id)); }
+  pendingPaymentCount(): number { return this.filteredPayments().filter(payment=>payment.payment_status==='pending' && payment.gateway_livemode!==false).length; }
+  showPendingPayments(): void { this.ownerPaymentView='history'; this.ownerPaymentType='all'; this.paymentStatusFilter='pending'; }
+  switchPaymentView(view: 'history'|'bills', event?: Event): void {
+    this.ownerPaymentView=view;
+    if(event){ event.preventDefault(); document.getElementById(view==='history'?'payment-history-tab':'utility-bills-tab')?.focus(); }
   }
   paymentTotal(status: 'paid' | 'pending' | 'failed'): number {
-    return this.filteredPayments()
-      .filter((payment) => payment.payment_status === status && payment.gateway_livemode !== false)
-      .reduce((total, payment) => total + Number(payment.amount || 0), 0);
+    return this.filteredPayments().filter(payment=>payment.payment_status===status && payment.gateway_livemode!==false)
+      .reduce((total,payment)=>total+Number(payment.amount || 0),0);
   }
+  paymentRoomLabel(value?: string): string { const room = value?.trim(); return room ? /^room\b/i.test(room) ? room.replace(/^room\b/i,'Room') : 'Room ' + room : 'Room'; }
   paymentRooms(): string[] {
-    return [...new Set(this.payments().map((payment) => payment.room_number).filter((room): room is string => !!room))];
+    return [...new Set([...this.payments().map(payment => payment.room_number), ...(this.user.role === 'owner' ? this.rooms().map(room => room.room_number) : [])].filter((room): room is string => !!room))];
   }
   viewPayment(payment: Payment, event?: Event): void {
     this.activity.open('payment', payment.id);
     if (event?.currentTarget instanceof HTMLElement) event.currentTarget.focus();
     this.selectedPayment.set(payment);
   }
-  onPaymentSaved(message: string): void { this.selectedPayment.set(null); this.requestedRentPayment.set(null); this.showNotice(message, false, 'payments'); this.load(); }
+  onPaymentReviewed(message: string): void { this.showNotice(message, false, 'payments'); this.load(); }
+  onPaymentSaved(message: string): void { this.requestedDepositPayment.set(null);this.selectedPayment.set(null); this.requestedRentPayment.set(null); this.showNotice(message, false, 'payments'); this.load(); }
+  approveDepositPayment(bookingId:number):void{if(this.user.role!=='tenant')return;this.selectedPayment.set(null);this.requestedRentPayment.set(null);if(this.page()!=='payments')this.go('payments');this.requestedDepositPayment.set({requestId:++this.rentPaymentRequestId,bookingId});}
   approveRentPayment(reminder: Pick<RentReminder, 'booking_id' | 'rent_month' | 'can_pay'>,navigate = true): void {
     if (this.user.role !== 'tenant' || !reminder.can_pay || this.rentReminderError()) return;
-    this.selectedPayment.set(null); if (navigate && this.page() !== 'payments') this.go('payments');
+    this.requestedDepositPayment.set(null);this.selectedPayment.set(null); if (navigate && this.page() !== 'payments') this.go('payments');
     this.requestedRentPayment.set({ requestId:++this.rentPaymentRequestId,bookingId:reminder.booking_id,rentMonth:reminder.rent_month });
   }
   viewRentSubmission(reminder: RentReminder): void {
@@ -942,7 +1047,11 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     return payment.payment_status.charAt(0).toUpperCase() + payment.payment_status.slice(1);
   }
-  viewBooking(booking: Booking): void { this.activity.open('booking', booking.id); this.selectedBooking.set(booking); }
+  bookingRecordKey(booking: Booking, event: KeyboardEvent): void {
+    if (event.target !== event.currentTarget || !['Enter',' '].includes(event.key)) return;
+    event.preventDefault(); this.viewBooking(booking);
+  }
+  viewBooking(booking: Booking): void { this.bookingMenuId.set(null); this.desktopBookingMenuPosition.set(null); this.activity.open('booking', booking.id); this.selectedBooking.set(booking); }
   viewLease(lease: Lease, event?: Event): void {
     if (this.user.role !== 'owner' || this.leaseBusy()) return;
     this.activity.open('lease', lease.id);
@@ -1033,7 +1142,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.leaseActionError.set('');
     this.http.post<Lease>(`${this.api}/leases/${lease.id}/end`, { endDate: date }, { headers: this.headers() }).subscribe({
       next: updated => {
-        if (this.token !== sessionToken || this.leaseMutationVersion !== actionVersion) return;
+        if (!sameCredentials(sessionToken, this.token) || this.leaseMutationVersion !== actionVersion) return;
         this.leaseMutationVersion++;
         this.endingLease.set(false);
         this.confirmingLeaseEnd.set(false);
@@ -1046,7 +1155,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         this.load();
       },
       error: error => {
-        if (this.token !== sessionToken || this.leaseMutationVersion !== actionVersion) return;
+        if (!sameCredentials(sessionToken, this.token) || this.leaseMutationVersion !== actionVersion) return;
         this.leaseMutationVersion++;
         this.endingLease.set(false);
         this.leaseActionError.set(error.error?.message ?? 'Could not end the lease. Please try again.');
@@ -1156,7 +1265,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     });
   }
   openDashboardAlert(alert: DashboardAlert): void {
-    const tab = alert.target ? ({ booking: 'bookings', visit: 'visits', payment: 'payments',lease:'leases',rent_due:'payments',user:'users',property:'properties',maintenance:'maintenance' }[alert.target.type]) : alert.tab;
+    if(this.user.role==='owner'&&alert.target?.type==='user'&&Number(alert.target.recordId)===Number(this.user.id)){this.activity.read([alert.id]);void this.router.navigateByUrl('/owner-onboarding');return;}
+    const tab = alert.target ? ({ booking: 'bookings', visit: 'visits', payment: 'payments',lease:'leases',rent_due:'payments',utility_bill:'payments',user:'users',property:'properties',maintenance:'maintenance',support:'support' }[alert.target.type]) : alert.tab;
     if (!tab || !this.nav().some((item) => item.id === tab)) return;
     this.activity.read([alert.id]);
     this.selectedBooking.set(null);
@@ -1181,6 +1291,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     this.go(tab);
     if (!alert.target) return;
+    if(alert.target.type==='utility_bill'){this.highlightedUtilityCharge.set(alert.target.recordId);return;}
     if (alert.target.type === 'rent_due') {
       const { recordId,rentMonth } = alert.target;
       const reminder = this.rentReminders().find(record => record.booking_id === recordId && record.rent_month === rentMonth);
@@ -1190,7 +1301,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       return;
     }
     const { type, recordId } = alert.target;
-    if (type === 'maintenance') {
+    if (type === 'support') {
+      this.requestedSupportRecord.set({id:recordId,sequence:++this.supportAlertSequence});
+    } else if (type === 'maintenance') {
       if (this.user.role === 'owner') this.requestedMaintenanceRecord.set({ id:recordId, sequence:++this.maintenanceAlertSequence });
     } else if (type === 'booking') {
       const booking = this.bookings().find((record) => record.id === recordId);
@@ -1214,6 +1327,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   closeBookingDetails(): void { if (!this.bookingRecordBusy()) this.selectedBooking.set(null); }
   sidebarCount(tab:string):number {
+    if(tab==='support')return this.support.unread();
+    if(this.activity.serverBacked()&&tab!=='messages')return tab===this.page()?0:this.activity.sidebarCount(tab);
+    if(tab==='payments' && this.user.role==='tenant')return tab===this.page()?0:this.activity.sidebarCount(tab);
     if(tab==='users' && this.user.role==='admin')return this.newUserCount();
     if(tab===this.page())return 0;
     if(tab==='messages' && ['owner','tenant'].includes(this.user.role))return this.sidebarBadges.messageCount(this.messaging.conversations());
@@ -1223,9 +1339,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if(tab==='bookings')return this.bookings().filter(record=>record.status==='pending').map(record=>record.id);
     if(tab==='maintenance')return this.maintenanceRequests().filter(record=>record.status==='pending').map(record=>record.id);
     if(tab==='visits')return this.visitRequests().filter(record=>record.status==='pending').map(record=>record.id);
-    return this.payments().filter(record=>record.payment_status==='pending' && record.submitted_by_role==='tenant' && !record.payment_provider).map(record=>record.id);
+    return groupReceipts(this.payments()).filter(record=>record.payment_status==='pending' && record.submitted_by_role==='tenant' && !record.payment_provider).map(record=>record.id);
   }
   markSidebarSeen(tab:string):void {
+    if(this.activity.serverBacked())this.activity.seeTab(tab);
     if(tab==='messages' && ['owner','tenant'].includes(this.user.role))this.sidebarBadges.observeMessages(this.messaging.conversations(),true);
     else if(this.user.role==='owner' && ['bookings','visits','payments','maintenance'].includes(tab))this.sidebarBadges.acknowledge(tab as RecordBadgeTab,this.sidebarRecordIds(tab));
   }
@@ -1237,7 +1354,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.bookings.update(records=>records.filter(record=>!removed.has(record.id)).map(record=>({...record,...result.bookings?.find(updated=>Number(updated.id)===record.id)})));
     this.selectedBookingIds.set(new Set());this.bookingRemoval.set(null);
     this.selectedBooking.update(record=>record?this.bookings().find(updated=>updated.id===record.id)??null:null);
-    this.showNotice(removed.size?'Selected bookings deleted.':'Selected pending bookings updated.',false,'bookings');this.load();
+    this.showNotice(removed.size?'Selected bookings deleted.':'Selected bookings updated. Other requests stay pending.',false,'bookings');this.load();
   }
   requestBookingRemoval(booking:Booking):void {if(this.user.role==='owner' && this.canDeleteBooking(booking) && !this.leaseBusy()){this.bookingRemoval.set({...booking});this.bookingMenuId.set(null);}}
   confirmedBookings(): Booking[] { return this.bookings().filter((booking) => ['confirmed', 'checked_in'].includes(booking.status)); }
@@ -1309,7 +1426,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
 
   pendingOwnerVerificationCount(): number {
     return this.users().filter(
-      (account) => account.role === 'owner' && account.owner_verification_status === 'pending',
+      (account) => account.role === 'owner' && account.owner_verification_status === 'pending' && (!account.owner_onboarding_required || account.owner_application_status==='pending'),
     ).length;
   }
 
@@ -1344,12 +1461,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   clearUserSearch(): void { this.userSearchQuery = ''; this.onUserFiltersChanged(); }
 
   onUserFiltersChanged(): void {
+    this.userPage.set(1);
     this.selectedUserIds.set([]); this.closeUserActions();
     const records = document.querySelector<HTMLElement>('.users-records'); if (records) records.scrollTop = 0;
   }
   selectableUsers(): User[] { return this.filteredUsers().filter(account => Number(account.id) !== Number(this.user.id)); }
   selectedUsers(): User[] { return this.filteredUsers().filter(account => this.isUserSelected(account)); }
-  canReviewOwner(account:User): boolean { return account.role === 'owner' && account.owner_verification_status === 'pending'; }
+  canReviewOwner(account:User): boolean { return account.role === 'owner' && account.owner_verification_status === 'pending' && (!account.owner_onboarding_required || account.owner_application_status==='pending'); }
   selectedReviewOwners(): User[] { return this.selectedUsers().filter(account => this.canReviewOwner(account)); }
   isUserSelected(account:User): boolean { return this.selectedUserIds().includes(Number(account.id)); }
   isOwnUser(account:User): boolean { return Number(account.id) === Number(this.user.id); }
@@ -1397,8 +1515,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
   }
+  ownerReviewNames(): string[] {return this.ownerReview()?.accounts.map(account=>(account.full_name||'Owner')+' · '+account.email)||[];}
   requestOwnerReview(status:'approved'|'rejected',accounts = this.userActions()?.accounts || []): void {
     if (this.user.role !== 'admin' || this.reviewingOwners() || this.deletingUsers()) return;
+    const application=accounts.find(account=>account.owner_onboarding_required);if(application){this.closeUserActions();this.viewAccount(application);return;}
     const changed = accounts.filter(account => this.canReviewOwner(account));
     this.closeUserActions(); if (!changed.length) return;
     if (this.selectedAccount()) this.userActionTrigger = this.accountDetailsTrigger;
@@ -1407,10 +1527,11 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.userActionTimer = setTimeout(() => document.querySelector<HTMLButtonElement>('.owner-review-cancel')?.focus(),0);
   }
   cancelOwnerReview(): void { if (this.reviewingOwners()) return; this.ownerReview.set(null); this.ownerReviewError.set(''); if (this.userActionTimer) clearTimeout(this.userActionTimer); this.userActionTimer = setTimeout(() => { if (this.userActionTrigger?.isConnected) this.userActionTrigger.focus(); },0); }
+  private userReference(user: User): string | number { return user.public_id ?? Number(user.id); }
   confirmOwnerReview(): void {
     const review = this.ownerReview(); if (this.user.role !== 'admin' || !review || this.reviewingOwners()) return;
     const version = ++this.ownerReviewVersion; this.reviewingOwners.set(true); this.ownerReviewError.set('');
-    this.http.post<User[]>(`${this.api}/users/owner-verifications`,{ verificationStatus:review.status,owners:review.accounts.map(account => ({ id:Number(account.id),expectedStatus:account.owner_verification_status })) },{ headers:this.headers() }).subscribe({
+    this.http.post<User[]>(`${this.api}/users/owner-verifications`,{ verificationStatus:review.status,owners:review.accounts.map(account => ({ id:this.userReference(account),expectedStatus:account.owner_verification_status })) },{ headers:this.headers() }).subscribe({
       next: updated => { if (version !== this.ownerReviewVersion) return; this.ownerReviewVersion++; this.reviewingOwners.set(false); this.users.update(accounts => accounts.map(account => ({ ...account,...updated.find(row => Number(row.id) === Number(account.id)) }))); this.selectedUserIds.set([]); this.ownerReview.set(null); if (this.userActionTrigger?.isConnected) this.userActionTrigger.focus(); this.showNotice(`${updated.length} owner account(s) ${review.status}. Account activation is unchanged.`,false,'users'); },
       error: error => { if (version !== this.ownerReviewVersion) return; this.reviewingOwners.set(false); this.ownerReviewError.set(error.error?.message ?? 'Could not complete the review. Refresh accounts before retrying.'); },
     });
@@ -1423,7 +1544,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.pendingUserDeletion.set(accounts.map(account => ({ ...account })));
     this.userDeletionChecked.set(false); this.userDeletionBlocked.set(false); this.userDeactivationNotice.set(''); this.checkingUserDeletion.set(true);
     const version = ++this.ownerReviewVersion;
-    this.http.get<{ accounts:UserDeletionAccount[];canDelete:boolean }>(`${this.api}/users/deletion-check`,{ headers:this.headers(),params:{ ids:accounts.map(account => Number(account.id)).join(',') } }).subscribe({
+    this.http.get<{ accounts:UserDeletionAccount[];canDelete:boolean }>(`${this.api}/users/deletion-check`,{ headers:this.headers(),params:{ ids:accounts.map(account => this.userReference(account)).join(',') } }).subscribe({
       next: result => {
         if (version !== this.ownerReviewVersion) return;
         this.checkingUserDeletion.set(false); this.userDeletionChecked.set(true); this.pendingUserDeletion.set(result.accounts);
@@ -1432,13 +1553,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       },
       error: error => { if (version !== this.ownerReviewVersion) return; this.checkingUserDeletion.set(false); this.userDeletionError.set(error.error?.message ?? 'Could not check this account. Refresh and try again.'); this.focusUserDeletionMessage(); },
     });
-    this.userActionTimer = setTimeout(() => document.querySelector<HTMLButtonElement>('.user-delete-cancel')?.focus(),0);
+    this.userActionTimer = setTimeout(() => document.querySelector<HTMLButtonElement>('.user-delete-x')?.focus(),0);
   }
   private focusUserDeletionMessage(): void {
     if (this.userActionTimer) clearTimeout(this.userActionTimer);
     this.userActionTimer = setTimeout(() => {
       const modal = document.querySelector<HTMLElement>('.user-delete-confirmation'); if (modal) modal.scrollTop = 0;
-      (modal?.querySelector<HTMLElement>('.user-delete-warning,.user-delete-error-banner') || modal?.querySelector<HTMLElement>('.user-delete-cancel'))?.focus({ preventScroll:true });
+      (modal?.querySelector<HTMLElement>('.user-delete-warning,.user-delete-error-banner') || modal?.querySelector<HTMLElement>('.user-delete-x'))?.focus({ preventScroll:true });
     },0);
   }
   cancelUserDeletion(): void {
@@ -1452,7 +1573,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const target = this.blockedUserDeletions().find(user => Number(user.id) === Number(account.id));
     if (this.user.role !== 'admin' || !this.userDeletionBlocked() || !target || target.is_active === false || this.isOwnUser(target) || this.deletingUsers() || this.deactivatingUserId() !== null) return;
     const version = ++this.ownerReviewVersion; this.deactivatingUserId.set(Number(target.id)); this.userDeletionError.set(''); this.userDeactivationNotice.set('');
-    this.http.put<User>(`${this.api}/users/${target.id}`,{ isActive:false },{ headers:this.headers() }).subscribe({
+    this.http.put<User>(`${this.api}/users/${this.userReference(target)}`,{ isActive:false },{ headers:this.headers() }).subscribe({
       next: updated => {
         if (version !== this.ownerReviewVersion) return;
         this.ownerReviewVersion++; this.deactivatingUserId.set(null);
@@ -1469,7 +1590,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const accounts = this.pendingUserDeletion();
     if (this.user.role !== 'admin' || !accounts?.length || !this.userDeletionChecked() || this.checkingUserDeletion() || this.userDeletionBlocked() || !this.userDeleteAcknowledged || this.deletingUsers() || this.deactivatingUserId() !== null || accounts.some(account => Number(account.id) === Number(this.user.id))) return;
     const version = ++this.ownerReviewVersion; this.deletingUsers.set(true); this.userDeletionError.set(''); this.blockedUserDeletions.set([]);
-    this.http.post<{ deletedIds:(number|string)[] }>(`${this.api}/users/bulk-delete`,{ userIds:accounts.map(account => Number(account.id)),confirmDeletion:true },{ headers:this.headers() }).subscribe({
+    this.http.post<{ deletedIds:(number|string)[] }>(`${this.api}/users/bulk-delete`,{ userIds:accounts.map(account => this.userReference(account)),confirmDeletion:true },{ headers:this.headers() }).subscribe({
       next: result => { if (version !== this.ownerReviewVersion) return; this.ownerReviewVersion++; const deleted = new Set(result.deletedIds.map(Number)); this.users.update(users => users.filter(user => !deleted.has(Number(user.id)))); this.selectedUserIds.set([]); this.deletingUsers.set(false); this.pendingUserDeletion.set(null); this.userDeleteAcknowledged = false; this.showNotice(`${deleted.size} account(s) permanently deleted.`,false,'users'); this.userActionTimer = setTimeout(() => document.querySelector<HTMLElement>('.users-records')?.focus(),0); },
       error: error => {
         if (version !== this.ownerReviewVersion) return;
@@ -1484,20 +1605,20 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     });
   }
   private loadMaintenanceActivity(): void {
-    if (this.user.role !== 'owner' || !this.token) return;
+    if (!['owner','tenant'].includes(this.user.role) || !this.token) return;
     const request = ++this.maintenanceActivityRequest, token = this.token, account = this.user.id;
     this.trackRefresh(this.http.get<MaintenanceRequest[]>(this.api + '/maintenance', { headers: this.headers() })).subscribe({
-      next: records => { if (request === this.maintenanceActivityRequest && token === this.token && this.user.role === 'owner' && this.user.id === account) this.setData('maintenance', records); },
+      next: records => { if (request === this.maintenanceActivityRequest && sameCredentials(token, this.token) && ['owner','tenant'].includes(this.user.role) && this.user.id === account) this.setData('maintenance', records); },
       error: () => { /* Maintenance displays its own load errors; notification polling must not interrupt other tabs. */ },
     });
   }
-  onMaintenanceRecordsChanged(records: MaintenanceRequest[]): void { if (this.user.role === 'owner') this.setData('maintenance',records); }
+  onMaintenanceRecordsChanged(records: MaintenanceRequest[]): void { if (['owner','tenant'].includes(this.user.role)) this.setData('maintenance',records); }
   onMaintenanceRecordOpened(id:number): void { if (this.requestedMaintenanceRecord()?.id === id) this.requestedMaintenanceRecord.set(null); }
-  load(): void {
-    this.loadMaintenanceActivity();
+  load(changed?:Set<string>): void {
+    if(!changed||changed.has('maintenance'))this.loadMaintenanceActivity();
     const overviewVersion = this.adminOverviewVersion;
     const overviewRequest = ++this.adminOverviewRequest;
-    const overviewSources = new Set<string>(['users','properties']);
+    const overviewSources = new Set<string>(['users','properties'].filter(key=>!changed||changed.has(key)));
     const pendingOverview = new Set(overviewSources);
     const isAdminOverview = this.user.role === 'admin';
     const isOwner = this.user.role === 'owner';
@@ -1506,7 +1627,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     const acceptsOverviewSource = (key:string) => overviewVersion === this.adminOverviewVersion && overviewRequest >= this.adminOverviewApplied[key as OverviewSource];
     let overviewComplete = true;
-    if (isAdminOverview) { this.adminOverviewRefreshing.set(true); this.adminOverviewNow.set(new Date()); }
+    if (isAdminOverview) { this.adminOverviewRefreshing.set(overviewSources.size>0); this.adminOverviewNow.set(new Date()); }
     const finishOverviewSource = (key:string,result:'ready'|'error'|'skipped') => {
       if (!isAdminOverview || !overviewSources.has(key) || !acceptsOverviewSource(key)) return;
       if (result !== 'skipped') { this.adminOverviewApplied[key as OverviewSource] = overviewRequest; this.adminOverviewSources.update(sources => ({ ...sources,[key as OverviewSource]:result })); }
@@ -1538,21 +1659,21 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       rooms: this.user.role === 'owner' ? '/rooms/mine' : '',
       users: this.user.role === 'admin' ? '/users' : '',
     };
-    if (isOwner) this.ownerOverviewSources.set(Object.fromEntries(Object.entries(paths).filter(([, path]) => path).map(([key]) => [key, 'loading' as const])));
+    if (isOwner) this.ownerOverviewSources.update(previous=>({...previous,...Object.fromEntries(Object.entries(paths).filter(([key,path])=>path&&(!changed||changed.has(key))).map(([key])=>[key,'loading' as const]))}));
     const requests = Object.entries(paths)
-      .filter(([, path]) => path)
+      .filter(([key, path]) => path && (!changed || changed.has(key) || key==='rentReminders' && changed.has('payments') || ['rooms','leases'].includes(key) && (changed.has('leases')||changed.has('bookings'))))
       .map(([key, path]) =>
-        this.trackRefresh(this.http.get<unknown[]>(`${this.api}${path}`, { headers: this.headers() }))
+        this.trackRefresh(key==='users'?this.directory.load(this.api+path,this.headers()):this.http.get<unknown[]>(this.api+path,{headers:this.headers()}))
           .subscribe({
             next: (data) => {
-              if (dataSession !== this.refreshSession || this.token !== sessionToken || (isOwner && overviewRequest !== this.adminOverviewRequest) || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return;
+              if (dataSession !== this.refreshSession || !sameCredentials(sessionToken, this.token) || (isOwner && overviewRequest !== this.adminOverviewRequest) || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return;
               const accepted = (key !== 'properties' || (adminPropertyVersion === this.adminPropertyMutationVersion && !this.savingAdminProperty())) && (key !== 'users' || (ownerVersion === this.ownerReviewVersion && !this.reviewingOwners() && !this.deletingUsers() && this.deactivatingUserId() === null)) && (key !== 'rentReminders' || reminderVersion === this.rentReminderLoadVersion) && (!['leases', 'bookings', 'rooms'].includes(key) || (leaseVersion === this.leaseMutationVersion && !this.leaseBusy()));
               const applied = accepted && (key !== 'rooms' || (ownerRoomDeleteVersion === this.ownerRoomDeleteVersion && !this.deletingRoom())) && (!['properties','rooms'].includes(key) || (ownerPropertyDeleteVersion === this.ownerPropertyDeleteVersion && !this.deletingProperty()));
               if (applied) this.setData(key, data);
               finishOverviewSource(key,applied ? 'ready' : 'skipped');
               if (isOwner) this.ownerOverviewSources.update(sources => ({...sources, [key]: applied ? 'ready' : 'error'}));
             },
-            error: (error) => { if (dataSession !== this.refreshSession || this.token !== sessionToken || (isOwner && overviewRequest !== this.adminOverviewRequest) || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return; finishOverviewSource(key,'error'); if (isOwner) this.ownerOverviewSources.update(sources => ({...sources, [key]: 'error'})); if ((isAdminOverview && overviewSources.has(key) || isOwner) && this.page() === 'overview') return; if (key === 'rentReminders') { if (reminderVersion === this.rentReminderLoadVersion) { this.rentReminders.set([]); this.rentReminderError.set(error.error?.message ?? 'Could not load upcoming rent reminders.'); } } else this.fail(error.error?.message ?? 'Could not load dashboard data.'); },
+            error: (error) => { if (dataSession !== this.refreshSession || !sameCredentials(sessionToken, this.token) || (isOwner && overviewRequest !== this.adminOverviewRequest) || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return; finishOverviewSource(key,'error'); if (isOwner) this.ownerOverviewSources.update(sources => ({...sources, [key]: 'error'})); if ((isAdminOverview && overviewSources.has(key) || isOwner) && this.page() === 'overview') return; if (key === 'rentReminders') { if (reminderVersion === this.rentReminderLoadVersion) { this.rentReminders.set([]); this.rentReminderError.set(error.error?.message ?? 'Could not load upcoming rent reminders.'); } } else this.fail(error.error?.message ?? 'Could not load dashboard data.'); },
           }),
       );
     if (!requests.length) this.loading.set(false);
@@ -1563,68 +1684,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (destination === 'users' || destination === 'pendingOwners') { this.resetFilters('users'); if (destination === 'pendingOwners') { this.userRoleFilter = 'owner'; this.userVerificationFilter = 'pending'; this.onUserFiltersChanged(); } this.go('users'); }
     else this.go(destination);
   }
-  onPermitPhotosSelected(event: Event): void {
-    const files = Array.from((event.target as HTMLInputElement).files ?? []);
-    if (
-      files.length < 1 ||
-      files.length > 5 ||
-      files.some((file) => !file.type.startsWith('image/') || file.size > 5 * 1024 * 1024)
-    ) {
-      this.fail('Choose 1–5 image files, each smaller than 5 MB.');
-      return;
-    }
-    Promise.all(
-      files.map(
-        (file) =>
-          new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-          }),
-      ),
-    )
-      .then((images) => {
-        this.permitImages = images;
-      })
-      .catch(() => this.fail('Could not read permit photos.'));
-  }
-  removePermitPhoto(index: number): void {
-    this.permitImages = this.permitImages.filter((_, imageIndex) => imageIndex !== index);
-  }
-  addProperty(): void {
-    if (!this.permitImages.length) {
-      this.fail('Add at least one business permit photo first.');
-      return;
-    }
-    this.http
-      .post(
-        `${this.api}/boarding-houses`,
-        { ...this.propertyForm, permitImages: this.permitImages },
-        { headers: this.headers() },
-      )
-      .subscribe({
-        next: () => {
-          this.showNotice('Property submitted. It will remain hidden until an admin approves it.', true, 'properties');
-          this.propertyForm = {
-            name: '',
-            description: '',
-            addressLine: '',
-            barangay: '',
-            municipality: 'Kalibo',
-            province: 'Aklan',
-            latitude: '',
-            longitude: '',
-            contactNumber: '',
-            email: '',
-            rules: '',
-          };
-          this.permitImages = [];
-          this.showAddPropertyCard.set(false);
-          this.load();
-        },
-        error: (error) => this.fail(error.error?.message ?? 'Could not add property.'),
-      });
+  onPropertyCreated(): void {
+    this.showAddPropertyCard.set(false);
+    this.showNotice('Property submitted. It will remain hidden until an admin approves it.', true, 'properties');
+    this.load();
   }
   propertyStatus(property: Property, status: 'approved' | 'suspended'): void {
     if (this.user.role === 'admin') { this.requestAdminPropertyAction(property,status === 'approved' ? (property.status === 'pending' ? 'approve' : 'activate') : 'reject'); return; }
@@ -1637,6 +1700,23 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         },
         error: (error) => this.fail(error.error?.message ?? 'Could not update property approval.'),
       });
+  }
+  private restoreAdminPropertyView(): void {
+    let view: 'grid' | 'list' = 'grid';
+    if (this.user.role === 'admin') {
+      try { if (localStorage.getItem(`bhms:admin:${this.user.id}:properties:view`) === 'list') view = 'list'; }
+      catch { /* Use the default when storage is unavailable. */ }
+    }
+    this.adminPropertyView.set(view);
+  }
+  setAdminPropertyView(view: 'grid' | 'list'): void {
+    if (this.user.role !== 'admin' || !['grid', 'list'].includes(view)) return;
+    this.adminPropertyView.set(view);
+    this.closeAdminPropertyMenu();
+    try { localStorage.setItem(`bhms:admin:${this.user.id}:properties:view`, view); }
+    catch { /* Keep the selection for this session. */ }
+    const records = document.querySelector<HTMLElement>('.admin-properties-grid');
+    if (records) records.scrollTop = 0;
   }
   private restoreOwnerRecordViews(): void {
     for (const section of ['properties','rooms'] as const) {
@@ -1655,11 +1735,23 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   roomCapacityLocked(): boolean { return ['single','double'].includes(this.roomForm.roomType); }
   setRoomCapacity(): void { if (this.roomCapacityLocked()) this.roomForm.capacity = this.roomForm.roomType === 'single' ? '1' : '2'; }
   approvedRoomProperties(): Property[] { return this.properties().filter(property => property.status === 'approved'); }
-  private selectNewRoomProperty(): void {
-    if (this.roomForm.boardingHouseId) return;
-    const approved = this.approvedRoomProperties();
-    const selected = approved.find(property => String(property.id) === this.ownerRoomFilters().property) ?? (approved.length === 1 ? approved[0] : null);
-    if (selected) this.roomForm.boardingHouseId = String(selected.id);
+  roomReservation={fee:'0',policy:'refundable',hours:24,note:''};editReservation={fee:'0',policy:'refundable',hours:24,note:''};
+  private reservationPayload(edit=false):Record<string,string|number>{const r=edit?this.editReservation:this.roomReservation;if(Number(r.fee)===0&&r.policy==='refundable'&&r.hours===24&&!r.note&&(!edit||!Number(this.editingRoom()?.reservation_fee_cents)))return {};return {reservationFee:r.fee,reservationRefundPolicy:r.policy,reservationHoldHours:r.hours,reservationPolicyNote:r.note};}
+  private emptyNewRoomForm() {
+    return { boardingHouseId: '', roomNumber: '', roomType: '', description: '', monthlyRate: '', depositMonths: '0', capacity: '' };
+  }
+  private resetNewRoomDraft(): void {
+    this.roomPhotoSelectionVersion++;this.readingRoomPhotos.set(false);
+    if (this.ownerPhotos()?.label === 'New room photos') {
+      this.ownerPhotoViewer?.closeViewer();
+      this.ownerPhotos.set(null);
+    }
+    this.roomPhotoPreviews.forEach(preview => URL.revokeObjectURL(preview));
+    this.roomPhotos = [];
+    this.roomPhotoPreviews = [];
+    this.roomForm = this.emptyNewRoomForm();this.roomReservation={fee:'0',policy:'refundable',hours:24,note:''};
+    this.roomPhotoError = '';
+    this.roomCreationError.set('');
   }
   private invalidNewRoom(message: string, selector: string): void {
     this.roomCreationError.set(message);
@@ -1667,7 +1759,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   openAddRoom(): void {
     this.ownerRoomDetailsTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-    this.selectNewRoomProperty(); this.setRoomCapacity(); this.roomCreationError.set(''); this.roomPhotoError = ''; this.showAddRoomCard.set(true);
+    this.setRoomCapacity(); this.roomCreationError.set(''); this.roomPhotoError = ''; this.showAddRoomCard.set(true);
     this.focusRoomDetailsControl('.add-room-card .modal-close');
   }
   setOwnerRoomFilters(filters: RoomInventoryFilters): void {
@@ -1676,7 +1768,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (records) records.scrollTop = 0;
   }
   closeAddRoom(): void {
-    if (this.addingRoom()) return;
+    if (this.addingRoom() || this.readingRoomPhotos()) return;
+    this.resetNewRoomDraft();
     this.showAddRoomCard.set(false);
     if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
     this.ownerRoomDetailsTimer = setTimeout(() => { if (this.ownerRoomDetailsTrigger?.isConnected) this.ownerRoomDetailsTrigger.focus(); },0);
@@ -1686,14 +1779,15 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     return !!number && this.rooms().some(room => Number(room.boarding_house_id) === Number(this.roomForm.boardingHouseId) && room.room_number.trim() === number);
   }
   addRoom(): void {
-    if (this.addingRoom() || this.user.role !== 'owner') return;
+    if (this.addingRoom() || this.readingRoomPhotos() || this.user.role !== 'owner') return;
     this.setRoomCapacity();
     this.roomCreationError.set('');
     if (!this.properties().some(property => Number(property.id) === Number(this.roomForm.boardingHouseId) && property.status === 'approved')) return this.invalidNewRoom('Select an approved property for this room.', '[name="house"]');
     if (!this.roomForm.roomNumber.trim() || this.roomForm.roomNumber.trim().length > 50) return this.invalidNewRoom('Enter a room number between 1 and 50 characters.', '[name="roomNumber"]');
     if (this.duplicateRoomNumber()) return this.invalidNewRoom('This property already has that room number. Choose another number or edit the existing room.', '[name="roomNumber"]');
-    if (!['single','double','bedspace','studio','shared','transient'].includes(this.roomForm.roomType)) return this.invalidNewRoom('Choose a room type.', '[name="roomType"]');
+    if (!['single','double','bedspace','studio','transient'].includes(this.roomForm.roomType)) return this.invalidNewRoom('Choose a room type.', '[name="roomType"]');
     if (String(this.roomForm.monthlyRate ?? '').trim() === '' || !Number.isFinite(+this.roomForm.monthlyRate) || +this.roomForm.monthlyRate < 0) return this.invalidNewRoom('Enter a valid monthly rate of zero or more.', '[name="rate"]');
+    if (!['0','1','2'].includes(this.roomForm.depositMonths)) return this.invalidNewRoom('Select None, 1 Month or 2 Months.', '[name="depositMonths"]');
     if (!Number.isSafeInteger(+this.roomForm.capacity) || +this.roomForm.capacity < 1) return this.invalidNewRoom('Enter a whole-number capacity of at least 1.', '[name="capacity"]');
     const version = ++this.roomCreationVersion;
     this.addingRoom.set(true);
@@ -1702,7 +1796,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       roomNumber: this.roomForm.roomNumber.trim(),
       roomType: this.roomForm.roomType,
       description: this.roomForm.description,
-      monthlyRate: +this.roomForm.monthlyRate,
+      ...this.reservationPayload(),monthlyRate: +this.roomForm.monthlyRate, depositMonths: Number(this.roomForm.depositMonths),
       capacity: +this.roomForm.capacity,
     };
     this.http.post(`${this.api}/rooms`, body, { headers: this.headers() }).subscribe({
@@ -1713,17 +1807,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         this.rooms.update(rooms => [createdRoom, ...rooms.filter(item => item.id !== createdRoom.id)]);
         this.uploadRoomPhotos(createdRoom.id);
         this.showNotice('Room added.', true, 'rooms');
-        this.roomForm = {
-          boardingHouseId: '',
-          roomNumber: '',
-          roomType: 'single',
-          description: '',
-          monthlyRate: '',
-          capacity: '1',
-        };
-        this.roomPhotoPreviews.forEach(preview => URL.revokeObjectURL(preview));
-        this.roomPhotos = [];
-        this.roomPhotoPreviews = [];
+        this.resetNewRoomDraft();
         this.showAddRoomCard.set(false);
         this.load();
       },
@@ -1737,19 +1821,17 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     });
   }
 
-  onRoomPhotosSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const photos = Array.from(input.files ?? []);
-    if (photos.length > 5 || photos.some((photo) => !photo.type.startsWith('image/'))) {
-      input.value = '';
-      this.roomPhotoError = 'Choose up to 5 image files for this room.';
-      return;
-    }
-    this.roomPhotoError = '';
-    this.roomPhotoPreviews.forEach(preview => URL.revokeObjectURL(preview));
-    this.roomPhotos = photos;
-    this.roomPhotoPreviews = photos.map((photo) => URL.createObjectURL(photo));
-    input.value = '';
+  async onRoomPhotosSelected(event:Event):Promise<void>{
+    const input=event.target as HTMLInputElement,photos=Array.from(input.files??[]);input.value='';
+    if(!photos.length||this.addingRoom()||this.readingRoomPhotos())return;
+    const error=photos.map(photoSelectionError).find(Boolean);if(error||photos.length>5){this.roomPhotoError=error||'Choose up to 5 photos for this room.';return;}
+    const version=++this.roomPhotoSelectionVersion;this.roomPhotoError='';
+    const selected=(prepared:File[])=>{this.roomPhotoPreviews.forEach(url=>URL.revokeObjectURL(url));this.roomPhotos=prepared;this.roomPhotoPreviews=prepared.map(file=>URL.createObjectURL(file));};
+    if(photos.every(file=>file.size<=1024*1024)){selected(photos);return;}
+    this.readingRoomPhotos.set(true);
+    try{const prepared=await Promise.all(photos.map(file=>preparePhoto(file)));if(version===this.roomPhotoSelectionVersion&&!this.dataDestroyRef.destroyed)selected(prepared);}
+    catch(error){if(version===this.roomPhotoSelectionVersion&&!this.dataDestroyRef.destroyed)this.roomPhotoError=photoPreparationError(error);}
+    finally{if(version===this.roomPhotoSelectionVersion&&!this.dataDestroyRef.destroyed)this.readingRoomPhotos.set(false);}
   }
 
   private uploadRoomPhotos(roomId: number): void {
@@ -1766,17 +1848,19 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     });
   }
 
-  onEditRoomPhotosSelected(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const photos = Array.from(input.files ?? []);
-    if (photos.some((photo) => !photo.type.startsWith('image/'))) {
-      input.value = '';
-      this.fail('Choose image files for this room.');
-      return;
-    }
-    this.editRoomPhotos = [...this.editRoomPhotos, ...photos];
-    this.editRoomPhotoPreviews = [...this.editRoomPhotoPreviews, ...photos.map((photo) => URL.createObjectURL(photo))];
-    input.value = '';
+  async onEditRoomPhotosSelected(event:Event):Promise<void>{
+    const input=event.target as HTMLInputElement,photos=Array.from(input.files??[]);input.value='';
+    if(!photos.length||this.savingRoom()||this.readingRoomPhotos())return;
+    const error=photos.map(photoSelectionError).find(Boolean);
+    const room=this.editingRoom();const existing=room?this.editorRoomPhotos(room).length:0;
+    if(error||existing+this.editRoomPhotos.length+photos.length>5){this.roomEditorError.set(error||'Choose up to 5 photos for this room.');return;}
+    const version=++this.roomPhotoSelectionVersion,session=this.editorSessionVersion;this.roomEditorError.set('');
+    const selected=(prepared:File[])=>{this.editRoomPhotos=[...this.editRoomPhotos,...prepared];this.editRoomPhotoPreviews=[...this.editRoomPhotoPreviews,...prepared.map(file=>URL.createObjectURL(file))];};
+    if(photos.every(file=>file.size<=1024*1024)){selected(photos);return;}
+    this.readingRoomPhotos.set(true);
+    try{const prepared=await Promise.all(photos.map(file=>preparePhoto(file)));if(version===this.roomPhotoSelectionVersion&&session===this.editorSessionVersion&&!this.dataDestroyRef.destroyed)selected(prepared);}
+    catch(error){if(version===this.roomPhotoSelectionVersion&&session===this.editorSessionVersion&&!this.dataDestroyRef.destroyed)this.roomEditorError.set(photoPreparationError(error));}
+    finally{if(version===this.roomPhotoSelectionVersion&&!this.dataDestroyRef.destroyed)this.readingRoomPhotos.set(false);}
   }
 
   editorRoomPhotos(room: Room): { fileUrl: string; displayUrl: string }[] {
@@ -1790,6 +1874,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   removeNewRoomPhoto(index: number, creating = false): void {
+    if(this.readingRoomPhotos())return;
     if (creating && this.addingRoom()) return;
     const photos = creating ? this.roomPhotos : this.editRoomPhotos;
     const previews = creating ? this.roomPhotoPreviews : this.editRoomPhotoPreviews;
@@ -1805,7 +1890,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.readingPropertyPhotos.set(false);
     this.propertyEditorError.set('');
     this.confirmingPropertySave.set(false);
-    this.editPropertyPhotos.set([...(property.permit_images ?? [])]);
+    this.editPropertyPhotos.set([...(property.property_images ?? [])]);
     this.editPropertyForm = {
       name: property.name,
       description: property.description ?? '',
@@ -1844,7 +1929,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       return;
     }
     if (this.propertyPhotosChanged() && !this.editPropertyPhotos().length) {
-      this.propertyEditorError.set('Keep at least one property / permit photo before saving.');
+      this.propertyEditorError.set('Keep at least one property photo before saving.');
       return;
     }
     if (!this.confirmingPropertySave()) {
@@ -1863,7 +1948,12 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   propertyPhotosChanged(): boolean {
-    return JSON.stringify(this.editPropertyPhotos()) !== JSON.stringify(this.editingProperty()?.permit_images ?? []);
+    return JSON.stringify(this.editPropertyPhotos()) !== JSON.stringify(this.editingProperty()?.property_images ?? []);
+  }
+  setEditPropertyCover(index: number): void {
+    if(this.savingProperty()||this.readingPropertyPhotos())return;
+    this.editPropertyPhotos.update(photos=>[photos[index],...photos.filter((_,i)=>i!==index)]);
+    this.confirmingPropertySave.set(false);
   }
   removeEditPropertyPhoto(index: number): void {
     if (this.savingProperty() || this.readingPropertyPhotos()) return;
@@ -1876,25 +1966,20 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const files = Array.from(input.files ?? []);
     input.value = '';
     if (!files.length || !this.editingProperty() || this.savingProperty() || this.readingPropertyPhotos()) return;
+    if(files.some(photoSelectionError)){this.propertyEditorError.set(files.map(photoSelectionError).find(Boolean)!);return;}
     this.propertyEditorError.set('');
-    if (files.length + this.editPropertyPhotos().length > 5 || files.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
-      this.propertyEditorError.set('Choose JPG, PNG, or WebP photos, up to 5 MB each and 5 photos total.');
+    if (files.length + this.editPropertyPhotos().length > 5 || files.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) )) {
+      this.propertyEditorError.set('Choose JPG, PNG, or WebP photos and 5 photos total.');
       return;
     }
     const version = ++this.propertyPhotoReadVersion;
     this.readingPropertyPhotos.set(true);
     this.confirmingPropertySave.set(false);
     try {
-      const photos = await Promise.all(files.map(file => new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Could not read photo'));
-        reader.onabort = () => reject(new Error('Photo read cancelled'));
-        reader.readAsDataURL(file);
-      })));
+      const photos = await Promise.all(files.map(file => photoDataUrl(file, 5 * 1024 * 1024)));
       if (version === this.propertyPhotoReadVersion) this.editPropertyPhotos.update(current => [...current, ...photos]);
-    } catch {
-      if (version === this.propertyPhotoReadVersion) this.propertyEditorError.set('Could not read the selected photos. Please try again.');
+    } catch(error) {
+      if (version === this.propertyPhotoReadVersion) this.propertyEditorError.set(photoPreparationError(error));
     } finally {
       if (version === this.propertyPhotoReadVersion) this.readingPropertyPhotos.set(false);
     }
@@ -1916,7 +2001,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         name: this.editPropertyForm.name.trim(),
         addressLine: this.editPropertyForm.addressLine.trim(),
         barangay: this.editPropertyForm.barangay.trim(),
-        ...(this.propertyPhotosChanged() ? { permitImages: [...this.editPropertyPhotos()] } : {}),
+        ...(this.propertyPhotosChanged() ? { propertyImages: [...this.editPropertyPhotos()] } : {}),
       },
       { headers: this.headers() },
     ).subscribe({
@@ -1995,7 +2080,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   }
   propertyImageSrc(property: Property): string | null {
-    const image = property.permit_images?.[0];
+    const image = property.property_images?.[0];
     return image ? (image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`) : null;
   }
   propertyRoomCount(property: Property): number { return this.rooms().filter((room) => Number(room.boarding_house_id) === Number(property.id)).length; }
@@ -2011,11 +2096,23 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.setOwnerRoomFilters({ ...defaultRoomInventoryFilters(), property: String(property.id) });
     this.go('rooms');
   }
-  viewProperty(property:Property,event?:Event): void {
+  propertyRecordKey(property: Property, event: KeyboardEvent): void {
+    if (event.target !== event.currentTarget || !['Enter',' '].includes(event.key)) return;
+    event.preventDefault(); this.viewProperty(property,event);
+  }
+  propertyPermitAction(property: Property): string | null {
+    if (!property.permit_workflow_enabled || property.permit_renewal_pending) return null;
+    if (!property.permit_status || property.permit_status === 'needs_verification') return 'Upload current permit';
+    if (property.permit_status === 'expired') return 'Upload renewal';
+    if (property.permit_status === 'expiring') return 'Renew permit';
+    return null;
+  }
+  viewProperty(property:Property,event?:Event,uploadPermit=false): void {
+    this.propertyPermitUpload.set(uploadPermit);
     if (this.user.role === 'admin') this.activity.open('property', Number(property.id));
     if (this.user.role === 'owner') this.ownerRoomDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.selectedRoom.set(null); this.propertyPhotoIndex.set(0); this.selectedProperty.set(property);
-    if (this.user.role === 'owner') this.focusRoomDetailsControl('.owner-property-details > .modal-close');
+    if (this.user.role === 'owner') this.focusRoomDetailsControl('.owner-property-details .admin-property-details-close');
     if (this.user.role === 'admin') { this.adminPropertyDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined; this.closeAdminPropertyMenu(); this.focusAdminPropertyControl('.admin-property-details-close'); }
   }
   adminPropertyBarangays(): { value:string;label:string }[] {
@@ -2032,6 +2129,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const query = this.adminPropertySearchQuery.trim().toLocaleLowerCase();
     return this.properties().filter(property =>
       (this.adminPropertyStatusFilter === 'all' || property.status === this.adminPropertyStatusFilter) &&
+      (this.adminPermitFilter==='all'||this.adminPermitFilter==='under_review'&&property.permit_renewal_pending||property.permit_status===this.adminPermitFilter) &&
       (this.adminPropertyBarangayFilter === 'all' || property.barangay?.trim().toLocaleLowerCase() === this.adminPropertyBarangayFilter) &&
       (!query || [property.name,property.owner_name,property.owner_email,property.email,property.contact_number,this.adminPropertyLocation(property)].some(value => value?.toLocaleLowerCase().includes(query)))
     );
@@ -2085,8 +2183,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   cancelAdminPropertyAction(): void {
     if (this.savingAdminProperty()) return; this.adminPropertyMutationVersion++; this.adminPropertyAction.set(null); this.checkingAdminProperty.set(false); this.adminPropertyDeleteCheck.set(null); this.adminPropertyDeleteAcknowledged = false; this.adminPropertyError.set(''); this.focusAdminPropertyTrigger(this.adminPropertyActionTrigger);
   }
-  adminPropertyActionTitle(kind:AdminPropertyActionKind): string { return ({ approve:'Approve property?',reject:'Reject property listing?',activate:'Activate property?',deactivate:'Deactivate property?',delete:'Permanently delete property?' })[kind]; }
-  adminPropertyActionLabel(kind:AdminPropertyActionKind): string { return ({ approve:'Approve property',reject:'Reject listing',activate:'Activate property',deactivate:'Deactivate property',delete:'Permanently delete' })[kind]; }
+  adminPropertyActionTitle(kind:AdminPropertyActionKind): string { return ({ approve:'Approve property?',reject:'Reject property listing?',activate:'Activate property?',deactivate:'Deactivate property?',delete:'Delete property?' })[kind]; }
+  adminPropertyActionLabel(kind:AdminPropertyActionKind): string { return ({ approve:'Approve property',reject:'Reject listing',activate:'Activate property',deactivate:'Deactivate property',delete:'Delete' })[kind]; }
   adminPropertyLinkedRecords(): { label:string;count:number }[] { return Object.entries(this.adminPropertyDeleteCheck()?.linkedRecordCounts || {}).filter(([,count]) => Number(count) > 0).map(([label,count]) => ({ label,count:Number(count) })); }
   confirmAdminPropertyAction(): void {
     const action = this.adminPropertyAction(); if (this.user.role !== 'admin' || !action || this.savingAdminProperty() || this.checkingAdminProperty()) return;
@@ -2113,12 +2211,12 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   trapAdminPropertyFocus(event:KeyboardEvent): void {
     if (event.key !== 'Tab' || this.selectedDocument() || this.adminPropertyMenu() || this.user.role !== 'admin' || (!this.adminPropertyAction() && !this.selectedProperty())) return;
     const modal = document.querySelector<HTMLElement>(this.adminPropertyAction() ? '.admin-property-action-dialog' : '.admin-property-details');
-    const controls = [...(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),a[href],[tabindex="0"]') || [])].filter(control => control.getClientRects().length);
+    const controls = [...(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),summary,a[href],[tabindex="0"]') || [])].filter(control => control.getClientRects().length);
     const first = controls[0],last = controls.at(-1);
     if (!first) { event.preventDefault(); modal?.focus(); } else if (!controls.includes(document.activeElement as HTMLElement)) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); } else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
   }
   propertyImageUrls(property: Property): string[] {
-    return (property.permit_images ?? []).filter(image => typeof image === 'string' && !!image.trim()).map((image) => image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`);
+    return (property.property_images ?? []).filter(image => typeof image === 'string' && !!image.trim()).map((image) => image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`);
   }
   previousPropertyPhoto(property: Property): void {
     const images = this.propertyImageUrls(property);
@@ -2205,6 +2303,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.accountDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.closeUserActions(); this.failedAccountImages.set(new Set()); this.documentPreviewFailed.set(false); this.selectedDocument.set(null); this.selectedAccount.set(account);
     this.focusAccountControl('.account-details-close');
+    if(account.role==='owner'&&!Object.hasOwn(account,'business_documents'))this.http.get<User>(this.api+'/users/'+this.userReference(account),{headers:this.headers()}).pipe(takeUntilDestroyed(this.dataDestroyRef)).subscribe({next:detail=>{if(String(this.selectedAccount()?.id)===String(account.id))this.selectedAccount.set({...account,...detail});},error:()=>this.showNotice('Could not load account documents. Close and reopen the record to retry.',true)});
   }
   closeAccountDetails(): void {
     this.selectedAccount.set(null); this.selectedDocument.set(null); this.documentPreviewFailed.set(false);
@@ -2243,15 +2342,17 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
   }
   updateRoom(room: Room): void {
-    if (this.savingRoom()) return;
+    if (this.savingRoom() || this.readingRoomPhotos()) return;
     this.editorDecision.set(null); this.roomEditorError.set('');
     if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.owner-room-card')) this.ownerRoomDetailsTrigger = document.activeElement;
     this.confirmingRoomSave.set(false);
+    const feeRoom=room as typeof room & {reservation_fee_cents?:number;reservation_refund_policy?:string;reservation_hold_hours?:number;reservation_policy_note?:string};
+    this.editReservation={fee:String(Number(feeRoom.reservation_fee_cents||0)/100),policy:feeRoom.reservation_refund_policy||'refundable',hours:feeRoom.reservation_hold_hours||24,note:feeRoom.reservation_policy_note||''};
     this.editRoomForm = {
       roomNumber: room.room_number,
       roomType: room.room_type || 'single',
       description: room.description || '',
-      monthlyRate: String(room.monthly_rate),
+      monthlyRate: String(room.monthly_rate), depositMonths: depositMonthsFor(room) === null ? '' : String(depositMonthsFor(room)),
       capacity: String(room.capacity),
       status: room.status || 'available',
     };
@@ -2264,7 +2365,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   closeRoomEditor(discard = false): void {
-    if (this.savingRoom()) return;
+    if (this.savingRoom() || this.readingRoomPhotos()) return;
     if (!discard && this.roomHasChanges()) { this.confirmingRoomSave.set(false); this.editorDecision.set({editor:'room',action:'discard'}); return; }
     this.editorDecision.set(null); this.roomEditInitial = null; this.roomEditorError.set('');
     this.confirmingRoomSave.set(false);
@@ -2278,7 +2379,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   requestRoomSave(): void {
-    if (!this.roomHasChanges() || this.savingRoom()) return;
+    if (!this.roomHasChanges() || this.savingRoom() || this.readingRoomPhotos()) return;
     if (!this.editRoomForm.roomNumber.trim() || !this.editRoomForm.monthlyRate || !this.editRoomForm.capacity) {
       this.fail('Room number, monthly rate, and capacity are required.');
       return;
@@ -2293,7 +2394,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
 
   saveRoomChanges(): void {
     const room = this.editingRoom();
-    if (!room || !this.roomHasChanges() || !this.confirmingRoomSave() || this.editorDecision()?.action !== 'save' || this.savingRoom()) return;
+    if (!room || !this.roomHasChanges() || !this.confirmingRoomSave() || this.editorDecision()?.action !== 'save' || this.savingRoom() || this.readingRoomPhotos()) return;
     this.savingRoom.set(true); const session = this.editorSessionVersion;
     this.http.put(
       `${this.api}/rooms/${room.id}`,
@@ -2301,7 +2402,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         roomNumber: this.editRoomForm.roomNumber.trim(),
         roomType: this.editRoomForm.roomType,
         description: this.editRoomForm.description,
-        monthlyRate: +this.editRoomForm.monthlyRate,
+        ...this.reservationPayload(true),monthlyRate: +this.editRoomForm.monthlyRate, ...(this.editRoomForm.depositMonths === '' ? {} : {depositMonths: Number(this.editRoomForm.depositMonths)}),
         capacity: +this.editRoomForm.capacity,
         status: this.editRoomForm.status,
       },
@@ -2362,7 +2463,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (this.user.role !== 'owner' || this.deletingRoom()) return;
     this.roomDeleteTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.roomPendingDelete.set({...room}); this.roomDeleteCheck.set(null); this.roomDeleteError.set('');
-    this.checkRoomDeletion(); this.focusRoomDetailsControl('.delete-room-close');
+    this.checkRoomDeletion(); this.focusRoomDetailsControl('.room-delete-header .modal-close');
   }
   checkRoomDeletion(): void {
     const room=this.roomPendingDelete();
@@ -2425,18 +2526,16 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     else if (event.shiftKey && document.activeElement===first) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement===last) { event.preventDefault(); first.focus(); }
   }
+  bookingApprovalIssue(booking:Booking):string { return capacityIssue([booking]); }
   bookingStatus(booking: Booking, status: string): void {
-    this.http
-      .put(`${this.api}/bookings/${booking.id}`, { status }, { headers: this.headers() })
-      .subscribe({
-        next: () => this.load(),
-        error: (error) => this.fail(error.error?.message ?? 'Could not update booking.'),
-      });
+    if(status==='confirmed'){const issue=this.bookingApprovalIssue(booking);if(issue){this.showNotice(issue,true,'bookings');return;}}
+    if(this.user.role!=='owner'||booking.status!=='pending'||!['confirmed','rejected'].includes(status)||this.savingRequestReview()||this.bookingRecordBusy())return;
+    this.requestReviewError.set('');this.requestReview.set({kind:'booking',ids:[Number(booking.id)],status:status as 'confirmed'|'rejected',records:[(booking.tenant_name||'Tenant')+' · '+booking.booking_reference+' · '+(booking.boarding_house_name||'Property')+' · '+(/^(room|bedspace)\b/i.test(booking.room_number)?booking.room_number:'Room '+booking.room_number)]});
   }
   toggleUser(user: User): void {
     this.http
       .put(
-        `${this.api}/users/${user.id}`,
+        `${this.api}/users/${this.userReference(user)}`,
         { isActive: !user.is_active },
         { headers: this.headers() },
       )
@@ -2445,7 +2544,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         error: (error) => this.fail(error.error?.message ?? 'Could not update user.'),
       });
   }
-  verifyOwner(user: User, status: 'approved' | 'rejected'): void {
+  ownerApplicationReviewed(user:User):void {this.users.update(rows=>rows.map(row=>Number(row.id)===Number(user.id)?{...row,...user}:row));this.selectedAccount.update(row=>row&&Number(row.id)===Number(user.id)?{...row,...user}:row);this.showNotice('Owner application review saved. The owner can view your feedback.',false,'users');}
+  verifyOwner(user: User, status: 'approved' | 'rejected', event?: Event): void {
+    event?.stopPropagation();
+    if (event?.currentTarget instanceof HTMLElement) this.userActionTrigger = event.currentTarget;
     this.requestOwnerReview(status,[user]);
   }
   private headers(): HttpHeaders {
@@ -2457,9 +2559,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.rentReminderError.set(''); this.rentReminders.set(reminders);
       this.notifyRentReminders(reminders);
     }
-    if (key === 'maintenance' && this.user.role === 'owner') {
+    if (key === 'maintenance' && ['owner','tenant'].includes(this.user.role)) {
       const records = (data as MaintenanceRequest[]).map(record => ({...record,id:Number(record.id)}));
-      this.activity.observe('maintenance',records); this.maintenanceRequests.set(records);
+      if (this.user.role === 'owner') if (this.user.role === 'owner') this.activity.observe('maintenance',records); this.maintenanceRequests.set(records);
       if (this.page() === 'maintenance') this.markSidebarSeen('maintenance');
     }
     if (key === 'bookings') {
@@ -2471,7 +2573,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     if (key === 'payments') {
       const payments = (data as Payment[]).map((payment) => ({ ...payment, id: Number(payment.id) }));
-      if (this.user.role !== 'admin') this.activity.observe('payment', payments);
+      if (this.user.role !== 'admin') this.activity.observe('payment', groupReceipts(payments));
       this.payments.set(payments);
     }
     if (key === 'visits') {
@@ -2495,7 +2597,6 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (key === 'properties') {
       if (this.user.role === 'admin') this.activity.observe('property', data as Property[]);
       this.properties.set(data as Property[]);
-      if (this.user.role === 'owner' && this.showAddRoomCard()) this.selectNewRoomProperty();
       if (this.user.role === 'admin' && this.selectedProperty()) { const latest = this.properties().find(property => String(property.id) === String(this.selectedProperty()!.id)); if (latest) { this.selectedProperty.set(latest); if (this.propertyPhotoIndex() >= this.propertyImageUrls(latest).length) this.propertyPhotoIndex.set(0); } else this.closeDetails(); }
     }
     if (key === 'rooms') {
@@ -2515,7 +2616,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.restoreUserNotifications();
       this.users.set(data as User[]);
       const selected = this.selectedAccount();
-      if (selected) { const latest = this.users().find(account => String(account.id) === String(selected.id)); if (latest) this.selectedAccount.set(latest); else this.closeAccountDetails(); }
+      if (selected) { const latest = this.users().find(account => String(account.id) === String(selected.id)); if (latest) this.selectedAccount.set({...selected,...latest}); else this.closeAccountDetails(); }
       this.hasUserDirectorySnapshot = true;
       if (this.seenUserIds() === null || (this.markUsersSeenOnLoad && this.page() === 'users')) this.markUsersAsSeen();
       this.markUsersSeenOnLoad = false;

@@ -1,3 +1,4 @@
+process.env.KALIRENT_DATABASE_ADMIN='1';
 const fs = require('fs');
 const path = require('path');
 const { migrationsDirectory } = require('../../src/config/paths');

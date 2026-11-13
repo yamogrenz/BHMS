@@ -43,3 +43,7 @@
   :host .owner-booking-details .owner-booking-button { flex:1 1 calc(50% - .2rem); min-height:44px; padding:.5rem .3rem; font-size:.7rem; }
 }
 @media(max-height:500px) { .owner-booking-header { padding-block:.55rem; }.owner-booking-footer { padding-block:.55rem; } }
+
+.booking-approval-notice { margin:0 0 12px; padding:10px 12px; border:1px solid #e9d8b2; border-radius:8px; background:#fff8e9; color:#704a15; font-size:12px; line-height:1.5; }
+
+.owner-booking-footer .owner-booking-approve:disabled { background:#e8ece9; border-color:#dce3de; color:#75817b; cursor:not-allowed; }

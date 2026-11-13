@@ -1,3 +1,9 @@
+import { MessageOwnerComponent } from '../shared/message-owner/message-owner.component';
+import { ownerMessageFor } from '../shared/message-owner/owner-message';
+import { sameCredentials } from '../../services/session-identity';
+import { PropertyDiscoveryComponent } from './property-discovery.component';
+import { SavedRoomsService } from './saved-rooms.service';
+import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
 import { automaticRefresh } from '../../services/automatic-refresh';
 import { timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,7 +13,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, HostListener, Injector, Input, OnChanges, OnDestroy, SimpleChanges, afterNextRender, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { MessagingService } from '../../services/messaging.service';
+
 import { ResponsiveFiltersComponent } from '../dashboard/shared/responsive-filters/responsive-filters.component';
 import { RoomCapacityComponent } from '../dashboard/rooms/room-capacity/room-capacity.component';
 import { roomCapacityState } from '../../services/room-capacity';
@@ -18,15 +24,17 @@ import { transientMessage } from '../../services/transient-message';
 @Component({
   selector: 'app-tenant-browse',
   standalone: true,
-  imports: [BrandLogoComponent, CommonModule, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, BrowseRoomDetailsComponent],
+  imports: [MessageOwnerComponent,PropertyDiscoveryComponent,UpfrontCostsComponent,BrandLogoComponent, CommonModule, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, BrowseRoomDetailsComponent],
   templateUrl: './tenant-browse.component.html',
-  styleUrls: ['./tenant-browse.component.css','./full-room.css','./browse-feedback.css','./request-cards.css','./browse-text.css'],
-  providers:[RoomWaitlistService],
+  styleUrls: ['./tenant-browse.component.css','./full-room.css','./browse-feedback.css','./request-cards.css','./browse-text.css','./saved-rooms.css'],
+  providers:[RoomWaitlistService,SavedRoomsService],
 })
 export class TenantBrowseComponent implements OnDestroy, OnChanges {
   readonly waitlist = inject(RoomWaitlistService);
+  readonly savedRooms = inject(SavedRoomsService);
+  @Input() savedOnly = false;
   private readonly router = inject(Router);
-  private readonly messaging = inject(MessagingService);
+
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
   private roomOpener?: HTMLElement;
@@ -35,11 +43,17 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
   private api = 'http://localhost:5000/api';
   @Input({ required: true }) token = '';
   rooms = signal<Room[]>([]);
-  saved = signal<number[]>(JSON.parse(localStorage.getItem('bhms_saved_rooms') || '[]'));
   selected = signal<Room | null>(null);
+  readonly ownerMessageFor = ownerMessageFor;
+  messageRoom = signal<Room | null>(null);
+  messagePropertyOnly = false;
+  private messageOpener?: HTMLElement;
+  browseView: 'rooms' | 'properties' = 'rooms';
   query = '';
   maxPrice = '';
   barangay = '';
+  roomType = '';
+  readonly roomTypes = ['single', 'double', 'bedspace', 'studio', 'transient'];
   readonly location = browseRoomLocation;
   notice = transientMessage();
   loading = signal(false);
@@ -54,6 +68,7 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
   leaseDurationType: 'fixed' | 'open_ended' = 'fixed';
   primaryPurpose = 'student';
   bookingNotes = '';
+  reservationAccepted=false;
   houseRulesAccepted = false;
   showRulesModal = false;
   private stopAutoRefresh?: () => void;
@@ -64,7 +79,7 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
     this.load();
     this.stopAutoRefresh = automaticRefresh(() => this.load());
   }
-  ngOnChanges(changes:SimpleChanges):void{if(changes['token'])this.waitlist.connect(this.token);}
+  ngOnChanges(changes:SimpleChanges):void{if(changes['token']){if(!sameCredentials(changes['token'].previousValue,this.token))this.messageRoom.set(null);this.waitlist.connect(this.token);this.savedRooms.connect(this.token);}}
   ngOnDestroy(): void {
     this.stopAutoRefresh?.();
   }
@@ -95,6 +110,7 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
           this.roomSnapshot = nextSnapshot;
           this.rooms.set(availableRooms);
           this.waitlist.refresh();
+          this.savedRooms.refresh();
           const selected = this.selected();
           if (selected) {
             const updated = availableRooms.find((room) => room.id === selected.id);
@@ -109,17 +125,19 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
   filtered() {
     return this.rooms().filter(
       (r) =>
+        (!this.savedOnly || this.savedRooms.ready() && this.savedRooms.ids().has(r.id)) &&
         (!this.query.trim() ||
           `${r.room_number} ${r.room_type} ${r.boarding_house_name || ''} ${r.description || ''} ${this.location(r)}`
             .toLowerCase()
             .includes(this.query.trim().toLowerCase())) &&
+        (!this.roomType || r.room_type?.trim().toLowerCase() === this.roomType) &&
         (!this.maxPrice || r.monthly_rate <= +this.maxPrice) &&
         (!this.barangay || this.barangayKey(r.barangay) === this.barangayKey(this.barangay)),
     );
   }
   backToDashboard(): void { void this.router.navigate(['/dashboard'], {queryParams: {tab: 'overview'}}); }
-  resetFilters(): void { this.query = ''; this.maxPrice = ''; this.barangay = ''; }
-  hasFilters(): boolean { return !!(this.query.trim() || this.maxPrice || this.barangay); }
+  resetFilters(): void { this.query = ''; this.maxPrice = ''; this.barangay = ''; this.roomType = ''; }
+  hasFilters(): boolean { return !!(this.query.trim() || this.maxPrice || this.barangay || this.roomType); }
   private barangayKey(value?: string | null): string { return (value || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
   barangays(): string[] {
     const locations = new Map<string, string>();
@@ -134,17 +152,11 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
   roomName(room: Room): string { return /^room\b/i.test(room.room_number.trim()) ? room.room_number.trim() : `Room ${room.room_number}`; }
   availability(room: Room): string { const {available} = roomCapacityState(room); return available === null ? 'Check availability' : available === 0 ? 'Full' : available === 1 ? '1 slot open' : `${available} slots open`; }
   isFull(room: Room): boolean { return roomCapacityState(room).available === 0; }
-  toggle(r: Room) {
-    const n = this.saved().includes(r.id)
-      ? this.saved().filter((x) => x !== r.id)
-      : [...this.saved(), r.id];
-    this.saved.set(n);
-    localStorage.setItem('bhms_saved_rooms', JSON.stringify(n));
-  }
+  browseRooms(): void { void this.router.navigate(['/browse']); }
   book(r: Room) {
     if (this.isFull(r)) { this.notice.set('This room is currently full. Choose a room with an available slot.'); return; }
     this.prepareRequestFocus(r, 'book');
-    this.bookingRoom.set(r);
+    this.bookingRoom.set(r);this.reservationAccepted=false;
     this.moveInDate = '';
     this.lengthOfStayMonths = '';
     this.leaseDurationType = 'fixed';
@@ -158,11 +170,12 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
     if (!room || !this.moveInDate || (this.leaseDurationType === 'fixed' && !this.lengthOfStayMonths)) { this.notice.set('Choose your move-in date and length of stay first.'); return; }
     const latest = this.rooms().find(record => record.id === room.id);
     if (room.capacity < 1 || latest && this.isFull(latest)) { this.notice.set('This room is currently full. Choose a room with an available slot.'); return; }
+    if(Number(room.reservation_fee_cents)>0&&!this.reservationAccepted){this.notice.set('Accept the reservation amount and cancellation policy first.');return;}
     if (!this.houseRulesAccepted) { this.notice.set('Please agree to the property rules before booking.'); return; }
     this.http
       .post(
         this.api + '/bookings',
-        { roomId: room.id, moveInDate: this.moveInDate, numberOfOccupants: 1, lengthOfStayMonths: this.leaseDurationType === 'fixed' ? +this.lengthOfStayMonths : null, isOpenEnded: this.leaseDurationType === 'open_ended', primaryPurpose: this.primaryPurpose, notes: this.bookingNotes, houseRulesAccepted: this.houseRulesAccepted },
+        { ...(Number(room.reservation_fee_cents)>0?{reservationAccepted:this.reservationAccepted,reservationQuote:{feeCents:Number(room.reservation_fee_cents),policy:room.reservation_refund_policy||'refundable',note:room.reservation_policy_note||'',holdHours:Number(room.reservation_hold_hours||24)}}:{}),roomId: room.id, moveInDate: this.moveInDate, numberOfOccupants: 1, lengthOfStayMonths: this.leaseDurationType === 'fixed' ? +this.lengthOfStayMonths : null, isOpenEnded: this.leaseDurationType === 'open_ended', primaryPurpose: this.primaryPurpose, notes: this.bookingNotes, houseRulesAccepted: this.houseRulesAccepted },
         { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.token }) },
       )
       .subscribe({
@@ -178,12 +191,15 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
     this.preferredVisitTime = '';
     this.visitMessage = '';
   }
-  messageOwner(room: Room): void {
-    if (!room.owner_id) { this.notice.set('Could not find the owner. Refresh the rooms and try again.'); return; }
-    this.messaging.startConversation(Number(room.owner_id)).subscribe({
-      next: (id) => this.router.navigate(['/dashboard'], { queryParams: { tab: 'messages', conversation: id } }),
-      error: (error) => this.notice.set(error.error?.message ?? 'Could not start a conversation.'),
-    });
+  messageOwner(room: Room, propertyOnly = false): void {
+    if (!room.owner_id) { this.notice.set('This owner is not available for messaging.'); return; }
+    this.messageOpener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    this.messagePropertyOnly = propertyOnly;
+    this.messageRoom.set(room);
+  }
+  closeMessage(): void {
+    this.messageRoom.set(null);
+    afterNextRender(() => { if (this.messageOpener?.isConnected) this.messageOpener.focus({ preventScroll: true }); }, { injector: this.injector });
   }
   cancelVisitRequest(): void {
     this.visitRoom.set(null);
@@ -219,7 +235,7 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
   agreeToHouseRules(): void { this.houseRulesAccepted = true; this.closeRulesModal(); }
   private prepareRequestFocus(room: Room, action: 'book' | 'visit'): void {
     if (!this.bookingRoom() && !this.visitRoom()) {
-      this.requestOpener = document.activeElement instanceof HTMLElement && document.activeElement.closest('.room-card')
+      this.requestOpener = document.activeElement instanceof HTMLElement && document.activeElement.closest('.room-card,app-property-discovery')
         ? document.activeElement : this.element.nativeElement.querySelector<HTMLElement>(`[data-room-id="${room.id}"] .${action}`) || undefined;
     }
     this.focusRequestControl('.request-card .modal-close');
@@ -250,7 +266,7 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
     return image ? (image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`) : null;
   }
   openRoom(r: Room): void {
-    this.roomOpener = document.activeElement instanceof HTMLElement && document.activeElement.closest('.room-card')
+    this.roomOpener = document.activeElement instanceof HTMLElement && document.activeElement.closest('.room-card,app-property-discovery')
       ? document.activeElement : this.element.nativeElement.querySelector<HTMLElement>(`[data-room-id="${r.id}"] h3 button`) || undefined;
     this.selected.set(r);
   }

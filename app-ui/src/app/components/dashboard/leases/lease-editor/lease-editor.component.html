@@ -1,31 +1,33 @@
 <div class="lease-edit-overlay" (click)="cancel()">
-  <section class="details-modal lease-editor-modal" role="dialog" aria-modal="true" aria-labelledby="lease-edit-title" tabindex="-1" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()" (keydown)="onKey($event)">
-    <header><div><p>LEASE #{{ lease().id }}</p><h2 id="lease-edit-title">{{ confirming() ? 'Confirm lease changes' : 'Edit lease' }}</h2></div><button type="button" class="mini lease-edit-close" aria-label="Close lease editor" [disabled]="saving()" (click)="cancel()">×</button></header>
+  <section class="details-modal lease-editor-modal" [class.confirmation-card]="confirming()" [class.confirmation-positive]="confirming()" role="dialog" aria-modal="true" aria-labelledby="lease-edit-title" tabindex="-1" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()" (keydown)="onKey($event)">
+    <header><div><p>{{ lease().public_reference || 'Lease record' }}</p><h2 id="lease-edit-title">{{ confirming() ? 'Save lease changes?' : 'Edit lease' }}</h2></div><button type="button" class="mini lease-edit-close" aria-label="Close lease editor" [disabled]="saving()" (click)="cancel()">×</button></header>
     <div class="lease-edit-body">
       @if (ready()) {
         <div class="lease-edit-identity"><strong>{{ original.tenant_name || 'Tenant' }}</strong><small>{{ original.boarding_house_name }} · {{ original.room_number }}</small></div>
         @if (error()) { <p class="lease-edit-error" role="alert">{{ error() }}</p> }
         @if (confirming()) {
-          <p class="lease-edit-explainer">Save these changes to the lease and its linked booking? Existing payment receipts will not be changed or charged. Rent edits update the lease fee and current-month balance.</p>
+          <p class="lease-edit-explainer">Updates the lease and booking. No payment is charged.</p>
           <div class="lease-change-list">@for (change of changes(); track change.label) { <section><h3>{{ change.label }}</h3><div><p><small>Current</small>{{ change.before }}</p><p><small>New</small><strong>{{ change.after }}</strong></p></div></section> }</div>
         } @else {
           <p class="lease-edit-explainer">Tenant, room and original start date stay fixed. @if (original.status === 'ended') { This lease is ended; its actual end date is protected. Use Reactivate to resume it. }</p>
           <div class="lease-edit-fields">
             <label>Monthly rent (PHP)<input name="leaseMonthlyRate" type="number" [(ngModel)]="form.monthlyRate" min="0" step="0.01" max="9999999999.99" /></label>
-            <label>Security deposit (PHP)<input name="leaseDeposit" type="number" [(ngModel)]="form.depositAmount" min="0" step="0.01" max="9999999999.99" /></label>
+            <label>Required Deposit (Months)<select name="leaseDepositMonths" [(ngModel)]="form.depositMonths">@if(legacyDeposit()) { <option [ngValue]="null">Keep previous agreement</option> }<option [ngValue]="0">None</option><option [ngValue]="1">1 Month</option><option [ngValue]="2">2 Months</option></select><small>Calculated from the monthly rent; not a payment receipt.</small></label><app-upfront-costs class="wide" [record]="{monthly_rate:form.monthlyRate,deposit_months:form.depositMonths,deposit_amount:original.deposit_amount}" [compact]="true" />
             <p class="lease-edit-explainer">Tenant count: {{ original.number_of_occupants ?? 1 }} (fixed). Existing occupancy is preserved.</p>
             <label>End date (optional)<input name="leaseEndDate" type="date" [(ngModel)]="form.endDate" [disabled]="original.status === 'ended'" /><small>Blank means open ended. Use End lease to finish an active tenancy.</small></label>
+            <label class="wide">Rent due schedule<select name="leaseRentDueTiming" [(ngModel)]="form.rentDueTiming"><option value="lease_start">On the lease start day</option><option value="after_first_month">One month after lease start</option><option value="custom">Choose a first due date</option>@if (original.rent_due_timing === 'month_start') { <option value="month_start">Keep start of calendar month (1st)</option> }@if (original.rent_due_timing === 'month_end') { <option value="month_end">Keep end of calendar month</option> }</select><small>@if (firstDueDate()) { First due: {{ firstDueDate() | date:'mediumDate' }}. } Monthly on the same day, or the last day of shorter months.</small></label>
+            @if (form.rentDueTiming === 'custom') { <label class="wide">First due date<input name="leaseRentDueDate" type="date" [(ngModel)]="form.rentDueDate" [min]="original.start_date" [max]="form.endDate" required /><small>Choose a date on or after the lease start and before its end date.</small></label> }
             <label class="wide">Notes<textarea name="leaseNotes" [(ngModel)]="form.notes" rows="3" maxlength="3000"></textarea></label>
           </div>
         }
       } @else { <p role="status">Loading lease editor...</p> }
     </div>
     <footer class="lease-detail-actions">
-      @if (confirming()) { <button class="mini lease-edit-back" type="button" [disabled]="saving()" (click)="back()">Back to editing</button><button class="mini approve lease-edit-save" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Saving...' : 'Yes, save changes' }}</button> }
+      @if (confirming()) { <button class="mini lease-edit-back" type="button" [disabled]="saving()" (click)="back()">Cancel</button><button class="mini approve lease-edit-save" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Saving...' : 'Save changes' }}</button> }
       @else { <button class="mini" type="button" (click)="cancel()">Cancel</button><button class="mini approve lease-edit-review" type="button" [disabled]="!ready() || !hasChanges() || saving() || discarding()" (click)="review()">Review changes</button> }
     </footer>
   </section>
 </div>
 @if (discarding()) {
-  @defer (on immediate) { <app-editor-confirmation [decision]="{editor:'lease',action:'discard'}" [name]="'Lease #' + lease().id" [changes]="draftChanges()" [busy]="saving()" (cancelled)="keepEditing()" (confirmed)="discard()" /> }
+  @defer (on immediate) { <app-editor-confirmation [decision]="{editor:'lease',action:'discard'}" [name]="lease().public_reference || 'Lease record'" [changes]="draftChanges()" [busy]="saving()" (cancelled)="keepEditing()" (confirmed)="discard()" /> }
 }

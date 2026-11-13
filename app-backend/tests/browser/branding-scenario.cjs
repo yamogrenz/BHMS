@@ -12,7 +12,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
     ['tenant','/browse','.browse-brand app-brand-logo','browse'],
   ]) {
     setRole(role);
-    await evaluate(role==='guest' ? `localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');` : `localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({id:1,full_name:'Alex Example',email:'alex@example.test',role}))});`);
+    await evaluate(role==='guest' ? `localStorage.removeItem('bhms_token');localStorage.removeItem('bhms_user');sessionStorage.clear();` : `localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({id:1,full_name:'Alex Example',email:'alex@example.test',role}))});`);
     await send('Page.navigate',{url:origin+route});
     await ready(selector);
     await check(`KALIrent ${label} ${width}x${height}`); checks++;

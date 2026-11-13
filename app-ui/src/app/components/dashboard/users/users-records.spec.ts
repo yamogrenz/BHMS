@@ -31,6 +31,18 @@ describe('Admin scrollable user records and search',() => {
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:9,full_name:'Admin',email:'admin@example.com',role:'admin' }; dashboard.token = 'admin-token'; dashboard.users.set(accounts); http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); vi.useRealTimers(); });
+  it('uses public UUIDs for owner reviews and account deletion while keeping internal selection IDs',()=>{
+    const owner={...accounts[1],public_id:'3ca7cb6b-1f64-42ec-8c1d-3911659d24ca'};
+    dashboard.verifyOwner(owner,'approved');dashboard.confirmOwnerReview();
+    const review=http.expectOne(req=>req.url.endsWith('/users/owner-verifications'));
+    expect(review.request.body.owners[0].id).toBe(owner.public_id);review.flush([{...owner,owner_verification_status:'approved'}]);
+    const tenant={...accounts[0],public_id:'9a28c5d8-0588-477d-88d2-8c99526778a4'};
+    dashboard.requestUserDeletion([tenant]);const preview=http.expectOne(req=>req.url.endsWith('/users/deletion-check'));
+    expect(preview.request.params.get('ids')).toBe(tenant.public_id);preview.flush({accounts:[{...tenant,linkedRecords:[],linkedRecordCounts:{}}],canDelete:true});
+    dashboard.userDeleteAcknowledged=true;dashboard.confirmUserDeletion();
+    const deletion=http.expectOne(req=>req.url.endsWith('/users/bulk-delete'));
+    expect(deletion.request.body.userIds).toEqual([tenant.public_id]);deletion.flush({deletedIds:[tenant.id]});
+  });
   it('matches partial names without case sensitivity',() => { dashboard.userSearchQuery = 'MARIA'; expect(dashboard.filteredUsers().map(account => account.id)).toEqual([1]); });
   it('establishes a baseline without announcing existing accounts as new registrations',() => {
     refreshUsers(); expect(dashboard.newUserCount()).toBe(0); expect(JSON.parse(localStorage.getItem('bhms:admin:9:users-seen-ids')!)).toEqual(['1','2','3','4']);

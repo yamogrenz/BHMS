@@ -1,0 +1,20 @@
+.toolbar-legal-options a:hover { background:#edf5f2; }
+.toolbar-legal summary:focus-visible,.toolbar-legal-options a:focus-visible { outline:2px solid #157a72; outline-offset:2px; }
+.toolbar-legal-options button{display:flex;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;width:100%;min-height:40px;padding:10px;border:0;border-radius:7px;background:transparent;color:#305c53;font:inherit;font-size:.8rem;line-height:1.5;text-align:left;cursor:pointer}
+.toolbar-legal-options button:hover{background:#edf5f2}
+.toolbar-legal-options button:focus-visible{outline:2px solid #157a72;outline-offset:2px}
+.toolbar-security-status{padding:2px 7px;border-radius:20px;background:#e7ecea;color:#60736b;font-size:10px}
+.toolbar-security-status.is-on{background:#dcefe3;color:#21673e}
+.acknowledgments-dialog{box-sizing:border-box;width:min(520px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:0;border:1px solid #dae6e2;border-radius:14px;background:white;color:#203d3d;overflow:hidden}
+.acknowledgments-dialog[open]{display:flex;flex-direction:column}
+.acknowledgments-dialog::backdrop{background:#122e34a6}
+.acknowledgments-header{display:flex;flex:none;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid #e1e9e6}
+.acknowledgments-header>div{display:flex;align-items:center;gap:10px;min-width:0}
+.acknowledgments-header h2{margin:0;font-size:17px}
+.acknowledgments-dialog button{font:inherit;cursor:pointer}
+.acknowledgments-header button{width:34px;min-height:34px;padding:0;border:1px solid #d9e7e0;border-radius:8px;background:#f4f8f6;color:#256d60;font-size:20px}
+.acknowledgments-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px}
+.acknowledgments-dialog footer{display:flex;flex:none;justify-content:flex-end;padding:12px 16px;border-top:1px solid #e1e9e6}
+.acknowledgments-dialog footer button{min-height:40px;padding:8px 18px;border:1px solid #d4e4dc;border-radius:8px;background:#f1f7f4;color:#216c62}
+.acknowledgments-dialog button:disabled{opacity:.5;cursor:default}
+.acknowledgments-dialog button:focus-visible{outline:2px solid #157a72;outline-offset:2px}

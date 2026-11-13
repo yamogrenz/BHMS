@@ -32,3 +32,24 @@ test('validates real date-only values and tolerates missing legacy data', () => 
   for (const value of ['2026-02-30', 'invalid', null, '2026-10-10T00:00:00Z']) assert.equal(validDate(value), false);
   assert.deepEqual(withBilling({ id: 1 }), { id: 1 });
 });
+
+test('calendar start and end schedules apply across short and leap months, keeping legacy anchors', () => {
+  const lease = { ...base, start_date: '2023-01-14' };
+  for (const [today, end] of [['2026-02-12','2026-02-28'],['2024-02-12','2024-02-29'],['2026-04-12','2026-04-30'],['2026-12-12','2026-12-31']]) {
+    assert.equal(withBilling({ ...lease, rent_due_timing: 'month_end' }, today).current_due_date, end);
+    assert.equal(withBilling({ ...lease, rent_due_timing: 'month_start' }, today).current_due_date, today.slice(0,7)+'-01');
+    assert.equal(withBilling(lease, today).due_day, 14);
+  }
+});
+
+test('first calendar due date never precedes move-in, and move-out excludes a new charge', () => {
+  const lease = { ...base, start_date: '2026-10-14', rent_due_timing: 'month_start' };
+  assert.equal(withBilling(lease,'2026-10-20').current_payment_status,'not_due');
+  assert.equal(withBilling(lease,'2026-11-01').current_due_date,'2026-11-01');
+  assert.equal(withBilling({ ...lease, end_date:'2026-11-01' },'2026-11-01').current_payment_status,'not_due');
+  const endLease = { ...lease, rent_due_timing:'month_end' };
+  assert.equal(withBilling(endLease,'2026-10-20').current_due_date,'2026-10-31');
+  assert.equal(withBilling({ ...endLease, rent_payments:[payment(1500)] },'2026-10-31').current_payment_status,'paid');
+  assert.equal(withBilling({ ...endLease, rent_payments:[payment(1500,'pending')] },'2026-10-31').current_payment_status,'pending');
+  assert.equal(withBilling({ ...endLease, end_date:'2026-10-31' },'2026-10-31').current_payment_status,'not_due');
+});

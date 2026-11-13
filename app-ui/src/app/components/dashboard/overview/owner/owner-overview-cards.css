@@ -1,0 +1,68 @@
+
+/* Content-sized summaries beside a single collection chart. */
+.owner-overview{display:grid;flex:none;gap:12px;min-height:auto;align-content:start}
+.owner-overview .reports-grid{display:grid;flex:none;min-height:auto;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-areas:"attention attention" "financial trend" "capacity trend";grid-template-rows:auto auto auto;align-items:start;gap:12px}
+.owner-overview .attention-panel{grid-area:attention}
+.owner-overview .financial-panel{grid-area:financial;position:relative}
+.owner-overview .capacity-panel{grid-area:capacity}
+.owner-overview .collection-panel{grid-area:trend;align-self:stretch;min-height:380px;max-height:none}
+.owner-overview .report-panel:not(.attention-panel){display:flex;flex-direction:column;min-height:0;overflow:visible;padding:14px;border-radius:14px}
+.owner-overview .collection-panel{min-height:380px}
+.owner-overview .panel-heading{flex:none;gap:8px;margin-bottom:8px}
+.owner-overview .panel-heading h3{font-size:15px}
+.owner-overview .panel-heading p{font-size:11px;line-height:1.4;margin-top:3px}
+.owner-overview .panel-heading .text-link{position:static;min-height:36px;font-size:12px;padding:6px}
+.summary-heading{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.owner-overview .financial-panel .panel-heading{display:flex;position:static}
+.owner-overview .financial-panel .panel-heading h3{padding:0}
+.summary-info{font-size:12px}
+.summary-info summary{display:grid;place-items:center;width:24px;height:24px;padding:0;border-radius:50%;color:#607f74;cursor:pointer;list-style:none}
+.summary-info summary::-webkit-details-marker{display:none}
+.summary-info svg{width:17px;height:17px}
+.summary-info[open] summary{background:#e6f2ec;color:#176d5d}
+.summary-info p{position:absolute;z-index:3;top:52px;left:14px;right:14px;margin:0!important;padding:12px;border:1px solid #cbded4;border-radius:9px;background:#fff;box-shadow:0 6px 20px #153b2820;color:#44635a;font-size:12px!important;line-height:1.6!important}
+.financial-highlight{display:grid;gap:3px;margin:3px 0 8px}
+.financial-highlight>strong{font-size:26px;line-height:1.15;letter-spacing:-.035em;color:#155e55;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.financial-highlight>span{font-size:12px;color:#405e57;line-height:1.5}
+.financial-highlight small{font-size:10px;color:#698078;white-space:nowrap}
+.owner-overview .financial-panel .financial-lines>div{padding:4px 0;gap:14px}
+.owner-overview .financial-panel .financial-lines dt{font-size:12px;line-height:1.5}
+.owner-overview .financial-panel .financial-lines dd{font-size:13px;line-height:1.5;overflow-wrap:anywhere;min-width:0;max-width:60%}
+.owner-overview .financial-panel .financial-lines .deposit-line{border-top:1px solid #d7e6dd;margin-top:4px;padding-top:8px}
+.owner-overview .financial-panel .financial-lines .receipts-line{border-bottom:0;padding-bottom:0}
+.financial-lines .receipts-line dt{font-weight:650;color:#36584e}
+.owner-overview .capacity-content{display:block;flex:none;min-height:0;padding:0}
+.capacity-summary{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.capacity-summary>strong{font-size:26px;line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.capacity-summary>strong>span{color:#60786f;font-weight:600}
+.capacity-summary small{font-size:11px;letter-spacing:0;font-weight:400;color:#61786f}
+.capacity-summary>b{font-size:14px;color:#176f5e;font-variant-numeric:tabular-nums}
+.capacity-label{margin:2px 0 8px;color:#526e64;font-size:11px;line-height:1.5}
+.capacity-progress{height:8px;overflow:hidden;border-radius:8px;background:#e4eee8}
+.capacity-progress>span{display:block;height:100%;border-radius:inherit;background:#20806d}
+.capacity-stats{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin-top:9px;font-size:11px;line-height:1.5;color:#677c74}
+.capacity-open{display:inline-flex;align-items:center;gap:5px;color:#385e50}
+.capacity-open i{width:7px;height:7px;background:#badacc}
+.capacity-stats strong{font-variant-numeric:tabular-nums}
+.capacity-maintenance.has-maintenance{color:#996724}
+.owner-overview .capacity-panel .panel-note{margin-top:8px;font-size:10px;line-height:1.5}
+.owner-overview .collection-chart{flex:1 1 auto;min-height:0;gap:8px}
+.owner-overview .chart-column{min-height:0}
+.owner-overview .bar-space{height:auto;flex:1 1 auto;min-height:120px;margin:9px 0 8px}
+.owner-overview .chart-label,.owner-overview .chart-value{font-size:11px;flex:none}
+.owner-overview .panel-bottom{margin-top:8px;flex:none}
+.owner-overview .chart-data-trigger{min-height:36px;font-size:12px}
+@media(max-width:1199px) and (min-width:851px){.owner-overview .reports-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}.owner-overview .report-panel:not(.attention-panel){padding:14px}.owner-overview .panel-heading h3{font-size:14px}.financial-highlight>strong{font-size:26px}.financial-highlight small{display:block}.owner-overview .panel-heading .text-link{font-size:11px;padding:4px}}
+@media(max-width:850px){
+ .owner-overview{gap:12px}.owner-overview .reports-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"attention" "financial" "capacity" "trend";grid-template-rows:auto;gap:12px}
+ .owner-overview .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .owner-overview .report-panel:not(.attention-panel){padding:14px;border-radius:14px}
+ .owner-overview .panel-heading .text-link{min-height:40px;font-size:12px;padding:6px}
+ .financial-highlight>strong{font-size:28px}.financial-highlight small{display:inline}
+ .owner-overview .collection-panel{height:250px;min-height:250px;max-height:none}
+ .owner-overview .collection-chart{flex:1 1 0;gap:5px}.owner-overview .bar-space{min-height:60px;margin-block:6px}
+ .owner-overview .chart-label,.owner-overview .chart-value{font-size:10px}
+ .chart-year{position:absolute;width:1px;height:1px;padding:0;margin:-1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+ .owner-overview .chart-data-trigger{min-height:40px;font-size:12px}
+}
+@media(max-width:360px){.owner-overview .panel-heading h3{font-size:14px}.owner-overview .panel-heading .text-link{font-size:11px}.financial-highlight small{display:block}}

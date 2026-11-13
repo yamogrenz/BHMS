@@ -1,3 +1,7 @@
+import { bookingApprovalIssue } from '../booking-capacity';
+import {ReservationPaymentComponent} from '../../../shared/reservation-payment/reservation-payment.component';
+import { UpfrontCostsComponent } from "../../../shared/upfront-costs/upfront-costs.component";
+import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-avatar.component';
 import { CurrencyPipe, DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output } from '@angular/core';
 import type { TenantBookingRecord } from '../tenant-bookings/tenant-bookings.component';
@@ -13,15 +17,16 @@ export interface OwnerBookingDetails extends TenantBookingRecord {
 
 @Component({
   selector: 'app-owner-booking-details',
-  imports: [CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
+  imports: [ReservationPaymentComponent,UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
   templateUrl: './owner-booking-details.component.html',
   styleUrl: './owner-booking-details.component.css',
 })
 export class OwnerBookingDetailsComponent {
   readonly booking = input.required<OwnerBookingDetails>();
   readonly canManage = input(false);
+  readonly approvalIssue = computed(()=>bookingApprovalIssue([this.booking()]));
   readonly inactive = input(false);
-  readonly closed = output<void>();
+  readonly closed = output<void>();readonly changed=output<void>();
   readonly messageRequested = output<number>();
   readonly statusRequested = output<'confirmed' | 'rejected'>();
   readonly deleteRequested = output<void>();
@@ -44,14 +49,14 @@ export class OwnerBookingDetailsComponent {
   }
   close(): void { if (!this.inactive()) this.closed.emit(); }
   message(): void { if (this.canManage() && this.booking().tenant_id && !this.inactive()) this.messageRequested.emit(Number(this.booking().tenant_id)); }
-  review(status: 'confirmed' | 'rejected'): void { if (this.canManage() && this.booking().status === 'pending' && !this.inactive()) this.statusRequested.emit(status); }
+  review(status: 'confirmed' | 'rejected'): void { if (this.canManage() && this.booking().status === 'pending' && !this.inactive() && (status === 'rejected' || !this.approvalIssue())) this.statusRequested.emit(status); }
   remove(): void { if (this.canManage() && this.canDeleteFromDetails() && !this.inactive()) this.deleteRequested.emit(); }
   onKey(event: KeyboardEvent): void {
     if (this.inactive()) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.close(); return; }
     if (event.key !== 'Tab') return;
     const modal = event.currentTarget as HTMLElement;
-    const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled)')];
+    const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary')];
     const first = controls[0], last = controls.at(-1);
     if (!first || !last) return;
     if (!modal.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first.focus(); }
