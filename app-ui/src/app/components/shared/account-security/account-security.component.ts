@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../loading-skeleton/loading-skeleton.component';
 import { ActionConfirmationComponent } from '../../dashboard/shared/action-confirmation/action-confirmation.component';
 import {
   Component,
@@ -37,7 +38,7 @@ interface Device {
 @Component({
   selector: 'app-account-security',
   standalone: true,
-  imports: [FormsModule, ActionConfirmationComponent],
+  imports: [LoadingSkeletonComponent, FormsModule, ActionConfirmationComponent],
   templateUrl: './account-security.component.html',
   styleUrl: './account-security.component.css',
 })
@@ -90,6 +91,7 @@ export class AccountSecurityComponent {
   readonly notice = signal('');
   readonly busy = signal(false);
   readonly sessions = signal<Device[]>([]);
+  readonly devicesLoading = signal(false);
   readonly pendingSignOut = signal<
     { kind: 'all' } | { kind: 'device'; id: string; current: boolean } | null
   >(null);
@@ -268,15 +270,17 @@ export class AccountSecurityComponent {
     }
   }
   load() {
+    this.devicesLoading.set(true);
     this.http
       .get<Device[]>('http://localhost:5000/api/auth/sessions', this.options())
       .pipe(timeout(15000), takeUntilDestroyed(this.destroy))
       .subscribe({
         next: (r) => {
           this.sessions.set(r);
+          this.devicesLoading.set(false);
           this.deviceError.set('');
         },
-        error: () => this.deviceError.set('Could not load signed-in devices.'),
+        error: () => { this.devicesLoading.set(false); this.deviceError.set('Could not load signed-in devices.'); },
       });
   }
   private action<T>(path: string, body: object, done: (response: T) => void) {

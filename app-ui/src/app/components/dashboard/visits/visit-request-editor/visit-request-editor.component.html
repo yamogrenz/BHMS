@@ -1,4 +1,4 @@
-<div class="visit-editor-overlay" (click)="cancel()">
+<div class="visit-editor-overlay" (click)="$event.stopPropagation()">
   <section class="visit-editor" role="dialog" aria-modal="true" aria-labelledby="visit-editor-title" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()">
     <header><div><p>UPDATE YOUR VISIT</p><h2 id="visit-editor-title">Edit request</h2><small>{{ visit().boarding_house_name }} · {{ visit().room_number }}</small></div><button class="editor-close" type="button" aria-label="Close request editor" [disabled]="saving()" (click)="cancel()">&times;</button></header>
     <form (ngSubmit)="review()">

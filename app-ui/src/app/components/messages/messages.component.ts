@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../services/photo-preparation';
 import { CompactComposerDirective } from '../shared/message-video/compact-composer.directive';
 import { MessageVideoUploadComponent } from '../shared/message-video/message-video-upload.component';
@@ -34,7 +35,7 @@ import {
 @Component({
   selector: 'app-messages',
   standalone: true,
-  imports: [CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,RoomPhotosComponent, ResponsiveFiltersComponent, ProfileAvatarComponent, CommonModule, FormsModule],
+  imports: [LoadingSkeletonComponent, CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,RoomPhotosComponent, ResponsiveFiltersComponent, ProfileAvatarComponent, CommonModule, FormsModule],
   templateUrl: './messages.component.html',
   styleUrls: ['./messages.component.css', './messages-compose.css'],
 })
@@ -260,16 +261,8 @@ export class MessagesComponent implements OnInit, OnDestroy {
     if (this.deleteReturnFocus?.isConnected) this.deleteReturnFocus.focus();
   }
   deleteBackdrop(event: MouseEvent): void {
-    const dialog = this.deleteDialog?.nativeElement;
-    if (event.target !== dialog || !dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    if (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    )
-      this.cancelDelete();
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
   confirmDelete(): void {
     const conversation = this.deleting();

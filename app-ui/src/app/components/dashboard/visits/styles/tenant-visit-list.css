@@ -1,0 +1,73 @@
+/* Tenant view only: match the compact booking workspace. */
+.tenant-visits-card .visit-record-heading { padding-bottom:10px; border-bottom:1px solid #e8efec; }
+.tenant-visits-card .visit-heading-copy { display:flex; align-items:center; gap:10px; min-width:0; }
+.tenant-visit-heading-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; color:#14796f; background:#e7f4ef; border-radius:11px; }
+.tenant-visit-heading-icon svg { width:20px; height:20px; }
+.tenant-visits-card .visit-heading-copy h3 { color:#193b45; letter-spacing:-.02em; }
+.tenant-visits-card .visit-heading-copy p { color:#6c8384; }
+.tenant-visits-card .tenant-visits-table { border-color:#dce7e3; border-radius:10px; background:#fff; }
+.tenant-visits-card .tenant-visits-table thead th { background:#eaf3ef; color:#496c68; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.035em; }
+.tenant-visits-card .tenant-visits-table td { font-size:12px; color:#345156; border-color:#e7eeeb; }
+.tenant-visits-card .tenant-visits-table .visit-request-record { --visit-accent:#c4d3d0; }
+.tenant-visits-card .visit-request-record[data-status='pending'] { --visit-accent:#d9a24a; }
+.tenant-visits-card .visit-request-record[data-status='approved'] { --visit-accent:#469d84; }
+.tenant-visits-card .visit-request-record[data-status='declined'] { --visit-accent:#d18a96; }
+.tenant-visits-card .tenant-visits-table .visit-request-record>td:first-child { box-shadow:inset 3px 0 var(--visit-accent); }
+.tenant-visits-card .tenant-visits-table .visit-request-record:hover td { background:#f3f9f6; }
+.tenant-visits-card .tenant-visits-table .visit-is-selected td { background:#eaf6ef; }
+.tenant-visits-card .visit-tenant-link { color:#1c3e48; font-size:13px; line-height:1.5; }
+.tenant-visits-card .visit-room-summary { gap:10px; }
+.tenant-visits-card .visit-room-summary small { color:#627c7b; font-size:11px; line-height:1.4; }
+.tenant-visit-type { display:inline-flex; vertical-align:middle; margin-left:4px; padding:2px 6px; border-radius:5px; background:#edf3ef; color:#456d62; font-size:10px; font-weight:600; line-height:1.4; }
+.tenant-visit-type[data-type='transient'] { background:#eaf0ff; color:#41639e; }
+.tenant-visits-card .visit-schedule-cell .visit-date { display:block; color:#156e67; font-size:14px; font-weight:700; letter-spacing:-.015em; }
+.tenant-visits-card .visit-schedule-cell .visit-time { display:block; margin-top:3px; color:#547980; font-size:12px; font-weight:600; }
+.tenant-visits-card .visit-schedule-cell small { color:#81948d; font-size:10px; }
+.tenant-visits-card .visit-sent-cell { color:#718783; font-size:11px; }
+.tenant-visits-card .person-identity { gap:7px; font-size:12px; color:#486568; }
+.tenant-visits-card .badge { display:inline-flex; max-width:100%; border:1px solid transparent; padding:4px 8px; border-radius:20px; font-size:10px; font-weight:650; line-height:1.4; white-space:normal; }
+.tenant-visits-card .badge[data-status='pending'] { background:#fff1d9; color:#895a16; border-color:#f3e3c5; }
+.tenant-visits-card .badge[data-status='approved'] { background:#dff2e8; color:#276b53; border-color:#cde8db; }
+.tenant-visits-card .badge[data-status='declined'] { background:#fbecef; color:#9b4357; }
+.tenant-visits-card .badge[data-status='cancelled'] { background:#eff2f3; color:#687b80; }
+@media(min-width:701px) {
+ .tenant-visits-card .tenant-visits-table .visit-request-record { height:86px; }
+ .tenant-visits-card .tenant-visits-table th:nth-child(2) { width:26%; }
+ .tenant-visits-card .tenant-visits-table th:nth-child(3) { width:16%; }
+ .tenant-visits-card .tenant-visits-table th:nth-child(4) { width:19%; }
+ .tenant-visits-card .tenant-visits-table th:nth-child(5) { width:11%; }
+ .tenant-visits-card .tenant-visits-table th:nth-child(6) { width:10%; }
+ .tenant-visits-card .tenant-visits-table th:nth-child(7) { width:13%; }
+}
+@media(max-width:700px) {
+ .tenant-visits-card .visit-record-heading { padding-bottom:6px; }
+ .tenant-visit-heading-icon { display:none; }
+ .tenant-visits-card .visit-heading-copy { gap:0; }
+ .tenant-visits-card .visit-mobile-selection { padding:0 0 6px; color:#718681; }
+ .tenant-visits-card .visit-mobile-card { --visit-accent:#c4d3d0; overflow:hidden; border:1px solid #dce7e3; border-radius:11px; background:#fff; box-shadow:0 2px 6px #214d4010; }
+ .tenant-visits-card .visit-mobile-card[data-status='pending'] { --visit-accent:#d9a24a; }
+ .tenant-visits-card .visit-mobile-card[data-status='approved'] { --visit-accent:#469d84; }
+ .tenant-visits-card .visit-mobile-card[data-status='declined'] { --visit-accent:#d18a96; }
+ .tenant-visits-card .visit-mobile-card-heading { align-items:center; gap:7px; padding:8px 10px; background:#f3f8f5; border-top:3px solid var(--visit-accent); border-bottom:1px solid #e2ece6; }
+ .tenant-visits-card .visit-mobile-title { min-width:0; color:#203f48; font-size:12px; line-height:1.5; }
+ .tenant-visits-card .visit-mobile-card-heading .badge { flex:none; font-size:9px; padding:3px 7px; }
+ .tenant-visits-card .visit-mobile-body { padding:11px 10px; }
+ .tenant-visits-card .visit-mobile-body .visit-room-summary { align-items:center; }
+ .tenant-visits-card .visit-mobile-body .visit-room-summary strong { display:block; color:#304f55; font-size:12px; line-height:1.45; }
+ .tenant-visits-card .visit-mobile-body .visit-room-summary small { display:block; margin-top:3px; color:#708780; font-size:10px; }
+ .tenant-visits-card .visit-mobile-schedule { display:flex; align-items:center; gap:9px; margin-top:10px; padding:9px 10px; border:1px solid #deebe5; border-radius:8px; background:#f0f8f4; }
+ .tenant-visit-schedule-icon { display:grid; place-items:center; flex:none; width:28px; height:28px; color:#267b70; }
+ .tenant-visit-schedule-icon svg { width:21px; height:21px; }
+ .tenant-visits-card .visit-mobile-schedule small { display:block; color:#718a82; font-size:10px; margin-bottom:3px; }
+ .tenant-visits-card .visit-mobile-schedule strong { color:#156e67; font-size:13px; font-weight:700; }
+ .tenant-visits-card .visit-mobile-schedule .visit-time { color:#53767c; font-size:12px; white-space:nowrap; }
+ .tenant-visits-card .visit-mobile-body>.visit-mobile-sent { display:block; margin-top:8px; color:#8a9a94; font-size:10px; }
+}
+
+@media(max-width:380px){
+ .tenant-visits-card .visit-record-controls>.visit-record-heading{gap:4px;flex-wrap:nowrap}
+ .tenant-visits-card .visit-heading-copy>div{min-width:0}
+ .tenant-visits-card .visit-heading-copy h3{font-size:13px}
+ .tenant-visits-card .visit-record-controls .visit-bulk-actions{gap:4px}
+ .tenant-visits-card .visit-bulk-actions .booking-bulk-button{font-size:10px;padding-inline:4px;min-width:0}
+}

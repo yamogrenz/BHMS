@@ -1,13 +1,22 @@
-<section class="reservation-card" aria-label="Reservation payment">
-  @if (reservation(); as r) {
+<section class="reservation-card" aria-label="Reservation payment" [attr.data-status]="reservation()?.status">
+  @if (loading() && !reservation()) {<app-loading-skeleton variant="details" label="Loading reservation payment" [rows]="3" />}
+@if (reservation(); as r) {
+    @if (r.status === 'awaiting_payment') {
+      <p class="reservation-highlight">
+        {{r.can_manage?'Tenant payment due by':'Pay by'}} {{ r.reservation_expires_at | date: 'MMM d, y, h:mm a' : '+0800' }} (Philippine time).
+        <strong class="reservation-countdown">{{remaining()}}</strong> The unpaid hold expires automatically.
+      </p>
+    }
+
+    @if(r.stay_type==='transient'){<app-transient-stay [bookingId]="bookingId()" (changed)="load();changed.emit()" />}
     <header>
       <div>
-        <small>RESERVATION PAYMENT</small>
+        <small>{{r.stay_type==='transient'?(r.tenant_scheduled?'RESERVATION DEPOSIT · ONE DAY':'RESERVATION DEPOSIT · ONE NIGHT'):'RESERVATION PAYMENT'}}</small>
         <h3>{{ amount() | currency: 'PHP' : 'symbol-narrow' }}</h3>
       </div>
-      <span class="reservation-badge">{{ label(r.reservation_state) | titlecase }}</span>
+      <span class="reservation-badge">{{ r.status==='pending' ? (r.can_manage ? 'Awaiting your acceptance' : 'Not due yet') : (label(r.reservation_state) | titlecase) }}</span>
     </header>
-    <p class="reservation-credit">Credited to your first rent bill · One spot</p>
+    <p class="reservation-credit">{{r.stay_type==='transient'?(r.can_manage?"Applied to the tenant's stay total · Whole room":'Deducted from your stay total · Whole room'):(r.can_manage?"Applied to the tenant's first rent · One spot":'Credited to your first rent bill · One spot')}}</p>
     <p>
       <strong
         >{{ r.reservation_refund_policy === 'refundable' ? 'Refundable' : 'Non-refundable' }} for
@@ -20,18 +29,12 @@
     }
     @if (r.status === 'pending') {
       <p>
-        Payment is requested after owner acceptance. You will have
-        {{ r.reservation_hold_hours }} hours to submit proof.
-      </p>
-    }
-    @if (r.status === 'awaiting_payment') {
-      <p class="reservation-highlight">
-        Pay by {{ r.reservation_expires_at | date: 'MMM d, h:mm a' }}. The unpaid hold expires
-        automatically.
+        {{r.can_manage?'After you accept, the tenant has':'Payment is requested after owner acceptance. You will have'}}
+        {{ r.reservation_hold_hours }} hours to submit proof{{r.stay_type==='transient'?' or until move-in, whichever comes first':''}}.
       </p>
     }
     @if (r.status === 'payment_review') {
-      <p class="reservation-highlight">Spot held · Receipt under review. Do not pay again.</p>
+      <p class="reservation-highlight">{{r.can_manage?'Spot held · Verify the tenant’s payment proof before confirming payment.':'Spot held · Receipt under review. Do not pay again.'}}</p>
       <small>Review due {{ r.reservation_review_due_at | date: 'MMM d, h:mm a' }}</small>
     }
     @if (r.review_overdue) {
@@ -39,41 +42,34 @@
     }
     @if (r.reservation_state === 'refund_review') {
       <p class="reservation-highlight">
-        Payment needs review. Your accepted cancellation policy applies; no spot is held.
+        Payment needs review. {{r.can_manage?"The tenant's accepted":"Your accepted"}} cancellation policy applies; no spot is held.
       </p>
     }
-    @if (r.reservation_state === 'refund_required') {
+    @if (r.reservation_state === 'refund_required' && r.stay_type!=='transient') {
       <p class="reservation-highlight">
         Full refund due: {{ amount() | currency: 'PHP' : 'symbol-narrow' }}. The owner must return
         the funds.
       </p>
     }
+    @if(r.status==='cancelled' && canSubmitProof()){<p class="reservation-highlight">Already transferred money? Submit proof of that earlier payment for review. Do not make a new payment; this booking stays cancelled.</p>}
     @if (r.reservation_state === 'expired') {
-      <p>No spot held. Already paid? Submit the receipt for refund review.</p>
+      <p>{{r.can_manage?'No spot held. Any earlier payment proof requires refund review.':'No spot held. Already paid? Submit the receipt for refund review.'}}</p>
     }
-    @if (r.reservation_credit_cents > 0) {
+    @if (r.reservation_credit_cents > 0 && r.stay_type!=='transient') {
       <p class="reservation-highlight">
         First rent credit:
         {{ r.reservation_credit_cents / 100 | currency: 'PHP' : 'symbol-narrow' }} ·
         {{ r.reservation_credit_month | date: 'MMM y' }}
       </p>
     }
-    @if (r.reservation_account_number && r.status === 'awaiting_payment') {
-      <div class="reservation-account">
-        <small>GCash receiving account</small><strong>{{ r.reservation_account_name }}</strong
-        ><span>{{ r.reservation_account_number }}</span>
-      </div>
-    }
+    @if(r.status==='awaiting_payment' && !action()){<app-receiving-instructions [account]="receiving()" [method]="preferredMethod()" />}
     <div class="reservation-actions">
-      @if (
-        !r.can_manage &&
-        ['awaiting_payment', 'expired'].includes(r.status) &&
-        !['refund_review', 'refund_required', 'refunded'].includes(r.reservation_state)
-      ) {
-        <button type="button" (click)="request('receipt')">Submit receipt</button>
+      @if(hasVerifiedPayment()){<button type="button" class="secondary" (click)="viewPayments()">View payment acknowledgment</button>}
+      @if (canSubmitProof()) {
+        <button type="button" (click)="request('receipt')">{{r.status==='cancelled'?'Submit proof of an earlier payment':r.status==='expired'?'Submit late payment proof':'Submit payment proof'}}</button>
       }
       @if (r.can_manage && r.payments[0]?.payment_status === 'pending') {
-        <button type="button" (click)="request('approve')">Verify payment</button
+        <button type="button" (click)="request('approve')">Confirm payment received</button
         ><button type="button" class="secondary" (click)="request('decline')">
           Decline receipt
         </button>
@@ -81,11 +77,11 @@
       @if (r.can_manage && r.status === 'awaiting_payment') {
         <button type="button" (click)="request('record')">Record received payment</button>
       }
-      @if (r.can_manage && r.reservation_state === 'refund_required') {
+      @if (r.can_manage && r.reservation_state === 'refund_required' && r.stay_type!=='transient') {
         <button type="button" (click)="request('refund')">Record full refund</button>
       }
       @if (canCancel()) {
-        <button type="button" class="danger" (click)="request('cancel')">Cancel reservation</button>
+        <button type="button" class="secondary reservation-cancel" (click)="request('cancel')">Cancel reservation</button>
       }
     </div>
     @if (action(); as a) {
@@ -94,9 +90,7 @@
         @if (a === 'receipt' || a === 'record') {
           <label
             >Payment method<select [(ngModel)]="method" [ngModelOptions]="{ standalone: true }">
-              <option value="gcash">GCash</option>
-              <option value="bank_transfer">Bank transfer</option>
-              <option value="cash">Cash</option>
+              @for(value of availableMethods();track value){<option [value]="value">{{methodLabel(value)}}</option>}
             </select></label
           >
         }
@@ -110,7 +104,8 @@
           /></label>
         }
         @if (a === 'receipt') {
-            <p class="upload-privacy-note">Shared with the property owner and authorized administrators for payment review. Crop unrelated account details. <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></p>
+          <app-receiving-instructions [account]="receiving()" [method]="method" />
+            <p class="upload-privacy-note">Shared with the property owner and authorized administrators for payment review. Crop unrelated account details. <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></p>
           <label
             >Receipt photo · Optimized automatically<input
               type="file"
@@ -121,7 +116,7 @@
             <img class="reservation-proof" [src]="proof()" alt="Selected receipt" />
           }
         }
-        @if (a === 'cancel' || a === 'decline' || a === 'refund') {
+        @if (a === 'decline' || a === 'refund') {
           <label
             >Reason<textarea
               [(ngModel)]="note"
@@ -173,7 +168,7 @@
       }
     </details>
   } @else {
-    <button type="button" class="secondary" (click)="load()">Load reservation</button>
+    @if (!loading()) {<button type="button" class="secondary" (click)="load()">Load reservation</button>}
   }
   @if (error() && !confirming()) {
     <p class="reservation-error" role="alert">{{ error() }}</p>
@@ -182,16 +177,15 @@
     <p role="status">{{ success() }}</p>
   }
 </section>
+@if(cancelling() && canCancel()){<app-booking-cancellation [manager]="reservation()?.can_manage || false" [bookingId]="bookingId()" (dismissed)="cancelling.set(false)" (changed)="cancellationSaved()" />}
 @if (confirming()) {
   <app-action-confirmation
     [title]="title()"
     [description]="description()"
     [records]="[amount().toLocaleString('en-PH', { style: 'currency', currency: 'PHP' })]"
-    [destructive]="action() === 'cancel' || action() === 'decline'"
+    [destructive]="action() === 'decline'"
     [confirmLabel]="
-      action() === 'cancel'
-        ? 'Cancel reservation'
-        : action() === 'refund'
+      action() === 'refund'
           ? 'Record refund'
           : action() === 'decline'
             ? 'Decline'

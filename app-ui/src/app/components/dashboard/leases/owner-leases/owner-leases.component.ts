@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { UpfrontCostsComponent } from "../../../shared/upfront-costs/upfront-costs.component";
 import { firstRentDue, rentDueLabel, validRentSchedule, RentDueTiming } from '../rent-schedule';
 import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-avatar.component';
@@ -22,9 +23,9 @@ interface LeaseProperty { id: number; name: string; status: string; rules?: stri
 
 @Component({
   selector: 'app-owner-leases',
-  imports: [UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, ResponsiveFiltersComponent, ScrollableTableDirective, RecordActivityDirective],
+  imports: [LoadingSkeletonComponent, UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, ResponsiveFiltersComponent, ScrollableTableDirective, RecordActivityDirective],
   templateUrl: './owner-leases.component.html',
-  styleUrls: ['./owner-leases.component.css','./owner-leases.component-section-2.css','./owner-leases.component-section-3.css', './owner-add-lease.component.css'],
+  styleUrls: ['./owner-leases.component.css','./owner-leases.component-section-2.css','./owner-leases.component-section-3.css', './owner-add-lease.component.css','./owner-lease-list-refresh.css'],
 })
 export class OwnerLeasesComponent {
   readonly leases = input.required<LeaseRecord[]>();
@@ -57,6 +58,9 @@ export class OwnerLeasesComponent {
     (this.roomFilter() === 'all' || this.roomKey(lease) === this.roomFilter()) &&
     [lease.tenant_name, lease.tenant_email, lease.tenant_phone, lease.room_number, lease.boarding_house_name,
       lease.public_reference, lease.booking_reference].join(' ').toLowerCase().includes(this.search().trim().toLowerCase())));
+  readonly activeLeases = computed(() => this.leases().filter(lease => lease.status === 'active'));
+  readonly activeMonthlyRent = computed(() => this.activeLeases().reduce((sum,lease) => sum + Number(lease.monthly_rate || 0),0));
+  readonly currentRemaining = computed(() => this.activeLeases().reduce((sum,lease) => sum + Number(lease.current_remaining_amount || 0),0));
   readonly summary = computed(() => {
     const room = this.roomOptions().find(option => option.key === this.roomFilter());
     return `${this.filtered().length} leases · ${this.status() === 'all' ? 'All statuses' : this.status()}${room ? ' · ' + room.label : ''}`;

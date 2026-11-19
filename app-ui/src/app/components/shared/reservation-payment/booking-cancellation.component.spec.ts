@@ -1,0 +1,21 @@
+import {TestBed,ComponentFixture} from '@angular/core/testing';
+import {provideHttpClient} from '@angular/common/http';
+import {HttpTestingController,provideHttpClientTesting} from '@angular/common/http/testing';
+import {signal} from '@angular/core';
+import {BookingCancellationComponent} from './booking-cancellation.component';
+import {AuthSessionService} from '../../../services/auth-session.service';
+const dialogShow=Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'showModal');
+beforeAll(()=>Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,writable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','');}}));
+afterAll(()=>{if(dialogShow)Object.defineProperty(HTMLDialogElement.prototype,'showModal',dialogShow);else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');});
+describe('Booking cancellation confirmation',()=>{
+ let f:ComponentFixture<BookingCancellationComponent>,http:HttpTestingController;
+ const token=signal('tenant'),url='http://localhost:5000/api/bookings/11/reservation';
+ const quote={allowed:true,blocked_reason:'',booking_reference:'BK-CANCEL',room_name:'Room 101',property_name:'Garden house',move_in_date:'2099-12-01',payment_status:'unpaid',paid_cents:0,refund_cents:0,retained_cents:0,has_pending_payment:false,policy:'non_refundable',policy_note:'Accepted policy',consequence:'No owner approval is needed.',quote_token:'before'};
+ beforeEach(async()=>{token.set('tenant');TestBed.configureTestingModule({imports:[BookingCancellationComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:AuthSessionService,useValue:{token}}]});f=TestBed.createComponent(BookingCancellationComponent);http=TestBed.inject(HttpTestingController);f.componentRef.setInput('bookingId',11);f.detectChanges();http.expectOne(url+'/cancellation').flush(quote);await f.whenStable();});
+ afterEach(()=>{f.destroy();http.verify();});
+ it('shows room, date, payment consequence and unambiguous keep/cancel controls',()=>{const text=f.nativeElement.textContent;expect(text).toContain('Room 101');expect(text).toContain('Dec 1, 2099');expect(text).toContain('No payment on record');expect(text).toContain('No owner approval');expect(text).toContain('Keep reservation');expect(text).toContain('Confirm cancellation');expect(f.componentInstance.valid()).toBe(false);});
+ it('submits the reviewed snapshot once, only with a valid reason',()=>{const c=f.componentInstance;c.save();http.expectNone(url+'/cancel');c.note='Change of plans';c.save();const req=http.expectOne(url+'/cancel');expect(req.request.body).toEqual({confirmAction:true,note:'Change of plans',cancellationQuote:'before'});c.save();http.expectNone(url+'/cancel');req.flush({saved:true});});
+ it('preserves the reason and refreshes the summary after stale payment information',()=>{const c=f.componentInstance;c.note='Change of plans';c.save();http.expectOne(url+'/cancel').flush({message:'Payment changed. Review again.'},{status:409,statusText:'Conflict'});expect(c.note).toBe('Change of plans');expect(c.valid()).toBe(false);http.expectOne(url+'/cancellation').flush({...quote,quote_token:'after',paid_cents:50000,retained_cents:50000,payment_status:'verified'});expect(c.error()).toContain('Review again');c.save();expect(http.expectOne(url+'/cancel').request.body.cancellationQuote).toBe('after');});
+ it('blocks started stays but lets the tenant keep the reservation or close the popup',async()=>{f.componentInstance.load();http.expectOne(url+'/cancellation').flush({...quote,allowed:false,blocked_reason:'The stay has started.'});await f.whenStable();expect(f.nativeElement.textContent).toContain('The stay has started.');expect(f.nativeElement.querySelector('textarea')).toBeNull();expect(f.componentInstance.valid()).toBe(false);});
+ it('does not apply a stale cancellation response to a different signed-in account',()=>{const c=f.componentInstance;c.note='Change of plans';c.save();const old=http.expectOne(url+'/cancel');token.set('other-account');f.detectChanges();http.expectOne(url+'/cancellation').flush({...quote,allowed:false,blocked_reason:'Not available'});old.flush({saved:true});expect(c.quote()?.allowed).toBe(false);});
+});

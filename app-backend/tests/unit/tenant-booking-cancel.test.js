@@ -79,6 +79,6 @@ test('accepted reservations, unavailable rooms and existing linked leases block 
 });
 
 test('owners can decline a pending request even after the room fills',async()=>{
-  availableSlots=0;const response=await cancel({status:'rejected'},'owner','1',true);assert.equal(response.status,200);
+  availableSlots=0;const response=await cancel({status:'rejected',declineReason:'Requested dates are unavailable.'},'owner','1',true);assert.equal(response.status,200);
   assert(!queries.some(item=>item.sql.includes('AS available_slots')||item.sql.startsWith('INSERT INTO leases')));
 });

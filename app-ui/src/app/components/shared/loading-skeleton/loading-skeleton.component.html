@@ -1,0 +1,85 @@
+<span class="sr-only">{{ label() }}</span>
+<div class="skeleton" [attr.data-variant]="variant()" aria-hidden="true">
+  @switch (variant()) {
+    @case ('dashboard') {
+      <div class="heading"><i class="block title"></i><i class="block short"></i></div>
+      <div class="metrics">
+        @for (item of [0, 1, 2, 3]; track item) {
+          <div class="panel">
+            <i class="block short"></i><i class="block value"></i><i class="block line"></i>
+          </div>
+        }
+      </div>
+      <div class="dashboard-panels">
+        @for (item of [0, 1]; track item) {
+          <div class="panel">
+            <i class="block title"></i><i class="block line"></i><i class="block wide"></i
+            ><i class="block line"></i><i class="block line"></i>
+          </div>
+        }
+      </div>
+    }
+    @case ('cards') {
+      <div class="cards">
+        @for (item of items(); track item) {
+          <div class="card">
+            <i class="block photo"></i>
+            <div class="card-copy">
+              <i class="block title"></i><i class="block line"></i><i class="block short"></i
+              ><i class="block value"></i><i class="block line"></i>
+              <div class="actions"><i class="block action"></i><i class="block action"></i></div>
+            </div>
+          </div>
+        }
+      </div>
+    }
+    @case ('conversation') {
+      <div class="bubbles">
+        @for (item of items(); track item) {
+          <div class="bubble" [class.sent]="item % 2 === 1">
+            <i class="block short"></i><i class="block line"></i><i class="block line"></i>
+          </div>
+        }
+      </div>
+    }
+    @case ('details') {
+      <div class="panel">
+        <i class="block title"></i>
+        <div class="fields">
+          @for (item of [0, 1, 2, 3]; track item) {
+            <div class="field"><i class="block short"></i><i class="block input"></i></div>
+          }
+        </div>
+        <i class="block line"></i><i class="block line"></i>
+      </div>
+    }
+    @case ('media') {
+      <i class="block media"></i>
+    }
+    @case ('chart') {
+      <div class="chart">
+        @for (item of [0, 1, 2, 3, 4, 5]; track item) {
+          <i class="block bar" [style.height.%]="25 + item * 12"></i>
+        }
+      </div>
+    }
+    @case ('text') {
+      <div class="text">
+        @for (item of items(); track item) {
+          <i class="block line"></i>
+        }
+      </div>
+    }
+    @default {
+      <div class="rows">
+        @for (item of items(); track item) {
+          <div class="row">
+            <i class="block avatar"></i>
+            <div class="identity"><i class="block title"></i><i class="block line"></i></div>
+            <i class="block pill"></i>
+          </div>
+        }
+      </div>
+    }
+  }
+</div>

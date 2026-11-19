@@ -95,7 +95,13 @@ async function deliver(db) {
           `Your password change code is ${payload.code}. It expires five minutes after your request and works once. Your password stays unchanged until you confirm this code. Never share it. If you did not request this, do not approve it and contact KALIrent Support.`,
           'auth-' + job.id,
         );
-    } else if (job.kind === 'notice')
+    } else if (job.kind === 'booking-payment')
+      sent = await require('../bookings/reservation-mail').deliverAcceptance(
+        client,
+        payload,
+        'auth-' + job.id,
+      );
+    else if (job.kind === 'notice')
       sent = await sendMail(payload.email, payload.subject, payload.text, 'auth-' + job.id);
     await client.query(
       `UPDATE auth_mail_outbox SET attempts=attempts+1,delivered_at=CASE WHEN $2::boolean THEN NOW() ELSE NULL END,

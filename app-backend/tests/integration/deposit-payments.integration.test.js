@@ -38,6 +38,7 @@ before(async () => {
  INSERT INTO rooms VALUES(1,1,'101'),(2,2,'201');
  INSERT INTO bookings VALUES(11,2,1,'confirmed','B11',4000,2),(12,3,2,'confirmed','B12',2000,1),(13,2,1,'pending','B13',2000,1),(14,2,1,'confirmed','B14',0,0),(15,2,1,'confirmed','B15',2000,1);
  INSERT INTO leases VALUES(21,11,2000,'2026-10-01',NULL,'active'),(22,12,2000,'2026-10-01',NULL,'active'),(23,13,2000,'2026-10-01',NULL,'active'),(24,14,2000,'2026-10-01',NULL,'active'),(25,15,2000,'2026-10-01',NULL,'pending_verification');`);
+  await require('../helpers/receiving-account-fixture')(query);
   require.cache[require.resolve('../../src/config/database')].exports = { query, connect };
   process.env.JWT_SECRET = 'deposit-integration-only';
   proof =

@@ -14,7 +14,7 @@ before(async()=>{
   await query(`CREATE TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,email TEXT,role TEXT,profile_image TEXT,phone_number TEXT,public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TABLE boarding_houses(id BIGINT PRIMARY KEY,owner_id BIGINT REFERENCES users(id),name TEXT,status TEXT);
     CREATE TABLE rooms(id BIGINT PRIMARY KEY,boarding_house_id BIGINT REFERENCES boarding_houses(id),room_number TEXT,room_type TEXT,status TEXT,capacity INTEGER,monthly_rate NUMERIC,security_deposit NUMERIC,deposit_months SMALLINT DEFAULT 0,description TEXT,gender_preference TEXT,is_furnished BOOLEAN);
-    CREATE TABLE bookings(id BIGSERIAL PRIMARY KEY,booking_reference TEXT UNIQUE,room_id BIGINT REFERENCES rooms(id),tenant_id BIGINT REFERENCES users(id),move_in_date DATE,move_out_date DATE,number_of_occupants INT DEFAULT 1,length_of_stay_months INT,primary_purpose TEXT,house_rules_accepted BOOLEAN,monthly_rate NUMERIC,deposit_amount NUMERIC,deposit_months SMALLINT DEFAULT 0,notes TEXT,status TEXT DEFAULT 'pending',created_at TIMESTAMPTZ DEFAULT NOW(),updated_at TIMESTAMPTZ DEFAULT NOW());
+    CREATE TABLE bookings(id BIGSERIAL PRIMARY KEY,booking_reference TEXT UNIQUE,room_id BIGINT REFERENCES rooms(id),tenant_id BIGINT REFERENCES users(id),move_in_date DATE,move_out_date DATE,number_of_occupants INT DEFAULT 1,length_of_stay_months INT,primary_purpose TEXT,house_rules_accepted BOOLEAN,monthly_rate NUMERIC,deposit_amount NUMERIC,deposit_months SMALLINT DEFAULT 0,notes TEXT,decline_reason TEXT,reservation_state TEXT,transient_refund_cents BIGINT DEFAULT 0,status TEXT DEFAULT 'pending',created_at TIMESTAMPTZ DEFAULT NOW(),updated_at TIMESTAMPTZ DEFAULT NOW());
     CREATE TABLE leases(id BIGSERIAL PRIMARY KEY,booking_id BIGINT UNIQUE REFERENCES bookings(id),tenant_id BIGINT REFERENCES users(id),owner_id BIGINT REFERENCES users(id),room_id BIGINT REFERENCES rooms(id),start_date DATE,end_date DATE,monthly_rate NUMERIC,status TEXT DEFAULT 'active');
     CREATE TABLE payments(id BIGSERIAL PRIMARY KEY,booking_id BIGINT REFERENCES bookings(id),payment_status TEXT);
     CREATE TABLE images(id BIGSERIAL PRIMARY KEY,room_id BIGINT,image_type TEXT,file_url TEXT,created_at TIMESTAMPTZ DEFAULT NOW());`);
@@ -68,7 +68,7 @@ test('admin acceptance in a five-spot room keeps other applicants pending and al
 });
 
 test('declining a request leaves its competitors pending',async()=>{
-  const first=await pending(1);await pending(2);assert.equal((await request('PUT','/'+first.id,{status:'rejected'})).status,200);
+  const first=await pending(1);await pending(2);assert.equal((await request('PUT','/'+first.id,{status:'rejected',declineReason:'Requested dates are unavailable.'})).status,200);
   assert.deepEqual((await statuses()).map(row=>row.status),['rejected','pending']);
 });
 test('bulk approval across rooms only changes the selected requests, even when one room becomes full',async()=>{
@@ -153,4 +153,25 @@ test('room edits compute the requirement and pending bookings retain their origi
   result=await roomEdit({monthlyRate:1800});assert.equal(result.status,200);assert.equal(result.body.deposit_months,null);assert.equal(Number(result.body.security_deposit),500);
   result=await roomEdit({depositMonths:1});assert.equal(result.status,200);assert.equal(Number(result.body.security_deposit),1800);
   assert.equal((await query('SELECT count(*)::int AS count FROM payments')).rows[0].count,0);
+});
+
+test('decline reason is required and remains separate from the tenant note, visible to that tenant',async()=>{
+ const first=await pending(1),second=await pending(2);
+ for(const declineReason of [undefined,'','bad',42,'x'.repeat(501)]){
+  const result=await request('PUT','/'+first.id,{status:'rejected',declineReason});assert.equal(result.status,400,JSON.stringify(result.body));
+ }
+ assert.deepEqual((await statuses()).map(row=>row.status),['pending','pending']);
+ const result=await request('PUT','/'+first.id,{status:'rejected',declineReason:'  The requested move-in date is unavailable.  '});
+ assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.decline_reason,'The requested move-in date is unavailable.');
+ const list=await request('GET','',null,1,'tenant');assert.equal(list.status,200,JSON.stringify(list.body));const row=list.body.find(b=>b.id===first.id);
+ assert.equal(row.decline_reason,'The requested move-in date is unavailable.');assert.equal(row.notes,'Keep this tenant note.');
+ assert.equal((await statuses()).find(row=>row.id===second.id).status,'pending');
+});
+test('bulk decline requires a shared reason and changes only the selected owned requests',async()=>{
+ const first=await pending(1),second=await pending(2),third=await pending(3);
+ const body={confirmAction:true,status:'rejected',bookings:[first,second].map(row=>({id:row.id,expectedStatus:'pending'}))};
+ assert.equal((await request('POST','/owner-reviews',body)).status,400);
+ const result=await request('POST','/owner-reviews',{...body,declineReason:'No availability for your requested move-in dates.'});assert.equal(result.status,200,JSON.stringify(result.body));
+ const rows=(await query('SELECT id,status,notes,decline_reason FROM bookings ORDER BY id')).rows;
+ assert.deepEqual(rows.map(row=>row.status),['rejected','rejected','pending']);assert.equal(rows[0].decline_reason,rows[1].decline_reason);assert.equal(rows[2].decline_reason,null);assert(rows.every(row=>row.notes==='Keep this tenant note.'));
 });

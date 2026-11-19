@@ -27,7 +27,7 @@ describe.each(['owner', 'tenant'])('New message for %s', (role) => {
   beforeEach(async () => {
     chat = {
       conversations: signal([]),
-      inboxError: signal(''),
+      loading: signal(false), inboxError: signal(''),
       refresh: vi.fn(),
       history: vi.fn(() => of([message])),
       markRead: vi.fn(() => of(undefined)),

@@ -17,7 +17,7 @@ async function run(action='delete',options={}) {
     if(sql.startsWith('DELETE FROM bookings') || sql.startsWith('UPDATE bookings'))return {rowCount:options.mismatch?0:records.length,rows:records.map(record=>({id:record.id,status:options.status??'confirmed'}))};
     return {rows:[]};
   }};
-  const db={connect:async()=>client},req={user:{sub:7,role:options.role??'owner'},body:options.body??{confirmAction:true,bookings:records.map(record=>({id:record.id,expectedStatus:record.status})),...(action==='review'?{status:options.status??'confirmed'}:{})}};
+  const db={connect:async()=>client},req={user:{sub:7,role:options.role??'owner'},body:options.body??{confirmAction:true,bookings:records.map(record=>({id:record.id,expectedStatus:record.status})),...(action==='review'?{status:options.status??'confirmed',...(options.status==='rejected'?{declineReason:'Requested dates are unavailable.'}:{})}:{})}};
   const res={statusCode:200,status(code){this.statusCode=code;return this;},json(body){this.body=body;return this;}};
   await create(db,action)(req,res);return {...res,queries};
 }

@@ -1,0 +1,39 @@
+@media(max-width:1000px){.owner-utilities .utility-shares-head,.owner-utilities .utility-person{grid-template-columns:minmax(0,1.2fr) repeat(3,minmax(0,1fr)) minmax(115px,1.3fr);gap:7px;font-size:11px}.owner-utilities .utility-person-actions{flex-direction:column;align-items:flex-end}}
+@media(max-width:700px){
+ .owner-utilities .utility-heading{gap:8px;align-items:center;margin-bottom:10px;flex-wrap:nowrap}
+ .owner-utilities .utility-heading-copy{gap:7px}.owner-utilities .utility-heading-icon{display:none}
+ .owner-utilities .utility-heading h3{font-size:13px}.owner-utilities .utility-heading p{font-size:10px}
+ .owner-utilities .utility-heading-actions .utility-primary{min-height:38px;padding:8px 10px;font-size:10px}
+ .owner-utilities .utility-bill .utility-bill-trigger{grid-template-columns:minmax(0,1fr) auto 16px;padding:10px;gap:8px}
+ .owner-utilities .utility-room-icon{display:none}
+ .owner-utilities .utility-bill-title{gap:4px 6px}.owner-utilities .utility-bill-title>strong{font-size:13px}
+ .owner-utilities .utility-month{font-size:9px}.owner-utilities .utility-bill-meta{gap:3px;margin-top:4px}
+ .owner-utilities .utility-bill-meta small{font-size:10px;width:100%}.owner-utilities .utility-bill-meta>span{font-size:9px}
+ .owner-utilities .utility-room-total strong{font-size:15px}.owner-utilities .utility-room-total small{font-size:9px}
+ .owner-utilities .utility-bill-body{padding:9px}.owner-utilities .utility-room-breakdown{gap:7px}
+ .owner-utilities .utility-room-breakdown>div{padding:9px;gap:6px}.owner-utilities .utility-service-icon{display:none}
+ .owner-utilities .utility-room-breakdown strong{font-size:15px}.owner-utilities .utility-room-breakdown small{font-size:10px}
+ .owner-utilities .utility-shares-title small{font-size:9px}.owner-utilities .utility-shares-title h4{font-size:11px}
+ .owner-utilities .utility-shares-head{display:none}
+ .owner-utilities .utility-person{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 7px;padding:10px;align-items:start}
+ .owner-utilities .utility-person>.utility-tenant-name{grid-column:1/-1;gap:7px}
+ .owner-utilities .utility-tenant-name strong{font-size:12px}.owner-utilities .utility-tenant-icon{width:26px;height:26px;flex-basis:26px}
+ .owner-utilities .utility-share-label{display:block;margin:0 0 3px;color:#778c80;font-size:9px;font-weight:400}
+ .owner-utilities :is(.utility-electricity-share,.utility-water-share,.utility-share-total){text-align:left;font-size:12px}
+ .owner-utilities .utility-person>.utility-person-actions{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding-top:8px;border-top:1px solid #ecf0ed}
+ .owner-utilities .utility-person>.utility-share-total{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;padding-top:7px;border-top:1px solid #edf2ee}
+ .owner-utilities .utility-share-total strong{font-size:14px}
+ .owner-utilities .utility-person-actions .utility-secondary{min-height:40px;padding:9px 10px;font-size:10px}
+ .owner-utilities .utility-status{font-size:10px}
+}
+@media(max-width:360px){.owner-utilities .utility-room-total strong{font-size:13px}.owner-utilities .utility-month{font-size:8px}.owner-utilities .utility-room-breakdown strong{font-size:14px}.owner-utilities .utility-heading h3{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.owner-utilities .utility-bill-chevron{transition:none}}
+
+@media(max-width:700px){
+ .owner-utilities .utility-bill-photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .owner-utilities .utility-person>.utility-tenant-name{grid-column:1;grid-row:1;align-items:flex-start}
+ .owner-utilities .utility-person>.utility-share-total{grid-column:2;grid-row:1;display:block;border:0;padding:0;text-align:right}
+ .owner-utilities .utility-person>.utility-electricity-share{grid-column:1;grid-row:2}
+ .owner-utilities .utility-person>.utility-water-share{grid-column:2;grid-row:2;text-align:right}
+ .owner-utilities .utility-person>.utility-person-actions{grid-row:3}
+}

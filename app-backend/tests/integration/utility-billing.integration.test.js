@@ -54,6 +54,7 @@ before(async () => {
   assert(persistence.rows.every((row) => row.relpersistence === 't'));
   const run = (...args) => client.query(...args);
   const database = { query: run, connect: async () => ({ query: run, release() {} }) };
+  await require('../helpers/receiving-account-fixture')((sql,args)=>client.query(sql,args));
   const filename = require.resolve('../../src/shared/http-helpers');
   require.cache[filename] = {
     id: filename,

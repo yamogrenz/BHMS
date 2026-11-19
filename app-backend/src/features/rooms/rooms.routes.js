@@ -1,4 +1,4 @@
-const {eligibleSql}=require('../properties/permit-compliance');
+const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, isHouseOwner, getRoomWithOwner, isAdmin } = require('../../shared/http-helpers');
@@ -27,7 +27,7 @@ router.get('/', async (req, res) => {
        JOIN boarding_houses bh ON bh.id=r.boarding_house_id
        ${occupancyJoin}
        LEFT JOIN images i ON i.room_id=r.id AND i.image_type='room'
-       WHERE bh.status='approved' AND ${eligibleSql()} ${boardingHouseId ? 'AND r.boarding_house_id=$1' : ''}
+       WHERE bh.status='approved' AND ${eligibleSql()} AND (r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0) ${boardingHouseId ? 'AND r.boarding_house_id=$1' : ''}
        GROUP BY r.id, bh.name, bh.rules, bh.owner_id, bh.address_line, bh.barangay, bh.municipality, bh.province, occupancy.leased_occupants,occupancy.held_occupants
        ORDER BY r.monthly_rate`,
       boardingHouseId ? [boardingHouseId] : [],
@@ -71,7 +71,7 @@ router.get('/:id', async (req, res) => {
   if (!id) return res.status(400).json({ message: 'Invalid room id.' });
   try {
     const r = await db.query(
-      `SELECT r.*, ${occupancyFields} FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id ${occupancyJoin} WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()}`,
+      `SELECT r.*, ${occupancyFields} FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id ${occupancyJoin} WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()} AND (r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0)`,
       [id],
     );
     if (!r.rowCount) return res.status(404).json({ message: 'Room not found.' });
@@ -81,6 +81,7 @@ router.get('/:id', async (req, res) => {
   }
 });
 router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, res) => {
+  if(req.body.roomType==='transient')return require('./transient-rooms').save(req,res,db);
   const {
     boardingHouseId,
     roomNumber: inputRoomNumber,
@@ -148,6 +149,7 @@ router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req,
   if (!isAdmin(req.user) && Number(room.owner_id) !== Number(req.user.sub))
     return res.status(403).json({ message: 'Not your room.' });
   const b = req.body;
+  if(room.room_type==='transient'||b.roomType==='transient')return require('./transient-rooms').save(req,res,db,room);
   let reservation;try{reservation=require('../bookings/reservation-rules').settings(b,room);}catch(error){return res.status(400).json({message:error.message});}
   const reservationUpdate=['reservationFee','reservationRefundPolicy','reservationPolicyNote','reservationHoldHours'].some(key=>b[key]!==undefined);
   if (b.depositMonths !== undefined && !validDepositMonths(b.depositMonths))
@@ -187,4 +189,5 @@ router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req,
   }
 });
 router.use(require('./room-deletion.routes')(db));
+router.get('/:id/availability',require('./transient-rooms').availability(db));
 module.exports = router;

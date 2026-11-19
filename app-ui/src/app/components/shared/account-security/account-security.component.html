@@ -323,6 +323,7 @@
         @if (deviceError()) {
           <p class="error" role="alert">{{ deviceError() }}</p>
         }
+        @if (devicesLoading() && !sessions().length) {<app-loading-skeleton variant="rows" label="Loading signed-in devices" [rows]="2" />}
         @for (s of sessions(); track s.id) {
           <div class="device">
             <span

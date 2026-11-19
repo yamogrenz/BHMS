@@ -389,6 +389,11 @@ describe('Tenant overview', () => {
     button.focus();
     button.click();
     await fixture.whenStable();
+    TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/payments/monthly-bills').flush([{key:'owner:7',owner_id:7,total:'0.00',items:[{id:'rent:10:2026-11',type:'rent',booking_id:10,room_number:'101',boarding_house_name:'Sunset House',month:'2026-11',due_date:'2026-11-14',amount:'2000.00',status:'pending',can_pay:false,payment_id:90}]}]);
+    await fixture.whenStable();
+    expect(root.querySelector('.tenant-bill-card')?.textContent).toContain('Pending verification');
+    expect(root.querySelector('.tenant-bill-submit')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.tenant-bill-proof')!.click();await fixture.whenStable();
     TestBed.inject(HttpTestingController)
       .expectOne('http://localhost:5000/api/payments/90')
       .flush({
@@ -406,7 +411,10 @@ describe('Tenant overview', () => {
     expect(navigate).not.toHaveBeenCalled();
     root.querySelector<HTMLButtonElement>('.payment-modal-close')!.click();
     await fixture.whenStable();
+    TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/payments/monthly-bills').flush([]);await fixture.whenStable();
     expect(root.querySelector('.payment-details-card')).toBeNull();
+    expect(root.querySelector('.tenant-bill-card')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.tenant-bill-close')!.click();await fixture.whenStable();
     expect(document.activeElement).toBe(button);
     root.querySelector<HTMLButtonElement>('.tenant-payments-view-all')!.click();
     expect(navigate).toHaveBeenCalledWith('payments');

@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../services/photo-preparation';
 import { CompactComposerDirective } from '../message-video/compact-composer.directive';
 import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
@@ -14,7 +15,7 @@ import { RecordMessageRequest } from './owner-message';
 
 @Component({
   selector: 'app-message-owner',
-  imports: [CompactComposerDirective,MessageVideoUploadComponent, FormsModule, EditorConfirmationComponent, RoomPhotosComponent],
+  imports: [LoadingSkeletonComponent, CompactComposerDirective,MessageVideoUploadComponent, FormsModule, EditorConfirmationComponent, RoomPhotosComponent],
   templateUrl: './message-owner.component.html',
   styleUrl: './message-owner.component.css',
 })
@@ -137,10 +138,8 @@ export class MessageOwnerComponent {
     void this.router.navigate(['/dashboard'], { queryParams: { tab: 'messages', conversation: this.conversationId } }).then(opened => { if (opened) this.closed.emit(); });
   }
   backdrop(event: MouseEvent): void {
-    const dialog = this.dialog()?.nativeElement;
-    if (!dialog || event.target !== dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) this.requestClose();
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
   keydown(event: KeyboardEvent): void {
     // Keep keys inside this dialog; the room details behind it have their own shortcuts.

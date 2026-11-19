@@ -1,3 +1,4 @@
+const receiving=require('../payments/receiving-accounts');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
 const { db } = require('../../shared/http-helpers');
@@ -6,6 +7,7 @@ const { validReceipt } = require('../payments/receipt-image');
 const { validDataImage, normalizeImage } = require('../images/image-processing');
 const { fail } = require('./reservation-rules');
 const lifecycle = require('./reservation-payments');
+const { deadlineSql } = require('./transient-payment-window');
 const router = express.Router();
 router.use(authenticateToken);
 const owner = (b, u) =>
@@ -28,6 +30,13 @@ async function transact(work, res, next) {
 router.use('/:id/reservation', (req, res, next) =>
   positiveId(req.params.id) ? next() : next(fail('Choose a valid booking.')),
 );
+router.get('/:id/reservation/cancellation', async (req,res,next) => {
+  res.set('Cache-Control','no-store');
+  await transact(async client => {
+    const b=await lifecycle.lock(client,req.params.id,req.user);
+    return (await require('./cancellation-preview').preview(client,b,req.user)).quote;
+  },res,next);
+});
 router.get('/:id/reservation', async (req, res, next) => {
   try {
     const b = (
@@ -37,6 +46,7 @@ router.get('/:id/reservation', async (req, res, next) => {
       )
     ).rows[0];
     if (!b) throw fail('Booking not found.', 404);
+    const stay=b.stay_type==='transient'?await require('./transient-stays').totals(db,b):null;
     const payments = (
       await db.query(
         "SELECT id,to_jsonb(payments)->>'public_reference' AS public_reference,amount,payment_status,payment_method,reference_number,proof_image,review_note,created_at,reviewed_at FROM payments WHERE booking_id=$1 AND payment_for='reservation' ORDER BY id DESC",
@@ -51,6 +61,7 @@ router.get('/:id/reservation', async (req, res, next) => {
     ).rows;
     res.set('Cache-Control', 'no-store').json({
       ...b,
+      ...(stay?{paid_cents:stay.paid_cents,balance_cents:stay.balance_cents,refund_due_cents:stay.refund_due_cents}:{}),
       payments,
       history,
       can_manage: owner(b, req.user),
@@ -88,7 +99,7 @@ router.post('/:id/reservation/receipt', async (req, res, next) => {
       const b = await lifecycle.lock(client, req.params.id, req.user);
       if (Number(b.tenant_id) !== Number(req.user.sub)) throw fail('Not your booking.', 403);
       await lifecycle.expireLocked(client, b);
-      if (!['awaiting_payment', 'expired'].includes(b.status))
+      if (!['awaiting_payment', 'expired', 'cancelled'].includes(b.status) || (b.status==='cancelled' && !b.reservation_expires_at))
         throw fail('A receipt is already under review or this booking is no longer payable.', 409);
       if (cents(body.amount) !== Number(b.reservation_fee_cents))
         throw fail('The amount must match the agreed reservation payment.', 409);
@@ -103,7 +114,7 @@ router.post('/:id/reservation/receipt', async (req, res, next) => {
           'A reservation payment or receipt already exists. Refresh before sending another.',
           409,
         );
-      const late = b.status === 'expired';
+      const late = ['expired','cancelled'].includes(b.status);
       const payment = (
         await client.query(
           `INSERT INTO payments(booking_id,amount,payment_for,payment_method,reference_number,payment_status,submitted_by_role,proof_image,gcash_account_name,gcash_number) VALUES($1,$2,'reservation',$3,$4,'pending','tenant',$5,$6,$7) RETURNING id`,
@@ -118,9 +129,10 @@ router.post('/:id/reservation/receipt', async (req, res, next) => {
           ],
         )
       ).rows[0];
+      await receiving.capture(client,payment);
       await client.query(
-        "UPDATE bookings SET status=$2,reservation_state=$3,reservation_review_due_at=NOW()+INTERVAL '24 hours',reservation_escalated=FALSE,updated_at=NOW() WHERE id=$1",
-        [b.id, late ? 'expired' : 'payment_review', late ? 'refund_review' : 'under_review'],
+        "UPDATE bookings SET status=$2,reservation_state=$3,reservation_review_due_at=NOW()+CASE WHEN to_jsonb(bookings)->>'stay_type'='transient' THEN INTERVAL '2 hours' ELSE INTERVAL '24 hours' END,reservation_escalated=FALSE,updated_at=NOW() WHERE id=$1",
+        [b.id, late ? b.status : 'payment_review', late ? 'refund_review' : 'under_review'],
       );
       await lifecycle.audit(
         client,
@@ -173,7 +185,9 @@ router.post('/:id/reservation/review', async (req, res, next) => {
         );
         if (
           b.status === 'payment_review' &&
-          b.move_in_date < require('../payments/rent-reminders').manilaToday()
+          (b.stay_type === 'transient'
+            ? require('./transient-schedule').timestamp(b.move_in_date, b.check_in_time) <= Date.now()
+            : b.move_in_date < require('../payments/rent-reminders').manilaToday())
         )
           await client.query(
             "UPDATE bookings SET status='expired',reservation_state='expired',reservation_expires_at=NOW(),reservation_review_due_at=NULL,updated_at=NOW() WHERE id=$1",
@@ -181,7 +195,7 @@ router.post('/:id/reservation/review', async (req, res, next) => {
           );
         else if (b.status === 'payment_review')
           await client.query(
-            "UPDATE bookings SET status='awaiting_payment',reservation_state='unpaid',reservation_expires_at=NOW()+reservation_hold_hours*INTERVAL '1 hour',reservation_review_due_at=NULL,reservation_escalated=FALSE,updated_at=NOW() WHERE id=$1",
+            `UPDATE bookings SET status='awaiting_payment',reservation_state='unpaid',reservation_expires_at=CASE WHEN stay_type='transient' THEN ${deadlineSql} ELSE NOW()+reservation_hold_hours*INTERVAL '1 hour' END,reservation_review_due_at=NULL,reservation_escalated=FALSE,updated_at=NOW() WHERE id=$1`,
             [b.id],
           );
         else
@@ -229,6 +243,7 @@ router.post('/:id/reservation/record', async (req, res, next) => {
           [b.id, body.amount, body.paymentMethod, reference || null, req.user.role],
         )
       ).rows[0];
+      await receiving.capture(client,p);
       await lifecycle.confirmLocked(client, b, p, req.user);
     },
     res,
@@ -242,6 +257,10 @@ router.post('/:id/reservation/cancel', async (req, res, next) => {
   await transact(
     async (client) => {
       const b = await lifecycle.lock(client, req.params.id, req.user);
+      if(req.body.cancellationQuote !== undefined){
+        const {preview,validate}=require('./cancellation-preview');
+        validate((await preview(client,b,req.user)).quote,req.body.cancellationQuote);
+      }
       await lifecycle.cancelLocked(client, b, req.user, note);
     },
     res,
@@ -266,6 +285,7 @@ router.post('/:id/reservation/refund', async (req, res, next) => {
     async (client) => {
       const b = await lifecycle.lock(client, req.params.id, req.user);
       if (!owner(b, req.user)) throw fail('Only the owner or admin can document this refund.', 403);
+      if(b.stay_type==='transient')throw fail('Use the transient stay refund action so all stay payments are reconciled.',409);
       if (b.reservation_state !== 'refund_required')
         throw fail('Cancel this reservation and review its refund requirement first.', 409);
       const p = (

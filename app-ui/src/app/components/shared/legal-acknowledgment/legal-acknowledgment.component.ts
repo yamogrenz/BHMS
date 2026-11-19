@@ -11,7 +11,7 @@ import { Component, input, output } from '@angular/core';
         required
       /><span
         >I acknowledge the
-        <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a>.</span
+        <a href="/privacy" aria-haspopup="dialog">Privacy Notice</a>.</span
       ></label
     >
     <label
@@ -22,7 +22,7 @@ import { Component, input, output } from '@angular/core';
         (change)="termsChange.emit($any($event.target).checked)"
         required
       /><span
-        >I agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Use</a>.</span
+        >I agree to the <a href="/terms" aria-haspopup="dialog">Terms of Use</a>.</span
       ></label
     >
   </div>`,

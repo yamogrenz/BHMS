@@ -3,8 +3,8 @@
   position:fixed; right:40px; bottom:max(24px,env(safe-area-inset-bottom)); z-index:23;
   display:flex; align-items:center; gap:10px; width:min(360px,calc(100vw - 32px));
   max-height:35dvh; overflow:auto; margin:0; padding:8px 10px 8px 14px;
-  border:1px solid #c5dfd7; border-left:3px solid #16766d; border-radius:10px;
-  background:#e4f4eb; color:#32664c; box-shadow:0 6px 24px #153d3c26;
+  border:1px solid var(--notification-success-border); border-left:3px solid var(--notification-success-border); border-radius:10px;
+  background:var(--notification-success-background); color:var(--notification-success-text); box-shadow:0 6px 24px #153d3c26;
   font-size:13px; line-height:1.5; overflow-wrap:anywhere;
 }
 .app-shell .main-content > .notice span { flex:1; min-width:0; }
@@ -12,5 +12,8 @@
   flex:0 0 40px; width:40px; min-height:40px; padding:0; border:0;
   border-radius:7px; background:transparent; color:inherit; font-size:22px; line-height:1;
 }
-.app-shell .main-content > .notice button:hover { background:#dceee6; }
-@media(max-width:480px) { .app-shell .main-content > .notice { right:16px; bottom:max(16px,env(safe-area-inset-bottom)); } }
+.app-shell .main-content > .notice button:hover {background:var(--notification-success-hover); }
+@media(max-width:480px) { .app-shell .main-content > .notice { right:16px; bottom:max(16px,env(safe-area-inset-bottom));background:var(--notification-success-background);color:var(--notification-success-text);border:1px solid var(--notification-success-border);border-left:3px solid var(--notification-success-border);} }
+.app-shell .main-content > .notice button{color:var(--notification-success-text)}
+.app-shell .main-content > .notice button:is(:hover,:active){background:var(--notification-success-hover)}
+.app-shell .main-content > .notice button:focus-visible{outline:2px solid var(--notification-success-focus);outline-offset:-2px}

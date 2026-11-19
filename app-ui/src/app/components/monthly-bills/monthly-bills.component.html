@@ -114,14 +114,15 @@
     </article>
   }
   @if (!invoices().length && !error()) {
-    <p class="invoice-empty">
+    @if (loading()) {<app-loading-skeleton variant="rows" label="Loading your bills" [rows]="3" />} @else {<p class="invoice-empty">
       <span class="invoice-check" aria-hidden="true">{{ loading() ? '…' : '✓' }}</span
       ><span>
         {{
           loading() ? 'Loading your bills…' : 'You’re up to date. No outstanding monthly bills.'
         }}</span
       >
-    </p>
+    </p>}
+
   }
   @if (invoices().length > 1) {
     <p class="invoice-explanation">

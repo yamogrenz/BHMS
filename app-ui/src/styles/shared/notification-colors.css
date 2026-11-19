@@ -1,0 +1,9 @@
+/* Shared action-feedback colors, matching the property update toast. */
+:root {
+  --notification-success-background: #163e3b;
+  --notification-success-text: #fff;
+  --notification-success-muted: #d5f0e9;
+  --notification-success-border: #285b54;
+  --notification-success-hover: #28534f;
+  --notification-success-focus: #b6e4d5;
+}

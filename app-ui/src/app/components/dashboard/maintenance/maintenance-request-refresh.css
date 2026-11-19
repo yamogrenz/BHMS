@@ -1,0 +1,68 @@
+/* Shared maintenance theme for owner and tenant workspaces. */
+.maintenance-dialog.maintenance-layout:is(.maintenance-owner,.maintenance-tenant).maintenance-detail-dialog { width:min(840px,calc(100vw - 24px)); background:#f6f9f8; border-color:#d2e2d9; }
+.maintenance-dialog.maintenance-layout:is(.maintenance-owner,.maintenance-tenant).maintenance-review-dialog { width:min(600px,calc(100vw - 24px)); }
+:is(.maintenance-owner,.maintenance-tenant).maintenance-dialog>.maintenance-dialog-header { background:linear-gradient(115deg,#194747,#17695e); padding:14px 16px; border:0; gap:12px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-header>div { min-width:0; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-header small { color:#c0dbd3; font-size:10px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-header h2 { margin:7px 0 0; color:#fff; font-size:20px; letter-spacing:-.025em; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-header-meta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-header .maintenance-status { font-size:10px; padding:3px 8px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-header .maintenance-close { display:grid; place-items:center; box-sizing:border-box; flex:0 0 44px; width:44px; height:44px; min-height:44px; padding:0; border:1px solid #ffffff38; border-radius:10px; background:#ffffff14; color:#fff; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-header .maintenance-close:is(:hover,:active):not(:disabled) { background:#ffffff2e; color:#fff; border-color:#ffffff65; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-header .maintenance-close:focus-visible { outline:2px solid #fff; outline-offset:3px; }
+:is(.maintenance-owner,.maintenance-tenant).maintenance-detail-dialog .maintenance-dialog-body { padding:14px 16px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-tags { gap:7px; margin:0 0 12px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-tags>span:last-child { padding:4px 8px; border:1px solid #dae5f2; border-radius:6px; background:#edf3fb; color:#486f9a; font-size:11px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0 0 12px; padding:0; border:0; background:transparent; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid>div { min-width:0; padding:11px 12px; background:#fff; border:1px solid #dce9e3; border-radius:9px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid>div:first-child { background:#eaf6f0; border-color:#cfe6dc; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid>div:nth-child(2) { background:#edf4fb; border-color:#dce7f2; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid dt { color:#708782; font-size:11px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid dd { color:#315653; font-size:12px; font-weight:600; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid dd>strong { color:#27665c; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-property { margin-top:3px; color:#647f76; font-size:11px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid .person-identity { gap:7px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid app-profile-avatar { --avatar-size:30px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-next { margin:0 0 12px; padding:9px 11px; border:1px solid #e9dfc9; border-radius:8px; background:#fff7e9; color:#86652b; font-size:11px; line-height:1.5; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-layout { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start; gap:12px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-activity { padding:0; border:0; }
+:is(.maintenance-owner,.maintenance-tenant) :is(.maintenance-description-block,.maintenance-issue-photos) { padding:12px; margin:0 0 12px; border:1px solid #dfe9e3; border-radius:10px; background:#fff; }
+:is(.maintenance-owner,.maintenance-tenant).maintenance-dialog h3 { margin:0 0 8px; color:#2b5755; font-size:12px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-description-block p { margin:0; color:#4e6e67; font-size:12px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
+:is(.maintenance-owner,.maintenance-tenant).maintenance-detail-dialog .maintenance-photo-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+:is(.maintenance-owner,.maintenance-tenant).maintenance-detail-dialog .maintenance-photo-open { border-radius:8px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-response { margin:0 0 12px; padding:12px; border:1px solid #cfe5d9; border-radius:10px; background:#edf7f1; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-response p { margin:0; font-size:12px; color:#496e62; line-height:1.65; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-schedule { margin:0 0 12px; padding:11px; border:1px solid #d7e4f2; border-radius:9px; background:#edf4fc; color:#40658d; font-size:12px; line-height:1.6; }
+:is(.maintenance-owner,.maintenance-tenant) :is(.maintenance-history,.maintenance-reference) { margin:0 0 10px; border:1px solid #dce7ed; border-radius:9px; background:#fff; overflow:hidden; }
+:is(.maintenance-owner,.maintenance-tenant) :is(.maintenance-history,.maintenance-reference)>summary { min-height:44px; box-sizing:border-box; padding:12px; color:#3c648a; background:#edf3fa; font-size:12px; font-weight:650; cursor:pointer; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-history>summary small { display:inline-block; margin:0 0 0 5px; padding:1px 6px; border-radius:5px; background:#dce8f5; color:#41658e; font-weight:600; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-history>ol { padding:12px; margin:0; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-history strong { color:#2e605b; font-size:12px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-history small { font-size:10px; color:#768d86; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-history p { font-size:12px; color:#4e7166; line-height:1.6; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-history-dot { background:#6ca992; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-reference p { margin:0; padding:12px; font-size:11px; color:#6f867d; overflow-wrap:anywhere; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-review-title { padding:11px 12px; margin:0 0 12px; border:1px solid #dce8e0; border-radius:9px; background:#fff; color:#254f49; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-review-context { margin-bottom:12px; background:#fff; border-color:#dae5ef; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-review-context>summary { color:#3c648a; min-height:24px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-form { border:1px solid #dce8e0; border-radius:10px; padding:12px; margin:0; background:#fff; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-form legend { float:left; width:100%; margin:0 0 11px; color:#2c6156; font-size:12px; font-weight:700; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-form label { clear:both; color:#466c61; font-size:12px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-form :is(select,input,textarea) { min-width:0; box-sizing:border-box; border-color:#d2e2d9; border-radius:8px; min-height:44px; font-size:13px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-form small { color:#7a9188; font-size:10px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-footer { background:#fff; border-color:#dce7e1; padding:10px 16px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-footer button { min-height:44px; border-radius:9px; font-size:12px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-footer .maintenance-primary { background:#126f68; color:#fff; border-color:#126f68; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-footer .maintenance-primary:is(:hover,:active):not(:disabled) { background:#0d5953; color:#fff; }
+@media(max-width:760px) { :is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-layout { grid-template-columns:minmax(0,1fr); gap:0; }:is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-activity { padding:0; border:0; } }
+@media(max-width:450px) {
+ :is(.maintenance-owner,.maintenance-tenant).maintenance-dialog>.maintenance-dialog-header,:is(.maintenance-owner,.maintenance-tenant).maintenance-detail-dialog .maintenance-dialog-body { padding:12px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-header h2 { font-size:18px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid>div { padding:10px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-detail-grid dd { font-size:11px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-dialog-footer { padding:10px 12px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-actions { width:100%; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-actions>button { flex:1 1 auto; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-review-details { flex-basis:100%; }
+}

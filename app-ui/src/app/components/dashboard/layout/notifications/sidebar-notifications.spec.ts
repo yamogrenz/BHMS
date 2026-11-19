@@ -14,7 +14,7 @@ describe('Visit-to-clear sidebar badges and matching bulk controls',()=>{
   beforeEach(async()=>{
     vi.useFakeTimers();route.next(convertToParamMap({}));localStorage.removeItem('bhms:owner:903:sidebar-seen-v1');
     localStorage.removeItem('bhms:owner:903:activity-v1');
-    TestBed.configureTestingModule({imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate}},{provide:ActivatedRoute,useValue:{queryParamMap:route}},{provide:MessagingService,useValue:{unreadCount:signal(3),conversations:signal([]),inboxError:signal(''),markRead:vi.fn(),refresh:vi.fn()}}]});
+    TestBed.configureTestingModule({imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate}},{provide:ActivatedRoute,useValue:{queryParamMap:route}},{provide:MessagingService,useValue:{unreadCount:signal(3),conversations:signal([]),loading: signal(false), inboxError: signal(''),markRead:vi.fn(),refresh:vi.fn()}}]});
     await TestBed.compileComponents();
   });
   afterEach(()=>{TestBed.inject(HttpTestingController).verify();vi.useRealTimers();});

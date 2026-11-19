@@ -13,6 +13,7 @@ const { lockEmail, issueInvitation, deliverInvitation, rateLimit } = require('..
 const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const unleasedReservationSlots = require('../rooms/unleased-reservations');
 const {wakeWaitlistWorkers}=require('../rooms/room-waitlist');
+const { notifyLeaseEdit } = require('./lease-edit-notification');
 const router = express.Router();
 const editVersion = "md5(jsonb_build_array(l.status,l.start_date,l.end_date,l.monthly_rate,l.rent_due_timing,l.rent_due_date,b.deposit_amount,b.deposit_months,b.number_of_occupants,b.notes)::text)";
 // Date-only values must not shift a day when serialized in a different timezone.
@@ -86,6 +87,7 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
       WHERE r.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,bh`, [Number(roomId), req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
     if (!room) return await reject(404, 'Room not found in your properties.');
+    if(room.room_type==='transient')return await reject(409,'Use a transient booking with check-in and check-out dates. Transient rooms do not create monthly leases.');
     if(room.permit_current===false)return await reject(409,'Verify the property permit before adding a new tenancy. Existing leases remain accessible.');
     if (room.property_status !== 'approved' || room.status !== 'available')
       return await reject(409, 'Choose an available room in an approved property.');
@@ -159,7 +161,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     const lease = (await client.query(`SELECT l.*,${editVersion} AS edit_version,
       to_char(l.rent_due_date,'YYYY-MM-DD') AS rent_due_day,
       to_char(l.start_date,'YYYY-MM-DD') AS start_day,to_char(l.end_date,'YYYY-MM-DD') AS end_day,
-      b.status AS booking_status,b.number_of_occupants,b.deposit_amount,b.deposit_months,r.capacity,COALESCE((to_jsonb(b)->>'reservation_credit_cents')::bigint,0) AS reservation_credit_cents
+      b.status AS booking_status,b.number_of_occupants,b.deposit_amount,b.deposit_months,b.notes,r.capacity,COALESCE((to_jsonb(b)->>'reservation_credit_cents')::bigint,0) AS reservation_credit_cents
       FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       JOIN bookings b ON b.id=l.booking_id WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh`, [Number(req.params.id), req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
@@ -198,6 +200,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     if (updatedLease.rowCount !== 1 || updatedBooking.rowCount !== 1) throw new Error('Lease edit was not confirmed.');
     const updated = (await client.query(`${leaseSelect} WHERE l.id=$1`, [lease.id])).rows[0];
     const result = withBilling(updated);
+    await notifyLeaseEdit(client, lease, updated);
     await client.query('COMMIT');
     res.json(result);
     wakeWaitlistWorkers();

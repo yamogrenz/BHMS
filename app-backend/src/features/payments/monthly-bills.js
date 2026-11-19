@@ -1,9 +1,10 @@
+const receiving=require('./receiving-accounts');
 const {creditSelect,creditForMonth}=require('../bookings/reservation-rules');
 const { firstRentDueDate, monthlyDueDate } = require('../leases/rent-schedule');
 const { cents, joins, details } = require('./payment-fields');
 const { manilaToday } = require('./rent-reminders');
 const rentSql = `SELECT l.*,${creditSelect},b.id AS booking_id,b.booking_reference,r.room_number,
- bh.name AS boarding_house_name,bh.owner_id,bh.gcash_account_name,bh.gcash_number,
+ bh.name AS boarding_house_name,bh.owner_id,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,
  to_char(l.start_date,'YYYY-MM-DD') AS start_date,to_char(l.end_date,'YYYY-MM-DD') AS end_date,
  to_char(l.rent_due_date,'YYYY-MM-DD') AS rent_due_date,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'amount',p.amount,'status',p.payment_status,'month',to_char(p.rent_month,'YYYY-MM')))
@@ -14,7 +15,7 @@ const rentSql = `SELECT l.*,${creditSelect},b.id AS booking_id,b.booking_referen
  AND b.status IN ('confirmed','checked_in') AND l.monthly_rate>0 ORDER BY b.id`;
 const utilitySql = `SELECT c.id,c.booking_id,c.electricity_cents,c.water_cents,
  ub.tenant_count,to_char(ub.billing_month,'YYYY-MM') AS billing_month,
- r.room_number,bh.name AS boarding_house_name,bh.owner_id,bh.gcash_account_name,bh.gcash_number,
+ r.room_number,bh.name AS boarding_house_name,bh.owner_id,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,
  receipt.id AS payment_id,COALESCE(receipt.payment_status,'unpaid') AS payment_status
  FROM room_utility_charges c JOIN room_utility_bills ub ON ub.id=c.bill_id
  JOIN rooms r ON r.id=ub.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
@@ -83,16 +84,12 @@ function invoiceGroups(leases, utilities, today = manilaToday()) {
   }
   const groups = new Map();
   for (const line of lines) {
-    const key =
-      String(line.owner_id) +
-      ':' +
-      (line.gcash_number || 'manual') +
-      ':' +
-      (line.gcash_account_name || '');
+    const key = receiving.groupKey(line);
     if (!groups.has(key))
       groups.set(key, {
         key,
         owner_id: line.owner_id,
+        ...receiving.config(line),
         gcash_account_name: line.gcash_account_name,
         gcash_number: line.gcash_number,
         items: [],

@@ -15,6 +15,9 @@ describe('Owner overview report calculations', () => {
     expect(data.deposits).toBe(3000); expect(data.receipts).toBe(4700.25); expect(data.paidCount).toBe(3);
     expect(data.pendingPayments).toBe(1); expect(data.testPayments).toBe(2);
   });
+  it('includes verified transient deposits and balances once, excludes pending and refunded stay money',()=>{
+    const data=report([payment({payment_for:'reservation',stay_type:'transient',amount:1000}),payment({id:2,payment_for:'transient_balance',stay_type:'transient',amount:2000}),payment({id:3,payment_for:'transient_balance',payment_status:'pending',amount:2000}),payment({id:4,payment_for:'reservation',stay_type:'transient',payment_status:'refunded',amount:1000})]);expect(data.income).toBe(3000);expect(data.rent).toBe(3000);expect(data.trend.at(-1)?.rent).toBe(3000);expect(data.byProperty[0].rent).toBe(3000);
+  });
   it('uses paid_at in Philippines time rather than record or billing month', () => {
     const data = report([payment({paid_at: '2026-09-30T16:15:00Z', created_at: '2026-09-28T01:00:00Z'}), payment({id: 2, paid_at: '2026-10-31T16:01:00Z'}), payment({id: 3, paid_at: 'invalid'})]);
     expect(data.rent).toBe(1200); expect(data.paidCount).toBe(1);
@@ -62,7 +65,7 @@ describe('Owner overview interface', () => {
   const element = () => fixture.nativeElement as HTMLElement;
   beforeEach(() => { TestBed.configureTestingModule({imports: [OwnerOverviewComponent]}); fixture = TestBed.createComponent(OwnerOverviewComponent); fixture.componentRef.setInput('now', new Date('2026-10-25T05:00:00Z')); });
   it('keeps unloaded and failed data distinct from an empty portfolio', () => {
-    fixture.detectChanges(); expect(element().querySelector('.income > strong')?.textContent?.trim()).toBe('—'); expect(element().querySelector<HTMLButtonElement>('.export')?.disabled).toBe(true);
+    fixture.detectChanges(); expect(element().querySelector('app-loading-skeleton[aria-busy="true"]')).not.toBeNull(); expect(element().querySelector('.income > strong')).toBeNull();
     fixture.componentRef.setInput('sources', ready); fixture.detectChanges();
     expect(element().querySelector('.income > strong')?.textContent).toContain('0'); expect(element().querySelector('.property-panel')?.textContent).toContain('No properties yet');
     fixture.componentRef.setInput('sources', {...ready, payments: 'error'}); fixture.detectChanges();

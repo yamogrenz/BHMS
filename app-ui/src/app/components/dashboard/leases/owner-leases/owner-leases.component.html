@@ -3,10 +3,10 @@
   [attr.inert]="editorOpen() || cancelInvite() ? '' : null"
 >
   <div class="dashboard-record-heading card-heading">
-    <div>
+    <div class="owner-lease-heading-copy"><span class="owner-lease-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3h8l4 4v14H4V3h4Z"/><path d="M14 3v5h6M8 12h8m-8 4h5"/></svg></span><div>
       <h3>Leases</h3>
       <p>Manage tenancy agreements and monthly rent at a glance.</p>
-    </div>
+    </div></div>
     <button type="button" class="primary dashboard-add-button" (click)="openEditor($event)">
       + Add lease
     </button>
@@ -60,6 +60,7 @@
     </app-responsive-filters>
   </div>
 
+  <div class="owner-lease-summary" aria-label="Active lease summary across all properties"><div class="owner-lease-summary-active"><small>Active leases</small><strong>{{activeLeases().length}}</strong></div><div><small>Monthly rent</small><strong>{{activeMonthlyRent() | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div><div class="owner-lease-summary-balance" [class.has-balance]="currentRemaining() > 0"><small>Remaining this month</small><strong>{{currentRemaining() | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></div>
   <div class="lease-list-caption">
     <span>{{ filtered().length }} of {{ leases().length }} leases</span
     ><span>Payment status · current month (Philippines)</span>
@@ -91,7 +92,7 @@
       <tbody>
         @for (lease of filtered(); track lease.id) {
           <tr
-            class="lease-record"
+            class="lease-record" [attr.data-status]="lease.status" [attr.data-payment-status]="lease.current_payment_status"
             recordActivity="lease"
             [recordId]="lease.id"
             tabindex="0"
@@ -114,7 +115,7 @@
             </td>
             <td>
               <strong>{{ roomName(lease) }}</strong
-              ><small>{{ lease.boarding_house_name }}</small>
+              ><small>{{ lease.boarding_house_name }}</small>@if(lease.room_type){<span class="owner-lease-room-type" [attr.data-type]="lease.room_type">{{lease.room_type | titlecase}}</span>}
             </td>
             <td>
               {{ lease.start_date | date: 'mediumDate'
@@ -216,7 +217,7 @@
     <div class="owner-lease-mobile-cards">
       @for (lease of filtered(); track lease.id) {
         <article
-          class="lease-mobile-card lease-record"
+          class="lease-mobile-card lease-record" [attr.data-status]="lease.status" [attr.data-payment-status]="lease.current_payment_status"
           recordActivity="lease"
           [recordId]="lease.id"
           tabindex="0"
@@ -227,7 +228,7 @@
           <header>
             <div>
               <strong>{{ roomName(lease) }}</strong
-              ><small>{{ lease.boarding_house_name }}</small>
+              ><small>{{ lease.boarding_house_name }}</small>@if(lease.room_type){<span class="owner-lease-room-type" [attr.data-type]="lease.room_type">{{lease.room_type | titlecase}}</span>}
             </div>
             <span class="lease-pill" [attr.data-state]="lease.status">{{
               lease.status.replaceAll('_', ' ') | titlecase
@@ -253,7 +254,7 @@
               <dt>End date</dt>
               <dd>{{ lease.end_date ? (lease.end_date | date: 'mediumDate') : 'Open ended' }}</dd>
             </div>
-            <div>
+            <div class="owner-lease-card-rate">
               <dt>Monthly rate</dt>
               <dd>{{ lease.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</dd>
             </div>
@@ -350,7 +351,7 @@
   </div>
 }
 @if (editorOpen()) {
-  <div class="lease-editor-backdrop" (click)="closeEditor()">
+  <div class="lease-editor-backdrop" (click)="$event.stopPropagation()">
     <form
       class="lease-editor lease-create-form"
       role="dialog"
@@ -408,7 +409,7 @@
                 placeholder="Tenant’s email address"
             /></label>
             @if (checkingTenant()) {
-              <p class="wide lease-invitation-notice" role="status">Checking tenant email…</p>
+              <app-loading-skeleton variant="text" label="Checking tenant email…" />
             }
             @if (tenantLookup(); as lookup) {
               @if (lookup.status === 'invitation') {
@@ -573,7 +574,7 @@
   </div>
 }
 @if (cancelInvite(); as lease) {
-  <div class="lease-editor-backdrop" (click)="keepInvitation()">
+  <div class="lease-editor-backdrop" (click)="$event.stopPropagation()">
     <section
       class="lease-editor invitation-cancel-card confirmation-card confirmation-cancel"
       role="alertdialog"

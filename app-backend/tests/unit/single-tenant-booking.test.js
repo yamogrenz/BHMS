@@ -40,6 +40,6 @@ for (const extra of [{}, { numberOfOccupants: 1 }, { numberOfOccupants: '1' }])
   });
 for (const numberOfOccupants of [0, 2, 5, 1.5, null, true, [], 'invalid'])
   test(`rejects non-single occupant count ${JSON.stringify(numberOfOccupants)} before writes`, async () => {
-    assert.equal((await create({ numberOfOccupants })).status, 400); assert.equal(lookups, 0); assert.equal(queries.length, 0);
+    assert.equal((await create({ numberOfOccupants })).status, 400); assert.equal(lookups, 1); assert(!queries.some(q=>/^(INSERT|UPDATE|DELETE)/.test(q.sql)));
   });
 test('still rejects a room with no capacity for one tenant', async () => { capacity = 0; assert.equal((await create({})).status, 400); assert.equal(inserted, null); });

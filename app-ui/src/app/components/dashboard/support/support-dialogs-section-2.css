@@ -7,7 +7,7 @@ button:focus-visible{outline:2px solid #18766c;outline-offset:2px}
 .support-message header{padding:0;margin:0}
 .support-dialog>.support-composer{grid-template-columns:minmax(0,1fr);justify-content:stretch;align-items:stretch}
 .support-workspace .support-check input{width:16px;min-height:16px;height:16px;padding:0}
-/* A consistent conversation direction: requester left, support team right. */
+/* Conversation direction follows the viewer: sent right, received left. */
 .support-thread { width:min(820px,calc(100vw - 28px)); height:min(760px,calc(100dvh - 32px)); }
 .support-thread>header { padding:13px 18px; align-items:center; }
 .support-thread>header h2 { margin-top:4px; font-size:18px; line-height:1.35; }
@@ -15,7 +15,7 @@ button:focus-visible{outline:2px solid #18766c;outline-offset:2px}
 .support-context { gap:8px 12px; padding-bottom:11px; }
 .support-timeline { gap:10px; padding-top:12px; padding-bottom:3px; }
 .support-message { width:max-content; min-width:0; max-width:min(80%,600px); padding:10px 12px; border-radius:11px 11px 11px 3px; background:#fff; box-shadow:0 1px 2px #173d3806; }
-.support-message-admin { align-self:flex-end; border-radius:11px 11px 3px 11px; background:#e8f4ef; }
+.support-message-own { align-self:flex-end; border-radius:11px 11px 3px 11px; background:#e8f4ef; }
 .support-message header { flex-wrap:wrap; gap:3px 14px; align-items:baseline; }
 .support-message header strong { color:#264a50; font-size:12px; font-weight:650; }
 .support-message header small { color:#74858c; font-size:10px; white-space:nowrap; }

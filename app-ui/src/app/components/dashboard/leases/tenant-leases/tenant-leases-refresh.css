@@ -1,0 +1,53 @@
+/* Match the tenant booking and visit workspaces without changing rent rules. */
+.lease-heading-copy { display:flex; align-items:center; gap:10px; min-width:0; }
+.lease-heading-copy>div { min-width:0; }
+.lease-heading-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:11px; background:#e7f4ef; color:#14796f; }
+.lease-heading-icon svg { width:21px; height:21px; }
+.leases-heading h3 { color:#193b45; letter-spacing:-.02em; }
+.leases-heading p { color:#6c8384; }
+.lease-summary { grid-template-columns:.7fr 1fr 1fr; gap:8px; background:transparent; border:0; padding:0; }
+.lease-summary>div { padding:11px 13px; border:1px solid #dde8e3; border-radius:10px; background:#edf4fb; gap:5px; }
+.lease-summary>div:last-child { border:1px solid #d6e9df; background:#edf7f1; }
+.lease-summary small { color:#617e80; font-size:11px; line-height:1.4; }
+.lease-summary strong { color:#315e7d; font-size:22px; letter-spacing:-.035em; }
+.lease-summary>.lease-summary-active { background:#17665d; border-color:#17665d; }
+.lease-summary-active small { color:#d1e7df; }
+.lease-summary-active strong { color:#fff; }
+.lease-summary>.lease-summary-balance.has-balance { background:#fff6e7; border-color:#f0e0c5; }
+.lease-summary-balance.has-balance small { color:#927344; }
+.lease-summary-balance.has-balance strong { color:#876121; }
+.lease-results { color:#7a8f8a; font-size:11px; }
+.tenant-lease-records { border-color:#dce7e3; background:#fff; }
+.tenant-lease-records th { background:#eaf3ef; color:#496c68; font-size:10px; letter-spacing:.035em; }
+.tenant-lease-records td { border-color:#e7eeeb; color:#345156; font-size:12px; }
+.tenant-lease-row { --lease-accent:#c4d3d0; }
+.tenant-lease-row[data-status='active'] { --lease-accent:#469d84; }
+.tenant-lease-row[data-status='pending_verification'] { --lease-accent:#779bc5; }
+.tenant-lease-row[data-status='cancelled'] { --lease-accent:#d18a96; }
+.tenant-lease-row>td:first-child { box-shadow:inset 3px 0 var(--lease-accent); }
+.tenant-lease-row:hover>td { background:#f3f9f6; }
+.tenant-lease-records .lease-room>strong { color:#203f49; font-size:14px; }
+.lease-room>span { color:#607d79; font-size:12px; }
+.tenant-lease-records .lease-room>small { color:#859794; font-size:10px; }
+.room-type { display:inline-flex; vertical-align:middle; padding:2px 6px; border-radius:5px; color:#456d62; background:#edf3ef; font-size:10px; font-weight:600; }
+.room-type[data-type='transient'] { background:#eaf0ff; color:#41639e; }
+.room-type:not(:empty):before { content:none; }
+.tenant-lease-records .lease-period>strong { color:#176e66; font-size:13px; }
+.tenant-lease-records .lease-rate>strong { color:#116e67; font-size:18px; letter-spacing:-.035em; }
+.tenant-lease-records .lease-rate>small { color:#829590; font-size:10px; }
+.lease-badge { padding:4px 8px; font-size:10px; font-weight:650; border:1px solid transparent; white-space:normal; }
+.lease-badge:is([data-status='active'],[data-status='paid']) { background:#dff2e8; color:#276b53; border-color:#cde8db; }
+.lease-badge[data-status='unpaid'] { background:#fff1d9; color:#895a16; border-color:#f1e0c3; }
+.lease-badge:is([data-status='pending'],[data-status='pending_verification']) { background:#eaf0fc; color:#41639e; border-color:#dae4f5; }
+.lease-badge[data-status='overdue'] { background:#fbecef; color:#a04559; border-color:#f0dce1; }
+.lease-badge:is([data-status='ended'],[data-status='cancelled'],[data-status='not_due']) { background:#eff2f3; color:#687b80; }
+.tenant-lease-records .lease-billing>small { color:#758b86; font-size:11px; }
+.tenant-lease-row[data-payment-status='overdue'] .lease-billing>small { color:#a05c60; }
+.lease-actions { white-space:normal; }
+.lease-actions>.lease-button { margin-block:3px; min-height:38px; font-size:11px; font-weight:650; }
+:host .lease-actions>.lease-message-action { display:inline-flex; width:38px; min-width:38px; height:38px; min-height:38px; padding:0; vertical-align:middle; }
+.lease-message-action svg { width:19px; height:19px; }
+.lease-button.pay-rent { background:#126f68; border-color:#126f68; }
+.lease-button.pay-rent:hover:not(:disabled) { background:#0d5953; border-color:#0d5953; }
+.lease-button.pay-deposit { background:#edf4fb; color:#3a658c; border-color:#d7e4f0; }
+.lease-footnote { color:#7a8f88; font-size:10px; }

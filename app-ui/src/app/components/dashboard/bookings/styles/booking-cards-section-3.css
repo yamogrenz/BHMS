@@ -22,13 +22,14 @@
   .booking-mobile-footer > span:first-child { flex: 1 1 auto; }
   .booking-mobile-rate { white-space: nowrap; font-weight: 600; }
   .booking-mobile-rate small { font-size: inherit; font-weight: 400; }
-  .booking-mobile-footer .booking-action-menu { margin-left: auto; }
-  .booking-mobile-footer .booking-menu-toggle { width: 40px; height: 40px; }
-  .booking-mobile-footer .booking-mobile-menu { top: auto; bottom: calc(100% + .35rem); width: 180px; max-width: calc(100vw - 3rem); }
-  .booking-mobile-menu button { min-height: 44px; font-weight: 600; }
-  .booking-mobile-menu .booking-view-action { color: #334b43; }
-  .booking-mobile-menu .booking-confirm-action { color: #177a60; }
-  .booking-mobile-menu .booking-delete-action { border-top: 1px solid #e5ebe8; border-radius: 0 0 6px 6px; }
+  .owner-bookings-card .booking-mobile-decisions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); flex:1 1 100%; width:100%; min-width:0; gap:8px; }
+  .app-shell .owner-bookings-card .booking-mobile-decisions .mini { width:100%; min-width:0; min-height:44px; margin:0; padding:8px 12px; border:1px solid #c9ddd3; border-radius:8px; font:inherit; font-size:.75rem; font-weight:650; line-height:1.35; white-space:normal; overflow-wrap:anywhere; cursor:pointer; }
+  .owner-bookings-card .booking-mobile-decisions .approve { background:#16766d; border-color:#16766d; color:#fff; }
+  .owner-bookings-card .booking-mobile-decisions .reject { background:#fff4f4; border-color:#e6cbd0; color:#a53343; }
+  .owner-bookings-card .booking-mobile-decisions .approve:hover:not(:disabled) { background:#105b54; border-color:#105b54; }
+  .owner-bookings-card .booking-mobile-decisions .reject:hover:not(:disabled) { background:#fbe6e8; border-color:#d7aaaf; }
+  .owner-bookings-card .booking-mobile-decisions .mini:focus-visible { outline:2px solid #16766d; outline-offset:2px; }
+  .owner-bookings-card .booking-mobile-decisions .mini:disabled { opacity:.5; cursor:not-allowed; }
 }
 /* Match the visible Delete action used by Visit requests. */
 .owner-bookings-card .booking-row-delete { min-width:84px; min-height:36px; margin:0; padding:8px 14px; border:1px solid #e6cbd0; border-radius:8px; background:#fff4f4; color:#a53343; font:inherit; font-size:.75rem; font-weight:650; cursor:pointer; }

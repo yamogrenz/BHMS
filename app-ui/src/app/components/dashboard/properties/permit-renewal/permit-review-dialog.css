@@ -1,0 +1,10 @@
+.permit-review { margin-top:16px; padding-top:14px; border-top:1px solid #e1e9e5; color:#29483f; }
+.permit-review-check { display:flex; align-items:flex-start; gap:10px; min-height:44px; font-size:13px; font-weight:550; line-height:1.6; cursor:pointer; }
+.permit-review-check input { flex:0 0 18px; width:18px; height:18px; margin:2px 0 0; accent-color:#11756b; }
+.permit-review-reason { display:block; margin-bottom:7px; font-size:13px; font-weight:650; }
+.permit-review textarea { display:block; box-sizing:border-box; width:100%; min-height:104px; max-height:30dvh; padding:10px 12px; border:1px solid #c9dcd2; border-radius:8px; background:#fff; color:#29483f; font:inherit; font-size:14px; line-height:1.5; resize:vertical; }
+.permit-review-help { display:flex; justify-content:space-between; gap:8px; margin:6px 0 0; color:#72817c; font-size:11px; }
+.permit-review-help span { white-space:nowrap; }
+.permit-review :is(input,textarea):focus-visible { outline:2px solid #23837c; outline-offset:2px; }
+.permit-review :disabled { opacity:.6; cursor:wait; }
+@media(max-width:480px) { .permit-review textarea { font-size:16px; } }

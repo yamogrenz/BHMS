@@ -24,6 +24,8 @@ before(async()=>{
     CREATE TEMP TABLE leases(id SERIAL PRIMARY KEY,booking_id INTEGER UNIQUE REFERENCES bookings(id),tenant_id BIGINT REFERENCES users(id),owner_id BIGINT REFERENCES users(id),room_id INTEGER REFERENCES rooms(id),start_date DATE,end_date DATE,monthly_rate NUMERIC(12,2),status VARCHAR(20) DEFAULT 'active' CHECK(status IN ('active','ended','cancelled','terminated')),created_at TIMESTAMPTZ DEFAULT NOW());
     CREATE TEMP TABLE payments(id SERIAL PRIMARY KEY,booking_id INTEGER REFERENCES bookings(id),rent_month DATE,amount NUMERIC(12,2),payment_for TEXT,payment_status TEXT,gateway_livemode BOOLEAN);`);
   await client.query(`CREATE TEMP TABLE images(id BIGSERIAL PRIMARY KEY,room_id INTEGER,image_type TEXT,file_url TEXT,created_at TIMESTAMPTZ DEFAULT NOW())`);
+  await client.query(`CREATE TEMP TABLE account_notifications(id BIGSERIAL PRIMARY KEY,recipient_id BIGINT NOT NULL REFERENCES users(id),event_key TEXT NOT NULL,kind VARCHAR(20) NOT NULL,record_id BIGINT NOT NULL,message TEXT NOT NULL,target JSONB NOT NULL,read_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW(),UNIQUE(recipient_id,event_key))`);
+  assert.equal((await client.query("SELECT relpersistence FROM pg_class WHERE oid='account_notifications'::regclass")).rows[0].relpersistence,'t');
   assert.equal((await client.query("SELECT relpersistence FROM pg_class WHERE oid='images'::regclass")).rows[0].relpersistence,'t');
   const persistence=await client.query("SELECT relpersistence FROM pg_class WHERE oid=ANY(ARRAY['users'::regclass,'boarding_houses'::regclass,'rooms'::regclass,'bookings'::regclass,'leases'::regclass,'payments'::regclass])");
   assert.equal(persistence.rows.length,6);assert(persistence.rows.every(row=>row.relpersistence==='t'));
@@ -221,6 +223,35 @@ test('deposit months survive invitations and versioned edits without recording p
   assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM payments')).rows[0].count,before);
   assert.equal(sqlErrors.length,0,JSON.stringify(sqlErrors));
 });
+async function notificationLease(label){
+  const room=(await client.query("INSERT INTO pg_temp.rooms(boarding_house_id,room_number,room_type,status,capacity,monthly_rate,deposit_months) VALUES(1,$1,'bedspace','available',2,1500,0) RETURNING id",[label])).rows[0];
+  const added=await json(await request('/leases',{roomId:room.id,tenantEmail:label+'@example.test',startDate:'2026-10-14',monthlyRate:1500,depositMonths:0,termsConfirmed:true}),201);
+  await client.query("UPDATE pg_temp.leases SET status='active' WHERE id=$1",[added.id]);
+  const records=await json(await fetch(url+'/leases',{headers:{Authorization:`Bearer ${jwt.sign({sub:1,role:'owner'},process.env.JWT_SECRET)}`}}),200);
+  return records.find(record=>record.id===added.id);
+}
+const leaseEditDraft=record=>({confirmEdit:true,expectedVersion:record.edit_version,monthlyRate:Number(record.monthly_rate),depositMonths:record.deposit_months,numberOfOccupants:record.number_of_occupants,endDate:record.end_date,notes:record.notes||'',rentDueTiming:record.rent_due_timing,rentDueDate:record.rent_due_date});
+test('lease detail and contract-note changes notify only the tenant, once per saved edit even before their first notification poll',async()=>{
+  const record=await notificationLease('Notify-lease'),body={...leaseEditDraft(record),monthlyRate:1800,notes:'Updated agreed lease terms'};
+  const updated=await json(await request('/leases/'+record.id,body,'PUT'),200);
+  const notifications=()=>client.query('SELECT * FROM pg_temp.account_notifications WHERE record_id=$1 AND kind=\'lease\' ORDER BY id',[record.id]);
+  let rows=(await notifications()).rows;assert.equal(rows.length,1);assert.equal(Number(rows[0].recipient_id),Number(record.tenant_id));assert.deepEqual(rows[0].target,{type:'lease',recordId:record.id});assert.equal(rows[0].read_at,null);assert.match(rows[0].message,/monthly rent, lease notes/);assert.match(rows[0].message,/Notify-lease/);
+  await json(await request('/leases/'+record.id,body,'PUT'),409);assert.equal((await notifications()).rows.length,1);
+  await json(await request('/leases/'+record.id,{...body,expectedVersion:updated.edit_version},'PUT'),200);assert.equal((await notifications()).rows.length,1,'Unchanged saves must not create alerts');
+  const restored=await json(await request('/leases/'+record.id,{...leaseEditDraft(record),expectedVersion:updated.edit_version},'PUT'),200);assert.equal(Number(restored.monthly_rate),1500);rows=(await notifications()).rows;assert.equal(rows.length,2);assert.notEqual(rows[0].event_key,rows[1].event_key);
+  const rejected=await fetch(url+'/leases/'+record.id,{method:'PUT',headers:{'Content-Type':'application/json',Authorization:`Bearer ${jwt.sign({sub:999,role:'owner'},process.env.JWT_SECRET)}`},body:JSON.stringify({...leaseEditDraft(restored),notes:'Not authorized'})});await json(rejected,404);assert.equal((await notifications()).rows.length,2);
+});
+test('a failed tenant notification rolls back the real lease and booking update together',async()=>{
+  const record=await notificationLease('Atomic-notify');
+  await client.query(`CREATE FUNCTION pg_temp.reject_lease_notification() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Fixture notification failure'; END $$; CREATE TRIGGER fail_lease_notice BEFORE INSERT ON pg_temp.account_notifications FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_lease_notification()`);
+  try{await json(await request('/leases/'+record.id,{...leaseEditDraft(record),monthlyRate:1900,notes:'Should roll back'},'PUT'),500);}
+  finally{await client.query('DROP TRIGGER fail_lease_notice ON pg_temp.account_notifications; DROP FUNCTION pg_temp.reject_lease_notification()');}
+  const saved=(await client.query('SELECT l.monthly_rate,b.notes FROM pg_temp.leases l JOIN pg_temp.bookings b ON b.id=l.booking_id WHERE l.id=$1',[record.id])).rows[0];assert.equal(Number(saved.monthly_rate),Number(record.monthly_rate));assert.equal(saved.notes,record.notes);
+  assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM pg_temp.account_notifications WHERE record_id=$1',[record.id])).rows[0].count,0);
+  // The intentional failure above is not an application SQL regression.
+  assert.equal(sqlErrors.pop()?.message,'Fixture notification failure');assert.equal(sqlErrors.length,0,JSON.stringify(sqlErrors));
+});
+
 test('deposit migration recognizes exact month amounts, preserves other agreements and is repeatable',async()=>{
   const isolated=await pool.connect();
   try{

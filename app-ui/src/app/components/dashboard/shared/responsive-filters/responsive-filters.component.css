@@ -158,11 +158,11 @@
   position: relative;
   display: grid;
   place-items: center;
-  flex: 0 0 40px;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  flex: 0 0 var(--filter-icon-size,40px);
+  width: var(--filter-icon-size,40px);
+  min-width: var(--filter-icon-size,40px);
+  height: var(--filter-icon-size,40px);
+  min-height: var(--filter-icon-size,40px);
   padding: 9px;
   border: 1px solid #d5e3dc;
   border-radius: 8px;
@@ -308,7 +308,7 @@
   box-sizing: border-box;
   width: clamp(160px, 23vw, 280px);
   min-width: 0;
-  height: 40px;
+  height: var(--filter-icon-size,40px);
   padding: 8px 10px;
   border: 1px solid #bdd7cb;
   border-radius: 8px;

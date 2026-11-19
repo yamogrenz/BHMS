@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../components/shared/loading-skeleton/loading-skeleton.component';
 import { IDENTITY_CONSENT_VERSION } from '../../services/legal-policy';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
@@ -16,7 +17,7 @@ import { OwnerApplication, OwnerOnboardingService } from './owner-onboarding.ser
 import { OwnerDocumentComponent } from './owner-document.component';
 @Component({
   selector: 'app-owner-onboarding',
-  imports: [
+  imports: [LoadingSkeletonComponent, 
     CommonModule,
     FormsModule,
     RouterLink,

@@ -1,10 +1,11 @@
+import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { buildOwnerReport, manilaDate, monthLabel, ownerReportCsv, REPORT_SOURCES, ReportLease, ReportPayment, ReportProperty, ReportRequest, ReportRoom, ReportSources, shiftMonth } from './owner-overview.data';
 
 @Component({
   selector: 'app-owner-overview',
-  imports: [CurrencyPipe, DatePipe],
+  imports: [LoadingSkeletonComponent, CurrencyPipe, DatePipe],
   templateUrl: './owner-overview.component.html',
   styleUrls: ['./owner-overview.component.css', './owner-overview-report.css', './owner-overview-responsive.css', './owner-overview-desktop.css', './owner-overview-cards.css', './owner-overview-viewport.css'],
 })
@@ -34,6 +35,7 @@ export class OwnerOverviewComponent {
   });
   readonly refreshing = computed(() => REPORT_SOURCES.some(key => !this.sources()[key] || this.sources()[key] === 'loading'));
   readonly failures = computed(() => REPORT_SOURCES.filter(key => this.snapshot()?.sources[key] === 'error'));
+  readonly initialLoading = computed(() => !this.snapshot() && this.refreshing());
   readonly reportReady = computed(() => this.ready('properties', 'rooms', 'payments', 'leases'));
   readonly monthTitle = computed(() => monthLabel(this.month()));
   readonly currentTitle = computed(() => monthLabel(this.data().currentMonth));

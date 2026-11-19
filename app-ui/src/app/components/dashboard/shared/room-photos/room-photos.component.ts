@@ -66,13 +66,14 @@ export class RoomPhotosComponent {
     if (!this.enlarged()) return;
     this.viewer()?.nativeElement.close(); this.enlarged.set(false); document.removeEventListener('keydown',this.viewerKey,true);
     this.viewerClosed.emit();
-    if (this.opener?.isConnected) this.opener.focus();
+    const opener = this.opener;
+    afterNextRender(() => {
+      if (!this.enlarged() && opener?.isConnected) opener.focus();
+    }, {injector: this.injector});
   }
   backdrop(event: MouseEvent): void {
-    event.stopPropagation(); const dialog = this.viewer()?.nativeElement;
-    if (event.target !== dialog || !dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) this.closeViewer();
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
   private readonly viewerKey = (event: KeyboardEvent): void => {
     if (!this.enlarged()) return;

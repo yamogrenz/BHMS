@@ -7,6 +7,7 @@ process.env.JWT_SECRET = 'payment-notification-test-secret';
 const queries = [];
 const query = async (sql, values) => {
   queries.push({ sql, values });
+  if(sql.startsWith('SELECT p.payment_for'))return {rowCount:1,rows:[{payment_for:'rent',payment_method:'gcash',submitted_by_role:'tenant',gcash_account_name:'Owner',gcash_number:'09171234567',cash_enabled:true}]};
   if (sql.includes('FOR UPDATE')) return { rowCount: values[1] === 2 ? 1 : 0, rows: values[1] === 2 ? [{ monthly_rate: '1500.00', start_month: '2026-10', gcash_account_name: 'Owner', gcash_number: '09171234567' }] : [] };
   return { rowCount: 1, rows: [{ id: 1, submitted_by_role: sql.includes("'pending'") ? 'tenant' : values?.[5] }] };
 };

@@ -1,12 +1,12 @@
 <section class="account-privacy">
   <p class="privacy-intro">Review the documents and see which versions you have acknowledged.</p>
   <nav aria-label="Legal documents">
-    <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a
+    <a href="/privacy" aria-haspopup="dialog">Privacy Notice</a
     ><span aria-hidden="true"> · </span
-    ><a href="/terms" target="_blank" rel="noopener">Terms of Use</a>
+    ><a href="/terms" aria-haspopup="dialog">Terms of Use</a>
   </nav>
   @if (busy()) {
-    <p role="status">{{ saving() ? 'Saving acknowledgment…' : 'Loading your acknowledgments…' }}</p>
+    @if (saving()) {<p role="status">Saving acknowledgment…</p>} @else {<app-loading-skeleton variant="rows" label="Loading your acknowledgments" [rows]="2" />}
   }
   @if (error()) {
     <p class="privacy-error" role="alert">{{ error() }}</p>

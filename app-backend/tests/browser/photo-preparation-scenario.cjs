@@ -35,6 +35,8 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   setRole('owner','rooms');
   await evaluate(`[...document.querySelectorAll('.sidebar .nav-item')].find(button=>button.textContent.includes('Rooms')).click()`);await ready('.rooms-page .dashboard-add-button');
   await evaluate(`document.querySelector('.rooms-page .dashboard-add-button').click()`);await ready('.add-room-card');
+  await evaluate(`(()=>{for(const[name,value]of Object.entries({house:'1',roomNumber:'photo-test',roomType:'single'})){const field=document.querySelector('.add-room-card [name="'+name+'"]');field.value=value;field.dispatchEvent(new Event(field.tagName==='SELECT'?'change':'input',{bubbles:true}));}document.querySelector('.room-create-next').click();})()`);await ready('.add-room-card [name=rate]');
+  await evaluate(`(()=>{const field=document.querySelector('.add-room-card [name=rate]');field.value='1500';field.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.room-create-next').click();})()`);await ready('.add-room-card [name=roomPhotos]');
   await evaluate(`(()=>{window.__photoBlobSizes=new Map();window.__originalCreatePhotoUrl=URL.createObjectURL;URL.createObjectURL=blob=>{const url=window.__originalCreatePhotoUrl.call(URL,blob);window.__photoBlobSizes.set(url,blob.size);return url;};})()`);
   await evaluate(`(()=>{const input=document.querySelector('.add-room-card [name=roomPhotos]'),files=new DataTransfer();files.items.add(window.__largePhoto);input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await ready('.add-room-card button[type=submit]:disabled');
@@ -42,7 +44,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   const roomPhoto=await evaluate(`(async()=>{const image=document.querySelector('.add-room-card .room-photo-previews img');await image.decode();URL.createObjectURL=window.__originalCreatePhotoUrl;return {size:window.__photoBlobSizes.get(image.src),width:image.naturalWidth,height:image.naturalHeight};})()`);
   assert(roomPhoto.size<=5*1024*1024&&roomPhoto.width<=2000&&roomPhoto.height<=2000);
   await check(`large room photo prepared ${width}x${height}`);
-  await evaluate(`document.querySelector('.add-room-card .modal-actions .mini').click()`);await ready('body:not(:has(.add-room-card))');
+  await evaluate(`document.querySelector('.add-room-card .modal-close').click()`);await ready('body:not(:has(.add-room-card))');
   console.log(`PASS real photo ${result.original} -> ${result.prepared} bytes, bounded dimensions and profile upload ${width}x${height}`);
   return 2;
 }

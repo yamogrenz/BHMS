@@ -12,7 +12,7 @@ describe('Admin account details and document previews',() => {
   const owner:User = { id:2,full_name:'Alex Property Owner',email:'alex.owner@example.com',phone_number:'09171234567',role:'owner',is_active:true,owner_verification_status:'pending',government_id_image:'data:image/png;base64,aWQ=',business_documents:['data:image/png;base64,b25l','data:image/png;base64,dHdv'],created_at:'2026-10-01T04:30:00Z' };
   beforeEach(() => {
     vi.useFakeTimers();
-    TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
+    TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('') } }] });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:9,full_name:'Admin',email:'admin@example.com',role:'admin' }; dashboard.token = 'admin-token'; dashboard.users.set([owner]); http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); vi.useRealTimers(); });

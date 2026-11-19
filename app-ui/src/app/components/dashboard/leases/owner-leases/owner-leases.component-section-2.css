@@ -27,7 +27,7 @@
 @media (max-width: 850px) { .lease-delete-button { min-height: 40px; } }
 .lease-record:focus-visible { outline: 2px solid #16847d; outline-offset: -2px; }
 .lease-payment-warning { color: #8a5c17 !important; }
-.lease-feedback { position:fixed; right:40px; bottom:max(24px,env(safe-area-inset-bottom)); z-index:23; display:flex; align-items:center; gap:8px; box-sizing:border-box; width:min(360px,calc(100vw - 32px)); max-height:35dvh; overflow:auto; margin:0; padding:.65rem; border:1px solid #c5dfd7; border-left:3px solid #16766d; border-radius:7px; background:#e4f4eb; color:#32664c; box-shadow:0 6px 24px #153d3c26; font-size:.77rem; line-height:1.5; }
+.lease-feedback { position:fixed; right:40px; bottom:max(24px,env(safe-area-inset-bottom)); z-index:23; display:flex; align-items:center; gap:8px; box-sizing:border-box; width:min(360px,calc(100vw - 32px)); max-height:35dvh; overflow:auto; margin:0; padding:.65rem;border:1px solid var(--notification-success-border);border-left:3px solid var(--notification-success-border); border-radius:7px;background:var(--notification-success-background);color:var(--notification-success-text); box-shadow:0 6px 24px #153d3c26; font-size:.77rem; line-height:1.5; }
 .lease-feedback>div { flex:1; min-width:0; overflow-wrap:anywhere; }
 .lease-feedback .lease-success,.lease-feedback .lease-invitation-notice { margin:0; padding:0; border:0; background:none; color:inherit; font:inherit; }
 .lease-feedback .lease-invitation-notice { margin-top:.3rem; }
@@ -45,3 +45,6 @@
 .lease-editor-body { min-height: 0; padding: .85rem 1rem; overflow: auto; overscroll-behavior: contain; }
 .lease-editor-note { margin: 0 0 1rem; color: #60777b; font-size: .78rem; line-height: 1.5; }
 .lease-editor fieldset { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem; min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
+:host .lease-feedback:not(.lease-feedback-warning) .lease-feedback-close{color:var(--notification-success-text)}
+:host .lease-feedback:not(.lease-feedback-warning) .lease-feedback-close:is(:hover,:active){background:var(--notification-success-hover)}
+:host .lease-feedback:not(.lease-feedback-warning) .lease-feedback-close:focus-visible{outline:2px solid var(--notification-success-focus);outline-offset:-2px}

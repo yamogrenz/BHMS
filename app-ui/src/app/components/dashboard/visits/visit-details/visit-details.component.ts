@@ -1,3 +1,4 @@
+import {visitIsArchived,visitCanArchive} from '../visit-archive';
 import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-avatar.component';
 import { CommonModule } from '@angular/common';
 import { Component, ElementRef, afterNextRender, computed, effect, input, output, signal, viewChild } from '@angular/core';
@@ -8,7 +9,7 @@ import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.compon
 
 @Component({
   selector: 'app-visit-details', imports: [ProfileAvatarComponent,CommonModule, VisitRequestEditorComponent, RoomPhotosComponent],
-  templateUrl: './visit-details.component.html', styleUrl: './visit-details.component.css',
+  templateUrl: './visit-details.component.html', styleUrls: ['./visit-details.component.css','./tenant-visit-details-refresh.css','./owner-visit-refresh.css','../../shared/detail-header-actions.css'],
 })
 export class VisitDetailsComponent {
   readonly visit = input.required<VisitRequest>();
@@ -20,6 +21,9 @@ export class VisitDetailsComponent {
   readonly messageRequested = output<number>();
   readonly statusRequested = output<'approved' | 'declined'>();
   readonly cancelRequested = output<void>();
+  readonly visitIsArchived=visitIsArchived;
+  readonly visitCanArchive=visitCanArchive;
+  readonly archiveRequested=output<boolean>();
   readonly deleteRequested = output<void>();
   readonly changed = output<void>();
   readonly editing = signal(false);

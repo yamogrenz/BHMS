@@ -62,6 +62,7 @@ const label = (value) =>
     rent: 'Rent',
     deposit: 'Room deposit',
     reservation: 'Reservation payment',
+    transient_balance: 'Transient stay balance',
     utility: 'Electricity and water',
     other: 'Other payment',
   })[value] || value;

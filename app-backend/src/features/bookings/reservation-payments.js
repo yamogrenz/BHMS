@@ -1,3 +1,4 @@
+const receiving=require('../payments/receiving-accounts');
 const {eligibleSql}=require('../properties/permit-compliance');
 const { fail } = require('./reservation-rules');
 const { firstRentDueDate } = require('../leases/rent-schedule');
@@ -10,6 +11,12 @@ async function audit(client, booking, actor, action, note = '', payment = null) 
     )
   ).rows[0];
   const messages = {
+    stay_deposit_paid: 'Stay deposit verified. Your reservation is confirmed; the deposit reduces your stay balance.',
+    balance_receipt_submitted: 'Stay balance receipt submitted for verification.',
+    balance_paid: 'Stay balance verified. Open booking details for your payment status.',
+    balance_receipt_declined: 'Stay balance receipt declined. Open booking details for the reason.',
+    checked_in: 'Check-in confirmed. Enjoy your stay.',
+    completed: 'Your stay is completed.',
     accepted: 'Reservation accepted. Submit payment proof before the deadline.',
     receipt_submitted: 'Reservation receipt submitted for verification.',
     late_receipt: 'Late reservation payment needs refund review.',
@@ -39,7 +46,7 @@ async function lock(client, id, user) {
   if (!room) throw fail('Booking not found in your account.', 404);
   const booking = (
     await client.query(
-      `SELECT b.*,bh.owner_id,bh.status AS property_status,${eligibleSql()} AS permit_current,bh.gcash_account_name,bh.gcash_number,to_char(b.move_in_date,'YYYY-MM-DD') AS move_in_date FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 FOR UPDATE OF b`,
+      `SELECT b.*,bh.owner_id,bh.status AS property_status,${eligibleSql()} AS permit_current,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,to_char(b.move_in_date,'YYYY-MM-DD') AS move_in_date FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 FOR UPDATE OF b`,
       [id],
     )
   ).rows[0];
@@ -68,19 +75,22 @@ async function acceptLocked(client, b, actor = b.owner_id) {
       : new Date(b.move_in_date).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
   if (moveIn <= manilaToday())
     throw fail('Choose a future move-in date before accepting a paid reservation.', 409);
+  const account=(await client.query(`SELECT ${receiving.select()} FROM boarding_houses bh JOIN rooms r ON r.boarding_house_id=bh.id WHERE r.id=$1 FOR UPDATE OF bh`,[b.room_id])).rows[0];
   const row = (
     await client.query(
-      `UPDATE bookings SET status='awaiting_payment',reservation_state='unpaid',reservation_expires_at=NOW()+reservation_hold_hours*INTERVAL '1 hour',reservation_account_name=$2,reservation_account_number=$3,updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING *`,
-      [b.id, b.gcash_account_name || null, b.gcash_number || null],
+      `UPDATE bookings SET status='awaiting_payment',reservation_state='unpaid',reservation_expires_at=NOW()+reservation_hold_hours*INTERVAL '1 hour',reservation_account_name=$2,reservation_account_number=$3,reservation_receiving_accounts=$4::jsonb,updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING *`,
+      [b.id, account.gcash_account_name || null, account.gcash_number || null, JSON.stringify(receiving.config(account))],
     )
   ).rows[0];
   if (!row) throw fail('This booking changed. Refresh before accepting.', 409);
   if (b.property_status !== 'approved')
     throw fail('The property must be approved before accepting reservations.', 409);
   await audit(client, b.id, actor, 'accepted', 'One spot is held until the payment deadline.');
+  await require('./reservation-mail').queueAcceptance(client, row);
   return row;
 }
 async function confirmLocked(client, b, payment, user) {
+  if(b.stay_type==='transient')return require('./transient-stays').confirmDeposit(client,b,payment,user);
   const late =
     ['expired', 'cancelled', 'rejected'].includes(b.status) ||
     b.reservation_state === 'refund_review';
@@ -185,6 +195,7 @@ async function confirmLocked(client, b, payment, user) {
   );
 }
 async function cancelLocked(client, b, user, note) {
+  if(b.stay_type==='transient')return require('./transient-stays').cancel(client,b,user,note);
   if (!['pending', 'awaiting_payment', 'payment_review', 'confirmed'].includes(b.status))
     throw fail('This booking cannot be cancelled again.', 409);
   const owner = user.role === 'admin' || Number(user.sub) === Number(b.owner_id);
@@ -237,6 +248,19 @@ async function cancelLocked(client, b, user, note) {
   );
 }
 async function tick(db) {
+  // The unique notification key makes retries and concurrent workers idempotent.
+  // A receipt immediately stops reminders; short holds get one on the next tick.
+  await db.query(`INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target)
+    SELECT b.tenant_id,'reservation-payment-due:'||b.id||':'||EXTRACT(EPOCH FROM b.reservation_expires_at)::text,
+      'booking',b.id,'Reservation payment reminder · '||b.booking_reference||'. Submit payment proof by '||
+      to_char(b.reservation_expires_at AT TIME ZONE 'Asia/Manila','Mon DD, YYYY HH12:MI AM')||
+      ' (Philippine time). Unpaid reservations expire automatically.',jsonb_build_object('type','booking','recordId',b.id)
+    FROM bookings b JOIN users u ON u.id=b.tenant_id AND u.is_active=TRUE
+    WHERE b.stay_type='transient' AND b.status='awaiting_payment' AND b.reservation_state='unpaid'
+      AND b.reservation_expires_at>NOW() AND b.reservation_expires_at<=NOW()+INTERVAL '1 hour'
+      AND NOT EXISTS(SELECT 1 FROM account_notifications n WHERE n.recipient_id=b.tenant_id
+        AND n.event_key='reservation-payment-due:'||b.id||':'||EXTRACT(EPOCH FROM b.reservation_expires_at)::text)
+    ORDER BY b.reservation_expires_at,b.id LIMIT 100 ON CONFLICT(recipient_id,event_key) DO NOTHING`);
   const ids = (
     await db.query(
       "SELECT id FROM bookings WHERE (status='awaiting_payment' AND reservation_expires_at<=NOW()) OR (reservation_state IN ('under_review','refund_review') AND reservation_review_due_at<=NOW() AND NOT reservation_escalated) ORDER BY id LIMIT 100",
@@ -277,7 +301,7 @@ async function tick(db) {
             ticket.id,
             b.tenant_id,
             key,
-            'The 24-hour review deadline for reservation ' +
+            'The '+(b.stay_type==='transient'?'2':'24')+'-hour review deadline for reservation ' +
               b.booking_reference +
               ' has passed. ' +
               (b.status === 'payment_review'

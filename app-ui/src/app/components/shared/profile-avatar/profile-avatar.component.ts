@@ -29,8 +29,8 @@ export class ProfileAvatarComponent {
     document.removeEventListener('keydown',this.viewerKey,true);if(this.opener?.isConnected)this.opener.focus();
   }
   backdrop(event:MouseEvent):void {
-    event.stopPropagation();const dialog=this.dialog()?.nativeElement;if(event.target!==dialog||!dialog)return;
-    const box=dialog.getBoundingClientRect();if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)this.close(event);
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
   stopActivation(event:KeyboardEvent):void{if(event.key==='Enter'||event.key===' ')event.stopPropagation();}
   private readonly viewerKey=(event:KeyboardEvent)=>{if(!this.expanded())return;event.stopImmediatePropagation();if(event.key==='Escape')this.close(event);};

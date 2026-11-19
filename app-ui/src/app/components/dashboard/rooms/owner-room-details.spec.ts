@@ -10,7 +10,7 @@ import { MessagingService } from '../../../services/messaging.service';
 describe('Owner room details',() => {
   const room = { id:10,boarding_house_id:1,boarding_house_name:'Cozy House',room_number:'101',room_type:'single',monthly_rate:1500,capacity:2,available_slots:1,leased_occupants:1,status:'available',description:'Furnished room.\nA complete description with all important room information.',image_urls:['/uploads/one.jpg','/uploads/two.jpg'] };
   beforeEach(() => {
-    vi.useFakeTimers(); TestBed.configureTestingModule({ imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{ queryParamMap:of(convertToParamMap({ tab:'rooms' })) } },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
+    vi.useFakeTimers(); TestBed.configureTestingModule({ imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{ queryParamMap:of(convertToParamMap({ tab:'rooms' })) } },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('') } }] });
   });
   beforeEach(async () => { await TestBed.compileComponents(); });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); });
@@ -19,11 +19,20 @@ describe('Owner room details',() => {
   };
   it('opens a labelled dialog with every room fact, full description and contained content region',() => {
     const fixture = create(),root = fixture.nativeElement as HTMLElement; root.querySelector<HTMLElement>('.owner-room-card')!.click(); fixture.detectChanges(); vi.runOnlyPendingTimers();
-    const dialog = root.querySelector('.owner-room-details')!; expect(dialog.getAttribute('role')).toBe('dialog'); expect(dialog.getAttribute('aria-labelledby')).toBe('room-details-title'); expect(dialog.textContent).toContain('Single · 101'); expect(dialog.textContent).toContain('Cozy House'); expect(dialog.textContent).toContain('1,500'); expect(dialog.textContent).toContain('1 / 2'); expect(dialog.textContent).toContain('Available'); expect(dialog.textContent).toContain(room.description); expect(dialog.querySelector('.room-detail-content')?.getAttribute('role')).toBe('region'); expect(root.querySelector('.app-shell')?.hasAttribute('inert')).toBe(true); fixture.destroy();
+    const dialog = root.querySelector('.owner-room-details')!; expect(dialog.getAttribute('role')).toBe('dialog'); expect(dialog.getAttribute('aria-labelledby')).toBe('room-details-title'); expect(dialog.textContent).toContain('101 · Single'); expect(dialog.textContent).toContain('Cozy House'); expect(dialog.textContent).toContain('1,500'); expect(dialog.textContent).toContain('1 / 2'); expect(dialog.textContent).toContain('Available'); expect(dialog.textContent).toContain(room.description); expect(dialog.querySelector('.room-detail-content')?.getAttribute('role')).toBe('region'); expect(root.querySelector('.app-shell')?.hasAttribute('inert')).toBe(true); fixture.destroy();
   });
   it('cycles all photos without losing room information',() => {
     const fixture = create(),dashboard = fixture.componentInstance; dashboard.viewRoom(room); fixture.detectChanges(); const root = fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLButtonElement>('.room-gallery .next')!.click(); fixture.detectChanges(); expect(dashboard.roomPhotoIndex()).toBe(1); expect(root.querySelector('.room-gallery img')?.getAttribute('src')).toContain('two.jpg'); root.querySelector<HTMLButtonElement>('.room-gallery .next')!.click(); fixture.detectChanges(); expect(dashboard.roomPhotoIndex()).toBe(0); fixture.destroy();
+  });
+  it('shows all five transient room photos with previous and next controls',()=>{
+    const fixture=create(),dashboard=fixture.componentInstance,root=fixture.nativeElement as HTMLElement;
+    dashboard.viewRoom({...room,room_type:'transient',image_urls:Array.from({length:5},(_,i)=>'/uploads/photo-'+i+'.jpg')});fixture.detectChanges();
+    for(let i=0;i<5;i++){
+      expect(root.querySelector('.room-gallery img')?.getAttribute('src')).toContain('photo-'+i+'.jpg');expect(root.querySelector('.gallery-counter')?.textContent?.trim()).toBe((i+1)+' / 5');
+      root.querySelector<HTMLButtonElement>('.room-gallery .next')!.click();fixture.detectChanges();
+    }
+    expect(dashboard.roomPhotoIndex()).toBe(0);root.querySelector<HTMLButtonElement>('.room-gallery .previous')!.click();fixture.detectChanges();expect(dashboard.roomPhotoIndex()).toBe(4);fixture.destroy();
   });
   it('keeps the owner card and open details in sync when lease occupancy refreshes',() => {
     const fixture = create(),dashboard = fixture.componentInstance,root = fixture.nativeElement as HTMLElement;
@@ -86,7 +95,7 @@ describe('Owner room details',() => {
     expect(editor.getAttribute('role')).toBe('dialog');
     expect(editor.getAttribute('aria-labelledby')).toBe('room-editor-title');
     expect(editor.querySelector('h2')?.textContent).toContain('101');
-    expect([...editor.querySelectorAll('.room-editor-fields [name]')].map(el=>el.getAttribute('name'))).toEqual(['editRoomNumber','editRoomType','editRoomRate','editRoomDepositMonths','editRoomCapacity','editRoomStatus','editRoomDescription']);
+    expect([...editor.querySelectorAll('.room-editor-field-grid [name]')].map(el=>el.getAttribute('name'))).toEqual(['editRoomNumber','editRoomType','editRoomCapacity','editRoomStatus','editRoomDescription','editRoomRate','editRoomDepositMonths']);
     expect(editor.querySelectorAll('.editable-photo-grid figure')).toHaveLength(2);
     expect(editor.querySelector('.room-editor-body')?.contains(editor.querySelector('footer'))).toBe(false);
     expect(root.querySelector('.app-shell')?.hasAttribute('inert')).toBe(true);

@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../loading-skeleton/loading-skeleton.component';
 import {
   Component,
   DestroyRef,
@@ -27,7 +28,7 @@ interface Acknowledgment {
 }
 @Component({
   selector: 'app-account-privacy',
-  imports: [DatePipe, LegalAcknowledgmentComponent],
+  imports: [LoadingSkeletonComponent, DatePipe, LegalAcknowledgmentComponent],
   templateUrl: './account-privacy.component.html',
   styleUrl: './account-privacy.component.css',
 })

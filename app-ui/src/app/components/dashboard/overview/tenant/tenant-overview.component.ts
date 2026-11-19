@@ -1,7 +1,8 @@
+import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { ownerMessageFor, type OwnerMessageRequest } from '../../../shared/message-owner/owner-message';
 import { TenantLeasesComponent, type LeaseRentRequest } from '../../leases/tenant-leases/tenant-leases.component';
 import { TenantBookingsComponent } from '../../bookings/tenant-bookings/tenant-bookings.component';
-import { RoomPaymentsComponent } from '../../../room-payments/room-payments.component';
+import { TenantRentDetailsComponent } from './tenant-rent-details.component';
 import type { Payment } from '../../payments/payment';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import {
@@ -36,9 +37,9 @@ import {
 
 @Component({
   selector: 'app-tenant-overview',
-  imports: [CurrencyPipe, DatePipe, TenantBookingsComponent, RoomPaymentsComponent, TenantLeasesComponent],
+  imports: [LoadingSkeletonComponent, CurrencyPipe, DatePipe, TenantBookingsComponent, TenantRentDetailsComponent, TenantLeasesComponent],
   templateUrl: './tenant-overview.component.html',
-  styleUrls: ['./tenant-overview.component.css', './tenant-overview-details.css'],
+  styleUrls: ['./tenant-overview.component.css', './tenant-overview-details.css', './tenant-overview-design.css', './tenant-overview-viewport.css'],
 })
 export class TenantOverviewComponent {
   readonly role = input<User['role']>('tenant');
@@ -61,32 +62,13 @@ export class TenantOverviewComponent {
   readonly navigateRequested = output<TenantDestination>();
   readonly selectedLease = signal<LeaseRecord | null>(null);
   readonly selectedBooking = signal<Booking | null>(null);
-  readonly selectedPayment = signal<Payment | null>(null);
   readonly selectedBill = signal<TenantMilestone | null>(null);
   readonly modalOpen = computed(
-    () => !!(this.selectedLease() || this.selectedBooking() || this.selectedPayment() || this.selectedBill()),
+    () => !!(this.selectedLease() || this.selectedBooking() || this.selectedBill()),
   );
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private recordTrigger?: HTMLElement;
-  readonly billLease = computed(() =>
-    this.leases().find((row) => row.id === this.selectedBill()?.leaseId),
-  );
-  readonly billReminder = computed(() =>
-    this.reminders().find(
-      (row) =>
-        row.lease_id === this.selectedBill()?.leaseId &&
-        row.rent_month === this.selectedBill()?.rentMonth,
-    ),
-  );
-  readonly billAmount = computed(
-    () =>
-      this.billReminder()?.remaining_amount ??
-      (this.billLease()?.billing_month === this.selectedBill()?.rentMonth &&
-      this.billLease()?.current_remaining_amount != null
-        ? this.billLease()!.current_remaining_amount
-        : this.billLease()?.monthly_rate),
-  );
   readonly clock = signal(new Date());
   readonly today = computed(() => manilaDay(this.clock()));
   readonly stays = computed(() => currentStays(this.leases(), this.today()));
@@ -160,43 +142,7 @@ export class TenantOverviewComponent {
   openPayment(item: TenantMilestone | null, event?: Event): void {
     if (!item) return;
     this.rememberTrigger(event);
-    const record = item.paymentId
-      ? this.payments().find((row) => row.id === item.paymentId)
-      : item.bookingId == null
-        ? undefined
-        : this.payments()
-            .filter(
-              (row) =>
-                String(row.booking_id) === String(item.bookingId) &&
-                row.rent_month === item.rentMonth &&
-                ['rent', 'combined'].includes(row.payment_for),
-            )
-            .sort(
-              (a, b) =>
-                Number(b.payment_status === 'pending') - Number(a.payment_status === 'pending') ||
-                b.created_at.localeCompare(a.created_at),
-            )[0];
-    if (record || item.paymentId) {
-      this.selectedPayment.set(
-        record || {
-          id: item.paymentId!,
-          booking_id: item.bookingId,
-          amount: 0,
-          payment_for: 'rent',
-          payment_status: 'pending',
-          created_at: '',
-        },
-      );
-    } else {
-      this.selectedBill.set(item);
-      afterNextRender(
-        () =>
-          this.host.nativeElement
-            .querySelector<HTMLElement>('.tenant-bill-close')
-            ?.focus({ preventScroll: true }),
-        { injector: this.injector },
-      );
-    }
+    this.selectedBill.set(item);
   }
   openMilestone(item: TenantMilestone, event?: Event): void {
     if (item.kind === 'rent') this.openPayment(item, event);
@@ -207,32 +153,11 @@ export class TenantOverviewComponent {
   closeRecord(): void {
     this.selectedLease.set(null);
     this.selectedBooking.set(null);
-    this.selectedPayment.set(null);
     this.selectedBill.set(null);
     const trigger = this.recordTrigger;
     afterNextRender(() => {
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     }, { injector: this.injector });
-  }
-  billKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      this.closeRecord();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    const controls = [
-      ...(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
-    ];
-    const first = controls[0],
-      last = controls.at(-1);
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last?.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first?.focus();
-    }
   }
   private rememberTrigger(event?: Event): void {
     this.recordTrigger =

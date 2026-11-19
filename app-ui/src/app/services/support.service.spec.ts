@@ -28,4 +28,12 @@ describe('Support account isolation',()=>{
   http.expectOne(service.api).flush([{id:1,unread_count:1}]);service.archive(1,true).subscribe();const old=http.expectOne(service.api+'/1/inbox');session.user.set({id:3,role:'admin'});session.token.set('another-account');TestBed.tick();http.expectOne(service.api).flush([{id:1,unread_count:1}]);old.flush({});expect(service.tickets()[0].is_archived).not.toBe(true);expect(service.unread()).toBe(1);
  });
 
+ it('sends recipient searches and admin contact messages to the dedicated authorized endpoints',()=>{
+  http.expectOne(service.api).flush([]);
+  service.recipients('Owner').subscribe();const search=http.expectOne(request=>request.url===service.api+'/recipients');
+  expect(search.request.params.get('q')).toBe('Owner');expect(search.request.headers.get('Authorization')).toBe('Bearer tenant-token');search.flush([]);
+  const body={recipientId:3,subject:'Permit update',category:'property',message:'Please update the current permit.',clientRequestId:'test-key'};
+  service.contactUser(body).subscribe();const send=http.expectOne(service.api+'/contact-user');expect(send.request.method).toBe('POST');expect(send.request.body).toEqual(body);send.flush({id:4,reference:'SUP-PUBLIC'});
+ });
+
 });

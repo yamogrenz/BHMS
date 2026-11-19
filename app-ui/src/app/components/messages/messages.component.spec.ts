@@ -9,11 +9,11 @@ import { MessagesComponent } from './messages.component';
 
 describe('Close conversation', () => {
   const message: ChatMessage = { id: 1, sender_id: 2, body: 'Hello from your tenant', created_at: '2026-10-25T08:00:00Z', client_message_id: 'test-message' };
-  let chat: { conversations: ReturnType<typeof signal>; inboxError: ReturnType<typeof signal>; refresh: ReturnType<typeof vi.fn>; history: ReturnType<typeof vi.fn>; markRead: ReturnType<typeof vi.fn>; send: ReturnType<typeof vi.fn> };
+  let chat: { conversations: ReturnType<typeof signal>; loading: ReturnType<typeof signal>; inboxError: ReturnType<typeof signal>; refresh: ReturnType<typeof vi.fn>; history: ReturnType<typeof vi.fn>; markRead: ReturnType<typeof vi.fn>; send: ReturnType<typeof vi.fn> };
   beforeEach(() => {
     chat = {
       conversations: signal([{ id: 18, contact_id: 2, contact_name: 'Maria Santos', contact_role: 'tenant', unread_count: 0, updated_at: message.created_at, recipient_last_read_id: 0 }]),
-      inboxError: signal(''), refresh: vi.fn(), history: vi.fn(() => of([message])), markRead: vi.fn(() => of(undefined)), send: vi.fn(),
+      loading: signal(false), inboxError: signal(''), refresh: vi.fn(), history: vi.fn(() => of([message])), markRead: vi.fn(() => of(undefined)), send: vi.fn(),
     };
     TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'dashboard', component: MessagesComponent }]),
       { provide: MessagingService, useValue: chat }, { provide: AuthSessionService, useValue: { user: signal({ id: 1, role: 'owner' }) } },

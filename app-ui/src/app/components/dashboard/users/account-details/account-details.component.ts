@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { OwnerApplicationReviewComponent } from '../../../../auth/owner-onboarding/owner-application-review.component';
 import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-avatar.component';
 import { DatePipe, TitleCasePipe } from '@angular/common';
@@ -5,7 +6,7 @@ import { Component, input, output } from '@angular/core';
 import type { User } from '../../../../models';
 @Component({
   selector: 'app-account-details',
-  imports: [OwnerApplicationReviewComponent,ProfileAvatarComponent,DatePipe, TitleCasePipe],
+  imports: [LoadingSkeletonComponent, OwnerApplicationReviewComponent,ProfileAvatarComponent,DatePipe, TitleCasePipe],
   templateUrl: './account-details.component.html',
 })
 export class AccountDetailsComponent {

@@ -107,29 +107,41 @@ async function run({
       `localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({ id: 1, role, full_name: role === 'owner' ? 'Property Owner' : 'System Admin', email: role + '@example.test' }))});`,
     );
     await send('Page.navigate', { url: origin + '/dashboard?tab=properties' });
-    await ready(role === 'owner' ? '.property-row' : '.admin-property-card');
+    await ready(role === 'owner' ? '.owner-property-card' : '.admin-property-card');
     if(role === 'owner') {
       await ready('.property-permit-upload');
-      assert(await evaluate(`(()=>{const button=document.querySelector('.property-permit-upload'),actions=button.parentElement,css=getComputedStyle(actions);return button.getBoundingClientRect().width >= actions.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-2;})()`),'Upload action must fill the card action width');
+      assert(await evaluate(`(()=>{const button=document.querySelector('.property-permit-upload'),actions=button.parentElement,more=actions.querySelector('.owner-property-more'),b=button.getBoundingClientRect(),m=more.getBoundingClientRect(),a=actions.getBoundingClientRect();return b.width>0&&m.width>=36&&b.left>=a.left&&m.right<=a.right+1&&b.right<=m.left;})()`),'Upload and more actions must share a compact, contained row');
       await check('Property permit card grid '+width+'x'+height);checks++;
       if(width===390) await screenshot('property-permit-card-grid-'+width);
       await evaluate(`document.querySelector('.owner-view-toggle [aria-label="List view"]').click()`);
-      await ready('.owner-property-list-view');
+      await ready('.owner-property-records[data-view=list]');
       await check('Property permit card list '+width+'x'+height);checks++;
       await evaluate(`document.querySelector('.owner-view-toggle [aria-label="Grid view"]').click()`);
       await ready('.property-card-grid[data-view="grid"]');
     }
     assert(
       await evaluate(
-        `document.querySelector('.property-permit-label').textContent.includes('${role === 'owner' ? 'Verification needed' : 'Under review'}')`,
+        `document.querySelector('${role === 'owner'?'.owner-property-permit':'.property-permit-label'}').textContent.includes('${role === 'owner' ? 'Permit required' : 'Under review'}')`,
       ),
     );
+    assert(await evaluate(`(()=>{const badge=document.querySelector('${role === 'owner'?'.owner-property-permit':'.property-permit-label'}'),style=getComputedStyle(badge);return badge.dataset.status==='${role === 'owner' ? 'needs_verification' : 'under_review'}'&&${role==='owner'?"style.backgroundColor!=='rgb(234, 240, 255)'":"style.backgroundColor==='rgb(234, 240, 255)'&&style.color==='rgb(52, 91, 154)'"};})()`), 'Submitted permits must use a blue review badge, distinct from verification-needed badges');
+    if(role === 'admin' && [1440,390].includes(width)) await screenshot('property-permit-under-review-'+width);
     await evaluate(
-      `document.querySelector('${role === 'owner' ? '.property-row' : '.admin-property-card'}').click()`,
+      `document.querySelector('${role === 'owner' ? '.owner-property-card' : '.admin-property-card'}').click()`,
     );
     await ready('app-permit-renewal .permit-renewal h3');
-    assert(await evaluate(`document.querySelector('.admin-property-details-body').firstElementChild.tagName==='APP-PERMIT-RENEWAL'`), 'Permit action must precede statistics, photos and other information');
-    assert(await evaluate(`!document.querySelector('.property-permit-documents').open`), 'Private documents should start collapsed');
+    if(role==='admin'){
+      assert(await evaluate(`document.querySelector('.admin-property-details-body').lastElementChild.id==='admin-property-permit-section'&&document.querySelector('.admin-property-permit-jump').textContent.includes('Under review')`),'Admin permit review belongs at the bottom with a visible header shortcut');
+      await evaluate(`document.querySelector('.admin-property-permit-jump').click()`);
+      await evaluate(`new Promise(resolve=>setTimeout(resolve,350))`);
+      assert(await evaluate(`document.activeElement.id==='admin-property-permit-section'`),'The header permit shortcut must focus the review region');
+    }
+    assert(await evaluate(`(()=>{const panel=document.querySelector('app-permit-renewal'),help=panel.querySelector('.permit-notice-help');return panel.querySelector('.permit-notice').textContent.trim()==='Listings hidden until verified.'&&!help.open&&help.textContent.includes('${role === 'admin' ? 'Rooms at this property are hidden from tenant browsing' : 'Your rooms are hidden from tenant browsing'}');})()`), 'The compact notice must keep the detailed role-appropriate explanation behind the information control');
+    await evaluate(`document.querySelector('.permit-notice-help summary').click()`);
+    assert(await evaluate(`(()=>{const help=document.querySelector('.permit-notice-help'),r=help.querySelector('.permit-notice-help-content').getBoundingClientRect();return help.open&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;})()`),'Permit visibility help must open within the viewport');
+    await evaluate(`document.querySelector('.permit-notice-help summary').click()`);
+    assert(await evaluate(role==='admin'?`document.querySelector('.admin-property-details-body').lastElementChild.querySelector('app-permit-renewal')!==null`:`document.querySelector('.admin-property-details-body').firstElementChild.tagName==='APP-PERMIT-RENEWAL'`), 'Admin permit review stays last while owner permit actions retain their priority');
+    assert(await evaluate(role==='admin'?`!document.querySelector('.permit-history').open`:`!document.querySelector('.property-permit-documents').open`), 'Permit documents and history should start collapsed');
     assert(
       await evaluate(
         `document.querySelector('app-permit-renewal').textContent.includes('Existing tenancies and payment records stay accessible')`,
@@ -141,7 +153,7 @@ async function run({
       if(width === 390) await screenshot('property-detail-priority-'+width);
       await evaluate(`document.querySelector('.admin-property-details-close').click()`);
       await ready('.property-permit-upload');
-      assert(await evaluate(`document.querySelector('.property-permit-upload').textContent.includes('Upload current permit')`));
+      assert(await evaluate(`document.querySelector('.property-permit-upload').textContent.includes('Upload permit')`));
       await evaluate(`document.querySelector('.property-permit-upload').click()`);
       await ready('.permit-upload-form');
       assert(await evaluate(`document.activeElement===document.querySelector('.permit-field-grid input')`), 'Direct upload should focus the first form field');
@@ -167,27 +179,54 @@ async function run({
       await check('Permit under review ' + width + 'x' + height);
       checks++;
     } else {
+      assert(await evaluate(`document.querySelectorAll('app-permit-renewal .permit-state[data-status=under_review]').length===1`), 'Only one review badge should appear in the permit panel');
+      assert(await evaluate(`(()=>{const card=document.querySelector('.permit-renewal'),facts=card.querySelector('.permit-submission-facts'),preview=card.querySelector('.permit-document-preview'),f=facts.getBoundingClientRect(),p=preview.getBoundingClientRect();return card.querySelector('h3').textContent.includes('Mayor')&&card.querySelector('h3').textContent.includes('${year}')&&!card.querySelector('header small')&&facts.textContent.includes('PERMIT-CURRENT')&&facts.textContent.includes('PLATE-CURRENT')&&facts.textContent.includes('Renewal')&&facts.textContent.includes('Dec 31, ${year}')&&(innerWidth>650?p.left>=f.right-1:p.top>=f.bottom-1)&&preview.querySelector('.room-photo-stage').getBoundingClientRect().height<=142&&card.getBoundingClientRect().height<=(innerWidth>650?380:570);})()`),'Compact permit fields and a small document preview must sit side by side on desktop and stack on mobile');
+      await screenshot('permit-card-compact-'+width);
+      await evaluate(`document.querySelector('.permit-document-preview .photo-open').click()`);
+      await ready('.permit-document-preview .room-photo-viewer[open]');
+      assert(await evaluate(`(()=>{const d=document.querySelector('.permit-document-preview .room-photo-viewer'),r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&d.querySelector('.photo-viewer-stage img');})()`),'The compact preview must still open the full permit document');
+      await evaluate(`document.querySelector('.permit-document-preview .photo-viewer-close').click()`);
+      await ready('.permit-document-preview:not(:has(dialog))');
+      const reviewHeight=await evaluate(`document.querySelector('.admin-property-details-body').scrollHeight`);
+      await evaluate(`(()=>{const button=document.querySelector('.permit-pending .permit-danger');button.focus({preventScroll:true});button.click();})()`);
+      await ready('app-action-confirmation dialog[open] textarea');
+      assert(await evaluate(`!document.querySelector('.permit-renewal .permit-review')&&document.activeElement.classList.contains('action-cancel')&&document.querySelector('app-action-confirmation .action-confirm').disabled`), 'Correction should open a focused popup with a required reason, without an inline editor');
+      assert.equal(await evaluate(`document.querySelector('.admin-property-details-body').scrollHeight`),reviewHeight,'Correction popup must not extend the property details');
+      await evaluate(`(()=>{const reason=document.querySelector('.permit-review textarea');reason.value='Please upload a clearer permit photo';reason.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await ready('app-action-confirmation .action-confirm:not(:disabled)');
+      await check('Permit correction popup ' + width + 'x' + height); checks++;
+      await screenshot('permit-correction-popup-'+width);
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
+      await ready('app-permit-renewal:not(:has(app-action-confirmation))');
+      assert.equal(writes.length,1,'Escape must not submit a correction');
+      assert(await evaluate(`!!document.querySelector('.admin-property-details')&&document.activeElement===document.querySelector('.permit-pending .permit-danger')`),'Escape closes only the review popup and restores its trigger');
+      await evaluate(`document.querySelector('.permit-pending .permit-danger').click()`);
+      await ready('app-action-confirmation dialog[open] textarea');
+      assert(await evaluate(`document.querySelector('.permit-review textarea').value===''`),'Reopening a cancelled correction starts with a clean form');
+      await evaluate(`document.querySelector('app-action-confirmation .editor-decision-close').click()`);
+      await ready('app-permit-renewal:not(:has(app-action-confirmation))');
       await evaluate(
-        `[...document.querySelectorAll('.permit-pending button')].find(b=>b.textContent.includes('Verify permit')).click()`,
+        `(()=>{const button=[...document.querySelectorAll('.permit-pending button')].find(b=>b.textContent.includes('Verify permit'));button.focus({preventScroll:true});button.click();})()`,
       );
-      await ready('.permit-review input[type=checkbox]');
-      assert(await evaluate(`document.querySelector('.permit-review .permit-primary').disabled`));
-      await evaluate(`document.querySelector('.permit-check input').click()`);
-      await ready('.permit-review .permit-primary:not(:disabled)');
-      await evaluate(`document.querySelector('.permit-review .permit-primary').click()`);
       await ready('app-action-confirmation dialog[open]');
+      assert(await evaluate(`!!document.querySelector('app-action-confirmation .permit-review input[type=checkbox]')&&document.querySelector('app-action-confirmation .action-confirm').disabled&&!document.querySelector('.permit-renewal .permit-review')`),'Verification checklist belongs inside the confirmation popup');
+      assert.equal(await evaluate(`document.querySelector('.admin-property-details-body').scrollHeight`),reviewHeight,'Verification popup must not extend the property details');
+      await evaluate(`document.querySelector('.permit-review-check input').click()`);
+      await ready('app-action-confirmation .action-confirm:not(:disabled)');
+      assert.equal(writes.length,1,'Document checkbox alone must not verify the permit');
       await check('Permit verification confirmation ' + width + 'x' + height);
       checks++;
-      if (width === 390) await screenshot('permit-renewal-admin-confirmation-' + width);
+      await screenshot('permit-renewal-admin-confirmation-' + width);
       await evaluate(`document.querySelector('app-action-confirmation .action-confirm').click()`);
       await ready('.permit-state[data-status=valid]');
       assert(await evaluate(`!document.querySelector('.permit-pending')`));
-      assert(await evaluate(`!document.querySelector('.permit-history')`), 'Verified permits should collapse to a compact status');
+      assert(await evaluate(`!!document.querySelector('.permit-history')&&!document.querySelector('.permit-history').open&&!document.querySelector('.permit-toggle')`), 'Verified permits should show Review history directly without Manage or Less');
       await check('Permit verified ' + width + 'x' + height);
       checks++;
-      await evaluate(`document.querySelector('.permit-toggle').click()`);
-      await ready('.permit-history');
-      await check('Permit management expanded ' + width + 'x' + height);
+      await evaluate(`document.querySelector('.permit-history > summary').click()`);
+      assert(await evaluate(`document.querySelector('.permit-history').open&&document.querySelector('.permit-history').textContent.includes('Approved')`),'Review history should expand directly and include the verified submission');
+      if([1440,390].includes(width)) await screenshot('permit-review-history-direct-'+width);
+      await check('Permit review history expanded ' + width + 'x' + height);
       checks++;
     }
   }

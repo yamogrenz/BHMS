@@ -8,6 +8,7 @@ const assert = require('node:assert/strict'),
 const assets = path.resolve(__dirname, '../../../app-ui/dist/app-ui/browser'),
   artifacts = path.resolve(__dirname, '../../artifacts/responsive');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const contactScenario=process.argv.includes('--admin-contact-only')?require('./admin-support-contact-scenario.cjs'):null;
 const png =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhV8AAAAASUVORK5CYII=';
 let role = 'tenant',
@@ -63,6 +64,7 @@ function reset() {
   };
 }
 function response(req) {
+  if(contactScenario){const result=contactScenario.response(req);if(result!==undefined)return result;}
   const p = new URL(req.url).pathname,
     b = req.postData?.trim().startsWith('{') ? JSON.parse(req.postData) : {};
   if(p==='/api/message-media/support'&&req.method==='POST')return testVideo;
@@ -304,6 +306,10 @@ function response(req) {
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.navigate', { url: origin });
     await ready('app-root');
+    if(contactScenario){
+      count+=await contactScenario.run({send,evaluate,ready,check,input,origin,setRole:value=>{role=value;},screenshot:async name=>{const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifacts,name+'.png'),Buffer.from(shot.data,'base64'));}});
+      assert.deepEqual(errors,[]);console.log('PASS '+count+' admin support contact checks');return;
+    }
     for (const width of (process.argv.includes('--phone-media-only')?[390]:process.argv.includes('--restore-layout-only')?[1440,390,320]:[1440, 1024, 768, 390, 320]))
       for (const current of ['tenant', 'owner', 'admin']) {
         role = current;
@@ -446,7 +452,7 @@ function response(req) {
         await ready('.support-thread[open]');
         await wait(100);
         assert(await evaluate(`(()=>{const e=document.querySelector('.support-thread-body');return e.scrollHeight>e.clientHeight&&e.scrollHeight-e.scrollTop-e.clientHeight<3;})()`),'Open conversation must scroll to newest message: '+current+' '+width);
-        assert(await evaluate(`(()=>{const thread=document.querySelector('.support-timeline').getBoundingClientRect(),admin=document.querySelector('.support-message-admin').getBoundingClientRect(),requester=document.querySelector('.support-message:not(.support-message-admin)').getBoundingClientRect();return Math.abs(admin.right-thread.right)<2&&Math.abs(requester.left-thread.left)<2;})()`),'Admin messages must align right and requester messages left: '+current+' '+width);
+        assert(await evaluate(`(()=>{const thread=document.querySelector('.support-timeline').getBoundingClientRect(),bubbles=[...document.querySelectorAll('.support-message')];return bubbles.every((bubble,index)=>{const own=${current === 'admin'}?index%2===1:index%2===0,rect=bubble.getBoundingClientRect();return bubble.classList.contains('support-message-own')===own&&(own?Math.abs(rect.right-thread.right)<2:Math.abs(rect.left-thread.left)<2);});})()`),'Sent messages must align right and received messages left for the current viewer: '+current+' '+width);
         await check(current + ' thread ' + width);
         await compactComposer('.support-thread .compact-media',current+'-support',width);
         assert(await evaluate(`(()=>{const button=document.querySelector('.support-thread .media-attach-button'),input=document.querySelector('.support-thread .message-media-input');return document.querySelectorAll('.support-thread .media-attach-button').length===1&&!!button.querySelector('img')&&input.multiple&&input.accept.includes('image/jpeg')&&input.accept.includes('video/mp4')&&!document.querySelector('.support-thread .support-upload');})()`),'Support should have one photo/video icon picker for '+current+' '+width);

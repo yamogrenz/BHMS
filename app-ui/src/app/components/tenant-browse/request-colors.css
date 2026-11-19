@@ -1,0 +1,57 @@
+/* Shared palette for visit scheduling, move-in details, and booking review. */
+.booking-card.request-card{--upfront-background:#f3f8f5;--upfront-text:#294f45;--upfront-muted:#60786f;color:#19343b;border-radius:18px}
+.request-card .request-heading{padding:16px 18px;background:#f1f8f4;border-bottom-color:#d9e9e2}
+.request-card .request-heading h2{color:#19343b}
+.request-card .request-heading .eyebrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;color:#52776a;line-height:1.5}
+.request-step-badge{padding:3px 7px;border:1px solid #d0e3d8;border-radius:5px;background:#e1eee7;color:#356353;font-size:9px;letter-spacing:.035em}
+.request-card .request-heading div>p:last-child{color:#647875}
+.request-card .request-heading .modal-close,.rules-modal .modal-close{color:#31584e;border-radius:10px}
+.request-card .request-body{padding:18px}
+.request-card .request-section h3{color:#294f45;font-weight:750}
+.request-card .request-section h3[tabindex="-1"]:focus{outline:0}
+.request-card .request-section h3 small{color:#647875}
+.request-card label,.request-card .purpose-field>strong{color:#294f45}
+.request-card label>span{color:#647875}
+.request-card :is(input:not([type=checkbox]),select,textarea){color:#19343b;border-color:#cbded5;background-color:#fff}
+.request-card :is(input,textarea)::placeholder{color:#6b8077;opacity:1}
+.request-card :is(input,select,textarea):focus-visible{outline-color:#78baaa}
+.request-card .purpose-field button{color:#356353;border-color:#cfded6}
+.request-card .purpose-field button.active{background:#116f68;border-color:#116f68;color:#fff}
+.request-card .purpose-field button.active:hover{background:#095a55}
+.request-card .request-room-summary{border-color:#d0e4da;border-radius:12px;background:#ecf6f0}
+.request-card .request-room-summary strong{color:#19343b}
+.request-card .request-room-summary>div>span,.request-card .request-room-summary small{color:#60786f}
+.request-card .request-room-summary .request-room-type{display:inline-block;margin-left:5px;padding:3px 7px;border-radius:5px;background:#dfede5;color:#356353;font-size:10px;font-weight:700;vertical-align:middle}
+.request-card .request-room-summary .request-room-type.is-transient{background:#e5edfc;color:#365e9d}
+.request-card .request-room-rent{border-color:#cfe2d7}
+.request-card .request-room-rent strong{color:#116f68;font-size:24px;font-weight:800;letter-spacing:-.035em;line-height:1.2}
+.request-card .request-room-rent span{color:#60786f}
+.request-card :is(.request-note,.open-ended-note){color:#647875}
+.request-card .open-ended-note{border:1px solid #dce8e0;border-radius:9px;background:#f3f8f5}
+.request-card .request-tenant-note{padding:9px 11px;border-left:3px solid #a5c6da;border-radius:0 8px 8px 0;background:#f0f5fa;color:#506b80}
+.request-card .booking-stay-review{border-color:#dce8e1;border-radius:12px;background:#fafcfb}
+.request-card .booking-stay-review dt{color:#60786f}
+.request-card .booking-stay-review dd{color:#294f45}
+.request-card .booking-stay-review>div:first-child dd{color:#116f68;font-size:16px;font-weight:750}
+.request-card .booking-review-notes dd{color:#647875}
+.request-card .booking-review .reservation-quote{border-color:#ebdfc8;border-radius:12px;background:#fff9ee;color:#6d5c3d}
+.request-card .booking-review .reservation-quote h3{color:#805d20}
+.request-card .booking-review .reservation-quote p{color:#6d5c3d}
+.request-card .booking-review .reservation-quote strong{color:#735b2c}
+.request-card .terms-checkbox span{color:#294f45}
+.request-card .rules-confirmation{padding:11px 12px;border-color:#d5e5db;border-radius:10px;background:#edf6f0}
+.request-card .rules-confirmation .terms-link{color:#116f68}
+.request-card .request-actions{padding:12px 18px;background:#f7faf8;border-top-color:#dce8e0}
+.request-card .request-actions .visit{background:#fff;border-color:#cbded3;color:#21695c}
+.request-card .request-actions .visit:hover{background:#e1eee5}
+.request-card .request-actions .book{background:#116f68;border-color:#116f68;color:#fff}
+.request-card .request-actions .book:hover:not(:disabled){background:#095a55;border-color:#095a55}
+.request-card .request-actions .book:disabled{background:#dce7e1;border-color:#dce7e1;color:#64786a}
+.request-card button:focus-visible,.rules-modal button:focus-visible{outline-color:#78baaa}
+.rules-modal{color:#19343b;border-radius:16px}
+.rules-modal .eyebrow{color:#52776a}
+.rules-modal h2{color:#19343b}
+.rules-modal .rules-modal-content{color:#536e65;background:#f3f8f5;border-radius:10px}
+.rules-modal .terms-checkbox{color:#294f45}
+@media(max-width:650px){.request-card .request-heading,.request-card .request-body{padding:12px}.request-card .request-actions{padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom))}.request-card .request-room-rent strong{font-size:22px}.request-card .modal-close{width:44px;height:44px;min-width:44px;min-height:44px;flex-basis:44px}}
+@media(max-height:500px){.request-card .request-heading{padding:10px 12px}.request-card .request-body{padding:12px}.request-card .request-actions{padding:8px 12px}}

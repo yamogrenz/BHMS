@@ -15,7 +15,7 @@ describe.each(['owner','tenant'])('Messaging inbox for %s', role=>{
   beforeEach(async()=>{
     Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.open=true;}});
     Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.open=false;}});
-    chat={conversations:signal([conversation,{...conversation,id:19,contact_name:'Archived Person',is_archived:true}]),inboxError:signal(''),refresh:vi.fn(),history:vi.fn(()=>of([])),markRead:vi.fn(()=>of(undefined)),
+    chat={conversations:signal([conversation,{...conversation,id:19,contact_name:'Archived Person',is_archived:true}]),loading: signal(false), inboxError: signal(''),refresh:vi.fn(),history:vi.fn(()=>of([])),markRead:vi.fn(()=>of(undefined)),
       contacts:vi.fn(()=>of([person])),archive:vi.fn((id:number,archived:boolean)=>{chat.conversations.update((rows:Conversation[])=>rows.map(c=>c.id===id?{...c,is_archived:archived}:c));return of(undefined);}),
       deleteConversation:vi.fn((id:number)=>{chat.conversations.update((rows:Conversation[])=>rows.filter(c=>c.id!==id));return of(undefined);})};
     TestBed.configureTestingModule({providers:[provideRouter([{path:'dashboard',component:MessagesComponent}]),{provide:MessagingService,useValue:chat},{provide:AuthSessionService,useValue:{user:signal({id:1,role})}}]});

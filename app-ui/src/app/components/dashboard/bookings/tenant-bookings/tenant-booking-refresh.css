@@ -1,0 +1,105 @@
+/* Tenant booking workspace and focused details. */
+.tenant-bookings-card { background:#fff; border-color:#dce7e5; }
+.tenant-bookings-heading { padding:2px 0 10px; border-bottom:1px solid #edf2f0; }
+.tenant-bookings-heading h2 { color:#183b43; font-size:18px; letter-spacing:-.02em; }
+.tenant-bookings-heading p { color:#647d80; }
+.tenant-booking-heading-copy { display:flex; align-items:center; gap:10px; min-width:0; }
+.tenant-booking-heading-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:11px; background:#e7f4f0; color:#12776d; }
+.tenant-booking-heading-icon svg { width:20px; height:20px; }
+.tenant-booking-records { border-color:#dce7e3; background:#fff; }
+.tenant-booking-table-heading { background:#eaf3ef; color:#446b66; padding-block:12px; }
+.tenant-booking-row { --booking-accent:#c3d3d0; position:relative; min-height:88px; padding-block:13px; box-shadow:inset 3px 0 var(--booking-accent); }
+.tenant-booking-row[data-status='pending'] { --booking-accent:#dca64b; }
+.tenant-booking-row[data-status='awaiting_payment'] { --booking-accent:#cd8a26; background:#fffdf8; }
+.tenant-booking-row[data-status='payment_review'] { --booking-accent:#7298d1; background:#fbfcff; }
+.tenant-booking-row:is([data-status='confirmed'],[data-status='checked_in']) { --booking-accent:#409c83; }
+.tenant-booking-row:hover { background:#f2f8f5; }
+.tenant-booking-row.tenant-booking-checked { background:#edf8f3; box-shadow:inset 3px 0 #178273; }
+.tenant-booking-row .tenant-room-link { color:#193c46; font-size:13px; line-height:1.5; }
+.tenant-room-type { display:inline-flex; vertical-align:middle; margin-left:5px; padding:2px 6px; border-radius:5px; background:#edf3f0; color:#3d6c60; font-size:10px; font-weight:600; letter-spacing:0; }
+.tenant-room-type[data-type='transient'] { background:#e9efff; color:#3b61a0; }
+.tenant-booking-property .tenant-property-name { color:#526f73; font-size:12px; }
+.tenant-booking-reference { margin-top:4px; color:#7a8e90; }
+.tenant-booking-timeline strong { color:#254e50; font-size:13px; }
+.tenant-booking-rate strong { color:#116e67; font-size:17px; letter-spacing:-.025em; }
+.tenant-booking-timeline small,.tenant-booking-rate small { color:#71898a; line-height:1.4; }
+.tenant-booking-timeline .tenant-arrival-time { color:#4d7380; }
+.tenant-status { border:1px solid transparent; font-size:10px; font-weight:700; line-height:1.35; }
+.tenant-status[data-status='awaiting_payment'] { background:#fff0d7; color:#87560c; border-color:#f1dfb9; }
+.tenant-status[data-status='payment_review'] { background:#e8efff; color:#3c5f9d; border-color:#dce5f6; }
+.tenant-status:is([data-status='confirmed'],[data-status='checked_in']) { background:#dff2e9; color:#246851; border-color:#cfe9de; }
+.tenant-status[data-status='pending'] { background:#fff2db; color:#895c19; }
+.tenant-status:is([data-status='cancelled'],[data-status='expired']) { background:#f0f2f3; color:#68767d; }
+.tenant-status[data-status='completed'] { background:#eaf1f4; color:#4b697c; }
+.tenant-booking-row .tenant-payment-deadline { max-width:200px; margin-top:6px; padding:6px 8px; border-radius:7px; background:#fff5e3; color:#855911; font-size:10px; line-height:1.5; }
+:host .tenant-booking-actions .tenant-danger { border-color:#eddbdc; background:#fff; color:#a14c56; min-height:36px; padding:7px 10px; font-size:11px; }
+.tenant-booking-empty { color:#244c53; }
+.tenant-booking-dialog:not(.confirmation-card) { width:min(720px,100%); border-color:#cddfd9; border-radius:16px; }
+.tenant-booking-dialog:not(.confirmation-card)>header { padding:16px 18px; background:linear-gradient(115deg,#194747,#17695e); border-bottom:0; }
+.tenant-booking-dialog:not(.confirmation-card)>header p { color:#c0e1d8; font-size:10px; letter-spacing:.09em; font-weight:650; }
+.tenant-booking-dialog:not(.confirmation-card)>header h2 { color:#fff; font-size:20px; line-height:1.3; }
+.tenant-booking-dialog:not(.confirmation-card)>header small { color:#e0efea; }
+.tenant-booking-dialog:not(.confirmation-card)>header .tenant-room-type { color:#dfeeff; background:#ffffff1c; border:1px solid #ffffff2b; }
+:host .tenant-booking-dialog:not(.confirmation-card) .tenant-booking-close { color:#fff; background:#ffffff12; border-color:#ffffff38; }
+:host .tenant-booking-dialog:not(.confirmation-card) .tenant-booking-close:hover { background:#ffffff28; }
+.tenant-booking-dialog:not(.confirmation-card) .tenant-booking-dialog-body { gap:12px; padding:16px 18px; background:#f7faf9; }
+.tenant-move-in-summary { padding:14px; border:1px solid #cbdedc; background:linear-gradient(105deg,#eaf6f1,#eef5fc); }
+.tenant-move-in-heading strong { color:#155f59; font-size:23px; }
+.tenant-detail-arrival-time { font-size:16px; color:#426b7a; white-space:nowrap; }
+.tenant-move-in-summary .tenant-detail-reference { color:#617f7b; border-color:#d5e6e0; margin-top:9px; padding-top:8px; }
+.tenant-date-icon { background:#fff; border-color:#c9e2d9; color:#197a6e; }
+.tenant-stay-facts { gap:0; padding:3px 5px; border:1px solid #dfe9e4; border-radius:10px; background:#fff; }
+.tenant-stay-facts>div { padding:10px; }
+.tenant-stay-facts>div:first-child { border-radius:7px; background:#eef8f3; }
+.tenant-stay-facts>div:first-child dd { color:#14756b; font-size:17px; }
+.tenant-stay-facts dt { color:#728782; font-size:11px; margin-bottom:5px; }
+.tenant-stay-facts dd { color:#2b4b50; font-size:12px; line-height:1.5; }
+.tenant-upfront-summary { padding:12px; background:#eef4fa; border-color:#dce7f1; --upfront-background:transparent; --upfront-text:#294d5c; --upfront-muted:#617c87; }
+.tenant-upfront-summary h3 { color:#355b70; }
+.tenant-booking-dialog:not(.confirmation-card) .tenant-detail-notes { padding:12px; border:1px solid #e0e9e4; border-radius:9px; background:#fff; }
+.tenant-detail-notes h3 { color:#315c59; }
+.tenant-detail-notes p { color:#647c79; font-size:12px; }
+.tenant-detail-photos { border-color:#dce6ec; }
+.tenant-photo-toggle { background:#edf3f8; color:#365b72; }
+.tenant-booking-dialog:not(.confirmation-card)>footer { padding:12px 18px; background:#fff; border-color:#dce7e1; }
+:host .tenant-booking-dialog:not(.confirmation-card)>footer .tenant-message { color:#fff; border-color:#14756c; background:#14756c; }
+:host .tenant-booking-dialog:not(.confirmation-card)>footer .tenant-message:hover { background:#105f57; }
+.tenant-booking-dialog:not(.confirmation-card) app-reservation-payment { --reservation-card-background:#fff; --reservation-card-padding:12px; --reservation-card-margin:0; --reservation-heading-color:#126f65; --reservation-highlight-background:#fff2d9; --reservation-highlight-color:#81571b; --reservation-review-background:#eaf0fc; --reservation-review-color:#3b5f97; --stay-card-background:#f0f7f4; --stay-card-padding:12px; --stay-card-gap:8px; --stay-card-margin:0 0 12px; --stay-summary-columns:repeat(2,minmax(0,1fr)); --stay-balance-column:1/-1; }
+@media(min-width:851px) { .tenant-booking-table-heading,.tenant-booking-row { grid-template-columns:28px minmax(0,1.8fr) minmax(0,1.1fr) minmax(92px,.7fr) minmax(135px,1.05fr) minmax(115px,.8fr); gap:14px; } }
+@media(max-width:850px) {
+ .tenant-bookings-heading { padding-bottom:8px; margin-bottom:6px; }
+ .tenant-bookings-heading h2 { font-size:16px; }
+ .tenant-booking-heading-icon { display:none; }
+ .tenant-booking-row.record-card { border-color:#dce7e3; box-shadow:0 2px 6px #234d4210; }
+ .tenant-booking-row .record-card-header { flex-wrap:wrap; gap:5px 7px; padding:8px 10px; background:#f3f8f5; border-top:3px solid var(--booking-accent); }
+ .tenant-booking-row .record-card-header .tenant-booking-state { display:contents; }
+ .tenant-booking-row .record-card-header .tenant-status { padding:4px 7px; font-size:9px; text-transform:none; }
+ .tenant-booking-row .record-card-header .tenant-payment-deadline { flex:1 0 100%; max-width:none; display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:3px 0 0; padding:6px 8px; font-size:10px; }
+ .tenant-payment-deadline br { display:none; }
+ .tenant-booking-row .tenant-booking-property { padding:12px 10px; }
+ .tenant-booking-row .tenant-room-link { font-size:13px; }
+ .tenant-booking-row .tenant-booking-thumbnail { flex-basis:48px; width:48px; height:48px; }
+ .tenant-booking-row .record-card-footer { display:flex; align-items:center; gap:8px 12px; padding:10px; background:#fcfefd; }
+ .tenant-booking-row .tenant-booking-timeline { display:block; flex:1; min-width:120px; }
+ .tenant-booking-row .tenant-booking-timeline .tenant-field-label { display:block; margin-bottom:3px; color:#6f8881; }
+ .tenant-booking-row .tenant-booking-timeline strong { font-size:12px; font-weight:650; }
+ .tenant-booking-row .tenant-booking-timeline small { display:block; font-size:10px; margin-top:3px; }
+ .tenant-booking-row .tenant-booking-rate strong { font-size:16px; }
+ .tenant-booking-row .tenant-booking-actions { width:100%; padding-top:7px; border-top:1px solid #e7eeea; }
+ .tenant-booking-row .tenant-booking-actions:empty { display:none; }
+ :host .tenant-booking-row .tenant-booking-actions .tenant-action { flex:0 1 auto; min-height:40px; }
+}
+@media(max-width:600px) {
+ .tenant-booking-dialog:not(.confirmation-card)>header { padding:13px 12px; }
+ .tenant-booking-dialog:not(.confirmation-card)>header h2 { font-size:18px; }
+ .tenant-booking-dialog:not(.confirmation-card) .tenant-booking-dialog-body { padding:12px; gap:10px; }
+ .tenant-move-in-summary { padding:11px; }
+ .tenant-move-in-heading { display:grid; grid-template-columns:34px minmax(0,1fr); gap:8px; }
+ .tenant-move-in-heading>.tenant-status { grid-column:2; justify-self:start; }
+ .tenant-move-in-heading strong { font-size:21px; }
+ .tenant-detail-arrival-time { font-size:14px; }
+ .tenant-stay-facts>div { padding:9px 7px; }
+ .tenant-booking-dialog:not(.confirmation-card)>footer { padding:10px 12px; }
+}
+
+.booking-next-hint{display:block;font-size:11px;line-height:1.4;color:#57756f;margin-top:5px;max-width:230px;overflow-wrap:anywhere;font-weight:400}.booking-row-deadline{display:block;font-size:11px;color:#936010;margin-top:4px}.booking-decline-reason{display:grid;gap:6px;margin-top:14px;font-size:13px;color:#355c55}.booking-decline-reason textarea{box-sizing:border-box;width:100%;min-height:80px;border:1px solid #c8dad4;border-radius:8px;padding:10px;color:#183e36;background:#fff}.booking-decline-reason small{font-size:11px;color:#627b75}.tenant-payment-next{background:#e4f3ed!important;border-color:#b7d9cd!important;color:#145e51!important}.tenant-booking-state{min-width:0}

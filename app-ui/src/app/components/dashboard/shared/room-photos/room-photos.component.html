@@ -16,7 +16,7 @@
 }
 }
 @if (enlarged()) {
-  <dialog #viewer class="room-photo-viewer" [attr.aria-label]="'Larger ' + kind() + ' photos for ' + label()" (click)="backdrop($event)" (cancel)="$event.preventDefault(); closeViewer()">
+  <dialog #viewer class="room-photo-viewer" [attr.aria-label]="'Larger ' + kind() + ' photos for ' + label()" (click)="$event.stopPropagation()" (cancel)="$event.preventDefault(); closeViewer()">
     <header><div><strong>{{ label() }}</strong><span aria-live="polite">Photo {{ currentIndex()+1 }} of {{ urls().length }}</span></div><button class="photo-viewer-close" type="button" [attr.aria-label]="'Close enlarged ' + kind() + ' photo'" (click)="closeViewer()">&times;</button></header>
     <div class="photo-viewer-stage">
       @if (current(); as photo) { <img [src]="photo" [alt]="label() + ', enlarged photo ' + (currentIndex()+1)" (error)="imageFailed(photo)" /> }

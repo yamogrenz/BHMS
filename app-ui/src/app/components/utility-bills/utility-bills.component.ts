@@ -1,3 +1,5 @@
+import { timeout } from 'rxjs';
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { UtilityBillPhotoComponent } from './utility-bill-photo.component';
 import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
 import { RecordActivityService } from '../../services/record-activity.service';
@@ -5,6 +7,9 @@ import { CommonModule } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import {
   Component,
+  Injector,
+  afterNextRender,
+  computed,
   EventEmitter,
   ElementRef,
   SimpleChanges,
@@ -60,9 +65,9 @@ interface Charge {
 }
 @Component({
   selector: 'app-utility-bills',
-  imports: [CommonModule, FormsModule, RoomPaymentsComponent, UtilityBillPhotoComponent],
+  imports: [LoadingSkeletonComponent, CommonModule, FormsModule, RoomPaymentsComponent, UtilityBillPhotoComponent],
   templateUrl: './utility-bills.component.html',
-  styleUrls: ['./utility-bills.component.css','./utility-bills.component-section-2.css','./utility-bills.component-section-3.css'],
+  styleUrls: ['./utility-bills.component.css','./utility-bills.component-section-2.css','./utility-bills.component-section-3.css','./owner-utility-bills.css','./owner-utility-responsive.css','./owner-utility-form.css','./utility-record-popup.css'],
 })
 export class UtilityBillsComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) user!: User;
@@ -107,6 +112,42 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
   }
   readonly requestedPayment = signal<UtilityPaymentRequest | null>(null);
   readonly selectedPayment = signal<PaymentRecord | null>(null);
+  readonly selectedBillId = signal<number | null>(null);
+  readonly selectedBill = computed(() => this.charges().find(charge => Number(charge.bill_id) === this.selectedBillId()));
+  private readonly dialogInjector = inject(Injector);
+  private billTrigger?: HTMLElement;
+  private receiptTrigger?: HTMLElement;
+  openBill(bill: Charge, event?: Event): void {
+    if(this.user.role !== 'owner') return;
+    this.billTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+    this.selectedBillId.set(Number(bill.bill_id));
+    afterNextRender(() => this.focusBillClose(), {injector: this.dialogInjector});
+  }
+  closeBill(): void {
+    if(this.selectedPayment()) return;
+    this.selectedBillId.set(null);
+    if(this.billTrigger?.isConnected) this.billTrigger.focus({preventScroll:true});
+  }
+  private focusBillClose(): void {
+    this.element.nativeElement.querySelector<HTMLButtonElement>('.utility-record-close')?.focus({preventScroll:true});
+  }
+  closeBillReceipt(): void {
+    this.selectedPayment.set(null);
+    if(this.selectedBill()) afterNextRender(() => {
+      if(this.receiptTrigger?.isConnected) this.receiptTrigger.focus({preventScroll:true});
+      else this.focusBillClose();
+    }, {injector:this.dialogInjector});
+  }
+  private recordKey(event: KeyboardEvent): void {
+    if(event.defaultPrevented) return;
+    if(event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.closeBill(); return; }
+    if(event.key !== 'Tab') return;
+    const dialog = this.element.nativeElement.querySelector<HTMLElement>('.utility-record-card');
+    const controls = [...(dialog?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],[tabindex="0"]') || [])].filter(element => element.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if(!dialog?.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first?.focus(); }
+    else if(event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+  }
   roomId = '';
   month = '';
   electricity: number | null = null;
@@ -114,6 +155,7 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
   private stop?: () => void;
   private version = 0;
   private fetching = false;
+  readonly recordsLoading = signal(false);
   private trigger?: HTMLElement;
   ngOnChanges(changes?: SimpleChanges): void {
     changes = sessionInputChanges(changes, this.token, this.user);
@@ -127,9 +169,12 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
     this.stop?.();
     this.version++;
     this.fetching = false;
+    this.recordsLoading.set(false);
     this.busy.set(false);
     this.reviewing.set(false);
     this.charges.set([]);
+    this.selectedBillId.set(null);
+    this.selectedPayment.set(null);
     this.opened.set(false);
     this.clearPhotos();
     this.refresh();
@@ -145,18 +190,22 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
   refresh(): void {
     if (this.fetching || !this.token) return;
     this.fetching = true;
+    this.recordsLoading.set(true);
     const version = this.version;
-    this.http.get<Charge[]>(this.api, { headers: this.headers() }).subscribe({
+    this.http.get<Charge[]>(this.api, { headers: this.headers() }).pipe(timeout(15000)).subscribe({
       next: (charges) => {
         if (version !== this.version) return;
         this.fetching = false;
+        this.recordsLoading.set(false);
         this.charges.set(charges);
+        if(this.selectedBillId() !== null && !charges.some(charge => Number(charge.bill_id) === this.selectedBillId())) this.selectedBillId.set(null);
         this.focusCharge();
         this.error.set('');
       },
       error: (error) => {
         if (version === this.version) {
           this.fetching = false;
+          this.recordsLoading.set(false);
           this.error.set(error.error?.message || 'Could not load utility bills.');
         }
       },
@@ -237,7 +286,8 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
     this.activity.open('utility_bill', Number(charge.id));
     this.requestedPayment.set({ requestId: Date.now(), utilityChargeId: Number(charge.id) });
   }
-  viewReceipt(charge: Charge): void {
+  viewReceipt(charge: Charge, event?: Event): void {
+    this.receiptTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
     this.activity.open('utility_bill', Number(charge.id));
     if (charge.payment_id)
       this.selectedPayment.set({
@@ -274,7 +324,7 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
       '-' +
       parts.find((p) => p.type === 'month')!.value;
     const version = this.version;
-    this.http.get<Room[]>(this.api + '/rooms', { headers: this.headers() }).subscribe({
+    this.http.get<Room[]>(this.api + '/rooms', { headers: this.headers() }).pipe(timeout(15000)).subscribe({
       next: (rooms) => {
         if (version !== this.version) return;
         this.rooms.set(rooms);
@@ -377,7 +427,10 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
       });
   }
   @HostListener('document:keydown', ['$event']) onKey(event: KeyboardEvent): void {
-    if (!this.opened()) return;
+    if (!this.opened()) {
+      if(this.selectedBill() && !this.selectedPayment()) this.recordKey(event);
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       this.close();

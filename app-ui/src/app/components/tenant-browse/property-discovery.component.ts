@@ -1,3 +1,5 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
+import {RoomPricePipe} from '../../services/room-price.pipe';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal, TemplateRef } from '@angular/core';
@@ -20,7 +22,7 @@ export interface BrowseProperty {
 @Component({
   selector: 'app-property-discovery',
   host: { '[class.property-list-view]': '!selected()' },
-  imports: [CommonModule, FormsModule, ResponsiveFiltersComponent, RoomPhotosComponent, RoomCapacityComponent, UpfrontCostsComponent],
+  imports: [LoadingSkeletonComponent, RoomPricePipe,CommonModule, FormsModule, ResponsiveFiltersComponent, RoomPhotosComponent, RoomCapacityComponent, UpfrontCostsComponent],
   templateUrl: './property-discovery.component.html',
   styleUrl: './property-discovery.component.css',
 })
@@ -70,7 +72,7 @@ export class PropertyDiscoveryComponent {
   }
   matchingRooms(property: BrowseProperty): BrowseRoom[] {
     return this.propertyRooms(property).filter(r => (!this.roomType || r.room_type?.toLowerCase() === this.roomType)
-      && (!this.maxPrice || Number(r.monthly_rate) <= Number(this.maxPrice)));
+      && (!this.maxPrice || (r.room_type==='transient'?Number(r.nightly_rate_cents)/100:Number(r.monthly_rate)) <= Number(this.maxPrice)));
   }
   filtered(): BrowseProperty[] {
     const keyword = this.query.trim().toLowerCase();
@@ -87,10 +89,10 @@ export class PropertyDiscoveryComponent {
   }
   location(p: BrowseProperty): string { return browseRoomLocation(p); }
   slots(p: BrowseProperty): number { return this.propertyRooms(p).reduce((n,r) => n + (roomCapacityState(r).available || 0), 0); }
-  availability(p: BrowseProperty): string { const count=this.slots(p); return !this.roomsLoaded() ? 'Checking availability' : count===0 ? 'No open slots' : count===1 ? '1 slot open' : count+' slots open'; }
-  rates(p: BrowseProperty): {min:number; max:number} | null {
-    const rates = this.propertyRooms(p).map(r => Number(r.monthly_rate)).filter(n => Number.isFinite(n) && n >= 0);
-    return rates.length ? {min:Math.min(...rates), max:Math.max(...rates)} : null;
+  availability(p: BrowseProperty): string {if(this.propertyRooms(p).some(r=>r.room_type==='transient'))return 'Check room dates'; const count=this.slots(p); return !this.roomsLoaded() ? 'Checking availability' : count===0 ? 'No open slots' : count===1 ? '1 slot open' : count+' slots open'; }
+  rates(p: BrowseProperty,nightly=false): {min:number; max:number;unit:string} | null {
+    const rates = this.propertyRooms(p).filter(r=>(r.room_type==='transient')===nightly).map(r => nightly?Number(r.nightly_rate_cents)/100:Number(r.monthly_rate)).filter(n => Number.isFinite(n) && (nightly?n>0:n>=0));
+    return rates.length ? {min:Math.min(...rates), max:Math.max(...rates),unit:nightly?'/ day':'/ month'} : null;
   }
   image(p: BrowseProperty): string | null {
     const image = p.property_images?.[0];

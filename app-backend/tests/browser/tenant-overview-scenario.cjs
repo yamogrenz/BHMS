@@ -6,10 +6,11 @@ let mode='normal',base={};
 function response(endpoint,request){
   if(request.method!=='GET')return undefined;
   const empty=mode==='empty';
-  if(endpoint==='/api/leases')return empty?[]:[{...base.lease,id:50,booking_id:300,room_id:7,room_number:'101',boarding_house_name:'Sunset House',start_date:start,end_date:null,status:'active',monthly_rate:2000,billing_month:today.slice(0,7),current_due_date:`${today.slice(0,7)}-${next.slice(8)}`,current_payment_status:next.slice(0,7)===today.slice(0,7)?'unpaid':'paid',current_remaining_amount:next.slice(0,7)===today.slice(0,7)?2000:0}];
+  if(endpoint==='/api/leases')return empty?[]:[{...base.lease,id:50,public_reference:'LS-OVERVIEW-CURRENT',booking_id:300,room_id:7,room_number:'101',boarding_house_name:'Sunset House',start_date:start,end_date:null,status:'active',monthly_rate:2000,billing_month:today.slice(0,7),current_due_date:`${today.slice(0,7)}-${next.slice(8)}`,current_payment_status:next.slice(0,7)===today.slice(0,7)?'unpaid':'paid',current_remaining_amount:next.slice(0,7)===today.slice(0,7)?2000:0}];
   if(endpoint==='/api/bookings')return empty?[]:[{...base.booking,id:300,status:'confirmed',room_number:'101',boarding_house_name:'Sunset House',booking_reference:'LS-CURRENT'},{...base.booking,id:301,room_id:7,status:'pending',room_number:'101',boarding_house_name:'Sunset House',booking_reference:'BK-SEPARATE',move_in_date:shift(5)},...(mode==='crowded'?Array.from({length:5},(_,i)=>({...base.booking,id:310+i,status:i===4?'cancelled':'pending',room_number:String(106+i),boarding_house_name:'Garden House',booking_reference:'BK-ADDITIONAL-'+i,move_in_date:shift(7+i)})):[])];
   if(endpoint==='/api/visits')return empty?[]:[{...base.visit,id:80,status:'approved',preferred_visit_date:shift(1),preferred_visit_time:'10:00:00',room_number:'102',boarding_house_name:'Garden House'},...(mode==='crowded'?[{...base.visit,id:81,status:'pending',preferred_visit_date:shift(2),preferred_visit_time:'11:00:00',room_number:'107',boarding_house_name:'Garden House'}]:[])];
   if(endpoint==='/api/payments/reminders')return mode==='receipt'?[{lease_id:50,booking_id:300,payment_id:90,room_number:'101',boarding_house_name:'Sunset House',rent_month:today.slice(0,7),due_date:today,amount:2000,remaining_amount:2000,status:'pending',can_pay:false}]:[];
+  if(endpoint==='/api/payments/monthly-bills')return mode==='receipt'?[{key:'owner:7',owner_id:7,total:'0.00',items:[{id:'rent:300:'+today.slice(0,7),type:'rent',booking_id:300,room_number:'101',boarding_house_name:'Sunset House',month:today.slice(0,7),due_date:today,amount:'2000.00',status:'pending',can_pay:false,payment_id:90}]}]:mode==='partial'?[{key:'owner:7',owner_id:7,total:'2400.00',gcash_account_name:'Test Owner',gcash_number:'09123456789',items:[{id:'rent:300:'+next.slice(0,7),type:'rent',booking_id:300,room_number:'101',boarding_house_name:'Sunset House',month:next.slice(0,7),due_date:next,amount:'1500.00',status:'upcoming',can_pay:true},{id:'utility:9',type:'utility',booking_id:300,room_number:'101',boarding_house_name:'Sunset House',month:next.slice(0,7),amount:'900.00',status:'upcoming',can_pay:true}]}]:[];
   if(endpoint==='/api/payments/90')return {...base.payment,id:90,booking_id:300,booking_reference:'BK-RECEIPT-90',room_number:'101',boarding_house_name:'Sunset House',rent_month:today.slice(0,7),amount:2000,payment_status:'pending'};
   if(endpoint==='/api/payments')return empty?[]:[{...base.payment,id:90,payment_status:'pending'},{...base.payment,id:91,payment_status:'paid'}];
   if(endpoint==='/api/maintenance')return empty?[]:[{id:70,status:'in_progress',title:'Leaking faucet',room_number:'101',boarding_house_name:'Sunset House'}];
@@ -19,7 +20,16 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   setRole('tenant');mode='normal';base={lease:leases[0],booking:bookings[0],visit:visits[0],payment:payments[0]};
   await evaluate(`localStorage.setItem('bhms_token','tenant-overview-layout');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({id:2,role:'tenant',full_name:'Maria Tenant',email:'tenant@example.test'}))});`);
   const open=async()=>{await send('Page.navigate',{url:origin+'/dashboard'});await ready('.tenant-overview[aria-busy="false"]');};
+  const alignedPanels=async()=>{
+    if(width>850)assert(await evaluate(`(()=>{const room=document.querySelector('.tenant-overview-tenancy').getBoundingClientRect(),next=document.querySelector('.tenant-overview-next').getBoundingClientRect();return Math.abs(room.top-next.top)<1&&Math.abs(room.bottom-next.bottom)<1;})()`),'Desktop overview cards must align with populated or empty records');
+    if(width>850&&height>=600){
+      const fit=await evaluate(`(()=>{const main=document.querySelector('.tenant-overview-page'),overview=document.querySelector('.tenant-overview'),cards=[...document.querySelectorAll('.tenant-overview-card')],actions=[...document.querySelectorAll('.tenant-overview-actions button')];return {mainScroll:main.scrollHeight-main.clientHeight,pageScroll:document.documentElement.scrollHeight-innerHeight,overviewBottom:overview.getBoundingClientRect().bottom,cardOverflow:cards.map(card=>card.scrollHeight-card.clientHeight),actionsVisible:actions.every(button=>button.getBoundingClientRect().bottom<=innerHeight&&button.getBoundingClientRect().top>=0)};})()`);
+      if(fit.cardOverflow.some(value=>value>1))await screenshot(`tenant-overview-overflow-${width}`);
+      assert(fit.mainScroll<=1&&fit.pageScroll<=1&&fit.overviewBottom<=height&&fit.cardOverflow.every(value=>value<=1)&&fit.actionsVisible,'Desktop overview must fit without scrolling or clipping card content: '+JSON.stringify(fit));
+    }
+  };
   await open();
+  await alignedPanels();
   assert(await evaluate(`document.querySelector('.tenant-milestones').textContent.includes('Next rent due in 14 days')`));
   assert(await evaluate(`document.querySelector('.tenant-milestones').textContent.includes('Upcoming visit tomorrow')`));
   assert(await evaluate(`!document.querySelector('.tenant-milestone-action')&&getComputedStyle(document.querySelector('.tenant-milestones')).borderTopWidth==='1px'&&[...document.querySelectorAll('.tenant-milestone-record')].slice(0,-1).every(row=>getComputedStyle(row).borderBottomWidth==='1px')`),'Overview records use header and row separators without separate details controls');
@@ -44,6 +54,9 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   await evaluate(`document.querySelector('.tenant-milestones [data-kind="rent"] button').click()`);await ready('.tenant-bill-card');
   await stillOverview();await dialogFits('.tenant-bill-card');await check(`overview upcoming bill ${width}x${height}`);
   assert(await evaluate(`document.querySelector('.tenant-bill-card').textContent.includes('Sunset House')&&document.querySelector('.tenant-bill-card').textContent.includes('2,000.00')&&!document.querySelector('.payment-details-card')`),'An upcoming bill cannot open an unrelated receipt');
+  await ready('.tenant-bill-status[data-status="Scheduled"]');
+  assert(await evaluate(`!document.querySelector('.tenant-bill-submit')&&document.querySelector('.tenant-bill-note').textContent.includes('Payment submission opens')`),'Unavailable future bills explain when proof submission opens');
+  if([1440,390,320].includes(width))await screenshot(`overview-rent-details-${width}`);
   await evaluate(`document.querySelector('.tenant-bill-close').click()`);
   await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
   await evaluate(`document.querySelector('.tenant-milestones [data-kind="rent"] button').click()`);await ready('.tenant-bill-card');
@@ -52,19 +65,35 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   await open();await evaluate(`document.querySelector('.tenant-requests-heading button').click()`);await ready('.tenant-bookings-card');
   assert(await evaluate(`location.search.includes('tab=bookings')`),'View all bookings explicitly opens the bookings tab');
   mode='receipt';await open();
-  await evaluate(`document.querySelector('.tenant-milestones [data-kind="rent"] button').focus();document.querySelector('.tenant-milestones [data-kind="rent"] button').click()`);await ready('.payment-details-card');await ready('.payment-details-card .payment-detail-grid');
+  await evaluate(`document.querySelector('.tenant-milestones [data-kind="rent"] button').focus();document.querySelector('.tenant-milestones [data-kind="rent"] button').click()`);await ready('.tenant-bill-proof');
+  assert(await evaluate(`document.querySelector('.tenant-bill-card').textContent.includes('Pending verification')&&!document.querySelector('.tenant-bill-submit')`),'Pending proof cannot be submitted again');
+  await evaluate(`document.querySelector('.tenant-bill-proof').click()`);await ready('.payment-details-card');await ready('.payment-details-card .payment-detail-grid');
   assert(await evaluate(`document.querySelector('.payment-details-card').textContent.includes('BK-RECEIPT-90')`),'Open the exact reminder payment rather than another receipt');
   await stillOverview();await dialogFits('.payment-details-card');await check(`overview payment details ${width}x${height}`);
   if([1440,390].includes(width))await screenshot(`overview-payment-details-${width}`);
   await evaluate(`document.querySelector('[aria-label="Close payment card"]').click()`);
   await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
+  await ready('.tenant-bill-proof');
+  await evaluate(`document.querySelector('.tenant-bill-close').click()`);
+  await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`);
   assert(await evaluate(`!document.querySelector('.payment-details-card')&&!document.querySelector('.tenant-overview').inert&&document.activeElement.closest('.tenant-milestone-record')!==null`),'Closing a payment restores the overview and focus');
+  mode='normal';await open();
+  mode='partial';await open();
+  await evaluate(`document.querySelector('.tenant-milestones [data-kind="rent"] button').click()`);await ready('.tenant-bill-submit');
+  assert(await evaluate(`document.querySelector('.tenant-bill-status').textContent==='Partially paid'&&document.querySelector('.tenant-bill-amount').textContent.includes('1,500.00')`));
+  await evaluate(`document.querySelector('.tenant-bill-submit').click()`);await ready('.payment-flow-modal .room-fee');
+  assert(await evaluate(`document.querySelector('.payment-flow-modal .room-fee').textContent.includes('1,500.00')&&!document.querySelector('.payment-flow-modal .room-fee').textContent.includes('2,400.00')`),'Rent proof includes only the selected rent balance');
+  await dialogFits('.payment-flow-modal');await check(`overview rent proof form ${width}x${height}`);
+  if([1440,390,320].includes(width))await screenshot(`overview-rent-proof-${width}`);
+  await evaluate(`document.querySelector('.payment-flow-modal .payment-modal-close').click()`);await ready('.tenant-bill-submit');
+  assert(await evaluate(`!location.search.includes('tab=payments')&&!document.querySelector('.payment-flow-modal')`),'Cancelling proof returns to the rent details on Overview');
+  await evaluate(`document.querySelector('.tenant-bill-close').click()`);
   mode='normal';await open();
   await evaluate(`document.querySelector('.tenant-milestones [data-kind="visit"] button').click()`);await ready('.tenant-visits-card,.tenant-visits-table');
   assert(await evaluate(`location.search.includes('tab=visits')`));
   await open();
   await evaluate(`document.querySelector('.tenant-current-stay').focus();document.querySelector('.tenant-current-stay').click()`);await ready('.tenant-lease-dialog');
-  assert(await evaluate(`!location.search.includes('tab=leases')&&!!document.querySelector('.tenant-overview')&&!document.querySelector('.tenant-leases-card')&&document.querySelector('.tenant-lease-dialog').textContent.includes('Room 101')&&document.querySelector('.tenant-lease-dialog').textContent.includes('Sunset House')&&document.querySelector('.tenant-lease-dialog').textContent.includes('#50')`),'Your room opens its matching lease details without changing tabs');
+  assert(await evaluate(`!location.search.includes('tab=leases')&&!!document.querySelector('.tenant-overview')&&!document.querySelector('.tenant-leases-card')&&document.querySelector('.tenant-lease-dialog').textContent.includes('Room 101')&&document.querySelector('.tenant-lease-dialog').textContent.includes('Sunset House')&&document.querySelector('.tenant-lease-dialog').textContent.includes('LS-OVERVIEW-CURRENT')`),'Your room opens its matching lease details without changing tabs');
   await dialogFits('.tenant-lease-dialog');await check(`overview lease details ${width}x${height}`);
   if([1440,390].includes(width))await screenshot(`overview-lease-details-${width}`);
   await evaluate(`document.querySelector('[aria-label="Close lease details"]').click()`);
@@ -76,16 +105,18 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   assert(await evaluate(`!document.querySelector('.tenant-lease-dialog')`),'Escape closes lease details');
   await evaluate(`document.querySelector('.tenant-overview-tenancy > .tenant-panel-heading button').click()`);await ready('.tenant-leases-card');assert(await evaluate(`location.search.includes('tab=leases')`),'My leases explicitly opens the leases tab');
   mode='crowded';await open();
+  await alignedPanels();
   assert.equal(await evaluate(`document.querySelectorAll('.tenant-overview-booking').length`),2,'Overview previews at most two pending applications');
   assert.equal(await evaluate(`document.querySelectorAll('.tenant-milestones li').length`),3);
   await check(`tenant overview multiple requests ${width}x${height}`);
-  if([1440,1366,390,320].includes(width))await screenshot(`tenant-overview-busy-${width}`);
+  if([1440,1366,1024,390,320].includes(width))await screenshot(`tenant-overview-busy-${width}`);
   if(width>=1366)assert(await evaluate(`document.querySelector('.tenant-overview').getBoundingClientRect().bottom<=innerHeight+1`),'Busy desktop overview fits without hiding actions: '+JSON.stringify(await evaluate(`document.querySelector('.tenant-overview').getBoundingClientRect().toJSON()`)));
   mode='empty';await open();
+  await alignedPanels();
   assert(await evaluate(`document.querySelector('.tenant-overview').textContent.includes('No current lease')`));
   assert.equal(await evaluate(`document.querySelectorAll('.tenant-shortcut-count').length`),0);
   await check(`tenant overview no records ${width}x${height}`);
   console.log(`PASS ${width}x${height}: tenant milestones, distinct applications, live counts and navigation`);
-  return 7;
+  return 8;
 }
 module.exports={response,run};

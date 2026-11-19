@@ -19,6 +19,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
     await click('app-signup .password-toggle');assert.equal(await evaluate(`document.querySelector('[name="password"]').type`),'text');
     assert.equal(await evaluate(`document.querySelector('[name="password"]').value`),password);await click('app-signup .password-toggle');
     await layout(role+' form');await click('app-signup .primary');await ready('app-signup [name="code"]');
+    assert(await evaluate(`(()=>{const field=document.querySelector('app-signup [name="code"]').getBoundingClientRect(),button=document.querySelector('app-signup .primary').getBoundingClientRect();return Math.abs(field.left-button.left)<=1&&Math.abs(field.right-button.right)<=1;})()`),'The email verification input must match the verify button width');
     assert(await evaluate(`document.querySelector('app-signup h2').textContent.includes('Check your email')&&!document.querySelector('app-signup [name="password"]')&&!document.querySelector('[name="governmentId"]')`),'Both roles verify email before profile/identity setup');
     assert(await evaluate(`document.querySelector('app-signup .primary').disabled`),'An empty verification code must not submit');
     await evaluate(`(()=>{const input=document.querySelector('app-signup [name="code"]');input.value='123456';input.dispatchEvent(new Event('input',{bubbles:true}));})()`);await ready('app-signup .primary:not(:disabled)');

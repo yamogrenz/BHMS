@@ -1,0 +1,32 @@
+.app-shell .owner-records-page .owner-inventory-card .owner-property-records{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;align-items:stretch;gap:10px;min-width:0;margin-top:0;padding:2px 3px 12px}
+.app-shell .owner-records-page .owner-inventory-card .owner-property-records[data-view=grid]{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.owner-property-records>app-owner-property-card{min-width:0}
+.app-shell .owner-records-page .properties-page .owner-inventory-actions{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+.app-shell .owner-records-page .properties-page .owner-view-toggle button{min-height:44px;min-width:40px}
+.app-shell .owner-records-page .properties-page .dashboard-add-button{min-height:44px;padding:10px 16px;border-radius:9px;font-size:12px;white-space:nowrap}
+@media(min-width:1400px){.app-shell .owner-records-page .owner-inventory-card .owner-property-records[data-view=grid]{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){
+ .app-shell .owner-records-page .owner-inventory-card .owner-property-records[data-view=grid]{grid-template-columns:minmax(0,1fr);gap:10px}
+ .app-shell .owner-records-page .properties-page .dashboard-record-heading{gap:10px;flex-wrap:wrap}
+ .app-shell .owner-records-page .properties-page .owner-inventory-actions{margin-left:auto;gap:6px}
+ .app-shell .owner-records-page .properties-page .dashboard-add-button{padding-inline:12px}
+}
+
+body .owner-property-delete-card{display:flex;flex-direction:column;width:min(480px,100%);max-height:calc(100dvh - 24px);padding:0;overflow:hidden;border-radius:14px}
+.owner-property-delete-heading{display:flex;flex:none;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid #deebe4}
+.owner-property-delete-heading h2{margin:5px 0 0;padding:0;font-size:18px;line-height:1.35}
+.owner-property-delete-card .owner-property-delete-close{display:grid;place-items:center;flex:none;min-width:44px;min-height:44px;margin:0;padding:0;border:1px solid #dbe7df;border-radius:8px;background:#f4f8f5;color:#45685b;font-size:24px;cursor:pointer}
+.owner-property-delete-body{min-height:0;overflow:auto;padding:16px 18px;overscroll-behavior:contain;font-size:13px;line-height:1.5}
+.owner-property-delete-body>p{margin:12px 0 0;color:#60756b}
+.owner-property-delete-links{margin:12px 0 0;padding:0;border:1px solid #dde8e1;border-radius:8px;overflow:hidden}
+.owner-property-delete-links>div{display:flex;justify-content:space-between;gap:12px;padding:8px 11px;border-bottom:1px solid #e7eee9}
+.owner-property-delete-links>div:last-child{border:0}.owner-property-delete-links dd{margin:0;font-weight:700}
+.owner-property-delete-body .owner-property-preserve-note{font-size:12px}
+.owner-property-delete-actions{display:flex;flex:none;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:14px 18px;background:#f7faf8;border-top:1px solid #deebe4}
+.owner-property-delete-card .owner-property-delete-actions>button{min-height:44px;margin:0;padding:10px 14px;border-radius:8px;font-size:12px;line-height:1.4}
+.owner-property-availability-note{margin:0 0 12px;padding:12px 14px;border:1px solid #dce6e1;border-radius:10px;background:#edf3f0;color:#4d685b;font-size:13px}
+@media(max-width:600px){.owner-property-delete-actions>button{flex:1;min-width:0}.owner-property-delete-heading{padding:14px}.owner-property-delete-body{padding:14px}.owner-property-delete-actions{padding:12px 14px}}
+
+/* Override the shared 40px mobile minimum for property action controls. */
+body .details-modal.owner-property-delete-card footer.owner-property-delete-actions>button{min-height:44px}
+body section.details-modal.owner-property-delete-card button.owner-property-delete-close{width:44px;height:44px;min-height:44px}

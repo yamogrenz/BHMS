@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../shared/loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../services/photo-preparation';
 import {ReservationPaymentComponent} from '../../shared/reservation-payment/reservation-payment.component';
 import { CompactComposerDirective } from '../../shared/message-video/compact-composer.directive';
@@ -9,14 +10,14 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, ElementRef, Injector, Input, OnChanges, Output, EventEmitter, effect, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { SupportService, SupportDetail, SupportRelated, SupportTicket } from '../../../services/support.service';
+import { SupportService, SupportMessage, SupportDetail, SupportRelated, SupportTicket, SupportRecipient } from '../../../services/support.service';
 import { RecordActivityService } from '../../../services/record-activity.service';
 import { automaticRefresh } from '../../../services/automatic-refresh';
 import { transientMessage } from '../../../services/transient-message';
 import { ResponsiveFiltersComponent } from '../shared/responsive-filters/responsive-filters.component';
 import { RoomPhotosComponent } from '../shared/room-photos/room-photos.component';
 import { EditorConfirmationComponent } from '../shared/editor-confirmation/editor-confirmation.component';
-@Component({selector:'app-customer-support',imports: [ReservationPaymentComponent,CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,CommonModule,FormsModule,ResponsiveFiltersComponent,RoomPhotosComponent,EditorConfirmationComponent],templateUrl:'./support.component.html',styleUrls:['./support.component.css','./support-dialogs.css','./support-dialogs-section-2.css','./support-dialogs-section-3.css','./support-admin.css']})
+@Component({selector:'app-customer-support',imports: [LoadingSkeletonComponent, ReservationPaymentComponent,CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,CommonModule,FormsModule,ResponsiveFiltersComponent,RoomPhotosComponent,EditorConfirmationComponent],templateUrl:'./support.component.html',styleUrls:['./support.component.css','./support-dialogs.css','./support-dialogs-section-2.css','./support-dialogs-section-3.css','./support-admin.css','./support-contact.css']})
 export class SupportComponent implements OnChanges {
   readonly support=inject(SupportService);readonly activity=inject(RecordActivityService);
   private readonly destroyRef=inject(DestroyRef);private readonly injector=inject(Injector);
@@ -30,6 +31,32 @@ export class SupportComponent implements OnChanges {
   readonly inboxError=signal('');
   requestInboxAction(action:'archive'|'restore'|'delete'):void{if(!this.admin()||this.busy()||this.readingPhotos()||this.videoBusy()||this.replyText.trim()||this.photos().length||this.video())return;this.inboxError.set('');this.inboxAction.set(action);}
   saveInboxAction():void{const row=this.selected(),action=this.inboxAction();if(!this.admin()||!row||!action||this.busy())return;this.busy.set(true);this.inboxError.set('');const request=action==='delete'?this.support.deleteConversation(Number(row.id)):this.support.archive(Number(row.id),action==='archive');request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:()=>{this.busy.set(false);this.inboxAction.set(null);this.closeThread(true);},error:e=>{this.busy.set(false);this.inboxError.set(e.error?.message||'Could not update this conversation. Try again.');}});}
+  readonly recipientQuery=signal('');readonly recipients=signal<SupportRecipient[]>([]);readonly recipient=signal<SupportRecipient|null>(null);
+  readonly recipientLoading=signal(false);readonly recipientError=signal('');
+  private recipientTimer?:ReturnType<typeof setTimeout>;private recipientSequence=0;private createSequence=0;private composerAccount='';
+  private accountKey():string {const user=this.support.session.user();return user ? user.id+':'+user.role : '';}
+  private clearRecipientSearch():void {clearTimeout(this.recipientTimer);this.recipientSequence++;this.recipientQuery.set('');this.recipients.set([]);this.recipient.set(null);this.recipientError.set('');this.recipientLoading.set(false);}
+  searchRecipients(query:string):void {
+    if(!this.admin()||this.busy())return;
+    clearTimeout(this.recipientTimer);const sequence=++this.recipientSequence,account=this.accountKey();
+    this.recipientQuery.set(query);this.recipient.set(null);this.recipients.set([]);this.recipientError.set('');
+    const value=query.trim();this.recipientLoading.set(value.length>=2);
+    if(value.length<2)return;
+    this.recipientTimer=setTimeout(()=>this.support.recipients(value).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:rows=>{if(sequence!==this.recipientSequence||account!==this.accountKey()||!this.createOpen())return;this.recipients.set(rows);this.recipientLoading.set(false);},
+      error:()=>{if(sequence!==this.recipientSequence||account!==this.accountKey()||!this.createOpen())return;this.recipientError.set('Users could not be loaded. Try searching again.');this.recipientLoading.set(false);}
+    }),250);
+  }
+  selectRecipient(recipient:SupportRecipient):void {
+    if(!this.admin()||this.busy())return;
+    clearTimeout(this.recipientTimer);this.recipientSequence++;this.recipient.set(recipient);this.recipients.set([]);this.recipientLoading.set(false);this.recipientError.set('');
+    afterNextRender(()=>this.createDialog()?.nativeElement.querySelector<HTMLInputElement>('input[name=subject]')?.focus(),{injector:this.injector});
+  }
+  removeRecipient():void {if(this.busy())return;this.clearRecipientSearch();afterNextRender(()=>this.createDialog()?.nativeElement.querySelector<HTMLInputElement>('#support-recipient-search')?.focus(),{injector:this.injector});}
+  isOwnMessage(message:SupportMessage):boolean {
+    const userId=this.support.session.user()?.id;
+    return userId!=null && Number(message.sender_id)===Number(userId);
+  }
   readonly admin=computed(()=>this.support.session.user()?.role==='admin');
   readonly selected=signal<SupportDetail|null>(null);readonly createOpen=signal(false);readonly busy=signal(false);readonly readingPhotos=signal(false);
   readonly detailLoading=signal(false);readonly error=signal('');readonly success=transientMessage();
@@ -49,23 +76,35 @@ export class SupportComponent implements OnChanges {
   private followNewest=true;
   readonly viewer=viewChild<RoomPhotosComponent>('viewer');readonly viewerPhotos=signal<string[]>([]);
   constructor(){
+    effect(()=>{
+      const account=this.accountKey();
+      if(this.composerAccount!==account){
+        this.composerAccount=account;this.createSequence++;this.photoSequence++;this.clearRecipientSearch();
+        if(this.createOpen()){
+          this.createDialog()?.nativeElement.close();this.createOpen.set(false);this.discard.set(false);this.busy.set(false);this.readingPhotos.set(false);this.videoBusy.set(false);
+          this.subject=this.category=this.message=this.relatedKey='';this.photos.set([]);this.video.set(null);this.error.set('');
+          this.createId=crypto.randomUUID();this.createSignature='';
+        }
+      }
+    });
     effect(()=>{const dialog=this.stateDialog()?.nativeElement;if(dialog&&!dialog.open)dialog.showModal();});
     const stop=automaticRefresh(()=>{const s=this.selected();if(s&&!this.busy())this.loadDetail(s.id,true);});
-    this.destroyRef.onDestroy(()=>{stop();this.detailSequence++;this.photoSequence++;});
+    this.destroyRef.onDestroy(()=>{stop();this.detailSequence++;this.photoSequence++;this.recipientSequence++;this.createSequence++;clearTimeout(this.recipientTimer);});
   }
   ngOnChanges():void{if(this.requestedRecord)this.open(this.requestedRecord.id);}
   label(category:string):string{return this.categories.find(c=>c.id===category)?.label||category;}
   statusLabel(status:string):string{return status==='in_progress'?'In progress':status==='resolved'?'Resolved':'Open';}
   resetFilters():void{this.statusFilter.set('all');this.categoryFilter.set('all');this.unreadOnly.set(false);}
   openCreate(event:Event):void{
-    this.opener=event.currentTarget as HTMLElement;this.error.set('');this.photos.set([]);this.createOpen.set(true);this.related.set([]);this.relatedError.set('');
-    this.support.related().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:rows=>this.related.set(rows),error:()=>this.relatedError.set('Related records could not be loaded. You can still submit without a link.')});
-    afterNextRender(()=>{this.createDialog()?.nativeElement.showModal();},{injector:this.injector});
+    if(this.busy())return;
+    this.createSequence++;this.clearRecipientSearch();this.opener=event.currentTarget as HTMLElement;this.error.set('');this.photos.set([]);this.createOpen.set(true);this.related.set([]);this.relatedError.set('');
+    if(!this.admin())this.support.related().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:rows=>this.related.set(rows),error:()=>this.relatedError.set('Related records could not be loaded. You can still submit without a link.')});
+    afterNextRender(()=>{const dialog=this.createDialog()?.nativeElement;dialog?.showModal();dialog?.querySelector<HTMLInputElement>(this.admin()?'#support-recipient-search':'input[name=subject]')?.focus({preventScroll:true});},{injector:this.injector});
   }
   closeCreate(force=false):void{
     if(this.busy()||this.readingPhotos()||this.videoBusy())return;
-    if(!force&&(this.subject.trim()||this.message.trim()||this.category||this.relatedKey||this.photos().length||this.video())){this.discard.set(true);return;}
-    this.discard.set(false);this.videoUpload()?.clear();this.createDialog()?.nativeElement.close();this.createOpen.set(false);this.subject=this.category=this.message=this.relatedKey='';this.photos.set([]);this.error.set('');this.createId=crypto.randomUUID();this.opener?.focus();
+    if(!force&&(this.subject.trim()||this.message.trim()||this.category||this.relatedKey||this.recipient()||this.recipientQuery().trim()||this.photos().length||this.video())){this.discard.set(true);return;}
+    this.discard.set(false);this.videoUpload()?.clear();this.createDialog()?.nativeElement.close();this.createOpen.set(false);this.createSequence++;this.clearRecipientSearch();this.subject=this.category=this.message=this.relatedKey='';this.photos.set([]);this.error.set('');this.createId=crypto.randomUUID();this.opener?.focus();
   }
   async upload(event:Event|File[]):Promise<void>{
     const input=Array.isArray(event)?null:event.target as HTMLInputElement,files=Array.isArray(event)?event:[...(input?.files||[])];if(input)input.value='';
@@ -74,15 +113,24 @@ export class SupportComponent implements OnChanges {
     if(files.length+this.photos().length>3||files.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type))){this.error.set('Choose up to 3 JPG, PNG or WebP images.');return;}
     this.readingPhotos.set(true);const sequence=++this.photoSequence;this.error.set('');
     try{const urls=await Promise.all(files.map(file => photoDataUrl(file, 10 * 1024 * 1024)));if(sequence===this.photoSequence&&!this.destroyRef.destroyed)this.photos.update(p=>[...p,...urls]);}
-    catch(error) {if(!this.destroyRef.destroyed)this.error.set(photoPreparationError(error));}
-    finally{if(!this.destroyRef.destroyed)this.readingPhotos.set(false);}
+    catch(error) {if(sequence===this.photoSequence&&!this.destroyRef.destroyed)this.error.set(photoPreparationError(error));}
+    finally{if(sequence===this.photoSequence&&!this.destroyRef.destroyed)this.readingPhotos.set(false);}
   }
   removePhoto(index:number):void{this.photos.update(p=>p.filter((_,i)=>i!==index));}
   enlarge(photos:readonly string[],index:number,event:Event):void{const opener=event.currentTarget as HTMLElement;this.viewerPhotos.set([...photos]);afterNextRender(()=>this.viewer()?.openAt(index,event,opener),{injector:this.injector});}
   submit():void{
-    if(this.busy()||this.readingPhotos()||this.videoBusy()||!this.category||this.subject.trim().length<3||this.message.trim().length<10)return;
-    const linked=this.related().find(r=>r.type+':'+r.id===this.relatedKey);const signature=JSON.stringify([this.subject,this.category,this.message,this.relatedKey,this.photos(),this.video()?.id]);if(this.createSignature&&this.createSignature!==signature)this.createId=crypto.randomUUID();this.createSignature=signature;this.busy.set(true);this.error.set('');
-    this.support.create({clientRequestId:this.createId,subject:this.subject,category:this.category,message:this.message,photos:this.photos(),...(this.video()?{videoId:this.video()!.id}:{}),...(linked?{relatedType:linked.type,relatedId:Number(linked.id)}:{})}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:row=>{this.busy.set(false);this.videoUpload()?.clear(true);this.closeCreate(true);this.support.refresh();this.success.set(row.reference+' sent to KALIrent Support.');this.open(row.id);},error:e=>{this.busy.set(false);this.error.set(e.error?.message||'Could not send your request. Your draft is kept; try again.');}});
+    const recipient=this.recipient(),admin=this.admin(),account=this.accountKey();
+    if(this.busy()||this.readingPhotos()||this.videoBusy()||!this.category||this.subject.trim().length<3||this.message.trim().length<10||(admin&&!recipient))return;
+    const linked=this.related().find(r=>r.type+':'+r.id===this.relatedKey);
+    const signature=JSON.stringify([this.subject,this.category,this.message,this.relatedKey,this.photos(),this.video()?.id,admin?recipient?.id:null]);
+    if(this.createSignature&&this.createSignature!==signature)this.createId=crypto.randomUUID();this.createSignature=signature;
+    const sequence=++this.createSequence;this.busy.set(true);this.error.set('');
+    const body={clientRequestId:this.createId,subject:this.subject,category:this.category,message:this.message,photos:this.photos(),...(this.video()?{videoId:this.video()!.id}:{})};
+    const request=admin?this.support.contactUser({...body,recipientId:recipient!.id}):this.support.create({...body,...(linked?{relatedType:linked.type,relatedId:Number(linked.id)}:{})});
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:row=>{if(sequence!==this.createSequence||account!==this.accountKey())return;this.busy.set(false);this.videoUpload()?.clear(true);this.closeCreate(true);this.archiveView.set(false);this.resetFilters();this.query.set('');this.support.refresh();this.success.set(admin?'Message sent to '+recipient!.full_name+'.':row.reference+' sent to KALIrent Support.');this.open(row.id);},
+      error:e=>{if(sequence!==this.createSequence||account!==this.accountKey())return;this.busy.set(false);this.error.set(e.error?.message||'Could not send your message. Your draft is kept; try again.');}
+    });
   }
   open(id:number,event?:Event):void{
     if(this.busy())return;this.opener=event?.currentTarget as HTMLElement||this.opener;this.detailLoading.set(true);this.error.set('');this.selected.set(null);this.replyText='';this.internalNote=false;this.photos.set([]);this.lastRead=0;this.replyId=crypto.randomUUID();this.loadDetail(id);

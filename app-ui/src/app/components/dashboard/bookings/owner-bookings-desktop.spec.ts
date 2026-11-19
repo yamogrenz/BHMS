@@ -7,12 +7,12 @@ import { of } from 'rxjs';
 import { DashboardComponent } from '../dashboard.component';
 import { MessagingService } from '../../../services/messaging.service';
 
-describe('Desktop booking actions', () => {
+describe('Owner booking actions', () => {
   beforeEach(() => {
     vi.useFakeTimers(); vi.stubGlobal('innerWidth',1440); vi.stubGlobal('innerHeight',900);
     TestBed.configureTestingModule({ imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),
       {provide:Router,useValue:{navigate:vi.fn()}}, {provide:ActivatedRoute,useValue:{queryParamMap:of(convertToParamMap({tab:'bookings'}))}},
-      {provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),inboxError:signal('')}},
+      {provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('')}},
     ] });
   });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -39,4 +39,19 @@ describe('Desktop booking actions', () => {
     const {fixture,root}=create();expect(root.querySelector('.booking-mobile-card .booking-row-delete')?.textContent?.trim()).toBe('Delete');expect(root.querySelector('.booking-mobile-card .booking-menu-toggle')).toBeNull();fixture.destroy();
   });
 
+  it('shows mobile approval and decline directly and keeps their clicks out of record details',()=>{
+    const {fixture,dashboard,booking,root}=create();
+    dashboard.bookings.set([{...booking,status:'pending',available_slots:2}]);fixture.detectChanges();
+    const action=vi.spyOn(dashboard,'bookingStatus').mockImplementation(()=>{});
+    const approve=root.querySelector<HTMLButtonElement>('.booking-mobile-card .booking-confirm-action')!;
+    const decline=root.querySelector<HTMLButtonElement>('.booking-mobile-card .booking-decline-action')!;
+    expect(root.querySelector('.booking-mobile-card .booking-menu-toggle')).toBeNull();
+    expect(approve.textContent?.trim()).toBe('Approve');expect(decline.textContent?.trim()).toBe('Decline');
+    approve.click();expect(action).toHaveBeenLastCalledWith(expect.objectContaining({id:1}),'confirmed');
+    decline.click();expect(action).toHaveBeenLastCalledWith(expect.objectContaining({id:1}),'rejected');
+    expect(dashboard.selectedBooking()).toBeNull();
+    dashboard.bookings.set([{...booking,status:'pending',available_slots:0}]);fixture.detectChanges();
+    expect(approve.disabled).toBe(true);expect(decline.disabled).toBe(false);
+    fixture.destroy();
+  });
 });

@@ -4,6 +4,11 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 function eligibleSql(alias = 'bh') {
   return `(COALESCE(to_jsonb(${alias})->>'permit_workflow_enabled','false')<>'true' OR EXTRACT(YEAR FROM NOW() AT TIME ZONE 'Asia/Manila')::integer IN (COALESCE((to_jsonb(${alias})->>'permit_verified_year')::integer,0),COALESCE((to_jsonb(${alias})->>'permit_previous_verified_year')::integer,0)))`;
 }
+// Public discovery and new requests also respect an owner's availability choice.
+// Existing reservations/payments continue to use permit eligibility independently.
+function listedSql(alias = 'bh') {
+  return `(${eligibleSql(alias)} AND COALESCE(to_jsonb(${alias})->>'owner_deactivated','false')<>'true')`;
+}
 function current(property, today = manilaToday()) {
   if (![true, 'true'].includes(property.permit_workflow_enabled)) return true;
   return [
@@ -30,7 +35,8 @@ function state(property, pending = false, today = manilaToday()) {
     renewal_status: pending ? 'under_review' : null,
     expires_on: expiry,
     days_remaining: days,
-    can_accept_new_requests: current(property, today) && property.status === 'approved',
+    can_accept_new_requests: current(property, today) && property.status === 'approved' && ![true,'true'].includes(property.owner_deactivated),
+    owner_deactivated: [true,'true'].includes(property.owner_deactivated),
   };
 }
 async function audit(
@@ -166,14 +172,25 @@ async function annotate(rows, db) {
       )
     ).rows.map((p) => Number(p.property_id)),
   );
+  const latest = new Map(
+    (
+      await db.query(
+        'SELECT DISTINCT ON (property_id) property_id,status FROM property_permit_submissions WHERE property_id=ANY($1::bigint[]) ORDER BY property_id,created_at DESC,id DESC',
+        [ids],
+      )
+    ).rows.map((submission) => [Number(submission.property_id), submission.status]),
+  );
   return rows.map((p) =>
     [true, 'true'].includes(p.permit_workflow_enabled)
       ? {
           ...p,
           permit_status: state(p, pending.has(Number(p.id))).status,
           permit_renewal_pending: pending.has(Number(p.id)),
+          permit_correction_needed:
+            !pending.has(Number(p.id)) && latest.get(Number(p.id)) === 'declined',
+          permit_can_accept_new_requests: state(p).can_accept_new_requests,
         }
       : p,
   );
 }
-module.exports = { eligibleSql, current, state, audit, notify, tick, start, annotate, fail };
+module.exports = { eligibleSql, listedSql, current, state, audit, notify, tick, start, annotate, fail };

@@ -20,7 +20,8 @@ describe('Compact owner booking details', () => {
   });
   it('keeps only message, confirm and reject actions on a pending booking',()=>{
     const message=vi.fn(),status=vi.fn(),remove=vi.fn();component.messageRequested.subscribe(message);component.statusRequested.subscribe(status);component.deleteRequested.subscribe(remove);
-    expect([...fixture.nativeElement.querySelectorAll('footer button')].map((button:HTMLButtonElement)=>button.textContent?.trim())).toEqual(['Message tenant','Confirm booking','Reject booking']);
+    expect([...fixture.nativeElement.querySelectorAll('footer button')].map((button:HTMLButtonElement)=>button.textContent?.trim())).toEqual(['Confirm booking','Decline request']);
+    expect(fixture.nativeElement.querySelector('header .owner-booking-message')?.getAttribute('aria-label')).toBe('Message tenant');
     expect(fixture.nativeElement.querySelector('.owner-booking-delete')).toBeNull();component.remove();
     fixture.nativeElement.querySelector('.owner-booking-message').click();fixture.nativeElement.querySelector('.owner-booking-approve').click();fixture.nativeElement.querySelector('.owner-booking-reject').click();
     expect(message).toHaveBeenCalledWith(2);expect(status.mock.calls).toEqual([['confirmed'],['rejected']]);expect(remove).not.toHaveBeenCalled();expect(booking.status).toBe('pending');
@@ -45,7 +46,7 @@ describe('Compact owner booking details', () => {
     fixture.componentRef.setInput('inactive',true);await fixture.whenStable();expect(fixture.nativeElement.querySelector('.booking-details-modal').hasAttribute('inert')).toBe(true);const close=vi.fn(),remove=vi.fn();component.closed.subscribe(close);component.deleteRequested.subscribe(remove);component.close();component.remove();expect(close).not.toHaveBeenCalled();expect(remove).not.toHaveBeenCalled();
   });
   it('traps keyboard focus within the card and closes with Escape',()=>{
-    const first=fixture.nativeElement.querySelector('.owner-booking-close') as HTMLButtonElement,last=fixture.nativeElement.querySelector('.owner-booking-reject') as HTMLButtonElement,modal=fixture.nativeElement.querySelector('.booking-details-modal') as HTMLElement;
+    const first=fixture.nativeElement.querySelector('.owner-booking-message') as HTMLButtonElement,last=fixture.nativeElement.querySelector('.owner-booking-reject') as HTMLButtonElement,modal=fixture.nativeElement.querySelector('.booking-details-modal') as HTMLElement;
     last.focus();modal.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true,cancelable:true}));expect(document.activeElement).toBe(first);
     modal.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true}));expect(document.activeElement).toBe(last);
     const close=vi.fn();component.closed.subscribe(close);modal.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));expect(close).toHaveBeenCalledOnce();

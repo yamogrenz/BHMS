@@ -11,9 +11,9 @@
 .toolbar-profile-actions .toolbar-account-action{width:100%;margin:0;min-height:44px;padding:10px 8px;border:1px solid #d5e5df;border-radius:8px;font-size:.75rem;text-align:center}
 .profile-photo-dialog{box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:0;border:1px solid #d6e4de;border-radius:14px;overflow:auto;overscroll-behavior:contain;background:white}
 .profile-photo-dialog::backdrop{background:#122e34a6}
-.profile-photo-notice{position:fixed;right:20px;bottom:20px;z-index:70;display:flex;align-items:center;gap:12px;max-width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:14px 16px;border:1px solid #c1dfd0;border-left:3px solid #16776b;border-radius:9px;background:#e5f4ed;box-shadow:0 6px 22px #153c281c;color:#265f48;font-size:13px;line-height:1.5}
+.profile-photo-notice{position:fixed;right:20px;bottom:20px;z-index:70;display:flex;align-items:center;gap:12px;max-width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:14px 16px;border:1px solid var(--notification-success-border);border-left:3px solid var(--notification-success-border);border-radius:9px;background:var(--notification-success-background);box-shadow:0 6px 22px #153c281c;color:var(--notification-success-text);font-size:13px;line-height:1.5}
 .profile-photo-notice button{border:0;background:transparent;color:inherit;min-width:32px;min-height:32px;font-size:23px;cursor:pointer}
-@media(max-width:480px){.profile-photo-notice{right:12px;bottom:12px}}
+@media(max-width:480px){.profile-photo-notice{right:12px;bottom:12px;background:var(--notification-success-background);color:var(--notification-success-text);border:1px solid var(--notification-success-border);border-left:3px solid var(--notification-success-border);}}
 .account-security-dialog{padding:0;border:1px solid #d4e2df;border-radius:16px;max-width:96vw}
 .account-security-dialog::backdrop{background:#102e38aa}
 .toolbar-support-list { display:flex; flex-direction:column; gap:5px; margin-bottom:8px; }
@@ -45,3 +45,6 @@
 .toolbar-legal[open] summary svg { transform:rotate(180deg); }
 .toolbar-legal-options { display:grid; gap:2px; margin:5px 0 0 10px; padding-left:8px; border-left:2px solid #d9e9e3; }
 .toolbar-legal-options a { display:block; box-sizing:border-box; min-height:40px; padding:10px; border-radius:7px; color:#305c53; font-size:.8rem; line-height:1.5; text-decoration:none; }
+.profile-photo-notice button{color:var(--notification-success-text)}
+.profile-photo-notice button:is(:hover,:active){background:var(--notification-success-hover)}
+.profile-photo-notice button:focus-visible{outline:2px solid var(--notification-success-focus);outline-offset:-2px}

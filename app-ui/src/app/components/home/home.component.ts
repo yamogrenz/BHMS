@@ -1,3 +1,5 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
+import {RoomPricePipe} from '../../services/room-price.pipe';
 import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
 import { automaticRefresh } from '../../services/automatic-refresh';
 import { finalize, timeout } from 'rxjs';
@@ -23,6 +25,8 @@ interface Property {
   province: string;
 }
 interface Room {
+  nightly_rate_cents?:number;stay_type?:string;stay_nights?:number;stay_total_cents?:number;check_in_time?:string;check_out_time?:string;
+
   id: number;
   boarding_house_id: number;
   room_number: string;
@@ -41,7 +45,7 @@ interface Room {
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [UpfrontCostsComponent,BrandLogoComponent, CommonModule, CurrencyPipe, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, RoomPhotosComponent],
+  imports: [LoadingSkeletonComponent, RoomPricePipe,UpfrontCostsComponent,BrandLogoComponent, CommonModule, CurrencyPipe, FormsModule, ResponsiveFiltersComponent, RoomCapacityComponent, RoomPhotosComponent],
   templateUrl: './home.component.html',
   styleUrls: ['./home-room-cards.css', './home.component.css', './home-dialogs.css'],
 })

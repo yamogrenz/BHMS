@@ -1,0 +1,64 @@
+/* Shared maintenance theme for owner and tenant workspaces. */
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-heading-copy { display:flex; align-items:center; gap:10px; min-width:0; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-heading-text { min-width:0; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-heading-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:11px; color:#14796f; background:#e7f4ef; }
+.maintenance-heading-icon svg { width:21px; height:21px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-heading h2 { color:#193b45; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-heading p { color:#6c8384; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record-toolbar { align-items:center; gap:12px; padding:0 0 10px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); flex:1; gap:8px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-summary>span { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:3px; min-width:0; padding:9px 12px; border:1px solid #eedfc4; border-radius:10px; background:#fff6e7; color:#8b672c; font-size:11px; line-height:1.4; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-summary>span::before { display:none; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-summary strong { font-size:22px; line-height:1.1; letter-spacing:-.03em; color:#876121; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-summary>[data-status='in_progress'] { background:#edf4fb; border-color:#dae6f3; color:#56789c; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-summary>[data-status='in_progress'] strong { color:#3b628e; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-summary>[data-status='resolved'] { background:#edf7f1; border-color:#d5e9dd; color:#547e6e; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-summary>[data-status='resolved'] strong { color:#216b55; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-auto-update { font-size:10px; color:#6e8980; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-list { border-color:#dce7e3; border-radius:10px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-table-heading { background:#eaf3ef; color:#496c68; font-size:10px; letter-spacing:.03em; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record { --maintenance-accent:#bfceca; box-shadow:inset 3px 0 var(--maintenance-accent); }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record[data-status='pending'] { --maintenance-accent:#d0a35c; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record[data-status='in_progress'] { --maintenance-accent:#779bc5; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record[data-status='resolved'] { --maintenance-accent:#469d84; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record[data-status='declined'] { --maintenance-accent:#ce8b98; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record.record-unread { box-shadow:inset 3px 0 #377bbd; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record:hover { background:#f3f9f6; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record-main>strong { color:#203f49; font-size:13px; font-weight:700; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record-main>small { color:#748a85; font-size:10px; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record-room strong { color:#206d65; font-weight:700; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record-room>span { color:#708981; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record-submitted strong { color:#426a64; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-record-submitted small { color:#7a8e88; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-status { border:1px solid transparent; font-weight:650; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-status[data-status='pending'] { background:#fff1d9; color:#895a16; border-color:#f1e0c3; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-status[data-status='in_progress'] { background:#eaf0fc; color:#41639e; border-color:#dae4f5; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-status[data-status='resolved'] { background:#dff2e8; color:#276b53; border-color:#cde8db; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-status[data-status='declined'] { background:#fbecef; color:#a04559; border-color:#f0dce1; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-status[data-status='cancelled'] { background:#eff2f3; color:#687b80; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-priority[data-priority='high'] { color:#a24636; background:#fff0e9; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-priority:not([data-priority='high']) { background:#edf3f5; color:#657d85; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-review { color:#fff; background:#176e64; border-color:#176e64; }
+:is(.maintenance-owner,.maintenance-tenant) .maintenance-owner-review:is(:hover,:active):not(:disabled) { color:#fff; background:#11564e; border-color:#11564e; }
+:is(.maintenance-owner,.maintenance-tenant) :is(button,summary):focus-visible { outline:2px solid #16847d; outline-offset:3px; }
+@media(min-width:851px) {
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-record-id { display:inline-block; max-width:22ch; margin-right:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; font-size:10px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-record { min-height:76px; }
+}
+@media(max-width:850px) {
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-heading-icon { display:none; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-summary { gap:6px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-summary>span { padding:8px; align-items:flex-start; font-size:10px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-summary strong { font-size:18px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-auto-update { display:none; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-list { background:#f6f9f7; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-table-heading { background:transparent; letter-spacing:0; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-record { border-top:3px solid var(--maintenance-accent); box-shadow:0 2px 6px #234d4210; }
+ :is(.maintenance-owner,.maintenance-tenant) .record-card-header { background:#f0f6f2; border-color:#e0eae4; }
+ :is(.maintenance-owner,.maintenance-tenant) .record-card-reference { color:#748c82; }
+ :is(.maintenance-owner,.maintenance-tenant) .record-card-body { gap:8px 12px; }
+ :is(.maintenance-owner,.maintenance-tenant) .record-card-footer { background:#f7faf8; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-record-action>button { min-height:40px; padding-inline:11px; }
+ :is(.maintenance-owner,.maintenance-tenant) .maintenance-record[data-status='declined'] .record-card-footer { background:#fff8f9; }
+}
+@media(max-height:520px) { :is(.maintenance-owner,.maintenance-tenant) .maintenance-record-toolbar { display:none; } }

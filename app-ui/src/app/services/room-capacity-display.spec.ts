@@ -52,8 +52,8 @@ describe('Room capacity across public and tenant views', () => {
     const fixture = TestBed.createComponent(TenantBrowseComponent), http = TestBed.inject(HttpTestingController);
     http.expectOne('http://localhost:5000/api/rooms').flush([room, fullRoom]); fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelectorAll('.room-card .room-capacity-value')[0].textContent).toContain('4 / 5');
-    expect(root.querySelectorAll('.room-card .room-capacity-value')[1].textContent).toContain('0 / 5');
+    expect(root.querySelectorAll('.room-card .browse-capacity')[0].textContent).toContain('5'); expect(root.querySelectorAll('.room-card .photo')[0].textContent).toContain('4 slots open');
+    expect(root.querySelectorAll('.room-card .browse-capacity')[1].textContent).toContain('5'); expect(root.querySelectorAll('.room-card .book')[1].textContent).toContain('Fully Booked');
     root.querySelector<HTMLElement>('.room-card')!.click(); fixture.detectChanges();
     expect(root.querySelector('.detail-stats .room-capacity-value')?.textContent).toContain('4 / 5');
     fixture.componentInstance.load();
@@ -69,7 +69,7 @@ describe('Room capacity across public and tenant views', () => {
     const component=fixture.componentInstance;component.book(room);fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[name="occupants"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('1 tenant');
-    component.moveInDate='2026-11-01';component.leaseDurationType='open_ended';component.houseRulesAccepted=true;component.submitBooking();
+    component.moveInDate='2026-11-01';component.leaseDurationType='open_ended';component.reviewBooking();expect(component.bookingStep).toBe('review');http.expectNone(request=>request.method==='POST');component.houseRulesAccepted=true;component.submitBooking();
     const request=http.expectOne('http://localhost:5000/api/bookings');expect(request.request.body.numberOfOccupants).toBe(1);request.flush({id:22});
     expect(component.bookingRoom()).toBeNull();fixture.destroy();
   });

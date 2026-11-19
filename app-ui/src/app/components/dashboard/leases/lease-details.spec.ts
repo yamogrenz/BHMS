@@ -12,7 +12,7 @@ describe('Compact owner lease details', () => {
   beforeEach(async () => {
     TestBed.configureTestingModule({ imports: [DashboardComponent], providers: [provideHttpClient(), provideHttpClientTesting(),
       { provide: Router, useValue: { navigate: vi.fn() } }, { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ tab: 'leases' })) } },
-      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
+      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('') } },
     ] });
     await TestBed.compileComponents();
   });
@@ -45,7 +45,8 @@ describe('Compact owner lease details', () => {
   it('removes the footer Close action while preserving the top-right close control', () => {
     const fixture = create('ended'), root = fixture.nativeElement as HTMLElement;
     const footerButtons = [...root.querySelectorAll<HTMLButtonElement>('.lease-details-footer button')];
-    expect(footerButtons.map(button => button.textContent?.trim())).toEqual(['Message tenant', 'View payments', 'Edit lease', 'Reactivate lease', 'Delete lease']);
+    expect(footerButtons.map(button => button.textContent?.trim())).toEqual(['View payments', 'Edit lease', 'Reactivate lease', 'Delete lease']);
+    expect(root.querySelector('header .lease-message-icon')?.getAttribute('aria-label')).toBe('Message tenant');
     root.querySelector<HTMLButtonElement>('.lease-details-close')!.click(); fixture.detectChanges();
     expect(root.querySelector('.lease-details-modal')).toBeNull(); fixture.destroy();
   });

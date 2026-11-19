@@ -1,4 +1,4 @@
-const {eligibleSql}=require('../properties/permit-compliance');
+const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const {occupancyJoin,occupancyFields} = require('./room-occupancy');
 const {mailConfigured,publicOrigin,validEmail} = require('../invitations/invitation-mail');
 

@@ -2,7 +2,7 @@
   <header class="property-detail-heading" tabindex="-1">
     <button class="subtle" type="button" (click)="back()">&#8592; All properties</button>
     <div><h2>{{ property.name }}</h2><p>{{ location(property) }}</p></div>
-    <ng-container [ngTemplateOutlet]="viewSwitch()" />
+    <ng-container [ngTemplateOutlet]="viewSwitch()" [ngTemplateOutletContext]="{count:filtered().length}" />
     <span class="slot-pill" [class.full]="slots(property) === 0">{{ availability(property) }}</span>
   </header>
   <section class="property-intro" aria-label="Property details">
@@ -24,24 +24,25 @@
         <button class="room-open" type="button" (click)="roomOpened.emit(room)" [attr.aria-label]="'View details of ' + name(room)">
           @if (roomImage(room); as photo) { <img [src]="photo" [alt]="name(room)" loading="lazy" /> } @else { <span class="no-photo">No room photo</span> }
           <span class="room-title"><strong>{{ name(room) }}</strong><small>{{ room.room_type | titlecase }}</small></span>
-          <span class="room-price">{{ room.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-2' }}<small>/ month</small></span>
+          <span class="room-price">{{ room | roomPrice | currency:'PHP':'symbol-narrow':'1.0-2' }}<small>{{room | roomPrice:'unit'}}</small></span>
         </button>
-        <div class="room-capacity"><app-room-capacity [room]="room" /></div>
+        <div class="room-capacity">@if(room.room_type==='transient'){<strong>Up to {{room.capacity}} guests</strong>}@else{<app-room-capacity [room]="room" />}</div>
         <app-upfront-costs [record]="room" [compact]="true" />
         <footer><button class="save-room" type="button" [attr.aria-pressed]="saved().has(room.id)" [disabled]="!saveReady() || saveBusy().has(room.id)" (click)="saveRequested.emit(room.id)">{{ saveBusy().has(room.id) ? 'Saving...' : saved().has(room.id) ? 'Saved' : 'Save room' }}</button>
           <button class="room-action" type="button" (click)="roomOpened.emit(room)">{{ full(room) ? 'Full · Notify me' : 'View room' }} &#8594;</button></footer>
       </article>
-    } @empty { <p class="empty">{{ !roomsLoaded() ? 'Loading rooms...' : roomType || maxPrice ? 'No rooms match your preferences. Clear the filters in Properties to see all listed rooms.' : 'No rooms are publicly listed for this property yet.' }}</p> }
+    } @empty { @if (!roomsLoaded()) {<app-loading-skeleton variant="cards" label="Loading rooms" [rows]="3" />} @else {<p class="empty">{{ !roomsLoaded() ? 'Loading rooms...' : roomType || maxPrice ? 'No rooms match your preferences. Clear the filters in Properties to see all listed rooms.' : 'No rooms are publicly listed for this property yet.' }}</p>}
+ }
   </section>
 } @else {
-  <div class="property-list-heading dashboard-record-heading inventory-heading">
-    <div><h2>Explore properties <span>{{ filtered().length }}</span></h2><p>Choose a boarding house and compare its rooms.</p></div>
-    <ng-container [ngTemplateOutlet]="viewSwitch()" />
+  <div class="property-list-heading dashboard-record-heading inventory-heading compact-browse-heading">
+    <div class="property-heading-copy"><h2>Explore properties <span>{{ filtered().length }}</span></h2><p>Choose a boarding house and compare its rooms.</p></div>
+    <ng-container [ngTemplateOutlet]="viewSwitch()" [ngTemplateOutletContext]="{count:filtered().length}" />
     <app-responsive-filters [iconOnly]="true" [inlineSearch]="true" [searchable]="true" [searchQuery]="query" (searchQueryChange)="query=$event" searchPlaceholder="Property name or location..." title="Property browsing filters" [hasActiveFilters]="!!barangay || !!roomType || !!maxPrice" (resetRequested)="reset()">
-      <div class="property-filters">
+      <div class="property-filters"><p class="property-filter-help">Choose a boarding house and compare its listed rooms.</p>
         <label>Barangay location<select [(ngModel)]="barangay"><option value="">All barangays</option>@for (place of barangays(); track place) { <option [value]="place">{{ place }}</option> }</select></label>
         <label>Room type<select [(ngModel)]="roomType"><option value="">All room types</option>@for (type of roomTypes; track type) { <option [value]="type">{{ type | titlecase }}</option> }</select></label>
-        <label>Monthly budget (PHP)<input type="number" min="0" inputmode="decimal" placeholder="No maximum" [(ngModel)]="maxPrice" /></label>
+        <label>Price limit (PHP)<input type="number" min="0" inputmode="decimal" placeholder="No maximum" [(ngModel)]="maxPrice" /></label>
       </div>
     </app-responsive-filters>
   </div>
@@ -52,9 +53,10 @@
       <button class="property-card" type="button" [attr.data-property-id]="property.id" (click)="open(property,$event)">
         <div class="cover">@if (image(property); as photo) { <img [src]="photo" [alt]="property.name" loading="lazy" /> } @else { <span class="no-photo">Property photos coming soon</span> }<span class="slot-pill" [class.full]="slots(property)===0">{{ availability(property) }}</span></div>
         <div class="property-card-body"><h3>{{ property.name }}</h3><p class="location">{{ location(property) }}</p>
-          <div class="property-card-stats"><span>{{ propertyRooms(property).length }} {{ propertyRooms(property).length === 1 ? 'listed room' : 'listed rooms' }}</span>@if (rates(property); as rate) { <strong>{{ rate.min | currency:'PHP':'symbol-narrow':'1.0-2' }}@if (rate.max !== rate.min) { – {{ rate.max | currency:'PHP':'symbol-narrow':'1.0-2' }} }<small>/ month</small></strong> } @else { <small>Rates coming soon</small> }</div>
+          <div class="property-card-stats"><span>{{ propertyRooms(property).length }} {{ propertyRooms(property).length === 1 ? 'listed room' : 'listed rooms' }}</span>@if (rates(property); as rate) { <strong>{{ rate.min | currency:'PHP':'symbol-narrow':'1.0-2' }}@if (rate.max !== rate.min) { – {{ rate.max | currency:'PHP':'symbol-narrow':'1.0-2' }} }<small>{{rate.unit}}</small></strong> }@if(rates(property,true);as rate){<strong>{{rate.min | currency:'PHP':'symbol-narrow':'1.0-2'}}<small>{{rate.unit}} · from</small></strong>}@if(!rates(property)&&!rates(property,true)){<small>Rates coming soon</small>}</div>
           <span class="property-card-link">View property &amp; rooms &#8594;</span></div>
       </button>
-    } @empty { <div class="empty"><h3>{{ !loaded() ? 'Finding properties...' : error() ? 'Properties unavailable' : 'No matching properties' }}</h3><p>{{ hasFilters() ? 'Try another property name, barangay, or room preference.' : 'Approved properties will appear here when available.' }}</p></div> }
+    } @empty { @if (!loaded()) {<app-loading-skeleton variant="cards" label="Finding properties" [rows]="3" />} @else {<div class="empty"><h3>{{ !loaded() ? 'Finding properties...' : error() ? 'Properties unavailable' : 'No matching properties' }}</h3><p>{{ hasFilters() ? 'Try another property name, barangay, or room preference.' : 'Approved properties will appear here when available.' }}</p></div>}
+ }
   </section>
 }

@@ -1,0 +1,25 @@
+
+.tenant-archive-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px;flex-shrink:0}
+.tenant-archive-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 14px;border:1px solid #d7e5df;border-radius:9px;background:#f3f7f5;color:#526e70;font:inherit;font-size:13px;cursor:pointer}
+.tenant-archive-tabs button[aria-pressed="true"]{background:#14776d;border-color:#14776d;color:white;font-weight:700}
+.tenant-archive-tabs button span{border-radius:5px;padding:1px 5px;background:rgba(120,155,144,.14);font-size:11px}
+.tenant-archive-tabs button[aria-pressed="true"] span{background:rgba(255,255,255,.17)}
+.tenant-archive-tabs small{margin-left:auto;color:#627c7e;font-size:12px}
+.tenant-bookings-card .tenant-booking-actions{flex-wrap:wrap;gap:6px}
+.tenant-bookings-card .tenant-archive-booking,.tenant-bulk-archive{background:#e9f4ef;border:1px solid #c7e1d4;color:#17695e}
+.tenant-archive-blocked{max-width:140px;color:#916025;font-size:11px;line-height:1.4}
+.tenant-booking-dialog.tenant-archive-dialog{width:min(460px,calc(100vw - 24px));padding:0;box-sizing:border-box;overflow:hidden}
+.tenant-archive-dialog header{padding:18px;align-items:flex-start}
+.tenant-archive-dialog header h2{font-size:20px;margin:5px 0 0}
+.tenant-archive-dialog header p{font-size:11px;letter-spacing:.06em;color:#61817a}
+.tenant-archive-dialog .tenant-booking-close{flex:none;min-width:40px;min-height:40px}
+.tenant-archive-dialog .tenant-booking-dialog-body{padding:16px 18px;color:#4e6b6d;font-size:14px;line-height:1.65}
+.tenant-archive-dialog .tenant-booking-dialog-body p{margin:0 0 10px}
+.tenant-archive-reference{background:#edf5f1;border-radius:8px;padding:10px;overflow-wrap:anywhere;font-size:12px}
+.tenant-archive-dialog footer{padding:14px 18px;display:flex;gap:8px;border-top:1px solid #dce9e3;background:#f7faf8}
+.tenant-archive-dialog footer button{flex:1;min-height:44px}
+.tenant-archive-dialog .tenant-archive-confirm{background:#14776d;color:white;border-color:#14776d}
+.tenant-archive-tabs button:focus-visible{outline:2px solid #14776d;outline-offset:2px}
+@media(max-width:600px){.tenant-archive-tabs{gap:5px;margin-bottom:8px}.tenant-archive-tabs small{flex-basis:100%;margin:2px 0;font-size:11px}.tenant-archive-tabs button{min-height:40px;padding:7px 12px}.tenant-booking-bulk-slot{flex-wrap:wrap}.tenant-bulk-archive{font-size:12px;padding:8px}.tenant-archive-dialog header h2{font-size:18px}.tenant-archive-blocked{max-width:none;flex-basis:100%}}
+
+:host .tenant-archive-dialog>header .tenant-booking-close{position:absolute;top:12px;right:12px;width:44px;height:44px;min-width:44px;min-height:44px;}

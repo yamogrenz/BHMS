@@ -37,6 +37,8 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   assert(layout.width<=600&&layout.height<=660&&layout.scroll<=layout.height+1&&layout.bodyHeight>0&&layout.first&&!layout.duplicates&&layout.factsTop<layout.galleryTop&&layout.footerBottom<=layout.bottom+1&&layout.buttons.every(h=>h>=(width<=850?44:36)),JSON.stringify(layout));
   await check(`compact owner visit details ${width}x${height}`);
   if([1920,390,320].includes(width))await screenshot('owner-visit-compact-'+width);
+  await evaluate(`document.querySelector('.owner-visit-details .owner-visit-photos>summary').click()`);
+  assert(await evaluate(`document.querySelector('.owner-visit-photos').open`),'Room photos must expand without leaving the visit');
   await evaluate(`document.querySelector('.owner-visit-details .photo-open').click()`);await ready('.room-photo-viewer[open]');
   assert(await evaluate(`(()=>{const d=document.querySelector('.room-photo-viewer'),r=d.getBoundingClientRect();return d.matches(':modal')&&r.top>=0&&r.bottom<=innerHeight+1&&r.left>=0&&r.right<=innerWidth+1;})()`));
   await evaluate(`document.querySelector('.photo-viewer-close').click()`);
@@ -54,6 +56,9 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   assert.deepEqual(writes,[{ids:[4]}]);
   assert(await evaluate(`!document.querySelector('.owner-visit-details,.delete-visit-confirmation')`));
   await evaluate(`[...document.querySelectorAll('.owner-visits-card input[aria-label="Select all visible visit requests"]')].find(el=>el.getClientRects().length).click()`);await ready('.visit-bulk-delete');
+  const toolbar=await evaluate(`(()=>{const h=document.querySelector('.owner-visits-card .visit-record-heading'),t=h.querySelector('h3').getBoundingClientRect(),buttons=[...h.querySelectorAll('.visit-bulk-actions button')].map(b=>b.getBoundingClientRect());return {title:t.toJSON(),buttons:buttons.map(r=>r.toJSON()),viewport:innerWidth};})()`);
+  assert(toolbar.buttons.every(r=>r.left>=toolbar.title.right-1&&r.right<=toolbar.viewport&&r.height>=36),'Owner visit bulk controls must fit beside the title: '+JSON.stringify(toolbar));
+  if([1920,390,320,844].includes(width))await screenshot('owner-visit-selected-refresh-'+width);
   assert(await evaluate(`document.querySelector('.visit-bulk-delete').textContent.includes('(2)')&&document.querySelector('.visit-bulk-approve').textContent.includes('(1)')`));
   await evaluate(`document.querySelector('.visit-bulk-delete').click()`);await ready('.delete-visit-confirmation');
   await checkConfirmation(2);

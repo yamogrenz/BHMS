@@ -1,19 +1,16 @@
 @if (user.role === 'owner' && page() === 'rooms' && showAddRoomCard()) {
-  <div class="details-overlay" (click)="closeAddRoom()">
+  <div class="details-overlay" (click)="$event.stopPropagation()">
     <article class="details-modal add-room-card room-editor room-create-dialog" role="dialog" aria-modal="true" aria-labelledby="add-room-title" aria-describedby="add-room-intro" [attr.aria-busy]="addingRoom()" (click)="$event.stopPropagation()">
       <button class="modal-close" type="button" aria-label="Close add room form" [disabled]="addingRoom() || readingRoomPhotos()" (click)="closeAddRoom()">&times;</button>
-      <header class="room-editor-heading">
-        <h2 id="add-room-title">Add a room</h2>
-        <p id="add-room-intro">Room details, pricing, and photos.</p>
-      </header>
-      @if (roomPhotoError) {
-        <aside class="property-success-toast room-photo-warning" role="alert">{{ roomPhotoError }}<button type="button" aria-label="Dismiss photo warning" (click)="roomPhotoError = ''">&times;</button></aside>
-      }
-      <form class="property-edit-form" #addRoomForm="ngForm" (ngSubmit)="addRoom()">
+      <header class="room-editor-heading"><h2 id="add-room-title">Add a room</h2><p id="add-room-intro">Step {{roomCreateStep()}} of 3 · {{roomCreateStep()===1?'Choose the property and room details.':roomCreateStep()===2?(roomForm.roomType==='transient'?'Set the daily price and cancellation policy.':'Set rent, deposit and optional reservation payment.'):'Review the room and add photos if you have them.'}}</p></header>
+      <nav class="room-create-progress" aria-label="Room creation steps"><ol>@for(label of roomCreateStepLabels;track $index){<li [class.is-current]="roomCreateStep()===$index+1" [class.is-complete]="roomCreateStep()>$index+1"><span class="room-step-indicator" [attr.aria-current]="roomCreateStep()===$index+1?'step':null"><span class="room-step-number">{{$index+1}}</span><span>{{label}}</span></span></li>}</ol></nav>
+      @if(roomPhotoError){<aside class="property-success-toast room-photo-warning" role="alert">{{roomPhotoError}}<button type="button" aria-label="Dismiss photo warning" (click)="roomPhotoError=''">&times;</button></aside>}
+      <form class="property-edit-form" #addRoomForm="ngForm" (ngSubmit)="submitNewRoomStep()">
         <div class="room-editor-body" role="region" aria-label="New room information and photos" tabindex="0">
           <fieldset class="room-editor-fields room-create-sections" [disabled]="addingRoom() || readingRoomPhotos()">
+            @if(roomCreateStep()===1){
             <fieldset class="room-editor-fields room-create-basics">
-              <legend>Room details</legend>
+              <legend id="room-create-step-title" tabindex="-1">Room details</legend>
               <div class="room-create-basics-grid">
                 <label class="room-create-property">Property
                   <select name="house" [(ngModel)]="roomForm.boardingHouseId" (ngModelChange)="roomCreationError.set('')" [attr.aria-invalid]="addRoomForm.submitted && !roomForm.boardingHouseId ? 'true' : null" aria-describedby="new-room-property-hint" required>
@@ -26,48 +23,84 @@
                   <input name="roomNumber" [(ngModel)]="roomForm.roomNumber" (ngModelChange)="roomCreationError.set('')" placeholder="e.g. 101" maxlength="50" [attr.aria-invalid]="duplicateRoomNumber() ? 'true' : null" aria-describedby="room-number-hint" required>
                   <small id="room-number-hint" class="room-create-error" [hidden]="!duplicateRoomNumber()" aria-live="polite">This property already has this number.</small>
                 </label>
-                <label class="room-create-type">Room type
-                  <select name="roomType" [(ngModel)]="roomForm.roomType" (ngModelChange)="setRoomCapacity()" required>
+                <label class="room-create-type"><span class="room-create-type-label">Room type @if(roomForm.roomType==='transient'){<span class="room-field-optional">Whole-room booking</span>}</span>
+                  <select name="roomType" [(ngModel)]="roomForm.roomType" (ngModelChange)="onNewRoomTypeChange()" required>
                     <option value="" disabled>Select room type</option><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option>
                   </select>
                 </label>
-                <label class="room-create-capacity">Capacity (slots)
+                <label class="room-create-capacity">{{roomForm.roomType==='transient'?'Maximum guests (whole room)':'Capacity (slots)'}}
                   <input name="capacity" type="number" min="1" step="1" [(ngModel)]="roomForm.capacity" [readOnly]="roomCapacityLocked()" aria-describedby="room-capacity-hint" placeholder="Tenant slots" required>
                   <small id="room-capacity-hint" [hidden]="!roomCapacityLocked()">Fixed by room type.</small>
                 </label>
               </div>
             </fieldset>
+
+              <label class="room-create-description">Description <span class="room-field-optional">Optional</span><textarea name="roomDescription" [(ngModel)]="roomForm.description" rows="2" placeholder="Features, furnishings, and useful details..."></textarea></label>
+
+            } @else if(roomCreateStep()===2){
             <fieldset class="room-editor-fields room-create-pricing">
-              <legend>Pricing</legend>
+              <legend id="room-create-step-title" tabindex="-1">Pricing</legend>
               <div class="room-create-pricing-grid">
-                <label>Monthly rent (PHP)<input name="rate" type="number" min="0" step="0.01" [(ngModel)]="roomForm.monthlyRate" placeholder="0.00" required></label>
-                <label>Required deposit<select name="depositMonths" [(ngModel)]="roomForm.depositMonths"><option value="0">None</option><option value="1">1 month</option><option value="2">2 months</option></select></label>
+                <label>{{roomForm.roomType==='transient'?'Daily price / room (PHP)':'Monthly rent (PHP)'}}<input name="rate" type="number" min="0" step="0.01" [(ngModel)]="roomForm.monthlyRate" placeholder="0.00" required></label>
+                @if(roomForm.roomType!=='transient'){<label>Required deposit<select name="depositMonths" [(ngModel)]="roomForm.depositMonths"><option value="0">None</option><option value="1">1 month</option><option value="2">2 months</option></select></label>}
               </div>
             </fieldset>
-            <div class="room-create-extras">
-              <label class="room-create-description">Description <span class="room-field-optional">Optional</span><textarea name="roomDescription" [(ngModel)]="roomForm.description" rows="2" placeholder="Features, furnishings, and useful details..."></textarea></label>
-              <section class="room-photo-editor" aria-label="Room photos">
-                <div class="room-create-photo-heading"><h3>Room photos <span class="room-field-optional">Optional</span></h3><small>{{ roomPhotos.length }} of 5 photo(s) selected</small></div>
-                <label class="edit-room-photo-picker">
-                  <input type="file" name="roomPhotos" [disabled]="readingRoomPhotos()" accept="image/jpeg,image/png,image/webp" multiple (change)="onRoomPhotosSelected($event)">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8M17 3h6m-3-3v6M3 16l5-5 4 4 3-3 6 6"/><circle cx="8" cy="8" r="1"/></svg>
-                  <span>{{ readingRoomPhotos() ? 'Preparing photos...' : roomPhotos.length ? 'Change photos' : 'Choose room photos' }}</span>
-                </label>
-                @if (roomPhotoPreviews.length) {
-                  <div class="room-photo-previews editable-photo-grid" aria-label="Selected room photo previews">
-                    @for (preview of roomPhotoPreviews; track preview; let index = $index) {
-                      <figure><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge selected room photo ' + (index + 1)" [disabled]="addingRoom() || readingRoomPhotos()" (click)="openOwnerPhotos(roomPhotoPreviews, 'New room photos', 'room', index, $event, true)"><img [src]="preview" [alt]="'Selected room photo ' + (index + 1)"><span class="owner-photo-hint">View larger &#8599;</span></button><button class="remove-photo" type="button" [attr.aria-label]="'Remove selected room photo ' + (index + 1)" [disabled]="addingRoom() || readingRoomPhotos()" (click)="removeNewRoomPhoto(index, true)">Remove</button></figure>
-                    }
+
+@if(roomForm.roomType==='transient'){<section class="room-editor-fields"><h3>Short-stay payment terms</h3><p class="room-create-stay-note">The reservation deposit is one day’s price, deducted from the total stay. Proof is due within {{roomReservation.hours}} hours after acceptance or before move-in, whichever comes first. The remaining balance is due before check-in.</p><div class="room-create-pricing-grid"><label>Payment window (hours)<select name="newTransientReservationHours" [(ngModel)]="roomReservation.hours"><option [ngValue]="2">2 hours</option><option [ngValue]="4">4 hours (recommended)</option><option [ngValue]="6">6 hours</option><option [ngValue]="12">12 hours</option></select></label><label>Tenant cancellation<select name="newReservationPolicy" [(ngModel)]="roomReservation.policy"><option value="refundable">Full refund before check-in</option><option value="non_refundable">Reservation deposit non-refundable</option></select></label><label class="room-reservation-wide">Policy details (optional)<textarea name="newReservationNote" maxlength="500" rows="2" [(ngModel)]="roomReservation.note"></textarea></label></div><p class="room-create-stay-note">Owner cancellations require a full refund.</p></section>}@else{            <details class="room-reservation-settings"><summary tabindex="0"><span>Reservation payment</span><small>{{+roomReservation.fee > 0 ? (roomReservation.fee | currency:'PHP':'symbol-narrow') + ' / spot' : 'Optional'}}</small></summary><fieldset class="room-reservation-fields" [disabled]="addingRoom() || readingRoomPhotos()"><p class="room-reservation-wide">Reserve one spot. Payments credit the first rent bill.</p><div class="reservation-price-window"><label for="new-reservation-amount">Amount (PHP)</label><label for="new-reservation-window">Payment window (hours)</label><input id="new-reservation-amount" type="number" min="0" step="0.01" name="newReservationFee" aria-describedby="new-reservation-amount-hint" [(ngModel)]="roomReservation.fee"><input id="new-reservation-window" type="number" min="1" max="72" name="newReservationHours" [(ngModel)]="roomReservation.hours"><small id="new-reservation-amount-hint">0 turns it off.</small></div><label class="room-reservation-wide">Tenant cancellation<select name="newReservationPolicy" [(ngModel)]="roomReservation.policy"><option value="refundable">Full refund before move-in</option><option value="non_refundable">Non-refundable</option></select></label><label class="room-reservation-wide">Policy details <span class="room-field-optional">Optional</span><textarea name="newReservationNote" maxlength="500" rows="2" [(ngModel)]="roomReservation.note"></textarea></label><p class="room-reservation-wide">Always refund if you cancel or the spot is unavailable.</p></fieldset></details>}
+
+            } @else {
+              <div class="room-create-review-layout room-review-final">
+                <section class="room-create-review" aria-label="Room summary">
+                  <header class="room-review-section-heading">
+                    <h3 id="room-create-step-title" class="room-review-room-title" tabindex="-1">{{roomForm.roomNumber.toLowerCase().startsWith('room') ? roomForm.roomNumber : 'Room '+roomForm.roomNumber}}</h3>
+                    <button class="room-review-edit-link" type="button" (click)="backToNewRoomStep(1)" [disabled]="addingRoom() || readingRoomPhotos()">Edit details</button>
+                  </header>
+                  <div class="room-review-identity">
+                    <span>{{newRoomPropertyName()}}</span>
+                    <div class="room-review-tags"><span>{{roomForm.roomType | titlecase}}</span><span>{{roomForm.capacity}} {{roomForm.roomType==='transient'?(+roomForm.capacity===1?'guest':'guests'):(+roomForm.capacity===1?'slot':'slots')}}</span></div>
                   </div>
-                }
-              </section>
-            </div>
-            <details class="room-reservation-settings"><summary tabindex="0"><span>Reservation payment</span><small>{{+roomReservation.fee > 0 ? (roomReservation.fee | currency:'PHP':'symbol-narrow') + ' / spot' : 'Optional'}}</small></summary><fieldset class="room-reservation-fields" [disabled]="addingRoom() || readingRoomPhotos()"><p class="room-reservation-wide">Reserve one spot. Payments credit the first rent bill.</p><label>Amount (PHP)<input type="number" min="0" step="0.01" name="newReservationFee" [(ngModel)]="roomReservation.fee"><small>0 turns it off.</small></label><label>Payment window (hours)<input type="number" min="1" max="72" name="newReservationHours" [(ngModel)]="roomReservation.hours"></label><label class="room-reservation-wide">Tenant cancellation<select name="newReservationPolicy" [(ngModel)]="roomReservation.policy"><option value="refundable">Full refund before move-in</option><option value="non_refundable">Non-refundable</option></select></label><label class="room-reservation-wide">Policy details <span class="room-field-optional">Optional</span><textarea name="newReservationNote" maxlength="500" rows="2" [(ngModel)]="roomReservation.note"></textarea></label><p class="room-reservation-wide">Always refund if you cancel or the spot is unavailable.</p></fieldset></details>
+                  <section class="room-review-pricing" aria-label="Pricing and payment summary">
+                    <header class="room-review-section-heading"><h4>Pricing &amp; payment</h4><button class="room-review-edit-link" type="button" (click)="backToNewRoomStep(2)" [disabled]="addingRoom() || readingRoomPhotos()">Edit pricing</button></header>
+                    <p class="room-review-rate-label">{{roomForm.roomType==='transient'?'Daily price / room':'Monthly rent / tenant'}}</p>
+                    <div class="room-review-price"><strong>{{roomForm.monthlyRate | currency:'PHP':'symbol-narrow'}}</strong><span>{{roomForm.roomType==='transient'?'/ day':'/ month'}}</span></div>
+                    <dl class="room-review-payment-facts">
+                      @if(roomForm.roomType!=='transient'){<div><dt>Required deposit</dt><dd>{{+roomForm.depositMonths===0?'None':roomForm.depositMonths+' month'+(+roomForm.depositMonths===1?'':'s')}}</dd></div>}
+                      <div><dt>{{roomForm.roomType==='transient'?'Reservation deposit':'Reservation payment'}}</dt><dd>{{roomForm.roomType==='transient'?(roomForm.monthlyRate | currency:'PHP':'symbol-narrow'):+roomReservation.fee>0?(roomReservation.fee | currency:'PHP':'symbol-narrow'):'Not required'}}</dd></div>
+                      @if(roomForm.roomType==='transient'||+roomReservation.fee>0){<div><dt>Payment window</dt><dd>{{roomReservation.hours}} hours</dd></div><div [class.room-review-wide]="roomForm.roomType==='transient'"><dt>Tenant cancellation</dt><dd>{{roomReservation.policy==='non_refundable'?(roomForm.roomType==='transient'?'Non-refundable reservation deposit':'Non-refundable'):(roomForm.roomType==='transient'?'Full refund before check-in':'Full refund before move-in')}}</dd></div>}
+                    </dl>
+                    @if(roomForm.roomType==='transient'){<p class="room-review-credit-note">One day's deposit is deducted from the total stay.</p>}
+                    @else if(+roomReservation.fee>0){<p class="room-review-credit-note">The reservation payment credits the first rent bill.</p>}
+                  </section>
+                </section>
+                <section class="room-photo-editor room-review-photos" aria-label="Room photos">
+                  <header class="room-create-photo-heading"><h3>Photos <span class="room-field-optional">Optional</span></h3><span class="room-review-photo-count" aria-label="Selected photos">{{roomPhotos.length}} / 5</span></header>
+                  <label class="edit-room-photo-picker">
+                    <input type="file" name="roomPhotos" [disabled]="readingRoomPhotos()" accept="image/jpeg,image/png,image/webp" multiple (change)="onRoomPhotosSelected($event)">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8M17 3h6m-3-3v6M3 16l5-5 4 4 3-3 6 6"/><circle cx="8" cy="8" r="1"/></svg>
+                    <span>{{readingRoomPhotos()?'Preparing photos...':roomPhotos.length?'Change photos':'Choose room photos'}}</span>
+                  </label>
+                  <p class="room-review-photo-help">{{roomPhotos.length?'Selecting new photos replaces this selection.':'Up to 5 photos. You can also add them later.'}}</p>
+                  @if(roomPhotoPreviews.length){
+                    <div class="room-photo-previews editable-photo-grid" aria-label="Selected room photo previews">
+                      @for(preview of roomPhotoPreviews; track preview; let index=$index){
+                        <figure><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge selected room photo '+(index+1)" [disabled]="addingRoom() || readingRoomPhotos()" (click)="openOwnerPhotos(roomPhotoPreviews,'New room photos','room',index,$event,true)"><img [src]="preview" [alt]="'Selected room photo '+(index+1)"><span class="owner-photo-hint">View &#8599;</span></button><button class="remove-photo" type="button" [attr.aria-label]="'Remove selected room photo '+(index+1)" [disabled]="addingRoom() || readingRoomPhotos()" (click)="removeNewRoomPhoto(index,true)">Remove</button></figure>
+                      }
+                    </div>
+                  }
+                </section>
+                  @if(roomForm.description.trim() || roomReservation.note.trim() && (roomForm.roomType==='transient'||+roomReservation.fee>0)){
+                    <div class="room-review-extra-details">
+                      @if(roomForm.description.trim()){<details class="room-review-disclosure"><summary>Description</summary><p>{{roomForm.description}}</p></details>}
+                      @if(roomReservation.note.trim() && (roomForm.roomType==='transient'||+roomReservation.fee>0)){<details class="room-review-disclosure"><summary>Cancellation policy details</summary><p>{{roomReservation.note}}</p></details>}
+                    </div>
+                  }
+              </div>
+            }
           </fieldset>
         </div>
         <footer class="room-editor-footer">
-          @if (roomCreationError()) { <p class="room-create-error room-create-alert" role="alert">{{ roomCreationError() }}</p> }
-          <div class="modal-actions"><button class="mini" type="button" [disabled]="addingRoom() || readingRoomPhotos()" (click)="closeAddRoom()">Cancel</button><button class="primary" type="submit" [disabled]="addingRoom() || readingRoomPhotos() || duplicateRoomNumber()">{{ addingRoom() ? 'Adding room...' : 'Add room' }}</button></div>
+          @if(roomCreationError()){<p class="room-create-error room-create-alert" role="alert">{{roomCreationError()}}</p>}
+          <div class="modal-actions">@if(roomCreateStep()===1){<button class="mini room-create-cancel" type="button" [disabled]="addingRoom() || readingRoomPhotos()" (click)="closeAddRoom()">Cancel</button>}@else{<button class="mini room-create-back" type="button" [disabled]="addingRoom() || readingRoomPhotos()" (click)="backToNewRoomStep(roomCreateStep()-1)">Back</button>}<button class="primary room-create-next" type="submit" [disabled]="addingRoom() || readingRoomPhotos() || (roomCreateStep()===3 && duplicateRoomNumber())">{{addingRoom()?'Adding room…':roomCreateStep()===1?'Next: Pricing':roomCreateStep()===2?'Next: Photos & review':'Add room'}}</button></div>
         </footer>
       </form>
     </article>
@@ -75,31 +108,32 @@
 }
 
 @if (selectedLease(); as lease) {
-  <div class="details-overlay lease-details-overlay" (click)="closeLeaseDetails()">
+  <div class="details-overlay lease-details-overlay" (click)="$event.stopPropagation()">
     <section class="details-modal lease-details-modal" role="dialog" aria-modal="true" aria-labelledby="lease-details-title" tabindex="-1" [attr.inert]="editingLease() ? '' : null" [attr.aria-hidden]="editingLease() ? 'true' : null" [attr.aria-busy]="leaseBusy()" (click)="$event.stopPropagation()">
-      <header class="lease-details-header">
-        <button class="modal-close lease-details-close" type="button" aria-label="Close lease details" [disabled]="leaseBusy()" (click)="closeLeaseDetails()">&times;</button>
-        <div class="lease-heading-meta"><p class="eyebrow">{{ lease.public_reference || 'Lease record' }}</p><span class="badge" [attr.data-status]="lease.status">{{ lease.status.replaceAll('_',' ') | titlecase }}</span></div>
+      <header class="lease-details-header" [class.has-lease-header-message]="!!lease.tenant_id">
+        <div class="owner-lease-header-actions">@if(lease.tenant_id){<button class="lease-message-icon" type="button" aria-label="Message tenant" title="Message tenant" [disabled]="leaseBusy() || lease.status === 'pending_verification'" (click)="messageTenant(lease.tenant_id, lease)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><path d="M8 11h8m-8 4h5"/></svg></button>}<button class="modal-close lease-details-close" type="button" aria-label="Close lease details" [disabled]="leaseBusy()" (click)="closeLeaseDetails()">&times;</button></div>
+        <div class="lease-heading-meta"><p class="eyebrow">LEASE DETAILS</p><span class="badge" [attr.data-status]="lease.status">{{ lease.status.replaceAll('_',' ') | titlecase }}</span></div>
 <div class="person-identity"><app-profile-avatar [name]="lease.tenant_name" [photo]="lease.tenant_profile_image" [size]="44" /><div class="person-copy">        <h2 id="lease-details-title">{{ lease.tenant_name || 'Tenant' }}</h2>
         <p class="lease-tenant-email">{{ lease.tenant_email || 'Email not provided' }}</p></div></div>
       </header>
       <div class="lease-details-body">
         @if (lease.status === 'pending_verification') { <p class="lease-invitation-pending" role="status">Awaiting tenant registration. Room slots are reserved, but this lease is not active and rent payments are unavailable until the tenant claims their invitation. Use Resend invitation in the Leases list if needed.</p> }
+        <section class="owner-lease-current-rent" [attr.data-status]="lease.current_payment_status" aria-label="Current rent status"><div><small>{{lease.billing_month ? ((lease.billing_month + '-01') | date:'MMMM y') : 'Current rent status'}}</small><strong>{{leaseRentStatus(lease)}}</strong>@if(lease.current_due_date){<small>Due {{lease.current_due_date | date:'mediumDate'}}</small>}</div><div><small>Remaining this month</small><strong>{{lease.current_remaining_amount || 0 | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></section>
         <section class="lease-location-summary" aria-label="Room and property">
           <strong>{{ lease.room_number }}@if (lease.room_type) { <span>{{ lease.room_type | titlecase }}</span> }</strong>
           <p>{{ lease.boarding_house_name }}</p><small>{{ lease.address_line || 'Address not provided' }}@if (lease.barangay) {, {{ lease.barangay }} }@if (lease.municipality) {, {{ lease.municipality }} }@if (lease.province) {, {{ lease.province }} }</small>
         </section>
         <dl class="lease-key-metrics">
-          <div><dt>Monthly rent</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div>
-          <div><dt>Start date</dt><dd>{{ lease.start_date | date:'mediumDate' }}</dd></div>
-          <div><dt>End date</dt><dd>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</dd></div>
+          <div class="owner-lease-metric-rate"><dt>Monthly rent</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div>
+          <div class="owner-lease-metric-start"><dt>Start date</dt><dd>{{ lease.start_date | date:'mediumDate' }}</dd></div>
+          <div class="owner-lease-metric-end"><dt>End date</dt><dd>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</dd></div>
         </dl>
         <div class="lease-info-columns">
           <section class="lease-detail-section"><h3>Tenant &amp; agreement</h3>
             <dl class="lease-detail-grid">
               <div><dt>Contact number</dt><dd>{{ lease.tenant_phone || 'Not provided' }}</dd></div>
               <div><dt>Occupants / capacity</dt><dd>{{ lease.number_of_occupants ?? 'Not specified' }}@if (lease.capacity) { / {{ lease.capacity }} people }</dd></div>
-              <div><dt>Upfront estimate</dt><dd><app-upfront-costs [record]="lease" [compact]="true" /></dd></div>
+              <div class="owner-lease-upfront"><dt>Upfront estimate</dt><dd><app-upfront-costs [record]="lease" [compact]="true" /></dd></div>
               <div><dt>Requested duration</dt><dd>{{ lease.length_of_stay_months ? lease.length_of_stay_months + ' month(s)' : lease.end_date ? 'Fixed term' : 'Open ended' }}</dd></div>
               <div><dt>Primary purpose</dt><dd>{{ lease.primary_purpose ? (lease.primary_purpose.replaceAll('_', ' ') | titlecase) : 'Not specified' }}</dd></div>
               <div><dt>House rules acceptance</dt><dd>{{ lease.house_rules_accepted == null ? 'Not recorded' : lease.house_rules_accepted ? 'Accepted with booking' : 'Not accepted' }}</dd></div>
@@ -107,7 +141,7 @@
           </section>
           <section class="lease-detail-section"><h3>Booking &amp; billing</h3>
             <dl class="lease-detail-grid">
-              <div class="lease-detail-wide"><dt>Booking reference</dt><dd>{{ lease.booking_reference || 'Not recorded' }}</dd></div>
+              
               <div><dt>Booking status</dt><dd>{{ lease.booking_status ? (lease.booking_status | titlecase) : 'Not available' }}</dd></div>
               <div><dt>Rent due day</dt><dd>{{ rentDueLabel(lease) }}<small>First due: {{ firstRentDue(lease) | date:'mediumDate' }}</small>@if ((!lease.rent_due_timing || lease.rent_due_timing === 'lease_start') && lease.due_day && lease.due_day > 28) { <small>Or month’s last day</small> }</dd></div>
               <div><dt>Current month</dt><dd>{{ lease.current_payment_status ? (lease.current_payment_status.replaceAll('_', ' ') | titlecase) : 'Not available' }}</dd></div>
@@ -115,11 +149,12 @@
             </dl>
           </section>
         </div>
+        <details class="owner-lease-references"><summary>References</summary><dl><div><dt>Lease reference</dt><dd>{{lease.public_reference || 'Not recorded'}}</dd></div><div class="lease-detail-wide"><dt>Booking reference</dt><dd>{{ lease.booking_reference || 'Not recorded' }}</dd></div></dl></details>
         <section class="lease-payment-summary" aria-label="Payments linked to this lease">
           <h3>Linked payments <small>{{ leasePayments(lease).length }} record(s)</small></h3>
           <div><span>Received <strong>{{ leasePaymentTotal(lease, 'paid') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></span><span>Pending <strong>{{ leasePaymentTotal(lease, 'pending') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></span></div>
         </section>
-        <div class="lease-info-columns lease-written-details"><section class="lease-notes"><h3>Tenant notes / special requests</h3><p>{{ lease.notes || 'No additional requests.' }}</p></section><section class="lease-notes"><h3>Current property rules</h3><p>{{ lease.property_rules || 'No property rules have been provided.' }}</p></section></div>
+        <div class="lease-info-columns lease-written-details"><details class="lease-notes"><summary>Tenant notes / special requests</summary><p>{{ lease.notes || 'No additional requests.' }}</p></details><details class="lease-notes"><summary>Current property rules</summary><p>{{ lease.property_rules || 'No property rules have been provided.' }}</p></details></div>
         @if (lease.status === 'active' && !canEndLease(lease)) { <p class="lease-hint">This lease starts in the future. It can be ended after its start date.</p> }
         @if (leaseActionError() && !confirmingLeaseEnd() && !confirmingLeaseDelete() && !confirmingLeaseReactivate()) { <p class="lease-action-error" role="alert">{{ leaseActionError() }}</p> }
       </div>
@@ -127,7 +162,7 @@
         @if (confirmingLeaseReactivate()) {
           @defer (on immediate) {
             <app-lease-reactivate [lease]="lease" [token]="token" [today]="leaseToday()" (busyChange)="onLeaseReactivateBusy($event)" (restored)="onLeaseReactivated($event)" (cancelled)="cancelLeaseReactivate()" />
-          } @placeholder { <p role="status">Loading reactivation confirmation...</p> }
+          } @placeholder { <app-loading-skeleton variant="details" label="Loading reactivation confirmation..." [rows]="3" /> }
         } @else if (confirmingLeaseDelete()) {
           <section class="lease-delete-confirmation confirmation-card confirmation-inline" aria-labelledby="lease-delete-title">
             <h3 id="lease-delete-title">Delete ended lease?</h3><p><strong>{{ lease.tenant_name || 'Tenant' }}</strong> · {{ lease.public_reference || 'Lease record' }}</p><p>Booking and payments stay saved. This can’t be undone.</p>
@@ -143,7 +178,6 @@
           </section>
         } @else {
           <div class="lease-detail-actions lease-normal-actions">
-            @if (lease.tenant_id) { <button class="mini" type="button" [disabled]="lease.status === 'pending_verification'" (click)="messageTenant(lease.tenant_id, lease)">Message tenant</button> }
             <button class="mini approve lease-payments-trigger" type="button" [disabled]="!lease.booking_id || lease.status === 'pending_verification'" (click)="viewLeasePayments(lease)">View payments</button>
             @if (canEditLease(lease)) { <button class="mini lease-edit-trigger" type="button" (click)="requestLeaseEdit()">Edit lease</button> }
             @if (canEndLease(lease)) { <button class="mini reject lease-end-trigger" type="button" (click)="requestLeaseEnd()">End lease</button> }
@@ -157,18 +191,18 @@
   @if (editingLease()) {
     @defer (on immediate) {
       <app-lease-editor [lease]="lease" [token]="token" [today]="leaseToday()" (busyChange)="onLeaseEditBusy($event)" (saved)="onLeaseEdited($event)" (cancelled)="cancelLeaseEdit()" />
-    } @placeholder { <p role="status">Loading lease editor...</p> }
+    } @placeholder { <app-loading-skeleton variant="details" label="Loading lease editor..." [rows]="3" /> }
   }
 }
 
-@if (user.role === 'owner') { @defer (when ownerPhotos()) { <app-room-photos #ownerPhotoViewer [viewerOnly]="true" [photos]="ownerPhotos()?.photos" [label]="ownerPhotos()?.label || 'Photos'" [kind]="ownerPhotos()?.kind || 'room'" [allowLocalPreviews]="ownerPhotos()?.previews || false" (viewerClosed)="ownerPhotos.set(null)" /> } }
+@if (user.role === 'owner' || user.role === 'admin') { @defer (when ownerPhotos()) { <app-room-photos #ownerPhotoViewer [viewerOnly]="true" [photos]="ownerPhotos()?.photos" [label]="ownerPhotos()?.label || 'Photos'" [kind]="ownerPhotos()?.kind || 'room'" [allowLocalPreviews]="ownerPhotos()?.previews || false" (viewerClosed)="ownerPhotos.set(null)" /> } }
 @if (editorDecision(); as decision) {
   @defer (on immediate) {
-    <app-editor-confirmation [decision]="decision" [name]="decision.editor === 'property' ? (editingProperty()?.name || 'Property') : 'Room ' + (editingRoom()?.room_number || '')" [changes]="editorChanges(decision.editor)" [busy]="decision.editor === 'property' ? savingProperty() : savingRoom()" (confirmed)="confirmEditorDecision()" (cancelled)="cancelEditorDecision()" />
+    <app-editor-confirmation [decision]="decision" [name]="decision.editor === 'property' ? (editingProperty()?.name || 'Property') : 'Room ' + (editingRoom()?.room_number || '')" [changes]="editorChanges(decision.editor)" [busy]="decision.editor === 'property' ? savingProperty() : savingRoom()" [description]="decision.editor === 'room' && savingRoom() ? (roomPhotoUploadProgress().total ? 'Saving photos ' + roomPhotoUploadProgress().completed + ' / ' + roomPhotoUploadProgress().total + '. Keep this window open until saving finishes.' : 'Saving room details...') : ''" (confirmed)="confirmEditorDecision()" (cancelled)="cancelEditorDecision()" />
   }
 }
 @if (editingProperty(); as property) {
-  <div class="details-overlay property-editor-overlay" (click)="closePropertyEditor()">
+  <div class="details-overlay property-editor-overlay" (click)="$event.stopPropagation()">
     <section class="details-modal property-editor property-edit-card" role="dialog" aria-modal="true" aria-labelledby="property-edit-title" (click)="$event.stopPropagation()">
       <header class="property-editor-heading"><div><p class="eyebrow">EDIT PROPERTY</p><h2 id="property-edit-title">{{ property.name }}</h2><p class="property-editor-intro">Update your listing, rules and photos. Changes apply after saving.</p></div><button class="modal-close" type="button" aria-label="Close property editor" [disabled]="savingProperty()" (click)="closePropertyEditor()">×</button></header>
       <form class="property-edit-form" (ngSubmit)="requestPropertySave()">
@@ -219,74 +253,59 @@
 }
 
 @if (editingRoom(); as room) {
-  <div class="details-overlay room-editor-overlay" (click)="closeRoomEditor()">
-    <section class="details-modal property-editor room-editor" role="dialog" aria-modal="true" aria-labelledby="room-editor-title" aria-describedby="room-editor-intro" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close room editor" [disabled]="savingRoom() || readingRoomPhotos()" (click)="closeRoomEditor()">×</button>
-      <header class="room-editor-heading">
-        <p class="eyebrow">ROOM LISTING</p>
-        <h2 id="room-editor-title">Edit room · {{ room.room_number }}</h2>
-        <p>{{ room.boarding_house_name || 'Owned property' }}</p>
-      </header>
+  <div class="details-overlay room-editor-overlay" (click)="$event.stopPropagation()">
+    <section class="details-modal property-editor room-editor room-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="room-editor-title" aria-describedby="room-editor-intro" [attr.aria-busy]="savingRoom()" (click)="$event.stopPropagation()">
+      <button class="modal-close" type="button" aria-label="Close room editor" [disabled]="savingRoom() || readingRoomPhotos()" (click)="closeRoomEditor()">&times;</button>
+      <header class="room-editor-heading"><h2 id="room-editor-title">Edit room &middot; {{ room.room_number }}</h2><p>{{ room.boarding_house_name || 'Owned property' }}</p></header>
       <form class="property-edit-form" (ngSubmit)="requestRoomSave()">
         <div class="room-editor-body" role="region" aria-label="Editable room information and photos" tabindex="0">
-        <p id="room-editor-intro">Update the listing details and photos shown to tenants.</p>
-        <div class="room-editor-layout">
-        <fieldset class="room-editor-fields" [disabled]="savingRoom() || readingRoomPhotos() || confirmingRoomSave()">
-          <legend>Room information</legend>
-          <div class="room-editor-field-grid">
-          <label>Room number<input name="editRoomNumber" [(ngModel)]="editRoomForm.roomNumber" required /></label>
-          <label>Room type
-            <select name="editRoomType" [(ngModel)]="editRoomForm.roomType" required>
-              <option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option>
-            </select>
-          </label>
-          <label>Monthly rate (PHP)<input name="editRoomRate" type="number" min="0" [(ngModel)]="editRoomForm.monthlyRate" required /></label>
-          <label>Required Deposit (Months)<select name="editRoomDepositMonths" [(ngModel)]="editRoomForm.depositMonths">@if (legacyRoomDeposit()) { <option value="">Keep previous agreement</option> }<option value="0">None</option><option value="1">1 Month</option><option value="2">2 Months</option></select></label><label>Capacity (slots)<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="editRoomForm.capacity" required /></label>
-          <label>Status
-            <select name="editRoomStatus" [(ngModel)]="editRoomForm.status" required>
-              <option value="available">Available</option><option value="occupied">Occupied</option><option value="maintenance">Maintenance</option><option value="unavailable">Unavailable</option>
-            </select>
-          </label>
-          <label class="room-editor-description">Description<textarea name="editRoomDescription" [(ngModel)]="editRoomForm.description" rows="3" placeholder="Room features, amenities, and other details..."></textarea></label>
+          <p id="room-editor-intro">Update details, add or remove photos, then review and save.</p>
+          <div class="room-editor-layout">
+            <div class="room-edit-form-stack">
+              <fieldset class="room-editor-fields room-edit-section" [disabled]="savingRoom() || readingRoomPhotos() || confirmingRoomSave()">
+                <legend><span class="room-edit-section-number">1</span> Room details</legend>
+                <div class="room-editor-field-grid">
+                  <label>Room number<input name="editRoomNumber" [(ngModel)]="editRoomForm.roomNumber" required /></label>
+                  <label>Room type<select name="editRoomType" [(ngModel)]="editRoomForm.roomType" (ngModelChange)="onEditRoomTypeChange()" [disabled]="editingRoom()?.room_type==='transient'" required><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option></select></label>
+                  <label>{{editRoomForm.roomType==='transient'?'Maximum guests':'Capacity (slots)'}}<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="editRoomForm.capacity" required /></label>
+                  <label>Status<select name="editRoomStatus" [(ngModel)]="editRoomForm.status" required><option value="available">Available</option><option value="occupied">Occupied</option><option value="maintenance">Maintenance</option><option value="unavailable">Unavailable</option></select></label>
+                  <label class="room-editor-description">Description <span class="room-field-optional">Optional</span><textarea name="editRoomDescription" [(ngModel)]="editRoomForm.description" rows="2" placeholder="Room features and amenities"></textarea></label>
+                </div>
+              </fieldset>
+              <fieldset class="room-editor-fields room-edit-section room-edit-pricing" [disabled]="savingRoom() || readingRoomPhotos() || confirmingRoomSave()">
+                <legend><span class="room-edit-section-number">2</span> Pricing &amp; payment</legend>
+                <div class="room-editor-field-grid">
+                  <label>{{editRoomForm.roomType==='transient'?'Daily price / room (PHP)':'Monthly rent (PHP)'}}<input name="editRoomRate" type="number" min="0" [(ngModel)]="editRoomForm.monthlyRate" required /></label>
+                  @if(editRoomForm.roomType!=='transient'){<label>Required deposit<select name="editRoomDepositMonths" [(ngModel)]="editRoomForm.depositMonths">@if (legacyRoomDeposit()) {<option value="">Keep previous agreement</option>}<option value="0">None</option><option value="1">1 month</option><option value="2">2 months</option></select></label>}
+                </div>
+                @if(editRoomForm.roomType==='transient'){<section class="room-reservation-fields"><p class="room-reservation-wide">One day’s price reserves the room and credits your stay total. Proof is due within {{editReservation.hours}} hours of acceptance or before move-in, whichever comes first.</p><label>Payment window (hours)<select name="editTransientReservationHours" [(ngModel)]="editReservation.hours"><option [ngValue]="2">2 hours</option><option [ngValue]="4">4 hours (recommended)</option><option [ngValue]="6">6 hours</option><option [ngValue]="12">12 hours</option></select></label><label>Tenant cancellation<select name="editReservationPolicy" [(ngModel)]="editReservation.policy"><option value="refundable">Full refund before check-in</option><option value="non_refundable">Reservation deposit non-refundable</option></select></label><label class="room-reservation-wide">Policy details<textarea name="editReservationNote" [(ngModel)]="editReservation.note" maxlength="500"></textarea></label></section>}@else{<details class="room-reservation-settings"><summary tabindex="0"><span>Reservation payment</span><small>{{+editReservation.fee > 0 ? (editReservation.fee | currency:'PHP':'symbol-narrow') + ' / spot' : 'Optional'}}</small></summary><fieldset class="room-reservation-fields" [disabled]="savingRoom() || readingRoomPhotos()"><p class="room-reservation-wide">Reserve one spot. Payments credit the first rent bill.</p><div class="reservation-price-window"><label for="edit-reservation-amount">Amount (PHP)</label><label for="edit-reservation-window">Payment window (hours)</label><input id="edit-reservation-amount" type="number" min="0" step="0.01" name="editReservationFee" aria-describedby="edit-reservation-amount-hint" [(ngModel)]="editReservation.fee"><input id="edit-reservation-window" type="number" min="1" max="72" name="editReservationHours" [(ngModel)]="editReservation.hours"><small id="edit-reservation-amount-hint">0 turns it off.</small></div><label class="room-reservation-wide">Tenant cancellation<select name="editReservationPolicy" [(ngModel)]="editReservation.policy"><option value="refundable">Full refund before move-in</option><option value="non_refundable">Non-refundable</option></select></label><label class="room-reservation-wide">Policy details <span class="room-field-optional">Optional</span><textarea name="editReservationNote" maxlength="500" rows="2" [(ngModel)]="editReservation.note"></textarea></label><p class="room-reservation-wide">Always refund if you cancel or the spot is unavailable.</p></fieldset></details>}
+              </fieldset>
+            </div>
+            <fieldset class="room-editor-fields room-photo-editor room-edit-section" aria-label="Room photo management" [disabled]="savingRoom() || readingRoomPhotos() || confirmingRoomSave()">
+              <legend><span class="room-edit-section-number">3</span> Room photos <span class="room-edit-photo-count">{{editorRoomPhotos(room).length + editRoomPhotoPreviews.length}} / 5</span></legend>
+              <label class="edit-room-photo-picker" [class.is-full]="editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5">
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple [disabled]="editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5 || savingRoom() || readingRoomPhotos() || confirmingRoomSave()" (change)="onEditRoomPhotosSelected($event)" />
+                <span>{{readingRoomPhotos()?'Preparing photos...':editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5?'5 photos selected':'+ Add photos'}}</span>
+              </label>
+              <p class="room-edit-photo-help">{{editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5?'Remove a photo to add another.':'JPG, PNG or WebP. Select up to 5 photos in total.'}} Changes apply after saving.</p>
+              <div class="editable-photo-grid">
+                @for(photo of editorRoomPhotos(room); track photo.fileUrl; let index=$index){
+                  <figure><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge current room photo '+(index+1)" (click)="openOwnerPhotos(editRoomViewerPhotos(room),'Room '+room.room_number,'room',index,$event,true)"><img [src]="photo.displayUrl" [alt]="'Current room photo '+(index+1)"/><span class="owner-photo-hint">View &#8599;</span></button><span class="room-edit-photo-state">Saved</span><button class="remove-photo" type="button" [attr.aria-label]="'Remove current room photo '+(index+1)" (click)="removeExistingRoomPhoto(photo.fileUrl)">Remove</button></figure>
+                }
+                @for(preview of editRoomPhotoPreviews; track preview; let index=$index){
+                  <figure class="new-photo"><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge new room photo '+(index+1)" (click)="openOwnerPhotos(editRoomViewerPhotos(room),'Room '+room.room_number,'room',editorRoomPhotos(room).length+index,$event,true)"><img [src]="preview" [alt]="'New room photo '+(index+1)"/><span class="owner-photo-hint">View &#8599;</span></button><span class="room-edit-photo-state">New</span><button class="remove-photo" type="button" [attr.aria-label]="'Remove new room photo '+(index+1)" (click)="removeNewRoomPhoto(index)">Remove</button></figure>
+                }
+              </div>
+              @if(!editorRoomPhotos(room).length && !editRoomPhotoPreviews.length){<p class="room-editor-photos-empty">No photos yet. Choose Add photos to get started.</p>}
+              @if(removedRoomPhotoUrls.length){<p class="room-edit-photo-help">{{removedRoomPhotoUrls.length}} photo(s) will be removed when you save.</p>}
+            </fieldset>
           </div>
-        </fieldset>
-        <section class="room-photo-editor" aria-label="Room photo management">
-          <div class="property-photo-heading"><h3>Room photos</h3><span>{{ editorRoomPhotos(room).length + editRoomPhotoPreviews.length }} photos</span></div>
-          <small>Review your photos. Changes apply only after saving.</small>
-          @if (!editorRoomPhotos(room).length && !editRoomPhotoPreviews.length) {
-            <p class="room-editor-photos-empty">No photos yet. Add photos to help tenants preview this room.</p>
-          }
-          <div class="editable-photo-grid property-edit-photo-grid">
-            @for (photo of editorRoomPhotos(room); track photo.fileUrl; let index = $index) {
-              <figure>
-                <button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge current room photo ' + (index + 1)" (click)="openOwnerPhotos(editRoomViewerPhotos(room), 'Room ' + room.room_number, 'room', index, $event, true)"><img [src]="photo.displayUrl" [alt]="'Current room photo ' + (index + 1)" /><span class="owner-photo-hint">View larger ↗</span></button>
-                @if (index === 0) { <span class="property-cover-label">Cover photo</span> }
-                <button class="remove-photo property-photo-remove" type="button" [attr.aria-label]="'Remove current room photo ' + (index + 1)" (click)="removeExistingRoomPhoto(photo.fileUrl)">Remove</button>
-              </figure>
-            }
-            @for (preview of editRoomPhotoPreviews; track preview; let index = $index) {
-              <figure class="new-photo">
-                <button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge new room photo ' + (index + 1)" (click)="openOwnerPhotos(editRoomViewerPhotos(room), 'Room ' + room.room_number, 'room', editorRoomPhotos(room).length + index, $event, true)"><img [src]="preview" [alt]="'New room photo ' + (index + 1)" /><span class="owner-photo-hint">View larger ↗</span></button>
-                @if (!editorRoomPhotos(room).length && index === 0) { <span class="property-cover-label">Cover photo</span> }
-                <button class="remove-photo property-photo-remove" type="button" [attr.aria-label]="'Remove new room photo ' + (index + 1)" (click)="removeNewRoomPhoto(index)">Remove</button>
-              </figure>
-            }
-          </div>
-          <label class="edit-room-photo-picker">
-            <input type="file" accept="image/jpeg,image/png,image/webp" multiple (change)="onEditRoomPhotosSelected($event)" />
-            <span>+ Add or replace photos</span>
-          </label>
-<details class="room-reservation-settings"><summary tabindex="0"><span>Reservation payment</span><small>{{+editReservation.fee > 0 ? (editReservation.fee | currency:'PHP':'symbol-narrow') + ' / spot' : 'Optional'}}</small></summary><fieldset class="room-reservation-fields" [disabled]="savingRoom() || readingRoomPhotos()"><p class="room-reservation-wide">Reserve one spot. Payments credit the first rent bill.</p><label>Amount (PHP)<input type="number" min="0" step="0.01" name="editReservationFee" [(ngModel)]="editReservation.fee"><small>0 turns it off.</small></label><label>Payment window (hours)<input type="number" min="1" max="72" name="editReservationHours" [(ngModel)]="editReservation.hours"></label><label class="room-reservation-wide">Tenant cancellation<select name="editReservationPolicy" [(ngModel)]="editReservation.policy"><option value="refundable">Full refund before move-in</option><option value="non_refundable">Non-refundable</option></select></label><label class="room-reservation-wide">Policy details <span class="room-field-optional">Optional</span><textarea name="editReservationNote" maxlength="500" rows="2" [(ngModel)]="editReservation.note"></textarea></label><p class="room-reservation-wide">Always refund if you cancel or the spot is unavailable.</p></fieldset></details>
-        </section>
-        </div>
-
         </div>
         <footer class="room-editor-footer">
-        @if (roomEditorError()) { <p class="room-editor-error" role="alert">{{ roomEditorError() }}</p> }
-          <p class="room-editor-draft-status">{{ roomHasChanges() ? 'You have unsaved changes.' : 'No unsaved changes.' }}</p>
-          <div class="modal-actions">
-            <button class="mini" type="button" [disabled]="savingRoom() || readingRoomPhotos()" (click)="closeRoomEditor()">Cancel</button>
-            <button class="primary" type="submit" [disabled]="!roomHasChanges() || savingRoom() || readingRoomPhotos() || !!editorDecision()">Save changes</button>
+          @if(roomEditorError()){<p class="room-editor-error" role="alert">{{roomEditorError()}}</p>}
+          <div class="room-edit-footer-row">
+            <p class="room-editor-draft-status" role="status" aria-live="polite">{{savingRoom()?(roomPhotoUploadProgress().total?'Saving photos '+roomPhotoUploadProgress().completed+' / '+roomPhotoUploadProgress().total+'...':'Saving room details...'):readingRoomPhotos()?'Preparing photos...':roomHasChanges()?'Review your changes, then confirm to save.':'No unsaved changes.'}}</p>
+            <div class="modal-actions"><button class="mini" type="button" [disabled]="savingRoom() || readingRoomPhotos()" (click)="closeRoomEditor()">Cancel</button><button class="primary" type="submit" [disabled]="!roomHasChanges() || savingRoom() || readingRoomPhotos() || !!editorDecision()">{{savingRoom()?'Saving...':'Review changes'}}</button></div>
           </div>
         </footer>
       </form>
@@ -302,26 +321,42 @@
 }
 
 @if (propertyPendingDelete(); as property) {
-  <div class="details-overlay" (click)="cancelPropertyDelete()">
-    <section class="details-modal delete-property-confirmation confirmation-card" role="alertdialog" aria-modal="true" aria-labelledby="delete-property-title" aria-describedby="delete-property-description" [attr.aria-busy]="deletingProperty()" tabindex="-1" (click)="$event.stopPropagation()">
-      <button class="modal-close" type="button" aria-label="Close property deletion confirmation" [disabled]="deletingProperty()" (click)="cancelPropertyDelete()">&times;</button>
-      <p class="eyebrow">DELETE PROPERTY</p><h2 id="delete-property-title">Delete this property?</h2>
-      <div class="delete-property-summary"><strong>{{ property.name }}</strong><small>{{ adminPropertyLocation(property) }}</small></div>
-      <p id="delete-property-description">Removes its rooms and photos. This can’t be undone.</p>
-      @if (propertyDeleteError()) { <p class="delete-property-error" role="alert" tabindex="-1">{{ propertyDeleteError() }}</p> }
-      <div class="modal-actions"><button class="mini delete-property-cancel" type="button" [disabled]="deletingProperty()" (click)="cancelPropertyDelete()">Cancel</button><button class="mini reject delete-property-confirm" type="button" [disabled]="deletingProperty()" (click)="confirmPropertyDelete()">{{ deletingProperty() ? 'Deleting…' : 'Delete' }}</button></div>
+  <div class="details-overlay" (click)="$event.stopPropagation()">
+    <section class="details-modal delete-property-confirmation owner-property-delete-card" role="alertdialog" aria-modal="true" aria-labelledby="delete-property-title" aria-describedby="delete-property-description" [attr.aria-busy]="checkingPropertyDelete() || deletingProperty()" tabindex="-1" (click)="$event.stopPropagation()">
+      <header class="owner-property-delete-heading"><div><p class="eyebrow">PROPERTY DELETION</p><h2 id="delete-property-title">{{checkingPropertyDelete()?'Checking property…':propertyDeleteCheck()?.canDelete===false?'Property cannot be deleted':'Delete this property?'}}</h2></div><button class="owner-property-delete-close" type="button" aria-label="Close property deletion" [disabled]="deletingProperty()" (click)="cancelPropertyDelete()">&#215;</button></header>
+      <div class="owner-property-delete-body">
+        <div class="delete-property-summary"><strong>{{property.name}}</strong><small>{{adminPropertyLocation(property)}}</small></div>
+        <p id="delete-property-description">{{propertyDeleteCheck()?.canDelete===true?'Permanently removes this empty property and its photo records. This cannot be undone.':'Properties with rooms or linked history must be kept. Remove unused rooms first, or deactivate the property to preserve its records.'}}</p>
+        @if(checkingPropertyDelete()){<app-loading-skeleton variant="text" label="Checking rooms and linked history…" />}
+        @if(propertyDeleteCheck()?.canDelete===false){<dl class="owner-property-delete-links">@for(link of ownerPropertyDeleteLinks();track link.label){<div><dt>{{link.label | titlecase}}</dt><dd>{{link.count}}</dd></div>}</dl><p class="owner-property-preserve-note">Existing bookings, leases and payment history stay accessible when deactivated.</p>}
+        @if(propertyDeleteError()){<p class="delete-property-error" role="alert" tabindex="-1">{{propertyDeleteError()}}</p>}
+      </div>
+      <footer class="owner-property-delete-actions">
+        @if(propertyDeleteCheck()?.canDelete===false){
+          @if(+(propertyDeleteCheck()?.linkedRecordCounts?.['rooms'] ?? 0)>0){<button type="button" class="mini" (click)="cancelPropertyDelete();managePropertyRooms(property)">Manage rooms</button>}
+          @if(!property.owner_deactivated){<button type="button" class="primary owner-property-deactivate-instead" (click)="requestOwnerPropertyAvailability(property)">Deactivate property</button>}
+        }@else{
+          <button type="button" class="mini delete-property-cancel" [disabled]="deletingProperty()" (click)="cancelPropertyDelete()">Cancel</button>
+          @if(propertyDeleteCheck()?.canDelete===true){<button type="button" class="mini reject delete-property-confirm" [disabled]="deletingProperty()" (click)="confirmPropertyDelete()">{{deletingProperty()?'Deleting…':'Delete property'}}</button>}
+          @if(!checkingPropertyDelete() && !propertyDeleteCheck()){<button type="button" class="primary owner-property-delete-retry" (click)="checkOwnerPropertyDeletion()">Retry check</button>}
+        }
+      </footer>
     </section>
   </div>
 }
+@if(ownerPropertyAvailabilityChange();as action){
+  <app-action-confirmation [title]="action.active?'Reactivate this property?':'Deactivate this property?'" [description]="action.active?'Make this property and its rooms available to new tenants again. Admin approval and a current verified permit are required.':'Hide this property and its rooms from browsing and stop new booking and visit requests. Existing bookings, leases, payments and history stay accessible.'" [records]="[action.property.name]" [confirmLabel]="action.active?'Reactivate property':'Deactivate property'" [busy]="changingOwnerPropertyAvailability()" [error]="ownerPropertyAvailabilityError()" (confirmed)="confirmOwnerPropertyAvailability()" (cancelled)="closeOwnerPropertyAvailability()"/>
+}
 
 @if (roomPendingDelete(); as room) {
-  <div class="details-overlay" (click)="cancelRoomDelete()">
+  <div class="details-overlay" (click)="$event.stopPropagation()">
     <section class="details-modal delete-room-confirmation confirmation-card" role="alertdialog" aria-labelledby="delete-room-title" aria-describedby="delete-room-description" aria-modal="true" [attr.aria-busy]="checkingRoomDelete() || deletingRoom()" tabindex="-1" (click)="$event.stopPropagation()">
-      <header class="room-delete-header"><div><p class="eyebrow">ROOM DELETION</p><h2 id="delete-room-title">{{ roomDeleteCheck() && !roomDeleteCheck()!.canDelete ? 'Room cannot be deleted' : 'Delete this room?' }}</h2></div><button class="modal-close" type="button" aria-label="Close room deletion" [disabled]="deletingRoom()" (click)="cancelRoomDelete()">&times;</button></header>
+      @if(roomDeleteCheck() && !roomDeleteCheck()!.canDelete){<button class="room-delete-blocked-close" type="button" aria-label="Close room deletion" (click)="cancelRoomDelete()">&times;</button>}
+      <header class="room-delete-header"><div><p class="eyebrow">ROOM DELETION</p><h2 id="delete-room-title">{{ roomDeleteCheck() && !roomDeleteCheck()!.canDelete ? 'Room cannot be deleted' : 'Delete this room?' }}</h2></div></header>
       <div class="room-delete-body">
         <div class="room-delete-summary"><strong>Room {{ room.room_number }}</strong><span>{{ room.boarding_house_name || 'Your property' }}</span></div>
         <p id="delete-room-description">Removes the room and its photos. This can’t be undone.</p>
-        @if (checkingRoomDelete()) { <p class="room-delete-checking" role="status">Checking occupancy and linked records…</p> }
+        @if (checkingRoomDelete()) { <app-loading-skeleton variant="text" label="Checking occupancy and linked records…" /> }
         @if (roomDeleteCheck(); as check) {
           @if (!check.canDelete) {
             <div class="room-delete-blocked" role="status"><strong>Linked records protect this room</strong><p>{{ check.occupants > 0 ? 'This room still has occupants.' : 'This room is vacant, but its linked records must be kept.' }}</p></div>
@@ -333,7 +368,7 @@
         }
         @if (roomDeleteError()) { <p class="room-delete-message" role="alert" tabindex="-1">{{ roomDeleteError() }}</p> }
       </div>
-      @if(!roomDeleteCheck() || roomDeleteCheck()!.canDelete){<footer class="room-delete-footer">@if(!roomDeleteCheck() || roomDeleteCheck()!.canDelete){<button class="mini delete-room-close" type="button" [disabled]="deletingRoom()" (click)="cancelRoomDelete()">Cancel</button>}
+      @if(!roomDeleteCheck() || roomDeleteCheck()!.canDelete){<footer class="room-delete-footer"><button class="mini delete-room-close" type="button" [disabled]="deletingRoom()" (click)="cancelRoomDelete()">Cancel</button>
         @if (roomDeleteError() && !roomDeleteCheck()) { <button class="mini" type="button" [disabled]="checkingRoomDelete() || deletingRoom()" (click)="checkRoomDeletion()">Check again</button> }
         @if (!roomDeleteCheck() || roomDeleteCheck()!.canDelete) { <button class="mini reject room-delete-confirm" type="button" [disabled]="checkingRoomDelete() || deletingRoom() || !roomDeleteCheck()?.canDelete" (click)="confirmRoomDelete()">{{ deletingRoom() ? 'Deleting…' : 'Delete room' }}</button> }
       </footer>}
@@ -342,7 +377,7 @@
 }
 
 @if (visitPendingCancelIds().length) {
-  <div class="details-overlay visit-action-overlay" (click)="cancelVisitCancellation()">
+  <div class="details-overlay visit-action-overlay" (click)="$event.stopPropagation()">
     <section class="details-modal delete-booking-confirmation cancel-visit-confirmation confirmation-card" role="dialog" aria-modal="true" aria-labelledby="cancel-visit-title" (click)="$event.stopPropagation()">
       <button class="modal-close" type="button" aria-label="Close cancellation confirmation" [disabled]="updatingVisits()" (click)="cancelVisitCancellation()">&times;</button>
       <p class="eyebrow">CANCEL VISIT REQUESTS</p><h2 id="cancel-visit-title">Cancel {{ visitPendingCancelIds().length }} pending visit request{{ visitPendingCancelIds().length === 1 ? '' : 's' }}?</h2>
@@ -353,15 +388,16 @@
   </div>
 }
 @if (visitPendingDeleteIds().length) {
-  <div class="details-overlay visit-action-overlay" (click)="cancelVisitDelete()">
-    <section class="details-modal delete-visit-confirmation" role="alertdialog" aria-modal="true" aria-labelledby="delete-visit-title" aria-describedby="delete-visit-description" [attr.aria-busy]="deletingVisits()" (click)="$event.stopPropagation()">
+  <div class="details-overlay visit-action-overlay" (click)="$event.stopPropagation()">
+    <section class="details-modal delete-visit-confirmation" [class.confirmation-card]="user.role === 'tenant'" [class.tenant-visit-delete-confirmation]="user.role === 'tenant'" role="alertdialog" aria-modal="true" aria-labelledby="delete-visit-title" aria-describedby="delete-visit-description" [attr.aria-busy]="deletingVisits()" (click)="$event.stopPropagation()">
       <header class="visit-delete-heading">
         <span class="visit-delete-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6" /></svg></span>
-        <button class="modal-close" type="button" aria-label="Close delete confirmation" [disabled]="deletingVisits()" (click)="cancelVisitDelete()">&times;</button>
+        @if (user.role !== 'tenant') { <button class="modal-close" type="button" aria-label="Close delete confirmation" [disabled]="deletingVisits()" (click)="cancelVisitDelete()">&times;</button> }
       </header>
       <div class="visit-delete-content">
         <h2 id="delete-visit-title">Delete {{ visitPendingDeleteIds().length === 1 ? 'visit request' : visitPendingDeleteIds().length + ' visit requests' }}?</h2>
         <p id="delete-visit-description">This can’t be undone.</p>
+        @if (user.role === 'tenant' && visitPendingDeleteIds().length === 1) { <p class="editor-decision-name">{{ visitDeleteLabels()[0] }}</p> }
         @if (visitDeleteError()) { <p class="visit-delete-error" role="alert">{{ visitDeleteError() }}</p> }
       </div>
       <div class="modal-actions"><button class="mini visit-delete-keep" type="button" [disabled]="deletingVisits()" (click)="cancelVisitDelete()">Cancel</button><button class="mini reject visit-delete-confirm" type="button" [disabled]="deletingVisits()" (click)="confirmVisitDelete()">{{ deletingVisits() ? 'Deleting…' : 'Delete' }}</button></div>
@@ -369,26 +405,31 @@
   </div>
 }
 
+@if (visitArchiveConfirmation(); as action) {
+  <app-action-confirmation appearance="section" eyebrow="YOUR VISIT LIST" [title]="(action.archived ? 'Archive ' : 'Restore ') + action.visits.length + ' visit request' + (action.visits.length === 1 ? '?' : 's?')"
+    [description]="action.archived ? 'Move these finished visits to Archived. This only changes your list; the owner’s records remain available. You can restore them later.' : 'Return these visits to your Active list. Their status and schedule stay the same.'"
+    [records]="visitArchiveLabels()" [confirmLabel]="action.archived ? 'Archive' : 'Restore'" [busy]="updatingVisits()" [error]="visitArchiveError()" (confirmed)="confirmVisitArchive()" (cancelled)="cancelVisitArchive()" />
+}
 @if (selectedVisitRequest(); as visit) {
   @defer (on immediate) {
-    <app-visit-details [visit]="visit" [token]="token" [owner]="user.role === 'owner'" [busy]="updatingVisits() || deletingVisits()" [inactive]="!!(visitPendingCancelIds().length || visitPendingDeleteIds().length)" (changed)="load()" (closed)="closeVisitRequestDetails()" (messageRequested)="user.role === 'tenant' ? messageOwner(ownerMessageFor(visit)) : messageTenant($event, visit)" (statusRequested)="updateVisitStatus([visit.id], $event)" (cancelRequested)="requestSelectedVisitsCancel(visit)" (deleteRequested)="requestSelectedVisitsDelete(visit)" />
-  } @placeholder { <p role="status">Loading visit details…</p> }
+    <app-visit-details [visit]="visit" [token]="token" [owner]="user.role === 'owner'" [busy]="updatingVisits() || deletingVisits()" [inactive]="!!(visitPendingCancelIds().length || visitPendingDeleteIds().length || visitArchiveConfirmation())" (changed)="load()" (closed)="closeVisitRequestDetails()" (messageRequested)="user.role === 'tenant' ? messageOwner(ownerMessageFor(visit)) : messageTenant($event, visit)" (statusRequested)="updateVisitStatus([visit.id], $event)" (cancelRequested)="requestSelectedVisitsCancel(visit)" (deleteRequested)="requestSelectedVisitsDelete(visit)" (archiveRequested)="requestSelectedVisitsArchive($event, visit)" />
+  } @placeholder { <app-loading-skeleton variant="rows" label="Loading visit details…" [rows]="3" /> }
 }
 
 <ng-template #tenantVisitActions let-visit>
   @defer (on immediate) {
-    <app-tenant-visit-actions [visit]="visit" [busy]="updatingVisits() || deletingVisits()" (cancelRequested)="requestSelectedVisitsCancel(visit)" (deleteRequested)="requestSelectedVisitsDelete(visit)" />
-  } @placeholder { <span role="status">Loading actions…</span> }
+    <app-tenant-visit-actions [visit]="visit" [busy]="updatingVisits() || deletingVisits()" (cancelRequested)="requestSelectedVisitsCancel(visit)" (deleteRequested)="requestSelectedVisitsDelete(visit)" (archiveRequested)="requestSelectedVisitsArchive($event, visit)" />
+  } @placeholder { <app-loading-skeleton variant="rows" label="Loading actions…" [rows]="3" /> }
 </ng-template>
 
 @if (selectedBooking(); as booking) {
   @defer (on immediate) {
     <app-owner-booking-details [booking]="booking" [canManage]="user.role === 'owner'" [inactive]="bookingRemoval() !== null" (changed)="load()" (closed)="closeBookingDetails()" (messageRequested)="messageTenant($event, booking)" (statusRequested)="bookingStatus(booking,$event)" (deleteRequested)="requestBookingRemoval(booking)" />
-  } @placeholder { <p role="status">Loading booking details…</p> }
+  } @placeholder { <app-loading-skeleton variant="rows" label="Loading booking details…" [rows]="3" /> }
 }
 
 @if ((selectedProperty() && user.role !== 'admin') || selectedRoom()) {
-  <div class="details-overlay" (click)="closeDetails()">
+  <div class="details-overlay" (click)="$event.stopPropagation()">
     <section class="details-modal" [class.room-details-modal]="!!selectedRoom()" [class.admin-property-details]="!!selectedProperty()" [attr.inert]="ownerPhotos() ? '' : null" [class.owner-room-details]="user.role === 'owner' && !!selectedRoom()" [class.owner-property-details]="user.role === 'owner' && !!selectedProperty()" role="dialog" aria-modal="true" [attr.aria-labelledby]="selectedRoom() ? 'room-details-title' : 'owner-property-title'" (click)="$event.stopPropagation()">
       @if(selectedRoom()){<button class="modal-close" type="button" aria-label="Close details" (click)="closeDetails()">×</button>}
       @if (selectedProperty(); as property) {
@@ -396,7 +437,7 @@
           <div><div class="property-detail-heading-line"><p class="eyebrow">PROPERTY DETAILS</p><span class="badge" [attr.data-status]="property.status">{{ property.status | titlecase }}</span></div><h2 id="owner-property-title">{{ property.name }}</h2><p class="property-detail-location">{{ property.barangay }}, {{ property.municipality }}, {{ property.province }}</p></div>
           <button class="admin-property-details-close" type="button" aria-label="Close property details" (click)="closeDetails()">&#215;</button>
         </header>
-        <div class="admin-property-details-body" role="region" aria-label="Property information and photos" tabindex="0">
+        <div class="admin-property-details-body" role="region" aria-label="Property information and photos" tabindex="0">@if(property.owner_deactivated){<p class="owner-property-availability-note">Deactivated by the owner. Rooms are hidden from new tenants; existing records remain accessible.</p>}
           @if(property.permit_workflow_enabled){<app-permit-renewal [propertyId]="property.id" [openUpload]="propertyPermitUpload()" (changed)="load()"/>}
           <div class="admin-property-statistics"><span><strong>{{ propertyRoomCount(property) }}</strong>Rooms</span><span><strong>{{ propertyAvailableRoomCount(property) }}</strong>Available rooms</span><span><strong>{{ propertyPendingBookingCount(property) }}</strong>Pending bookings</span></div>
           <div class="admin-property-overview">
@@ -419,18 +460,18 @@
           <details class="property-detail-disclosure"><summary>House rules</summary><p>{{ property.rules || 'No property rules provided.' }}</p></details>
           <details class="property-permit-documents property-detail-disclosure"><summary>Permit documents <span>Private</span></summary><p>Only you and KALIrent administrators can view these documents.</p><app-permit-details [details]="property.permit_details"/>@if(property.permit_images?.length){<app-room-photos [photos]="property.permit_images" [allowLocalPreviews]="true" kind="property" label="Mayor's Permit"/>}</details>
         </div>
-        @if(user.role === 'owner'){<footer class="admin-property-details-footer owner-property-actions"><button class="mini" type="button" (click)="closeDetails(false); updateProperty(property)">Edit property</button><button class="primary" type="button" (click)="closeDetails(false); managePropertyRooms(property)">Manage rooms</button></footer>}
+        @if(user.role === 'owner'){<footer class="admin-property-details-footer owner-property-actions"><button class="mini" type="button" (click)="requestOwnerPropertyAvailability(property)">{{property.owner_deactivated?'Reactivate property':'Deactivate property'}}</button><button class="mini" type="button" (click)="closeDetails(false); updateProperty(property)">Edit property</button><button class="primary" type="button" (click)="closeDetails(false); managePropertyRooms(property)">Manage rooms</button></footer>}
       }
       @if (selectedRoom(); as room) {
         <div class="room-detail-heading">
           <p class="eyebrow">ROOM DETAILS</p>
-          <h2 id="room-details-title">{{ roomTypeLabel(room) }} · {{ room.room_number }}</h2>
+          <h2 id="room-details-title">{{ room.room_number }} · {{ roomTypeLabel(room) }}</h2>
           <p class="room-detail-property"><strong>Property:</strong> {{ room.boarding_house_name || 'Owned property' }}</p>
         </div>
         <div class="room-detail-content" role="region" aria-label="Room information and photos" tabindex="0">
         <div class="room-detail-stats">
-          <span><small>Monthly rate</small><strong>{{ room.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }}</strong></span>
-          <span><small>Available slots:</small><app-room-capacity [room]="room" /></span>
+          <span><small>{{room | roomPrice:'label'}}</small><strong>{{ room | roomPrice | currency:'PHP':'symbol-narrow':'1.0-0' }}</strong></span>
+          <span>@if(room.room_type==='transient'){<small>Whole room</small><strong>Up to {{room.capacity}} guests</strong>}@else{<small>Available slots:</small><app-room-capacity [room]="room" />}</span>
           <span><small>Status</small><strong class="room-detail-status" [attr.data-status]="roomDisplayStatus(room)">{{ roomDisplayStatus(room) | titlecase }}</strong></span>
         </div>
         <div class="room-detail-layout">
@@ -467,26 +508,57 @@
   </div>
 }
 @if (selectedProperty(); as property) { @if (user.role === 'admin') {
-  <div class="details-overlay admin-property-details-overlay" (click)="closeDetails()">
-    <section class="details-modal admin-property-details" role="dialog" aria-modal="true" aria-labelledby="admin-property-details-title" tabindex="-1" [attr.inert]="selectedDocument() ? '' : null" (click)="$event.stopPropagation()">
-      <header class="admin-property-details-header"><div><div class="property-detail-heading-line"><p class="eyebrow">PROPERTY DETAILS</p><span class="badge" [attr.data-status]="property.status">{{ adminPropertyStatusLabel(property) }}</span></div><h2 id="admin-property-details-title">{{ property.name }}</h2><p class="property-detail-location">{{ property.barangay }}, {{ property.municipality }}, {{ property.province }}</p></div><button type="button" class="admin-property-details-close" aria-label="Close property details" (click)="closeDetails()">×</button></header>
+  <div class="details-overlay admin-property-details-overlay" (click)="$event.stopPropagation()">
+    <section class="details-modal admin-property-details admin-property-review" role="dialog" aria-modal="true" aria-labelledby="admin-property-details-title" tabindex="-1" [attr.inert]="selectedDocument() || ownerPhotos() ? '' : null" (click)="$event.stopPropagation()">
+      <header class="admin-property-details-header">
+        <div class="admin-property-review-heading">
+          <p class="admin-property-review-eyebrow">PROPERTY RECORD</p><div class="admin-property-review-title-line"><h2 id="admin-property-details-title">{{ property.name }}</h2><span class="badge" [attr.data-status]="property.status">{{ adminPropertyStatusLabel(property) }}</span></div>
+          <div class="admin-property-review-subline">
+            <p class="property-detail-location">{{ property.barangay }}, {{ property.municipality }}, {{ property.province }}</p>
+            @if (property.permit_workflow_enabled) {
+              <button class="admin-property-permit-jump property-permit-label" type="button" [attr.data-status]="property.permit_renewal_pending ? 'under_review' : property.permit_status || 'needs_verification'" aria-controls="admin-property-permit-section" [attr.aria-label]="'Review permit: ' + permitLabel(property)" (click)="jumpToAdminPropertyPermit()">
+                <span>Permit: {{ permitLabel(property) }}</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+              </button>
+            }
+          </div>
+        </div>
+        <button type="button" class="admin-property-details-close" aria-label="Close property details" (click)="closeDetails()">&times;</button>
+      </header>
       <div class="admin-property-details-body" tabindex="0" role="region" aria-label="Property information and photos" (scroll)="closeAdminPropertyMenu()">
-          @if(property.permit_workflow_enabled){<app-permit-renewal [propertyId]="property.id" [openUpload]="propertyPermitUpload()" (changed)="load()"/>}
-          <div class="admin-property-statistics"><span><strong>{{ property.room_count ?? '—' }}</strong>Rooms</span><span><strong>{{ property.available_room_count ?? '—' }}</strong>Available rooms</span><span><strong>{{ property.pending_booking_count ?? '—' }}</strong>Pending bookings</span></div>
-          <div class="admin-property-overview">
-          <section class="property-detail-information"><h3>Property information</h3><dl class="admin-property-information"><div class="admin-property-location"><dt>Full address</dt><dd>{{ adminPropertyLocation(property) || 'Not provided' }}</dd></div><div><dt>Owner</dt><dd class="person-identity"><app-profile-avatar [name]="property.owner_name" [photo]="property.owner_profile_image" [size]="36" /><span>{{ property.owner_name || 'Not provided' }}</span></dd></div><div><dt>Owner email</dt><dd>@if (property.owner_email) { <a [href]="'mailto:' + property.owner_email">{{ property.owner_email }}</a> } @else { Not provided }</dd></div><div><dt>Business email</dt><dd>@if (property.email) { <a [href]="'mailto:' + property.email">{{ property.email }}</a> } @else { Not provided }</dd></div><div><dt>Contact number</dt><dd>@if (property.contact_number || property.owner_phone_number; as phone) { <a [href]="'tel:' + phone">{{ phone }}</a> } @else { Not provided }</dd></div><div><dt>Added</dt><dd>@if (property.created_at) { {{ property.created_at | date:'mediumDate' }} } @else { Not provided }</dd></div></dl></section>
+        <div class="admin-property-statistics" aria-label="Room and booking totals"><span><strong>{{ property.room_count ?? '—' }}</strong>Rooms</span><span><strong>{{ property.available_room_count ?? '—' }}</strong>Available</span><span><strong>{{ property.pending_booking_count ?? '—' }}</strong>Pending bookings</span></div>
+        <div class="admin-property-overview">
+          <section class="property-detail-information" aria-labelledby="admin-property-information-title">
+            <h3 id="admin-property-information-title"><span class="admin-detail-section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h12v17M16 9h4v12M2 21h20M8 8h4M8 12h4M8 16h4"/></svg></span>Property information</h3>
+            <dl class="admin-property-information">
+              <div class="admin-property-location"><dt>Full address</dt><dd>{{ adminPropertyLocation(property) || 'Not provided' }}</dd></div>
+              <div class="admin-property-owner-contact"><dt>Owner</dt><dd class="person-identity"><app-profile-avatar [name]="property.owner_name" [photo]="property.owner_profile_image" [size]="36" /><span class="admin-property-owner-copy"><strong>{{ property.owner_name || 'Not provided' }}</strong>@if (property.owner_email) {<a [href]="'mailto:' + property.owner_email">{{ property.owner_email }}</a>}</span></dd></div>
+              <div><dt>Contact number</dt><dd>@if (property.contact_number || property.owner_phone_number; as phone) {<a [href]="'tel:' + phone">{{ phone }}</a>} @else {Not provided}</dd></div>
+              @if (property.created_at) {<div><dt>Added</dt><dd>{{ property.created_at | date:'mediumDate' }}</dd></div>}
+              @if (property.email && property.email.trim().toLowerCase() !== property.owner_email?.trim()?.toLowerCase()) {<div class="admin-property-business-email"><dt>Business email</dt><dd><a [href]="'mailto:' + property.email">{{ property.email }}</a></dd></div>}
+            </dl>
+          </section>
           <section class="admin-property-gallery"><h3>Property photos <small>{{ propertyImageUrls(property).length }} uploaded</small></h3>
             @if (propertyImageUrls(property).length) {
-              <div class="admin-property-main-photo"><button class="admin-property-photo-open" type="button" aria-label="View property photo in full size" aria-haspopup="dialog" (click)="openDocument(propertyImageUrls(property)[propertyPhotoIndex()],property.name + ' · Photo ' + (propertyPhotoIndex() + 1),$event)">@if (!failedAdminPropertyImages().has(propertyImageUrls(property)[propertyPhotoIndex()])) { <img [src]="propertyImageUrls(property)[propertyPhotoIndex()]" [alt]="property.name + ' photo ' + (propertyPhotoIndex() + 1)" (error)="markAdminPropertyImageFailed(propertyImageUrls(property)[propertyPhotoIndex()])" /> } @else { <span>Photo preview unavailable</span> }<span class="admin-property-photo-hint">View full image ↗</span></button></div>
+              <div class="admin-property-main-photo"><button class="admin-property-photo-open" type="button" aria-label="View property photo in full size" aria-haspopup="dialog" (click)="openOwnerPhotos(propertyImageUrls(property), property.name, 'property', propertyPhotoIndex(), $event, true)">@if (!failedAdminPropertyImages().has(propertyImageUrls(property)[propertyPhotoIndex()])) { <img [src]="propertyImageUrls(property)[propertyPhotoIndex()]" [alt]="property.name + ' photo ' + (propertyPhotoIndex() + 1)" (error)="markAdminPropertyImageFailed(propertyImageUrls(property)[propertyPhotoIndex()])" /> } @else { <span>Photo preview unavailable</span> }<span class="admin-property-photo-hint">View full image ↗</span></button></div>
               <div class="admin-property-photo-controls"><button type="button" class="mini" aria-label="Previous property photo" [disabled]="propertyImageUrls(property).length < 2" (click)="previousPropertyPhoto(property)">‹</button><span>{{ propertyPhotoIndex() + 1 }} / {{ propertyImageUrls(property).length }}</span><button type="button" class="mini" aria-label="Next property photo" [disabled]="propertyImageUrls(property).length < 2" (click)="nextPropertyPhoto(property)">›</button></div>
             } @else { <div class="admin-property-no-photo">No property photos uploaded.</div> }
           </section>
+
         </div>
-          <section class="admin-property-text-section property-detail-about"><h3>About this property</h3><p>{{ property.description || 'No description provided.' }}</p></section>
-          <details class="property-detail-disclosure"><summary>House rules</summary><p>{{ property.rules || 'No property rules provided.' }}</p></details>
-          <details class="property-permit-documents property-detail-disclosure"><summary>Permit documents <span>Private</span></summary><p>Only you and KALIrent administrators can view these documents.</p><app-permit-details [details]="property.permit_details"/>@if(property.permit_images?.length){<app-room-photos [photos]="property.permit_images" [allowLocalPreviews]="true" kind="property" label="Mayor's Permit"/>}</details>
-        </div>
+        @if (property.description?.trim(); as description) {
+          @if (description.length > 180) {<details class="property-detail-disclosure property-detail-about"><summary>About this property</summary><p>{{ description }}</p></details>}
+          @else {<section class="admin-property-text-section property-detail-about"><h3>About this property</h3><p>{{ description }}</p></section>}
+        }
+        <details class="property-detail-disclosure"><summary>House rules</summary><p>{{ property.rules || 'No property rules provided.' }}</p></details>
+        @if (property.permit_workflow_enabled || property.permit_details || property.permit_images?.length) {
+          <section id="admin-property-permit-section" class="admin-property-permit-section" tabindex="-1" aria-label="Permit compliance and review">
+            @if (property.permit_workflow_enabled) {<app-permit-renewal [propertyId]="property.id" [compact]="true" (changed)="load()"/>}
+            @else {<details class="property-permit-documents property-detail-disclosure"><summary>Permit documents <span>Private</span></summary><p>Only the owner and KALIrent administrators can view these documents.</p><app-permit-details [details]="property.permit_details"/>@if(property.permit_images?.length){<app-room-photos [photos]="property.permit_images" [allowLocalPreviews]="true" kind="property" label="Mayor's Permit"/>}</details>}
+          </section>
+        }
+      </div>
       <footer class="admin-property-details-footer"><div class="admin-property-detail-actions">@if (property.status === 'pending') { <button class="mini admin-property-reject" type="button" (click)="requestAdminPropertyAction(property,'reject',$event)">Reject</button><button class="primary" type="button" (click)="requestAdminPropertyAction(property,'approve',$event)">Approve</button> }<button class="mini admin-property-more" type="button" aria-label="More property actions" aria-haspopup="menu" (click)="openAdminPropertyMenu($event,property)">⋯</button></div></footer>
+
     </section>
   </div>
 } }
@@ -494,18 +566,18 @@
   <div class="admin-property-menu" role="menu" aria-label="Property actions" [style.top.px]="menu.top" [style.left.px]="menu.left" (click)="$event.stopPropagation()" (keydown)="onAdminPropertyMenuKeydown($event)"><button type="button" role="menuitem" class="admin-property-toggle-status" (click)="requestAdminPropertyAction(menu.property,menu.property.status === 'suspended' ? 'activate' : 'deactivate')">{{ menu.property.status === 'suspended' ? 'Activate property' : 'Deactivate property' }}</button><button type="button" role="menuitem" class="admin-property-delete" (click)="requestAdminPropertyAction(menu.property,'delete')">Delete property</button></div>
 }
 @if (requestReview(); as review) {
-  <app-action-confirmation [title]="requestReviewTitle()" [description]="requestReviewDescription()" [records]="review.records" [destructive]="review.status === 'declined' || review.status === 'rejected'" [confirmLabel]="review.status === 'declined' || review.status === 'rejected' ? 'Decline' : 'Approve'" [busy]="savingRequestReview()" [error]="requestReviewError()" (confirmed)="confirmRequestReview()" (cancelled)="cancelRequestReview()" />
+  <app-action-confirmation [title]="requestReviewTitle()" [description]="requestReviewDescription()" [records]="review.records" [destructive]="review.status === 'declined' || review.status === 'rejected'" [confirmLabel]="review.status === 'declined' || review.status === 'rejected' ? 'Decline' : review.kind==='booking' ? 'Accept request' : 'Approve'" [disabled]="review.kind==='booking' && review.status==='rejected' && requestDeclineReason().trim().length<5" [busy]="savingRequestReview()" [error]="requestReviewError()" (confirmed)="confirmRequestReview()" (cancelled)="cancelRequestReview()">@if(review.kind==='booking' && review.status==='rejected'){<label class="booking-decline-reason">Reason for declining<textarea maxlength="500" rows="3" [ngModel]="requestDeclineReason()" (ngModelChange)="requestDeclineReason.set($event)" placeholder="Explain why this request cannot be accepted."></textarea><small>Shared with the tenant · 5–500 characters</small></label>}</app-action-confirmation>
 }
 @if (adminPropertyAction(); as action) {
   @if(action.kind === 'approve' || action.kind === 'reject') {
     <app-action-confirmation [title]="adminPropertyActionTitle(action.kind)" [description]="action.kind === 'approve' ? 'Tenants can find this property and request rooms.' : 'The property will stay hidden from tenant searches.'" [records]="[action.property.name, adminPropertyLocation(action.property)]" [destructive]="action.kind === 'reject'" [confirmLabel]="action.kind === 'approve' ? 'Approve' : 'Reject'" [busy]="savingAdminProperty()" [error]="adminPropertyError()" (confirmed)="confirmAdminPropertyAction()" (cancelled)="cancelAdminPropertyAction()" />
   } @else {
-  <div class="details-overlay admin-property-action-overlay" (click)="cancelAdminPropertyAction()"><section class="details-modal admin-property-action-dialog confirmation-card" [class.confirmation-positive]="action.kind === 'activate'" role="dialog" aria-modal="true" aria-labelledby="admin-property-action-title" [attr.aria-busy]="savingAdminProperty() || checkingAdminProperty()" tabindex="-1" (click)="$event.stopPropagation()">
+  <div class="details-overlay admin-property-action-overlay" (click)="$event.stopPropagation()"><section class="details-modal admin-property-action-dialog confirmation-card" [class.confirmation-positive]="action.kind === 'activate'" role="dialog" aria-modal="true" aria-labelledby="admin-property-action-title" [attr.aria-busy]="savingAdminProperty() || checkingAdminProperty()" tabindex="-1" (click)="$event.stopPropagation()">
     <h2 id="admin-property-action-title">{{ action.kind === 'delete' && adminPropertyDeleteCheck()?.canDelete === false ? 'Cannot Delete Property' : adminPropertyActionTitle(action.kind) }}</h2>
     <div class="admin-property-action-summary"><strong>{{ action.property.name }}</strong><span>{{ adminPropertyLocation(action.property) }}</span><small>Owner: {{ action.property.owner_name || 'Not provided' }} · {{ action.property.public_reference || 'Property record' }}</small></div>
     @if (adminPropertyError()) { <p class="admin-property-action-error" role="alert">{{ adminPropertyError() }}</p> }
     @if (action.kind === 'delete') {
-      @if (checkingAdminProperty()) { <p role="status">Checking linked records…</p> }
+      @if (checkingAdminProperty()) { <app-loading-skeleton variant="text" label="Checking linked records…" /> }
       @if (adminPropertyDeleteCheck(); as check) {
         @if (!check.canDelete) {
           <div class="admin-property-blocked" role="alert" tabindex="-1"><strong>Action Blocked</strong><p>Linked records prevent deletion. Deactivate to hide the listing.</p></div>
@@ -544,7 +616,7 @@
   <app-action-confirmation [title]="(review.status === 'approved' ? 'Approve ' : 'Reject ') + review.accounts.length + (review.accounts.length === 1 ? ' owner account?' : ' owner accounts?')" description="Changes owner verification only." [records]="ownerReviewNames()" [destructive]="review.status === 'rejected'" [confirmLabel]="review.status === 'approved' ? 'Approve' : 'Reject'" [busy]="reviewingOwners()" [error]="ownerReviewError()" (confirmed)="confirmOwnerReview()" (cancelled)="cancelOwnerReview()" />
 }
 @if (pendingUserDeletion(); as accounts) {
-  <div class="details-overlay owner-review-overlay user-delete-overlay" (click)="cancelUserDeletion()">
+  <div class="details-overlay owner-review-overlay user-delete-overlay" (click)="$event.stopPropagation()">
     <section class="details-modal owner-review-confirmation user-delete-confirmation confirmation-card" [class.user-manage-blocked]="userDeletionBlocked()" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="user-delete-title" [attr.aria-busy]="deletingUsers() || checkingUserDeletion() || deactivatingUserId() !== null" (click)="$event.stopPropagation()">
       <button class="modal-close user-delete-x" type="button" aria-label="Close account action" [disabled]="deletingUsers() || checkingUserDeletion() || deactivatingUserId() !== null" (click)="cancelUserDeletion()">&times;</button>
       <h2 id="user-delete-title">{{ userDeletionBlocked() || checkingUserDeletion() ? (accounts.length === 1 ? 'Manage Account' : 'Manage Accounts') : accounts.length === 1 ? 'Delete account?' : 'Delete ' + accounts.length + ' accounts?' }}</h2>
@@ -568,7 +640,7 @@
         }
 
       } @else {
-        @if (checkingUserDeletion()) { <p class="user-deletion-checking" role="status">Checking linked records…</p> } @else { <p>This can’t be undone.</p> }
+        @if (checkingUserDeletion()) { <app-loading-skeleton variant="text" label="Checking linked records…" /> } @else { <p>This can’t be undone.</p> }
         <ul class="owner-review-accounts">@for (account of accounts; track account.id) { <li><strong>{{ account.full_name || account.email }}</strong><small>{{ account.email }}</small><span>{{ account.role | titlecase }} · Account {{ account.public_id || 'reference unavailable' }}</span></li> }</ul>
         <p class="owner-review-scope">Accounts with linked records are protected.</p>
         <label class="user-delete-acknowledgment"><input type="checkbox" [(ngModel)]="userDeleteAcknowledged" [disabled]="deletingUsers() || checkingUserDeletion() || !userDeletionChecked()" />I understand this is permanent.</label>
@@ -580,7 +652,7 @@
 <div class="app-shell" [attr.inert]="ownerMessage() || (user.role === 'owner' && (selectedRoom() || editingRoom() || showAddRoomCard())) || roomPendingDelete() || propertyPendingDelete() || ownerReview() || pendingUserDeletion() || selectedAccount() || selectedDocument() || adminPropertyAction() || (user.role === 'admin' && selectedProperty()) ? '' : null">
   @if (mobileNavigationOpen()) { <button class="mobile-navigation-backdrop" type="button" tabindex="-1" aria-label="Close navigation menu" (click)="closeMobileNavigation()"></button> }
   <aside class="sidebar" dashboardSidebar [items]="sidebarItems()" [page]="page()" [userRole]="user.role" [(open)]="mobileNavigationOpen" (navigationRequested)="go($event)" (browseRequested)="mobileNavigationOpen.set(false); browseRequested.emit()"></aside>
-  <main class="main-content" [class.owner-overview-page]="page() === 'overview' && user.role === 'owner'" [class.tenant-payments-page]="page() === 'payments' && user.role === 'tenant'" [class.member-dashboard]="user.role === 'owner' || user.role === 'tenant'" [class.messages-page]="page() === 'messages'" [class.visits-page]="page() === 'visits' && (user.role === 'owner' || user.role === 'tenant')" [class.owner-bookings-page]="page() === 'bookings' && user.role === 'owner'" [class.owner-records-page]="user.role === 'owner' && ['properties', 'rooms', 'payments', 'leases'].includes(page())" [class.users-records-page]="page() === 'users' && user.role === 'admin'" [class.admin-dashboard]="user.role === 'admin'" [class.admin-overview-page]="user.role === 'admin' && page() === 'overview'" [class.admin-records-page]="user.role === 'admin' && page() !== 'overview'" [attr.inert]="mobileNavigationOpen() ? '' : null">
+  <main class="main-content" [class.tenant-overview-page]="page() === 'overview' && user.role === 'tenant'" [class.owner-overview-page]="page() === 'overview' && user.role === 'owner'" [class.tenant-payments-page]="page() === 'payments' && user.role === 'tenant'" [class.member-dashboard]="user.role === 'owner' || user.role === 'tenant'" [class.messages-page]="page() === 'messages'" [class.visits-page]="page() === 'visits' && (user.role === 'owner' || user.role === 'tenant')" [class.owner-bookings-page]="page() === 'bookings' && user.role === 'owner'" [class.owner-records-page]="user.role === 'owner' && ['properties', 'rooms', 'payments', 'leases'].includes(page())" [class.users-records-page]="page() === 'users' && user.role === 'admin'" [class.admin-dashboard]="user.role === 'admin'" [class.admin-overview-page]="user.role === 'admin' && page() === 'overview'" [class.admin-records-page]="user.role === 'admin' && page() !== 'overview'" [attr.inert]="mobileNavigationOpen() ? '' : null">
     @if (user.role === 'admin') { <header class="admin-account-header"><h1 class="admin-page-title">{{ page() | titlecase }}</h1><app-dashboard-toolbar [user]="user" [alerts]="dashboardAlerts()" (alertsRead)="activity.read($event)" (alertRequested)="openDashboardAlert($event)" (tabRequested)="go($event)" (logoutRequested)="logoutRequested.emit()" /></header> } @else if (user.role === 'owner' || user.role === 'tenant') {
     <header class="dashboard-page-header member-dashboard-header" aria-label="Dashboard shortcuts">
       <h1 class="member-page-title">{{ page() === 'visits' && user.role === 'tenant' ? 'My visit requests' : (page() | titlecase) }}</h1>
@@ -589,7 +661,8 @@
     } @else {
       <header class="dashboard-page-header"><div><p class="eyebrow">{{ user.role | uppercase }} PORTAL</p><h1>{{ page() === 'overview' ? 'Good day, ' + user.full_name.split(' ')[0] + '.' : (page() | titlecase) }}</h1></div><div class="profile"><div class="avatar">{{ user.full_name.slice(0, 1) }}</div><div><strong>{{ user.full_name }}</strong><small>{{ user.email }}</small></div></div></header>
     }
-    @if (page() === 'messages' && (user.role === 'tenant' || user.role === 'owner')) { @defer (on immediate) { <app-messages /> } }
+    @if (initialPageLoading()) {<section class="content-card" aria-label="Loading dashboard content"><app-loading-skeleton [variant]="skeletonVariant()" [label]="skeletonLabel()" [rows]="4" /></section>} @else {
+    @if (page() === 'messages' && (user.role === 'tenant' || user.role === 'owner')) { @defer (on immediate) { <app-messages /> } @placeholder {<app-loading-skeleton variant="conversation" label="Loading dashboard content" [rows]="3" />} }
     @if (notice()) {
       <div class="notice" role="status" aria-live="polite" aria-atomic="true">
         <span>{{ notice() }}</span>
@@ -600,23 +673,20 @@
       @if (user.role === 'admin') {
         @defer (on immediate) {
           <app-admin-overview [users]="users()" [properties]="properties()" [sources]="adminOverviewSources()" [refreshing]="adminOverviewRefreshing()" [updatedAt]="adminOverviewUpdatedAt()" [now]="adminOverviewNow()" (refreshRequested)="load()" (navigateRequested)="onAdminOverviewNavigate($event)" (accountSelected)="viewAccount($event)" (propertySelected)="viewProperty($event)" />
-        }
+        } @placeholder {<app-loading-skeleton variant="dashboard" label="Loading dashboard content" [rows]="3" />}
       } @else if (user.role === 'owner') {
         @defer (on immediate) {
           <app-owner-overview [properties]="properties()" [rooms]="rooms()" [payments]="payments()" [leases]="leases()" [bookings]="bookings()" [visits]="visitRequests()" [sources]="ownerOverviewSources()" [now]="ownerOverviewNow()" (navigateRequested)="go($event)" />
-        }
+        } @placeholder {<app-loading-skeleton variant="dashboard" label="Loading dashboard content" [rows]="3" />}
       } @else {
-      <app-tenant-overview [paymentError]="rentReminderError()" (payRequested)="approveRentPayment($event)" (depositRequested)="approveDepositPayment($event)" [user]="user" [token]="token" (messageRequested)="messageOwner($event)" [role]="user.role" [bookings]="bookings()" [paymentCount]="payments().length" [payments]="payments()" [visits]="visitRequests()" [ownerUnreadCount]="tenantOwnerUnread()" [leases]="leases()" [reminders]="rentReminders()" [maintenance]="maintenanceRequests()" [loading]="loading()" (refreshRequested)="load()" (navigateRequested)="go($event)" />
+      <app-tenant-overview [paymentError]="rentReminderError()" (payRequested)="approveRentPayment($event)" (depositRequested)="approveDepositPayment($event)" [user]="user" [token]="token" (messageRequested)="messageOwner($event)" [role]="user.role" [bookings]="bookings()" [paymentCount]="payments().length" [payments]="payments()" [visits]="visitRequests()" [ownerUnreadCount]="tenantOwnerUnread()" [leases]="leases()" [reminders]="rentReminders()" [maintenance]="maintenanceRequests()" [loading]="initialPageLoading()" (refreshRequested)="load()" (navigateRequested)="go($event)" />
       }
     }
     @if (page() === 'properties') {
       <section class="page-grid properties-page">
         <article class="content-card" [class.admin-properties-card]="user.role === 'admin'" [class.owner-inventory-card]="user.role === 'owner'">
           <div class="dashboard-record-heading card-heading">
-            <div>
-              <h3>{{ user.role === 'admin' ? 'All properties' : 'My properties' }}</h3>
-              <p>Boarding house listing status and location.</p>
-            </div>
+            <div class="property-page-heading">@if(user.role==='admin'){<span class="admin-properties-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h12v17M16 9h4v12M2 21h20M8 8h4M8 12h4M8 16h4"/></svg></span>}<div><h3>{{ user.role === 'admin' ? 'All properties' : 'My properties' }}</h3><p>{{ user.role === 'owner' ? 'Review permits and manage your properties.' : 'Review listings, permits and room availability.' }}</p></div></div>
             @if (user.role === 'owner') {
               <div class="owner-inventory-actions">
                 <div class="owner-view-toggle" role="group" aria-label="Property record view">
@@ -643,38 +713,43 @@
 
             <div class="admin-property-results" role="status" aria-live="polite"><span>{{ filteredAdminProperties().length }} of {{ properties().length }} properties</span>@if (adminPropertySearchQuery || adminPropertyStatusFilter !== 'all' || adminPropertyBarangayFilter !== 'all' || adminPermitFilter !== 'all') { <button type="button" class="admin-property-reset" (click)="resetFilters('properties')">Reset filters</button> }</div>
           }
-          <div class="property-list property-card-grid" [class.admin-properties-grid]="user.role === 'admin'" [class.admin-properties-list]="user.role === 'admin' && adminPropertyView() === 'list'" [class.owner-property-list-view]="user.role === 'owner' && ownerPropertyView() === 'list'" [attr.data-view]="user.role === 'admin' ? adminPropertyView() : user.role === 'owner' ? ownerPropertyView() : null" [attr.role]="user.role === 'owner' || user.role === 'admin' ? 'region' : null" [attr.aria-label]="user.role === 'owner' || user.role === 'admin' ? 'Property records. Scroll to see more properties.' : null" [attr.tabindex]="user.role === 'owner' || user.role === 'admin' ? 0 : null" (scroll)="closeAdminPropertyMenu()">
+          <div class="property-list property-card-grid" [class.owner-property-records]="user.role === 'owner'" [class.admin-properties-grid]="user.role === 'admin'" [class.admin-properties-list]="user.role === 'admin' && adminPropertyView() === 'list'" [class.owner-property-list-view]="user.role === 'owner' && ownerPropertyView() === 'list'" [attr.data-view]="user.role === 'admin' ? adminPropertyView() : user.role === 'owner' ? ownerPropertyView() : null" [attr.role]="user.role === 'owner' || user.role === 'admin' ? 'region' : null" [attr.aria-label]="user.role === 'owner' || user.role === 'admin' ? 'Property records. Scroll to see more properties.' : null" [attr.tabindex]="user.role === 'owner' || user.role === 'admin' ? 0 : null" (scroll)="closeAdminPropertyMenu()">
+            @if (user.role === 'admin' && adminPropertyView() === 'list') {
+              <div class="admin-property-list-heading" aria-hidden="true"><span>Property</span><span>Owner</span><span>Permit</span><span>Rooms &amp; bookings</span><span>Actions</span></div>
+            }
             @for (property of user.role === 'admin' ? filteredAdminProperties() : properties(); track property.id) {
               @if (user.role === 'admin') {
-                <article class="admin-property-card" recordActivity="property" [recordId]="property.id" [recordActivityEnabled]="property.status === 'pending'" tabindex="0" [attr.aria-label]="'View property details for ' + property.name" (click)="viewProperty(property,$event)" (keydown)="propertyRecordKey(property,$event)">
-                  <div class="admin-property-card-header"><div class="admin-property-card-photo">@if (propertyImageSrc(property); as photo) { @if (!failedAdminPropertyImages().has(photo)) { <img [src]="photo" [alt]="property.name + ' property photo'" loading="lazy" (error)="markAdminPropertyImageFailed(photo)" /> } @else { <span aria-hidden="true">⌂</span> } } @else { <span aria-hidden="true">⌂</span> }</div><div class="admin-property-card-summary"><strong>{{ property.name }} @if (property.status === 'pending' && activity.isNew('property', +property.id)) { <span class="record-new-badge" title="New pending property">New</span> }</strong><p>{{ adminPropertyLocation(property) }}</p><span class="badge" [attr.data-status]="property.status">{{ adminPropertyStatusLabel(property) }}</span></div><button type="button" class="mini admin-property-more" [attr.aria-label]="'More actions for ' + property.name" aria-haspopup="menu" [attr.aria-expanded]="adminPropertyMenu()?.property?.id === property.id" (click)="openAdminPropertyMenu($event,property)">⋯</button></div>
-                  <div class="admin-property-owner"><span>Owner</span><div class="person-name-line"><app-profile-avatar [name]="property.owner_name" [photo]="property.owner_profile_image" [size]="36" /><strong>{{ property.owner_name || 'Not provided' }}</strong></div>@if (property.owner_email) { <small>{{ property.owner_email }}</small> }</div>
-                  @if(property.permit_workflow_enabled){<span class="property-permit-label" [attr.data-status]="property.permit_status">Permit: {{permitLabel(property)}}</span>}<div class="admin-property-card-statistics"><span>{{ property.room_count ?? '—' }} rooms</span><span>{{ property.available_room_count ?? '—' }} available</span><span>{{ property.pending_booking_count ?? '—' }} pending bookings</span></div>
+                <article class="admin-property-card" [attr.data-status]="property.status" recordActivity="property" [recordId]="property.id" [recordActivityEnabled]="property.status === 'pending'" tabindex="0" [attr.aria-label]="'View property details for ' + property.name" (click)="viewProperty(property,$event)" (keydown)="propertyRecordKey(property,$event)">
+                  @if (adminPropertyView() === 'list') {
+                    <div class="admin-property-card-header"><div class="admin-property-card-photo">@if (propertyImageSrc(property); as photo) { @if (!failedAdminPropertyImages().has(photo)) { <img [src]="photo" [alt]="property.name + ' property photo'" loading="lazy" (error)="markAdminPropertyImageFailed(photo)" /> } @else { <span aria-hidden="true">⌂</span> } } @else { <span aria-hidden="true">⌂</span> }</div><div class="admin-property-card-summary"><strong>{{ property.name }} @if (property.status === 'pending' && activity.isNew('property', +property.id)) { <span class="record-new-badge" title="New pending property">New</span> }</strong><p>{{ adminPropertyLocation(property) }}</p><span class="badge" [attr.data-status]="property.status">{{ adminPropertyStatusLabel(property) }}</span></div></div>
+                    <div class="admin-property-owner">
+                      <app-profile-avatar [name]="property.owner_name" [photo]="property.owner_profile_image" [size]="30" />
+                      <div class="admin-property-owner-copy"><strong [title]="property.owner_name || 'Not provided'">{{ property.owner_name || 'Not provided' }}</strong><small [title]="property.owner_email || 'No email recorded'">{{ property.owner_email || 'No email recorded' }}</small></div>
+                    </div>
+                    <div class="admin-property-compliance" aria-label="Permit status">
+                      <span class="admin-property-cell-label">Permit</span>
+                      @if (property.permit_workflow_enabled) {
+                        <span class="property-permit-label" [attr.data-status]="property.permit_renewal_pending ? 'under_review' : property.permit_status" [title]="'Permit: ' + permitLabel(property)">{{ permitLabel(property) }}</span>
+                      } @else { <span class="admin-property-untracked">Not tracked</span> }
+                    </div>
+                    <div class="admin-property-card-statistics" aria-label="Rooms and pending bookings">
+                      <span><strong>{{ property.room_count ?? '—' }}</strong><small>Rooms</small></span>
+                      <span [class.has-availability]="+(property.available_room_count ?? 0) > 0"><strong>{{ property.available_room_count ?? '—' }}</strong><small>Available</small></span>
+                      <span [class.has-pending]="+(property.pending_booking_count ?? 0) > 0" title="Pending booking requests"><strong>{{ property.pending_booking_count ?? '—' }}</strong><small>Bookings</small></span>
+                    </div>
+                    <div class="admin-property-list-controls" aria-label="Property actions">
+                      @if (property.status === 'pending') { <div class="admin-property-card-footer" (click)="$event.stopPropagation()"> <div class="admin-property-review-actions"><button class="mini admin-property-reject" type="button" (click)="requestAdminPropertyAction(property,'reject',$event)">Reject</button><button class="mini admin-property-approve" type="button" (click)="requestAdminPropertyAction(property,'approve',$event)">Approve</button></div></div> }
+                      <button type="button" class="mini admin-property-more" [attr.aria-label]="'More actions for ' + property.name" aria-haspopup="menu" [attr.aria-expanded]="adminPropertyMenu()?.property?.id === property.id" (click)="openAdminPropertyMenu($event,property)">⋯</button>
+                    </div>
+                  } @else {
+                    <div class="admin-property-card-header"><div class="admin-property-card-photo">@if (propertyImageSrc(property); as photo) { @if (!failedAdminPropertyImages().has(photo)) { <img [src]="photo" [alt]="property.name + ' property photo'" loading="lazy" (error)="markAdminPropertyImageFailed(photo)" /> } @else { <span aria-hidden="true">⌂</span> } } @else { <span aria-hidden="true">⌂</span> }</div><div class="admin-property-card-summary"><strong>{{ property.name }} @if (property.status === 'pending' && activity.isNew('property', +property.id)) { <span class="record-new-badge" title="New pending property">New</span> }</strong><p>{{ adminPropertyLocation(property) }}</p><span class="badge" [attr.data-status]="property.status">{{ adminPropertyStatusLabel(property) }}</span></div><button type="button" class="mini admin-property-more" [attr.aria-label]="'More actions for ' + property.name" aria-haspopup="menu" [attr.aria-expanded]="adminPropertyMenu()?.property?.id === property.id" (click)="openAdminPropertyMenu($event,property)">⋯</button></div>
+                  <div class="admin-property-owner" aria-label="Property owner"><app-profile-avatar [name]="property.owner_name" [photo]="property.owner_profile_image" [size]="30" /><div class="admin-property-owner-copy"><strong [title]="property.owner_name || 'Not provided'">{{ property.owner_name || 'Not provided' }}</strong>@if(property.owner_email){<small [title]="property.owner_email">{{ property.owner_email }}</small>}</div></div>
+                  @if(property.permit_workflow_enabled){<span class="property-permit-label" [attr.data-status]="property.permit_renewal_pending ? 'under_review' : property.permit_status">Permit: {{permitLabel(property)}}</span>}<div class="admin-property-card-statistics" aria-label="Rooms and pending bookings"><span><strong>{{ property.room_count ?? '—' }}</strong><small>Rooms</small></span><span class="has-availability"><strong>{{ property.available_room_count ?? '—' }}</strong><small>Available</small></span><span class="has-pending"><strong>{{ property.pending_booking_count ?? '—' }}</strong><small>Bookings</small></span></div>
                   @if (property.status === 'pending') { <div class="admin-property-card-footer" (click)="$event.stopPropagation()"> <div class="admin-property-review-actions"><button class="mini admin-property-reject" type="button" (click)="requestAdminPropertyAction(property,'reject',$event)">Reject</button><button class="mini admin-property-approve" type="button" (click)="requestAdminPropertyAction(property,'approve',$event)">Approve</button></div></div> }
+                  }
                 </article>
               } @else {
-              <div class="property-row clickable-row" tabindex="0" aria-haspopup="dialog" [attr.aria-label]="'View property ' + property.name" (keydown)="propertyRecordKey(property,$event)" (click)="viewProperty(property,$event)">
-                <div class="property-icon">
-                  @if (propertyImageSrc(property); as imageSrc) {
-                    <img [src]="imageSrc" [alt]="property.name + ' document'" />
-                  } @else {
-                    <span>⌂</span>
-                  }
-                </div>
-                <div>
-                  <strong class="clickable">{{ property.name }}</strong>
-                  <p>
-                    {{ property.barangay }}, {{ property.municipality }}, {{ property.province }}
-                  </p>
-                  @if (property.owner_name) {
-                    <small class="person-name-line"><app-profile-avatar [name]="property.owner_name" [photo]="property.owner_profile_image" [size]="36" /><span>Owner: {{ property.owner_name }}</span></small>
-                  }
-                </div>
-                <span class="badge" [attr.data-status]="property.status">{{
-                  property.status | titlecase
-                }}</span>
-                @if(property.permit_workflow_enabled){<span class="property-permit-label" [attr.data-status]="property.permit_status">Permit: {{permitLabel(property)}}</span>}@if (user.role === 'owner') { <div class="property-card-actions" [class.permit-action-needed]="!!propertyPermitAction(property)">@if(propertyPermitAction(property); as action){<button class="primary property-permit-upload" type="button" (click)="$event.stopPropagation(); viewProperty(property,$event,true)">{{ action }}</button>}<button class="mini property-edit-action" type="button" (click)="$event.stopPropagation(); updateProperty(property)">Edit</button><button class="primary manage-rooms-button" type="button" (click)="$event.stopPropagation(); managePropertyRooms(property)">Manage rooms</button><button class="mini reject" type="button" (click)="$event.stopPropagation(); deleteProperty(property,$event)">Delete</button></div> }
-              </div>
+                <app-owner-property-card [property]="property" [photo]="propertyImageSrc(property)" [roomCount]="propertyRoomCount(property)" [view]="ownerPropertyView()" (opened)="viewProperty($event.property,$event.event,$event.uploadPermit)" (editRequested)="updateProperty($event)" (deleteRequested)="deleteProperty($event)" (availabilityRequested)="requestOwnerPropertyAvailability($event)" (roomsRequested)="managePropertyRooms($event)" />
               }
             } @empty {
               @if (user.role === 'admin' && properties().length) {
@@ -720,11 +795,11 @@
                 </div>
                 <div class="owner-room-body">
                   <p class="room-property">{{ room.boarding_house_name || 'Owned property' }}</p>
-                  <h4>{{ roomTypeLabel(room) }} · {{ room.room_number }}</h4>
+                  <h4>{{ room.room_number }} · {{ roomTypeLabel(room) }}</h4>
                   <p class="room-description">{{ room.description || 'No room description added yet.' }}</p>
                   <div class="room-stat-row">
-                    <span><small>Available slots:</small><app-room-capacity [room]="room" /></span>
-                    <span><small>Monthly rate</small><strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong></span>
+                    <span>@if(room.room_type==='transient'){<small>Whole room</small><strong>Up to {{room.capacity}} guests</strong>}@else{<small>Available slots:</small><app-room-capacity [room]="room" />}</span>
+                    <span><small>{{room | roomPrice:'label'}}</small><strong>@if(room.room_type==='transient'&&!room.nightly_rate_cents){Set nightly price}@else{{{ room | roomPrice | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}}</strong></span>
                   </div>
                   <div class="room-card-actions">
                     <button class="mini room-edit" type="button" (click)="$event.stopPropagation(); updateRoom(room)"><span aria-hidden="true">✎ </span>Edit</button>
@@ -752,7 +827,7 @@
     @if (page() === 'bookings') {
       @if (user.role === 'owner') {
       <section class="content-card owner-bookings-card">
-        <div class="dashboard-record-heading card-heading"><div><h3>Bookings</h3><p>Review and manage requests for your properties.</p></div><div class="booking-bulk-actions">
+        <div class="dashboard-record-heading card-heading" [class.has-booking-selection]="selectedBookingIds().size > 0"><div class="owner-record-heading-copy"><span class="owner-record-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m2 0h3"/></svg></span><div><h3>Bookings</h3><p>Review and manage requests for your properties.</p></div></div><div class="booking-bulk-actions">
           @defer (on immediate) { <app-owner-booking-actions [records]="selectedBookingRecords()" [removal]="bookingRemoval()" [token]="token" [blocked]="endingLease() || deletingLease() || savingLease() || reactivatingLease()" (busyChanged)="onBookingRecordBusy($event)" (dismissed)="bookingRemoval.set(null)" (changed)="onBookingRecordsChanged($event)" /> }
         </div><app-responsive-filters [hasActiveFilters]="bookingStatusFilter !== 'all' || bookingPropertyFilter !== 'all' || bookingDateFilter !== 'all'" [iconOnly]="true" [inlineSearch]="true" [searchQuery]="bookingSearchQuery" (searchQueryChange)="bookingSearchQuery=$event" searchPlaceholder="Search tenant, room, reference, name, or phone..." title="Booking filters" [summary]="filterSummary('bookings')" [searchable]="true" (resetRequested)="resetFilters('bookings')">
         <div class="booking-filter-bar">
@@ -771,16 +846,16 @@
         <p id="booking-date-help" class="booking-date-help">Move-in date: {{ bookingDateFilterLabel() }}. @if (bookingDateFilter === 'this_week' || bookingDateFilter === 'next_week') { Weeks run Monday–Sunday. }</p>
         </app-responsive-filters></div>
 
-        <div class="table-wrap owner-bookings-table" (scroll)="closeDesktopBookingMenu()"><table><thead><tr><th class="selection-column"><input type="checkbox" aria-label="Select all visible bookings" [checked]="areAllVisibleBookingsSelected()" [indeterminate]="areSomeVisibleBookingsSelected()" [disabled]="leaseBusy() || !filteredOwnerBookings().some(canSelectBooking)" (click)="$event.stopPropagation()" (change)="toggleAllBookingSelections()" /></th><th>Tenant name</th><th>Property / Room</th><th>Move-in</th><th>Monthly rate</th><th>Status</th><th class="booking-menu-column">Actions</th></tr></thead><tbody>
+        <div class="table-wrap owner-bookings-table" (scroll)="closeDesktopBookingMenu()"><table><thead><tr><th class="selection-column"><input type="checkbox" aria-label="Select all visible bookings" [checked]="areAllVisibleBookingsSelected()" [indeterminate]="areSomeVisibleBookingsSelected()" [disabled]="leaseBusy() || !filteredOwnerBookings().some(canSelectBooking)" (click)="$event.stopPropagation()" (change)="toggleAllBookingSelections()" /></th><th>Tenant name</th><th>Property / Room</th><th>Move-in</th><th>Rate</th><th>Status</th><th class="booking-menu-column">Actions</th></tr></thead><tbody>
           @for (booking of filteredOwnerBookings(); track booking.id) {
-            <tr class="booking-record" tabindex="0" [attr.aria-label]="'Open booking ' + booking.booking_reference" (keydown)="bookingRecordKey(booking,$event)" recordActivity="booking" [recordId]="booking.id" (click)="viewBooking(booking)">
+            <tr class="booking-record" [attr.data-status]="booking.status" tabindex="0" [attr.aria-label]="'Open booking ' + booking.booking_reference" (keydown)="bookingRecordKey(booking,$event)" recordActivity="booking" [recordId]="booking.id" (click)="viewBooking(booking)">
               <td class="selection-column"><input type="checkbox" [attr.aria-label]="'Select booking ' + booking.booking_reference" [disabled]="!canSelectBooking(booking) || leaseBusy()" [checked]="selectedBookingIds().has(booking.id)" (click)="$event.stopPropagation()" (change)="toggleBookingSelection(booking.id)" /></td>
               <td><div class="person-identity"><app-profile-avatar [name]="booking.tenant_name" [photo]="booking.tenant_profile_image" [size]="36" /><div class="person-copy"><button class="booking-tenant-details" type="button" [attr.aria-label]="'View booking ' + booking.booking_reference + ' from ' + booking.tenant_name" (click)="$event.stopPropagation(); viewBooking(booking)">{{ booking.tenant_name || 'Tenant' }}</button><small>{{ booking.tenant_email }}</small></div></div></td>
-              <td><strong>{{ booking.boarding_house_name }}</strong><small>{{ booking.room_number.toLowerCase().startsWith('room') ? booking.room_number : 'Room ' + booking.room_number }}</small></td>
-              <td>{{ booking.move_in_date | date:'mediumDate' }}</td><td>{{ booking.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }}</td>
-              <td><span class="badge" [attr.data-status]="booking.status">{{ booking.status === 'rejected' ? 'Declined' : (booking.status.replaceAll('_',' ') | titlecase) }}</span></td>
+              <td><strong>{{ booking.boarding_house_name }}</strong><small>{{ booking.room_number.toLowerCase().startsWith('room') ? booking.room_number : 'Room ' + booking.room_number }}</small>@if(booking.room_type){<span class="owner-record-type" [attr.data-type]="booking.room_type">{{booking.room_type | titlecase}}</span>}</td>
+              <td class="owner-record-schedule"><strong>{{ booking.move_in_date | date:'mediumDate' }}</strong>@if(booking.stay_type==='transient' && booking.check_in_time){<span>{{ ('2000-01-01T'+booking.check_in_time) | date:'h:mm a' }}</span>}<small>{{booking.stay_type==='transient'?'Short stay':'Move-in date'}}</small></td><td class="owner-record-rate"><strong>{{ booking | roomPrice | currency:'PHP':'symbol-narrow':'1.0-0' }}</strong><small>{{booking | roomPrice:'unit'}}</small></td>
+              <td><span class="badge" [attr.data-status]="booking.status">{{ bookingStatusLabel(booking.status) }}</span><small class="booking-next-hint">{{nextBookingAction(booking,true)}}</small>@if(booking.status==='awaiting_payment' && booking.reservation_expires_at){<small class="booking-row-deadline">Due {{booking.reservation_expires_at | date:'MMM d, h:mm a':'+0800'}} PHT</small>}</td>
               <td class="booking-menu-column"><div class="booking-action-menu">
-                @if (booking.status === 'pending') { <div class="booking-decision-actions"><button class="mini approve" type="button" [disabled]="!!bookingApprovalIssue(booking)" [attr.title]="bookingApprovalIssue(booking) || null" (click)="$event.stopPropagation(); bookingStatus(booking, 'confirmed')">Approve</button><button class="mini reject" type="button" (click)="$event.stopPropagation(); bookingStatus(booking, 'rejected')">Decline</button></div> }
+                @if (booking.status === 'pending') { <div class="booking-decision-actions"><button class="mini approve" type="button" [disabled]="!!bookingApprovalIssue(booking)" [attr.title]="bookingApprovalIssue(booking) || null" (click)="$event.stopPropagation(); bookingStatus(booking, 'confirmed')">Accept request</button><button class="mini reject" type="button" (click)="$event.stopPropagation(); bookingStatus(booking, 'rejected')">Decline</button></div> }
                 @if (canDeleteBooking(booking)) {
                   <button class="mini reject booking-remove-action booking-row-delete" type="button" [disabled]="leaseBusy()" [attr.aria-label]="'Delete booking ' + booking.booking_reference" (click)="$event.stopPropagation(); requestBookingRemoval(booking)">Delete</button>
                 } @else if (booking.status !== 'pending') { <span class="booking-no-actions">—</span> }
@@ -794,34 +869,25 @@
             <span>{{ filteredOwnerBookings().length }} booking{{ filteredOwnerBookings().length === 1 ? '' : 's' }}</span>
           </div>
           @for (booking of filteredOwnerBookings(); track booking.id) {
-            <article class="booking-mobile-card" tabindex="0" [attr.aria-label]="'Open booking ' + booking.booking_reference" (keydown)="bookingRecordKey(booking,$event)" recordActivity="booking" [recordId]="booking.id" [class.booking-card-selected]="selectedBookingIds().has(booking.id)" (click)="viewBooking(booking)">
+            <article class="booking-mobile-card" [attr.data-status]="booking.status" tabindex="0" [attr.aria-label]="'Open booking ' + booking.booking_reference" (keydown)="bookingRecordKey(booking,$event)" recordActivity="booking" [recordId]="booking.id" [class.booking-card-selected]="selectedBookingIds().has(booking.id)" (click)="viewBooking(booking)">
               <header class="booking-mobile-header">
                 <input type="checkbox" [attr.aria-label]="'Select booking ' + booking.booking_reference" [disabled]="!canSelectBooking(booking) || leaseBusy()" [checked]="selectedBookingIds().has(booking.id)" (click)="$event.stopPropagation()" (change)="toggleBookingSelection(booking.id)" />
                 <button class="booking-mobile-reference" type="button" [title]="booking.booking_reference" [attr.aria-label]="'View booking ' + booking.booking_reference" (click)="$event.stopPropagation(); viewBooking(booking)"><span>Ref:</span><strong>{{ booking.booking_reference }}</strong></button>
                 <button class="booking-copy-reference" type="button" [attr.aria-label]="'Copy reference ' + booking.booking_reference" (click)="$event.stopPropagation(); copyBookingReference(booking)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="7" width="11" height="14" rx="2"/><path d="M15 3H5v14"/></svg></button>
-                <span class="badge booking-mobile-status" [attr.data-status]="booking.status">{{ booking.status === 'rejected' ? 'Declined' : (booking.status | titlecase) }}</span>
+                <span class="badge booking-mobile-status" [attr.data-status]="booking.status">{{ bookingStatusLabel(booking.status) }}</span>
               </header>
               <div class="booking-mobile-info">
                 <div class="person-identity"><app-profile-avatar [name]="booking.tenant_name" [photo]="booking.tenant_profile_image" [size]="36" /><div class="person-copy"><strong>{{ booking.tenant_name || 'Tenant' }}</strong><span>{{ booking.tenant_email }}</span></div></div>
-                <div><span>{{ booking.boarding_house_name }}</span><small>Room {{ booking.room_number }}</small></div>
+                <div class="booking-mobile-property"><strong>{{ booking.room_number.toLowerCase().startsWith('room') ? booking.room_number : 'Room ' + booking.room_number }}</strong><small>{{booking.boarding_house_name}}</small>@if(booking.room_type){<span class="owner-record-type" [attr.data-type]="booking.room_type">{{booking.room_type | titlecase}}</span>}</div>
               </div>
               <footer class="booking-mobile-footer">
-                <span>Move-in: <time>{{ booking.move_in_date | date:'MMM d, y' }}</time></span>
-                <span class="booking-mobile-rate">{{ booking.monthly_rate | currency:'PHP':'symbol-narrow':'1.0-0' }} <small>/ month</small></span>
+                <span>Move-in: <time>{{ booking.move_in_date | date:'MMM d, y' }}</time>@if(booking.stay_type==='transient' && booking.check_in_time){<small class="owner-record-time">{{ ('2000-01-01T'+booking.check_in_time) | date:'h:mm a' }}</small>}</span>
+                <span class="booking-mobile-rate">{{ booking | roomPrice | currency:'PHP':'symbol-narrow':'1.0-0' }} <small>{{booking | roomPrice:'unit'}}</small></span>
                 @if (booking.status === 'pending') {
-                <div class="booking-action-menu" (click)="$event.stopPropagation()">
-                  <button class="booking-menu-toggle" [id]="'booking-card-actions-' + booking.id" type="button" [attr.aria-label]="'Actions for booking ' + booking.booking_reference" [attr.aria-expanded]="bookingMenuId() === booking.id" [attr.aria-controls]="'booking-card-menu-' + booking.id" (click)="toggleBookingMenu(booking.id)">⋮</button>
-                  @if (bookingMenuId() === booking.id) {
-                    <div class="booking-menu-popover booking-mobile-menu" [id]="'booking-card-menu-' + booking.id">
-
-                      @if (booking.status === 'pending') {
-                        <button class="booking-confirm-action" type="button" [disabled]="!!bookingApprovalIssue(booking)" [attr.title]="bookingApprovalIssue(booking) || null" (click)="bookingMenuId.set(null); bookingStatus(booking, 'confirmed')">Confirm booking</button>
-                        <button type="button" (click)="bookingMenuId.set(null); bookingStatus(booking, 'rejected')">Reject booking</button>
-                      }
-                      @if (canDeleteBooking(booking)) { <button class="booking-remove-action" type="button" [disabled]="leaseBusy()" (click)="requestBookingRemoval(booking)">Delete booking</button> }
-                    </div>
-                  }
-                </div>
+                  <div class="booking-mobile-decisions" role="group" aria-label="Booking request actions">
+                    <button class="mini approve booking-confirm-action" type="button" [disabled]="leaseBusy() || !!bookingApprovalIssue(booking)" [attr.title]="bookingApprovalIssue(booking) || null" [attr.aria-label]="'Approve booking ' + booking.booking_reference" (click)="$event.stopPropagation(); bookingStatus(booking, 'confirmed')">Approve</button>
+                    <button class="mini reject booking-decline-action" type="button" [disabled]="leaseBusy()" [attr.aria-label]="'Decline booking ' + booking.booking_reference" (click)="$event.stopPropagation(); bookingStatus(booking, 'rejected')">Decline</button>
+                  </div>
                 }
                 @if (canDeleteBooking(booking)) { <button class="mini reject booking-remove-action booking-row-delete" type="button" [disabled]="leaseBusy()" [attr.aria-label]="'Delete booking ' + booking.booking_reference" (click)="$event.stopPropagation(); requestBookingRemoval(booking)">Delete</button> }
               </footer>
@@ -832,18 +898,19 @@
       } @else if (user.role === 'tenant') {
         @defer (on immediate) {
           <app-tenant-bookings [bookings]="bookings()" [leases]="leases()" [token]="token" (changed)="load()" (messageRequested)="messageOwner($event)" />
-        } @placeholder { <p role="status">Loading your bookings…</p> }
+        } @placeholder { <app-loading-skeleton variant="rows" label="Loading your bookings…" [rows]="3" /> }
       }
     }
     @if (page() === 'visits' && user.role === 'tenant') {
-      <section class="content-card visit-requests-card tenant-visits-card" [attr.inert]="visitPendingCancelIds().length || visitPendingDeleteIds().length ? '' : null">
+      <section class="content-card visit-requests-card tenant-visits-card" [attr.inert]="visitPendingCancelIds().length || visitPendingDeleteIds().length || visitArchiveConfirmation() ? '' : null">
         <div class="visit-record-controls">
           <div class="dashboard-record-heading visit-record-heading">
-            <div class="visit-heading-copy"><h3>Visit requests</h3><p>Your room viewings, schedules and request updates.</p></div>
+            <div class="visit-heading-copy"><span class="tenant-visit-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 5h3"/></svg></span><div><h3>Visit requests</h3><p>Your room viewings, schedules and request updates.</p></div></div>
             @if (selectedVisitIds().size) {
               <div class="visit-bulk-actions has-selection" role="group" aria-label="Selected visit request actions">
-                <button class="booking-bulk-button danger visit-bulk-cancel" type="button" [attr.aria-label]="'Cancel selected pending visit requests (' + selectedPendingVisitIds().length + ')'" [disabled]="!selectedPendingVisitIds().length || updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsCancel()">Cancel<span class="visit-bulk-extra"> selected</span> ({{ selectedPendingVisitIds().length }})</button>
-                <button class="booking-bulk-button danger visit-bulk-delete" type="button" [attr.aria-label]="'Delete selected declined or cancelled visit requests (' + selectedDeletableVisitIds().length + ')'" [disabled]="!selectedDeletableVisitIds().length || updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsDelete()">Delete<span class="visit-bulk-extra"> selected</span> ({{ selectedDeletableVisitIds().length }})</button>
+                @if(selectedArchivableVisitIds(visitArchiveView()!=='archived').length){<button class="booking-bulk-button visit-bulk-archive" type="button" [disabled]="updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsArchive(visitArchiveView()!=='archived')">{{visitArchiveView()==='archived'?'Restore':'Archive'}}<span class="visit-bulk-extra"> selected</span> ({{selectedArchivableVisitIds(visitArchiveView()!=='archived').length}})</button>}
+                @if(selectedPendingVisitIds().length){<button class="booking-bulk-button danger visit-bulk-cancel" type="button" [attr.aria-label]="'Cancel selected pending visit requests (' + selectedPendingVisitIds().length + ')'" [disabled]="!selectedPendingVisitIds().length || updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsCancel()">Cancel<span class="visit-bulk-extra"> selected</span> ({{ selectedPendingVisitIds().length }})</button>}
+                @if(selectedDeletableVisitIds().length){<button class="booking-bulk-button danger visit-bulk-delete" type="button" [attr.aria-label]="'Delete selected declined or cancelled visit requests (' + selectedDeletableVisitIds().length + ')'" [disabled]="!selectedDeletableVisitIds().length || updatingVisits() || deletingVisits()" (click)="requestSelectedVisitsDelete()">Delete<span class="visit-bulk-extra"> selected</span> ({{ selectedDeletableVisitIds().length }})</button>}
               </div>
             }
           <app-responsive-filters [hasActiveFilters]="visitStatusFilter !== 'all' || visitPropertyFilter !== 'all'" [iconOnly]="true" [inlineSearch]="true" [searchQuery]="visitSearchQuery" (searchQueryChange)="visitSearchQuery=$event; resetVisitSelection()" searchPlaceholder="Search property, room, or owner..." title="My visit request filters" [summary]="filterSummary('visits')" [searchable]="true" (resetRequested)="resetFilters('visits')">
@@ -855,29 +922,34 @@
           </app-responsive-filters></div>
 
         </div>
+        <nav class="tenant-visit-archive-tabs" aria-label="Visit request views">
+          <button type="button" [attr.aria-pressed]="visitArchiveView()==='active'" [disabled]="updatingVisits() || deletingVisits()" (click)="setVisitArchiveView('active')">Active <span>{{visitArchiveCount(false)}}</span></button>
+          <button type="button" [attr.aria-pressed]="visitArchiveView()==='archived'" [disabled]="updatingVisits() || deletingVisits()" (click)="setVisitArchiveView('archived')">Archived <span>{{visitArchiveCount(true)}}</span></button>
+          @if(visitArchiveView()==='archived'){<small>Only hidden from your list. Restore a visit at any time.</small>}
+        </nav>
         <div class="table-wrap visit-requests-table tenant-visits-table">
           <table><thead><tr><th class="selection-column"><input type="checkbox" aria-label="Select all visible visit requests" [checked]="allVisibleVisitsSelected()" [indeterminate]="someVisibleVisitsSelected()" [disabled]="updatingVisits() || deletingVisits() || !selectableVisits().length" (change)="toggleAllVisitSelections()" /></th><th>Property &amp; room</th><th>Owner</th><th>Visit date &amp; time</th><th>Sent</th><th>Status</th><th>Actions</th></tr></thead><tbody>
             @for (visit of filteredVisitRequests(); track visit.id) {
-              <tr class="visit-request-record" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
+              <tr class="visit-request-record" [attr.data-status]="visit.status" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
                 <td class="selection-column" (click)="$event.stopPropagation()"><input type="checkbox" [attr.aria-label]="'Select visit request for room ' + visit.room_number" [checked]="selectedVisitIds().has(visit.id)" [disabled]="!canSelectVisit(visit) || updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (change)="toggleVisitSelection(visit.id)" /></td>
-                <td><div class="visit-room-summary">@defer (on immediate) { <app-room-photos [photos]="visit.room_image_urls" [preview]="true" /> }<div><button class="visit-tenant-link" type="button" [attr.aria-label]="'Open visit request for room ' + visit.room_number" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.room_number }} · {{ visit.room_type | titlecase }}</button><small>{{ visit.boarding_house_name }}</small></div></div></td>
+                <td><div class="visit-room-summary">@defer (on immediate) { <app-room-photos [photos]="visit.room_image_urls" [preview]="true" /> }<div><button class="visit-tenant-link" type="button" [attr.aria-label]="'Open visit request for room ' + visit.room_number" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visitRoomName(visit) }} <span class="tenant-visit-type" [attr.data-type]="visit.room_type">{{ visit.room_type | titlecase }}</span></button><small>{{ visit.boarding_house_name }}</small></div></div></td>
                 <td><div class="person-identity"><app-profile-avatar [name]="visit.owner_name" [photo]="visit.owner_profile_image" [size]="36" /><span>{{ visit.owner_name || 'Property owner' }}</span></div></td>
-                <td><span class="visit-date">{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</span><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'No preferred schedule specified' }}</small></td>
-                <td>{{ visit.created_at | date:'mediumDate' }}</td>
+                <td class="visit-schedule-cell">@if(visit.preferred_visit_date && visit.preferred_visit_time){<strong class="visit-date">{{ visitDateTime(visit) | date:'MMM d, y' }}</strong><span class="visit-time">{{ visitDateTime(visit) | date:'h:mm a' }}</span><small>Preferred visit</small>}@else{<small>No preferred schedule specified</small>}</td>
+                <td class="visit-sent-cell">{{ visit.created_at | date:'mediumDate' }}</td>
                 <td><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></td>
                 <td><ng-container [ngTemplateOutlet]="tenantVisitActions" [ngTemplateOutletContext]="{$implicit:visit}" /></td>
               </tr>
-            } @empty { <tr><td colspan="7" class="empty">{{ visitRequests().length ? 'No visit requests match these filters.' : 'You have not sent any visit requests yet. Browse rooms to request a visit.' }}</td></tr> }
+            } @empty { <tr><td colspan="7" class="empty">{{ visitArchiveView()==='archived' ? 'No archived visits match this view. Archive finished visits from Active.' : visitRequests().length ? 'No active visits match these filters. Check Archived or change the filters.' : 'You have not sent any visit requests yet. Browse rooms to request a visit.' }}</td></tr> }
           </tbody></table>
           <div class="visit-mobile-list tenant-visit-mobile-list">
             <div class="visit-mobile-selection"><label><input type="checkbox" aria-label="Select all visible visit requests" [checked]="allVisibleVisitsSelected()" [indeterminate]="someVisibleVisitsSelected()" [disabled]="updatingVisits() || deletingVisits() || !selectableVisits().length" (change)="toggleAllVisitSelections()" />Select all</label><span>{{ filteredVisitRequests().length }} requests</span></div>
             @for (visit of filteredVisitRequests(); track visit.id) {
-              <article class="visit-mobile-card" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
-                <div class="visit-mobile-card-heading"><input type="checkbox" [attr.aria-label]="'Select visit request for room ' + visit.room_number" [checked]="selectedVisitIds().has(visit.id)" [disabled]="!canSelectVisit(visit) || updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (click)="$event.stopPropagation()" (change)="toggleVisitSelection(visit.id)" /><button class="visit-mobile-title" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.room_number }} · {{ visit.room_type | titlecase }}</button><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
-                <div class="visit-mobile-body"><div class="visit-room-summary">@defer (on immediate) { <app-room-photos [photos]="visit.room_image_urls" [preview]="true" /> }<strong>{{ visit.boarding_house_name }}</strong></div><p>{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</p><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'No preferred schedule specified' }}</small><p class="person-identity"><app-profile-avatar [name]="visit.owner_name" [photo]="visit.owner_profile_image" [size]="36" /><span>Owner: {{ visit.owner_name || 'Property owner' }}</span></p><small>Sent {{ visit.created_at | date:'mediumDate' }}</small></div>
+              <article class="visit-mobile-card" [attr.data-status]="visit.status" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
+                <div class="visit-mobile-card-heading"><input type="checkbox" [attr.aria-label]="'Select visit request for room ' + visit.room_number" [checked]="selectedVisitIds().has(visit.id)" [disabled]="!canSelectVisit(visit) || updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (click)="$event.stopPropagation()" (change)="toggleVisitSelection(visit.id)" /><button class="visit-mobile-title" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visitRoomName(visit) }} <span class="tenant-visit-type" [attr.data-type]="visit.room_type">{{ visit.room_type | titlecase }}</span></button><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
+                <div class="visit-mobile-body"><div class="visit-room-summary">@defer (on immediate) { <app-room-photos [photos]="visit.room_image_urls" [preview]="true" /> }<div><strong>{{ visit.boarding_house_name }}</strong><small>Owner: {{ visit.owner_name || 'Property owner' }}</small></div></div><div class="visit-mobile-schedule"><span class="tenant-visit-schedule-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 5h3"/></svg></span><div><small>Preferred visit</small>@if(visit.preferred_visit_date && visit.preferred_visit_time){<strong>{{ visitDateTime(visit) | date:'MMM d, y' }}</strong><span class="visit-time"> · {{ visitDateTime(visit) | date:'h:mm a' }}</span>}@else{<strong>Not specified</strong>}</div></div><small class="visit-mobile-sent">Sent {{ visit.created_at | date:'mediumDate' }}</small></div>
                 <ng-container [ngTemplateOutlet]="tenantVisitActions" [ngTemplateOutletContext]="{$implicit:visit}" />
               </article>
-            } @empty { <p class="empty">{{ visitRequests().length ? 'No visit requests match these filters.' : 'You have not sent any visit requests yet. Browse rooms to request a visit.' }}</p> }
+            } @empty { <p class="empty">{{ visitArchiveView()==='archived' ? 'No archived visits match this view. Archive finished visits from Active.' : visitRequests().length ? 'No active visits match these filters. Check Archived or change the filters.' : 'You have not sent any visit requests yet. Browse rooms to request a visit.' }}</p> }
           </div>
         </div>
       </section>
@@ -886,7 +958,7 @@
       <section class="content-card visit-requests-card owner-visits-card">
         <div class="visit-record-controls">
           <div class="dashboard-record-heading visit-record-heading">
-          <div class="visit-heading-copy"><h3>Visit requests</h3><p>Review tenant viewing requests and manage visit schedules.</p></div>
+          <div class="visit-heading-copy owner-record-heading-copy"><span class="owner-record-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m2 0h3"/></svg></span><div><h3>Visit requests</h3><p>Review tenant viewing requests and manage visit schedules.</p></div></div>
           @if (selectedVisitIds().size) {
           <div class="visit-bulk-actions has-selection" role="group" aria-label="Selected visit request actions">
             <button type="button" class="booking-bulk-button visit-bulk-approve" [attr.aria-label]="'Approve selected visit requests (' + selectedPendingVisitIds().length + ')'" [disabled]="!selectedPendingVisitIds().length || updatingVisits() || deletingVisits()" (click)="approveSelectedVisits()">{{ updatingVisits() ? 'Updating…' : 'Approve' }}<span class="visit-bulk-extra">{{ updatingVisits() ? '' : ' selected' }}</span> ({{ selectedPendingVisitIds().length }})</button>
@@ -910,11 +982,11 @@
             </tr></thead>
             <tbody>
               @for (visit of filteredVisitRequests(); track visit.id) {
-                <tr class="visit-request-record" recordActivity="visit" [recordId]="visit.id" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
+                <tr class="visit-request-record" [attr.data-status]="visit.status" recordActivity="visit" [recordId]="visit.id" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
                   <td class="selection-column" (click)="$event.stopPropagation()"><input type="checkbox" [attr.aria-label]="'Select visit request from ' + (visit.tenant_name || 'tenant')" [checked]="selectedVisitIds().has(visit.id)" [disabled]="updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (change)="toggleVisitSelection(visit.id)" /></td>
                   <td><div class="visit-tenant-info"><app-profile-avatar [name]="visit.tenant_name" [photo]="visit.tenant_profile_image" [size]="36" /><div><button class="visit-tenant-link" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.tenant_name || 'Tenant' }}</button><small>{{ visit.tenant_email }}</small></div></div></td>
-                  <td><span class="visit-date">{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</span><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'Request received' }}</small></td>
-                  <td><strong>{{ visit.room_number }}</strong><small>{{ visit.boarding_house_name }} · {{ visit.room_type | titlecase }}</small></td>
+                  <td class="owner-record-schedule">@if(visit.preferred_visit_date && visit.preferred_visit_time){<strong class="visit-date">{{visit.preferred_visit_date | date:'MMM d, y'}}</strong><span class="visit-time">{{('2000-01-01T'+visit.preferred_visit_time) | date:'h:mm a'}}</span><small>Preferred visit</small>}@else{<strong class="visit-date">Not specified</strong><small>Schedule to be arranged</small>}</td>
+                  <td><strong>{{visitRoomName(visit)}}</strong><small>{{visit.boarding_house_name}}</small>@if(visit.room_type){<span class="owner-record-type" [attr.data-type]="visit.room_type">{{visit.room_type | titlecase}}</span>}</td>
                   <td><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></td>
                   <td><div class="visit-row-actions">@if (visit.status === 'pending') { <button class="visit-approve" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'approved')">Approve</button><button class="visit-decline" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'declined')">Decline</button> } @else if (canDeleteVisit(visit)) { <button class="visit-delete" type="button" [disabled]="updatingVisits() || deletingVisits()" (click)="$event.stopPropagation(); requestSelectedVisitsDelete(visit)" [attr.aria-label]="'Delete visit request from ' + (visit.tenant_name || 'tenant')">Delete</button> } @else { <span class="visit-no-actions">—</span> }</div></td>
                 </tr>
@@ -924,9 +996,9 @@
           <div class="visit-mobile-list">
             <div class="visit-mobile-selection"><label><input type="checkbox" aria-label="Select all visible visit requests" [checked]="allVisibleVisitsSelected()" [indeterminate]="someVisibleVisitsSelected()" [disabled]="updatingVisits() || deletingVisits() || !selectableVisits().length" (change)="toggleAllVisitSelections()" />Select all</label><span>{{ filteredVisitRequests().length }} requests</span></div>
             @for (visit of filteredVisitRequests(); track visit.id) {
-              <article class="visit-mobile-card" recordActivity="visit" [recordId]="visit.id" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
-                <div class="visit-mobile-card-heading"><input type="checkbox" [attr.aria-label]="'Select request from ' + (visit.tenant_name || 'tenant')" [checked]="selectedVisitIds().has(visit.id)" [disabled]="updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (click)="$event.stopPropagation()" (change)="toggleVisitSelection(visit.id)" /><button class="visit-mobile-title" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visit.room_number }} · {{ visit.room_type | titlecase }}</button><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
-                <div class="visit-mobile-body"><p>{{ visitDateTime(visit) | date:'MMM d, y · h:mm a' }}</p><small>{{ visit.preferred_visit_date && visit.preferred_visit_time ? 'Preferred visit' : 'Request received' }}</small><p class="person-identity"><app-profile-avatar [name]="visit.tenant_name" [photo]="visit.tenant_profile_image" [size]="36" /><strong>{{ visit.tenant_name || 'Tenant' }}</strong></p><p class="visit-mobile-email">{{ visit.tenant_email }}</p><small>{{ visit.boarding_house_name }}</small></div>
+              <article class="visit-mobile-card" [attr.data-status]="visit.status" recordActivity="visit" [recordId]="visit.id" [class.visit-is-selected]="selectedVisitIds().has(visit.id)" (click)="viewVisitRequest(visit)">
+                <div class="visit-mobile-card-heading"><input type="checkbox" [attr.aria-label]="'Select request from ' + (visit.tenant_name || 'tenant')" [checked]="selectedVisitIds().has(visit.id)" [disabled]="updatingVisits() || deletingVisits() || (selectedVisitIds().size >= 100 && !selectedVisitIds().has(visit.id))" (click)="$event.stopPropagation()" (change)="toggleVisitSelection(visit.id)" /><button class="visit-mobile-title" type="button" (click)="$event.stopPropagation(); viewVisitRequest(visit)">{{ visitRoomName(visit) }}</button><span class="badge" [attr.data-status]="visit.status">{{ visit.status | titlecase }}</span></div>
+                <div class="visit-mobile-body"><div class="owner-visit-person"><div class="person-identity"><app-profile-avatar [name]="visit.tenant_name" [photo]="visit.tenant_profile_image" [size]="36" /><div><strong>{{visit.tenant_name || 'Tenant'}}</strong><small>{{visit.tenant_email}}</small></div></div><p>{{visit.boarding_house_name}} @if(visit.room_type){<span class="owner-record-type" [attr.data-type]="visit.room_type">{{visit.room_type | titlecase}}</span>}</p></div><div class="owner-visit-schedule">@if(visit.preferred_visit_date && visit.preferred_visit_time){<strong class="visit-date">{{visit.preferred_visit_date | date:'MMM d, y'}}</strong><span class="visit-time">{{('2000-01-01T'+visit.preferred_visit_time) | date:'h:mm a'}}</span><small>Preferred visit</small>}@else{<strong class="visit-date">Not specified</strong><small>Schedule to be arranged</small>}</div></div>
                 @if (visit.status === 'pending') { <div class="visit-row-actions"><button class="visit-approve" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'approved')">Approve</button><button class="visit-decline" type="button" [disabled]="updatingVisits()" (click)="$event.stopPropagation(); updateVisitStatus([visit.id], 'declined')">Decline</button></div> } @else if (canDeleteVisit(visit)) { <div class="visit-row-actions"><button class="visit-delete" type="button" [disabled]="updatingVisits() || deletingVisits()" (click)="$event.stopPropagation(); requestSelectedVisitsDelete(visit)" [attr.aria-label]="'Delete visit request from ' + (visit.tenant_name || 'tenant')">Delete</button></div> }
               </article>
             } @empty { <p class="empty">No visit requests match these filters.</p> }
@@ -939,37 +1011,34 @@
     }
     @if (page() === 'support') {
       @defer (on immediate) { <app-customer-support [requestedRecord]="requestedSupportRecord()" /> }
-      @placeholder { <section class="content-card"><p role="status">Loading support…</p></section> }
+      @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading support…" [rows]="3" /></section> }
     }
     @if (page() === 'maintenance' && (user.role === 'tenant' || user.role === 'owner')) {
       @defer (on immediate) { <app-maintenance-requests [user]="user" [token]="token" [requestedRecord]="requestedMaintenanceRecord()" (recordsChanged)="onMaintenanceRecordsChanged($event)" (recordOpened)="onMaintenanceRecordOpened($event)" /> }
-      @placeholder { <section class="content-card"><p role="status">Loading maintenance requests…</p></section> }
+      @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading maintenance requests…" [rows]="3" /></section> }
     }
     @if (page() === 'leases') {
       @if (user.role === 'owner') {
         @defer (on immediate) {
           <app-owner-leases [leases]="leases()" [rooms]="rooms()" [properties]="properties()" [token]="token" (recordSelected)="viewLease($event.lease, $event.event)" (deleteRequested)="requestLeaseDelete($event.lease, $event.event)" (created)="load()" />
-        } @placeholder { <section class="content-card"><p role="status">Loading leases…</p></section> }
+        } @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading leases…" [rows]="3" /></section> }
       } @else {
         @defer (on immediate) {
           <app-tenant-leases [paymentRecords]="payments()" (depositRequested)="approveDepositPayment($event)" [leases]="leases()" [paymentError]="rentReminderError()" (payRequested)="approveRentPayment($event)" (messageRequested)="messageOwner($event)" (paymentsRequested)="go('payments')" />
-        } @placeholder { <section class="content-card"><p role="status">Loading leases…</p></section> }
+        } @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading leases…" [rows]="3" /></section> }
       }
     }
     @if (page() === 'payments') {
       @if (user.role === 'owner') {
-      <section class="content-card payment-records-card owner-payments-card">
+      <section class="content-card payment-records-card owner-payments-card" aria-labelledby="owner-payments-title">
         <div class="card-heading">
-          <div>
-            <h3>Payments</h3>
-            <p>Track rent collections, utility bills, and tenant receipts.</p>
-          </div>
+          <div class="owner-payment-title"><span class="owner-payment-title-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8V5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h14a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6a2 2 0 0 1 0-4h12"/><path d="M21 12h-5v5h5m-2-2.5h.01"/></svg></span><div><h3 id="owner-payments-title">Payments</h3><p>Collections, utility bills, and tenant receipts.</p></div></div>
           @defer (on immediate) { <app-room-payments class="owner-payment-header-actions" [user]="user" [token]="token" [compactToolbar]="true" [record]="selectedPayment()" (recordClosed)="selectedPayment.set(null)" (changed)="onPaymentSaved($event)" (reviewed)="onPaymentReviewed($event)" /> }
         </div>
         <div class="payment-summary owner-payment-metrics" aria-label="Payment summary" aria-live="polite">
-          <div class="payment-metric-card metric-received"><span class="payment-summary-icon received" aria-hidden="true">↗</span><p>Total received</p><strong>{{ paymentTotal('paid') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong><small class="payment-metric-context">{{ paymentMonth ? 'Selected billing month' : 'All time' }} · Confirmed</small></div>
-          <button class="payment-metric-card metric-review" type="button" (click)="showPendingPayments()"><span class="payment-summary-icon pending" aria-hidden="true">◷</span><p>Awaiting review <span class="metric-count">{{pendingPaymentCount()}}</span></p><strong>{{ paymentTotal('pending') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong><small class="payment-metric-context">Open pending payments →</small></button>
-          <div class="payment-metric-card"><span class="payment-summary-icon received" aria-hidden="true">≡</span><p>Payments recorded</p><strong>{{ filteredPayments().length }}</strong><small class="payment-metric-context">Rent and utility payment history</small></div>
+          <div class="payment-metric-card metric-received"><span class="payment-summary-icon received" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8V5a2 2 0 0 0-2-2H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h14a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1H6a2 2 0 0 1 0-4h12"/><path d="M21 12h-5v5h5m-2-2.5h.01"/></svg></span><p>Total received</p><strong>{{ paymentTotal('paid') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong><small class="payment-metric-context">{{ paymentMonth ? 'Selected billing month' : 'All time' }} · Confirmed</small></div>
+          <button class="payment-metric-card metric-review" type="button" (click)="showPendingPayments()"><span class="payment-summary-icon pending" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><p>Awaiting review <span class="metric-count">{{pendingPaymentCount()}}</span></p><strong>{{ paymentTotal('pending') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong><small class="payment-metric-context">Open pending payments →</small></button>
+          <div class="payment-metric-card metric-recorded"><span class="payment-summary-icon recorded" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5v18h14V3h-3M9 3h6v4H9zM8 12h8m-8 4h5"/></svg></span><p>Payments recorded</p><strong>{{ filteredPayments().length }}</strong><small class="payment-metric-context">Rent and utility payment history</small></div>
         </div>
         <div class="dashboard-record-heading owner-payment-workspace-bar"><div class="owner-payment-tabs" role="tablist" aria-label="Payment workspace">
           <button id="payment-history-tab" role="tab" type="button" [attr.aria-selected]="ownerPaymentView==='history'" [attr.tabindex]="ownerPaymentView==='history'?0:-1" aria-controls="payment-history-panel" (click)="switchPaymentView('history')" (keydown.arrowRight)="switchPaymentView('bills',$event)" (keydown.arrowLeft)="switchPaymentView('bills',$event)"><span class="payment-tab-wide">Payment history</span><span class="payment-tab-short">History</span> <span>{{payments().length}}</span></button>
@@ -982,15 +1051,15 @@
             <div class="owner-history-controls">
 
 
-              <small class="history-record-count">{{ownerHistoryPayments().length}} records</small>
+              <small class="history-record-count">{{ownerHistoryPayments().length}} records</small><small class="owner-history-hint">Select a record to view details <span aria-hidden="true">↗</span></small>
             </div>
             <div class="owner-history-head" aria-hidden="true"><span>Tenant / Room</span><span>Type / Method</span><span>Billing month</span><span>Amount</span><span>Status</span></div>
             <div class="owner-payment-record-list" role="region" aria-label="Payment history records" tabindex="0">
               @for(payment of ownerHistoryPayments();track payment.id){
-                <article class="owner-payment-record" tabindex="0" role="group" recordActivity="payment" [recordId]="payment.id" [attr.aria-label]="'View '+payment.payment_for+' payment from '+(payment.tenant_name || 'Tenant')" (click)="viewPayment(payment,$event)" (keydown.enter)="$event.target === $event.currentTarget && viewPayment(payment,$event)" (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault(); $event.target === $event.currentTarget && viewPayment(payment,$event)">
+                <article class="owner-payment-record" [attr.data-status]="payment.payment_status" tabindex="0" role="group" recordActivity="payment" [recordId]="payment.id" [attr.aria-label]="'View '+payment.payment_for+' payment from '+(payment.tenant_name || 'Tenant')" (click)="viewPayment(payment,$event)" (keydown.enter)="$event.target === $event.currentTarget && viewPayment(payment,$event)" (keydown.space)="$event.target === $event.currentTarget && $event.preventDefault(); $event.target === $event.currentTarget && viewPayment(payment,$event)">
                   <div class="owner-history-person"><app-profile-avatar [name]="payment.tenant_name" [photo]="payment.tenant_profile_image" [size]="32" /><div><strong [title]="payment.tenant_name || 'Tenant'">{{payment.tenant_name || 'Tenant'}}</strong><span>{{paymentRoomLabel(payment.room_number)}} · {{payment.boarding_house_name || 'Property'}}</span></div></div>
-                  <div class="owner-history-kind"><strong>{{payment.payment_for|titlecase}}</strong><small>{{payment.payment_method==='gcash'?'GCash':payment.payment_method==='bank_transfer'?'Bank transfer':((payment.payment_method || 'Not specified')|titlecase)}}</small><span class="owner-history-period">· {{payment.rent_month ? (payment.rent_month+'-01'|date:'MMM y') : payment.payment_for==='combined'?'Multiple billing months':payment.payment_for==='deposit'?'One-time deposit':'No billing month'}}</span></div>
-                  <div class="owner-history-month"><span>{{payment.rent_month ? (payment.rent_month+'-01'|date:'MMM y') : payment.payment_for==='combined'?'Multiple billing months':payment.payment_for==='deposit'?'One-time deposit':'Not recorded'}}</span><small>{{payment.created_at|date:'MMM d, y'}}</small></div>
+                  <div class="owner-history-kind"><strong [attr.data-kind]="payment.payment_for">{{(payment.payment_for || 'other').replaceAll('_',' ')|titlecase}}</strong><small>{{payment.payment_method==='gcash'?'GCash':payment.payment_method==='bank_transfer'?'Bank transfer':((payment.payment_method || 'Not specified')|titlecase)}}</small><span class="owner-history-period">· {{payment.rent_month ? (payment.rent_month+'-01'|date:'MMM y') : payment.payment_for==='combined'?'Multiple billing months':payment.payment_for==='deposit'?'One-time deposit':'No billing month'}}</span></div>
+                  <div class="owner-history-month"><span>{{payment.rent_month ? (payment.rent_month+'-01'|date:'MMM y') : payment.payment_for==='combined'?'Multiple billing months':payment.payment_for==='deposit'?'One-time deposit':['reservation','transient_balance'].includes(payment.payment_for)?'Short stay':'One-time payment'}}</span><small>{{payment.created_at|date:'MMM d, y'}}</small></div>
                   <strong class="owner-payment-amount">{{payment.amount|currency:'PHP':'symbol-narrow':'1.2-2'}}</strong>
                   <div class="owner-history-status"><span class="badge" [attr.data-status]="payment.payment_status">{{paymentStatusLabel(payment)}}</span></div>
                 </article>
@@ -1003,16 +1072,16 @@
         </div>
       </section>
       } @else if (user.role === 'tenant') {
-        @defer (on immediate) { <app-tenant-payments [highlightChargeId]="highlightedUtilityCharge()" [user]="user" [token]="token" [records]="payments()" [reminders]="rentReminders()" [reminderError]="rentReminderError()" [selectedPayment]="selectedPayment()" [requestedPayment]="requestedRentPayment()" [requestedDeposit]="requestedDepositPayment()" (recordSelected)="viewPayment($event.payment,$event.event)" (recordClosed)="selectedPayment.set(null)" (changed)="onPaymentSaved($event)" (paymentRequestClosed)="requestedRentPayment.set(null);requestedDepositPayment.set(null)" (rentRequested)="approveRentPayment($event)" (reminderSelected)="viewRentSubmission($event)" /> } @placeholder { <section class="content-card"><p role="status">Loading payments…</p></section> }
+        @defer (on immediate) { <app-tenant-payments [highlightChargeId]="highlightedUtilityCharge()" [user]="user" [token]="token" [records]="payments()" [reminders]="rentReminders()" [reminderError]="rentReminderError()" [selectedPayment]="selectedPayment()" [requestedPayment]="requestedRentPayment()" [requestedDeposit]="requestedDepositPayment()" (recordSelected)="viewPayment($event.payment,$event.event)" (recordClosed)="selectedPayment.set(null)" (changed)="onPaymentSaved($event)" (paymentRequestClosed)="requestedRentPayment.set(null);requestedDepositPayment.set(null)" (rentRequested)="approveRentPayment($event)" (reminderSelected)="viewRentSubmission($event)" /> } @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading payments…" [rows]="3" /></section> }
       }
     }
     @if (page() === 'users' && user.role === 'admin') {
       <section class="content-card users-records-card" aria-labelledby="users-records-title">
         <div class="dashboard-record-heading card-heading">
-          <div>
+          <div class="users-page-heading"><span class="users-page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M15 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span><div>
             <h3 id="users-records-title">Users</h3>
-            <p>Manage accounts and approve owner permits.</p>
-          </div>
+            <p>Review accounts and owner identity verification.</p>
+          </div></div>
         <app-responsive-filters [hasActiveFilters]="userRoleFilter !== 'all' || userVerificationFilter !== 'all' || userAccountFilter !== 'all'" [iconOnly]="true" [inlineSearch]="true" [searchQuery]="userSearchQuery" (searchQueryChange)="userSearchQuery=$event; onUserFiltersChanged()" searchPlaceholder="Search by name or email…" searchInputId="users-search" title="Account filters" [searchable]="true" [summary]="filterSummary('users')" (resetRequested)="resetFilters('users')">
         <div class="users-filter-layout">
 
@@ -1065,7 +1134,7 @@
             </thead>
             <tbody>
               @for (account of userPageRecords(); track account.id) {
-                <tr class="clickable-row" recordActivity="user" [recordId]="account.id" [class.user-selected]="isUserSelected(account)" tabindex="0" [attr.aria-label]="'View account details for ' + (account.full_name || account.email)" (click)="viewAccount(account,$event)" (keydown.enter)="$event.target === $event.currentTarget && viewAccount(account,$event)">
+                <tr class="clickable-row" [attr.data-role]="account.role" [attr.data-account-state]="account.is_active === false ? 'inactive' : 'active'" [attr.data-review]="account.owner_application_status || account.owner_verification_status" recordActivity="user" [recordId]="account.id" [class.user-selected]="isUserSelected(account)" tabindex="0" [attr.aria-label]="'View account details for ' + (account.full_name || account.email)" (click)="viewAccount(account,$event)" (keydown.enter)="$event.target === $event.currentTarget && viewAccount(account,$event)">
                   <td class="users-selection-column"><input type="checkbox" [attr.aria-label]="'Select account ' + (account.full_name || account.email)" [attr.title]="isOwnUser(account) ? 'Your signed-in account cannot be deleted.' : null" [checked]="isUserSelected(account)" [disabled]="userSelectionDisabled(account)" (click)="$event.stopPropagation()" (change)="toggleUserSelection(account)" /></td>
                   <td>
                     <div class="users-identity"><app-profile-avatar [name]="account.full_name || account.email" [photo]="account.profile_image" /><strong>{{ account.full_name || 'Name not provided' }} @if (activity.isNew('user', +account.id)) { <span class="record-new-badge" title="New registered user">New</span> }</strong></div>
@@ -1103,10 +1172,10 @@
         </div>
         <div class="users-mobile-list">
           @for (account of userPageRecords(); track account.id) {
-            <article class="users-mobile-card" recordActivity="user" [recordId]="account.id" [class.user-selected]="isUserSelected(account)">
+            <article class="users-mobile-card" [attr.data-role]="account.role" [attr.data-account-state]="account.is_active === false ? 'inactive' : 'active'" [attr.data-review]="account.owner_application_status || account.owner_verification_status" recordActivity="user" [recordId]="account.id" [class.user-selected]="isUserSelected(account)">
               <label class="users-mobile-owner-select"><input type="checkbox" [attr.aria-label]="'Select account ' + (account.full_name || account.email)" [checked]="isUserSelected(account)" [disabled]="userSelectionDisabled(account)" (change)="toggleUserSelection(account)" />{{ isOwnUser(account) ? 'Your signed-in account' : 'Select account' }}</label>
               <div class="users-mobile-identity" role="group" tabindex="0" (keydown.enter)="$event.target === $event.currentTarget && viewAccount(account,$event)" [attr.aria-label]="'View account details for ' + (account.full_name || account.email)" (click)="viewAccount(account,$event)"><app-profile-avatar [name]="account.full_name || account.email" [photo]="account.profile_image" /><span><strong>{{ account.full_name || 'Name not provided' }} @if (activity.isNew('user', +account.id)) { <span class="record-new-badge" title="New registered user">New</span> }</strong><small>{{ account.email }}</small></span></div>
-              <div class="users-mobile-status"><span class="role-pill" [attr.data-role]="account.role">{{ account.role | titlecase }}</span><span class="badge" [attr.data-status]="account.is_active ? 'active' : 'inactive'">{{ account.is_active ? 'Active' : 'Inactive' }}</span>@if (account.role === 'owner') { <span class="badge" [attr.data-status]="account.owner_verification_status">Owner: {{ account.owner_verification_status || 'Not reviewed' | titlecase }}</span> }</div>
+              <div class="users-mobile-status"><span class="role-pill" [attr.data-role]="account.role">{{ account.role | titlecase }}</span><span class="badge" [attr.data-status]="account.is_active ? 'active' : 'inactive'">{{ account.is_active ? 'Active' : 'Inactive' }}</span>@if (account.role === 'owner') { <span class="badge" [attr.data-status]="account.owner_verification_status">Verification: {{ (account.owner_application_status || account.owner_verification_status || 'Not reviewed').replaceAll('_',' ') | titlecase }}</span> }</div>
               <div class="users-mobile-actions">
                 @if (canReviewOwner(account)) { <button class="mini users-reject" type="button" [disabled]="reviewingOwners() || deletingUsers()" [attr.aria-label]="'Reject ' + (account.full_name || account.email)" (click)="verifyOwner(account,'rejected',$event)">Reject</button><button class="mini users-approve" type="button" [disabled]="reviewingOwners() || deletingUsers()" [attr.aria-label]="'Approve ' + (account.full_name || account.email)" (click)="verifyOwner(account,'approved',$event)">Approve</button> }
                 <button class="mini users-more-toggle" type="button" [attr.aria-label]="'More actions for ' + (account.full_name || account.email)" aria-haspopup="menu" (click)="openUserActions($event,account,'more')">⋯</button>
@@ -1117,6 +1186,7 @@
         </div>
         @if(userPages()>1){<nav class="users-pagination" aria-label="User directory pages"><button class="mini" type="button" [disabled]="userPage()<=1" (click)="changeUserPage(-1)">Previous</button><span>Page {{ userPage() }} of {{ userPages() }}</span><button class="mini" type="button" [disabled]="userPage()>=userPages()" (click)="changeUserPage(1)">Next</button></nav>}
       </section>
+    }
     }
   </main>
 </div>

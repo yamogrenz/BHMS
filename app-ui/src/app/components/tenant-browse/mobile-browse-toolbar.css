@@ -1,0 +1,20 @@
+/* Compact mobile view selector; desktop keeps the heading and segmented tabs. */
+.browse-mobile-mode{display:none}
+.browse-filter-grid .browse-filter-help{grid-column:1/-1;margin:0;color:#647875;font-size:12px;line-height:1.6}
+@media(max-width:700px){
+  .tenant-browse.browse-page:not(.saved-rooms-page) .browse-navigation{min-height:54px;gap:8px}
+  .tenant-browse.browse-page:not(.saved-rooms-page) .browse-back{min-height:44px}
+  .tenant-browse.browse-page:not(.saved-rooms-page) .inventory-heading.compact-browse-heading{--filter-icon-size:44px;position:relative;display:flex;flex-wrap:nowrap;align-items:center;min-height:44px;margin:8px 0 10px;padding:0 108px 0 0;gap:8px}
+  .tenant-browse.browse-page:not(.saved-rooms-page) .inventory-heading.compact-browse-heading>.browse-heading-copy,.tenant-browse.browse-page:not(.saved-rooms-page) .inventory-heading.compact-browse-heading:has(.inline-search-open)>.browse-heading-copy{display:none;visibility:visible}
+  .browse-views{display:none}
+  .browse-mobile-mode{display:flex;align-items:center;flex:1;min-width:0;gap:8px;visibility:var(--browse-mode-visibility,visible)}
+  .browse-mode-selector{display:block;position:relative;min-width:0;max-width:100%;margin:0}
+  .browse-mode-selector select{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:44px;margin:0;padding:7px 26px 7px 0;border:0;border-radius:7px;appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23116f68' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 2px center/17px;color:#19343b;font:inherit;font-size:16px;font-weight:750;line-height:1.5;cursor:pointer}
+  .browse-mode-selector select:focus-visible{outline:2px solid #78baaa;outline-offset:2px}
+  .browse-mode-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .browse-mobile-count{flex:0 0 auto;padding:2px 7px;border-radius:7px;background:#e2efea;color:#246d5b;font-size:11px;font-weight:700;line-height:1.5}
+  .tenant-browse.browse-page:not(.saved-rooms-page) .inventory-heading.compact-browse-heading>.browse-clear{display:none}
+  .tenant-browse.browse-page:not(.saved-rooms-page) .inventory-heading.compact-browse-heading>app-responsive-filters.dashboard-filter-tools{top:0;right:0;bottom:auto;margin:0}
+  .tenant-browse.browse-page:not(.saved-rooms-page) .inventory-heading.compact-browse-heading>app-responsive-filters.inline-search-open{width:100%;max-width:100%}
+  .compact-browse-heading:has(.inline-search-open)>.browse-mobile-mode{visibility:hidden}
+}

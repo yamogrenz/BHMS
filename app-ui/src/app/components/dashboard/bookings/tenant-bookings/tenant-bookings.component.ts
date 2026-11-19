@@ -1,5 +1,12 @@
-import {ReservationPaymentComponent} from '../../../shared/reservation-payment/reservation-payment.component';
-import { ownerMessageFor, type OwnerMessageRequest } from '../../../shared/message-owner/owner-message';
+import {BookingGuidanceComponent} from '../booking-guidance.component';
+import {bookingStatusLabel, nextBookingAction} from '../booking-guidance';
+import {paymentTimeRemaining} from '../../../../services/payment-time-remaining';
+import {RoomPricePipe} from '../../../../services/room-price.pipe';
+import { ReservationPaymentComponent } from '../../../shared/reservation-payment/reservation-payment.component';
+import {
+  ownerMessageFor,
+  type OwnerMessageRequest,
+} from '../../../shared/message-owner/owner-message';
 import { credentialIdentity, sameCredentials } from '../../../../services/session-identity';
 import { ResponsiveFiltersComponent } from '../../shared/responsive-filters/responsive-filters.component';
 import { UpfrontCostsComponent } from '../../../shared/upfront-costs/upfront-costs.component';
@@ -18,6 +25,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -27,8 +35,23 @@ import { backendUrl } from '../../../../services/backend-origin.interceptor';
 import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
 
 export interface TenantBookingRecord {
-  available_slots?:number|null; room_status?:string;
-  reservation_fee_cents?: number;reservation_refund_policy?: string;reservation_policy_note?: string;reservation_hold_hours?: number;reservation_state?:string;reservation_credit_cents?:number;reservation_credit_month?:string;
+  tenant_archived_at?: string | null;
+  tenant_archive_eligible?: boolean;
+  tenant_archive_block_reason?: string | null;
+  tenant_has_payment_history?: boolean;
+  nightly_rate_cents?:number;stay_type?:string;tenant_scheduled?:boolean;stay_nights?:number;stay_total_cents?:number;check_in_time?:string;check_out_time?:string;
+
+  available_slots?: number | null;
+  room_status?: string;
+  reservation_fee_cents?: number;
+  reservation_refund_policy?: string;
+  reservation_policy_note?: string;
+  reservation_hold_hours?: number;
+  reservation_expires_at?: string;
+  decline_reason?: string | null;
+  reservation_state?: string;
+  reservation_credit_cents?: number;
+  reservation_credit_month?: string;
 
   tenant_profile_image?: string | null;
   owner_profile_image?: string | null;
@@ -55,7 +78,8 @@ export interface TenantBookingRecord {
 }
 @Component({
   selector: 'app-tenant-bookings',
-  imports: [ReservationPaymentComponent,
+  imports:[BookingGuidanceComponent,RoomPricePipe,
+    ReservationPaymentComponent,
     ResponsiveFiltersComponent,
     UpfrontCostsComponent,
     CurrencyPipe,
@@ -65,10 +89,22 @@ export interface TenantBookingRecord {
     RoomPhotosComponent,
   ],
   templateUrl: './tenant-bookings.component.html',
-  styleUrls: ['./tenant-bookings.component.css','./tenant-bookings.component-section-2.css','./tenant-bookings.component-section-3.css', '../../shared/mobile-record-cards.css'],
+  styleUrls: [
+    './tenant-bookings.component.css',
+    './tenant-bookings.component-section-2.css',
+    './tenant-bookings.component-section-3.css',
+    '../../shared/mobile-record-cards.css',
+    './tenant-booking-details.css',
+    './tenant-booking-refresh.css','./tenant-booking-archive.css','../../shared/detail-header-actions.css',
+  ],
 })
 export class TenantBookingsComponent {
-  failedBookingReference(id:number):string { return this.bookings().find(record=>record.id===id)?.booking_reference || 'Booking request'; }
+  readonly bookingStatusLabel=bookingStatusLabel; readonly nextBookingAction=nextBookingAction;
+  failedBookingReference(id: number): string {
+    return (
+      this.bookings().find((record) => record.id === id)?.booking_reference || 'Booking request'
+    );
+  }
   readonly bookings = input.required<readonly TenantBookingRecord[]>();
   readonly detailsOnly = input(false);
   readonly record = input<TenantBookingRecord | null>(null);
@@ -79,8 +115,27 @@ export class TenantBookingsComponent {
   readonly messageRequested = output<OwnerMessageRequest>();
   readonly search = signal('');
   readonly status = signal('all');
+  readonly archiveView = signal<'active' | 'archived'>('active');
+  readonly archiveConfirmation = signal<{records: TenantBookingRecord[]; archived: boolean} | null>(null);
+  readonly archiveError = signal('');
+  private readonly archiveChanges = signal(new Map<number, string | null>());
+  readonly activeRecords = computed(() => this.records().filter(record => !this.isArchived(record)));
+  readonly archivedRecords = computed(() => this.records().filter(record => this.isArchived(record)));
+  readonly viewRecords = computed(() => this.archiveView() === 'archived' ? this.archivedRecords() : this.activeRecords());
+  readonly checkedArchivable = computed(() => this.filtered().filter(record => this.canArchive(record) && this.checkedIds().has(Number(record.id))));
+  readonly checkedRestorable = computed(() => this.filtered().filter(record => this.isArchived(record) && this.checkedIds().has(Number(record.id))));
   readonly selectedId = signal<number | null>(null);
   readonly leaseMode = signal(false);
+  readonly photosExpanded = signal(false);
+  togglePhotos(): void {
+    this.photosExpanded.update(expanded => !expanded);
+    if (this.photosExpanded()) afterNextRender(() => {
+      if (this.photosExpanded()) this.host.nativeElement
+        .querySelector<HTMLElement>('#tenant-booking-photo-gallery')?.scrollIntoView?.({block: 'nearest'});
+    }, {injector: this.injector});
+  }
+  private readonly reservationCancelRequested = signal(false);
+  private readonly reservationPayment = viewChild(ReservationPaymentComponent);
   readonly confirming = signal(false);
   readonly saving = signal(false);
   readonly error = signal('');
@@ -94,13 +149,15 @@ export class TenantBookingsComponent {
   readonly deleteError = signal('');
   private readonly deletedIds = signal(new Set<number>());
   readonly pendingVisible = computed(() =>
-    this.filtered().filter((record) => record.status === 'pending'&&!record.reservation_fee_cents),
+    this.filtered().filter(
+      (record) => this.canBulkCancel(record),
+    ),
   );
   readonly checkedPending = computed(() =>
     this.pendingVisible().filter((record) => this.checkedIds().has(Number(record.id))),
   );
   readonly selectable = computed(() =>
-    this.filtered().filter((record) => record.status === 'pending' || this.canDelete(record)),
+    this.filtered().filter((record) => this.canSelect(record)),
   );
   readonly checkedDeletable = computed(() =>
     this.filtered().filter(
@@ -120,12 +177,16 @@ export class TenantBookingsComponent {
     this.bookings()
       .filter((record) => !this.deletedIds().has(Number(record.id)))
       .map((record) =>
-        this.cancellations().has(Number(record.id)) ? { ...record, status: 'cancelled' } : record,
+        ({ ...record,
+          reservation_fee_cents: Number(record.reservation_fee_cents ?? 0),
+          ...(this.cancellations().has(Number(record.id)) ? {status:'cancelled'} : {}),
+          ...(this.archiveChanges().has(Number(record.id)) ? {tenant_archived_at:this.archiveChanges().get(Number(record.id))} : {}),
+        }),
       ),
   );
   readonly filtered = computed(() => {
     const query = this.search().trim().toLocaleLowerCase();
-    return this.records().filter(
+    return this.viewRecords().filter(
       (record) =>
         (this.status() === 'all' || record.status === this.status()) &&
         (!query ||
@@ -144,12 +205,54 @@ export class TenantBookingsComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private trigger?: HTMLElement;
   private readonly credential = computed(() => credentialIdentity(this.token()));
+  readonly deadlineNow = signal(Date.now());
+  paymentRemaining(record: TenantBookingRecord){return paymentTimeRemaining(record.reservation_expires_at,this.deadlineNow());}
   constructor() {
+    effect(() => { this.bookings(); this.archiveChanges.set(new Map()); });
+    const deadlineTimer=setInterval(()=>this.deadlineNow.set(Date.now()),60000);
+    this.destroyRef.onDestroy(()=>clearInterval(deadlineTimer));
+    effect(() => {
+      const requested = this.reservationCancelRequested();
+      const record = this.selected();
+      const payment = this.reservationPayment();
+      const reservation = payment?.reservation();
+      if (
+        !requested ||
+        !record ||
+        !payment ||
+        !reservation ||
+        Number(reservation.id) !== Number(record.id)
+      )
+        return;
+      untracked(() => {
+        this.reservationCancelRequested.set(false);
+        if (!reservation.can_manage && payment.canCancel()) {
+          payment.request('cancel');
+          afterNextRender(
+            () => {
+              const reason = this.host.nativeElement.querySelector<HTMLTextAreaElement>(
+                '.cancellation-reason textarea',
+              );
+              reason?.focus();
+              reason?.scrollIntoView({ block: 'nearest' });
+            },
+            { injector: this.injector },
+          );
+        } else
+          this.error.set(
+            'This booking can no longer be cancelled. Please review its current status.',
+          );
+      });
+    });
     effect(() => {
       this.credential();
       this.sessionVersion++;
       this.cancellations.set(new Set());
       this.deletedIds.set(new Set());
+      this.archiveChanges.set(new Map());
+      this.archiveView.set('active');
+      this.archiveConfirmation.set(null);
+      this.archiveError.set('');
       this.deletion.set([]);
       this.deleteError.set('');
       this.checkedIds.set(new Set());
@@ -157,6 +260,8 @@ export class TenantBookingsComponent {
       this.bulkErrors.set([]);
       this.bulkResult.set('');
       this.selectedId.set(null);
+      this.photosExpanded.set(false);
+      this.reservationCancelRequested.set(false);
       this.saving.set(false);
       this.confirming.set(false);
       this.error.set('');
@@ -169,12 +274,13 @@ export class TenantBookingsComponent {
     effect(() => {
       this.search();
       this.status();
+      this.archiveView();
       this.checkedIds.set(new Set());
     });
     effect(() => {
       const allowed = new Set(
           this.records()
-            .filter((record) => record.status === 'pending' || this.canDelete(record))
+            .filter((record) => this.canSelect(record))
             .map((record) => Number(record.id)),
         ),
         checked = this.checkedIds();
@@ -183,7 +289,7 @@ export class TenantBookingsComponent {
     });
   }
   toggle(record: TenantBookingRecord): void {
-    if ((record.status !== 'pending' && !this.canDelete(record)) || this.saving()) return;
+    if (!this.canSelect(record) || this.saving()) return;
     const id = Number(record.id),
       checked = new Set(this.checkedIds());
     if (checked.has(id)) checked.delete(id);
@@ -202,8 +308,115 @@ export class TenantBookingsComponent {
             ),
       );
   }
+  canCancel(record: TenantBookingRecord): boolean {
+    if (!Number(record.reservation_fee_cents)) return record.status === 'pending';
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    return (
+      ['pending', 'awaiting_payment', 'payment_review', 'confirmed'].includes(record.status) &&
+      (record.status !== 'confirmed' || record.move_in_date.slice(0, 10) > today)
+    );
+  }
   canDelete(record: TenantBookingRecord): boolean {
-    return !Number(record.reservation_fee_cents)&&['cancelled', 'rejected'].includes(record.status) && !this.leaseFor(record);
+    return (
+      !Number(record.reservation_fee_cents) &&
+      !record.tenant_has_payment_history &&
+      ['cancelled', 'rejected'].includes(record.status) &&
+      !this.leaseFor(record)
+    );
+  }
+  isArchived(record: TenantBookingRecord): boolean {
+    return !!record.tenant_archived_at && record.tenant_archive_eligible === true;
+  }
+  canArchive(record: TenantBookingRecord): boolean {
+    return !record.tenant_archived_at && record.tenant_archive_eligible === true &&
+      ['cancelled','rejected','expired','completed'].includes(record.status);
+  }
+  canBulkCancel(record: TenantBookingRecord): boolean {
+    return record.status === 'pending' && !Number(record.reservation_fee_cents);
+  }
+  selectionHint(record: TenantBookingRecord): string {
+    if (this.canSelect(record)) return '';
+    return record.status === 'pending' && Number(record.reservation_fee_cents) > 0
+      ? 'Use Cancel request to review the reservation terms and cancel this booking individually.'
+      : 'This booking has no bulk action available. Open its details to review it.';
+  }
+  canSelect(record: TenantBookingRecord): boolean {
+    return this.archiveView() === 'archived' ? this.isArchived(record) :
+      !this.isArchived(record) && (this.canBulkCancel(record) || this.canDelete(record) || this.canArchive(record));
+  }
+  setArchiveView(view: 'active' | 'archived'): void {
+    if (this.saving()) return;
+    this.archiveView.set(view);
+    this.checkedIds.set(new Set());
+    this.status.set('all');
+    this.search.set('');
+  }
+  requestArchive(records: TenantBookingRecord[], archived: boolean, event?: Event): void {
+    if (this.saving() || !records.length || records.length > 100 ||
+      records.some(record => archived ? !this.canArchive(record) : !this.isArchived(record))) return;
+    this.trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+    this.selectedId.set(null);
+    this.confirming.set(false);
+    this.archiveError.set('');
+    this.archiveConfirmation.set({records:records.map(record => ({...record})),archived});
+    this.focus('.tenant-archive-keep');
+  }
+  closeArchive(): void {
+    if(this.saving()) return;
+    this.archiveConfirmation.set(null);
+    this.archiveError.set('');
+    afterNextRender(() => {
+      if(this.trigger?.isConnected) this.trigger.focus();
+      else this.host.nativeElement.querySelector<HTMLElement>('.tenant-booking-records')?.focus();
+    }, {injector:this.injector});
+  }
+  confirmArchive(): void {
+    const action = this.archiveConfirmation(), token = this.token(), version = this.sessionVersion;
+    if(!action || !token || this.saving()) return;
+    if(action.records.some(record => {
+      const current=this.records().find(item => Number(item.id) === Number(record.id));
+      return !current || current.status !== record.status ||
+        (action.archived ? !this.canArchive(current) : !this.isArchived(current));
+    })) { this.archiveError.set('A selected booking changed. Close this card and review it again.'); return; }
+    this.saving.set(true);
+    this.archiveError.set('');
+    this.http.post<{bookings:{id:number;tenant_archived_at:string|null}[];archived:boolean}>(
+      'http://localhost:5000/api/bookings/mine/archive',
+      {archived:action.archived,confirmAction:true,bookings:action.records.map(record => ({id:Number(record.id),expectedStatus:record.status}))},
+      {headers:new HttpHeaders({Authorization:'Bearer '+token})},
+    ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next:result => {
+        if(!sameCredentials(token,this.token()) || version !== this.sessionVersion) return;
+        this.saving.set(false);
+        if(result.archived !== action.archived || !Array.isArray(result.bookings) ||
+          result.bookings.length !== action.records.length ||
+          new Set(result.bookings.map(record => Number(record.id))).size !== action.records.length ||
+          action.records.some(record => !result.bookings.some(item => Number(item.id) === Number(record.id) &&
+            (action.archived ? !!item.tenant_archived_at : item.tenant_archived_at === null)))) {
+          this.archiveError.set('The update could not be confirmed. Refresh your bookings before trying again.');
+          this.changed.emit(); return;
+        }
+        this.archiveChanges.update(current => new Map([...current,...result.bookings.map(record => [Number(record.id),record.tenant_archived_at] as const)]));
+        this.checkedIds.set(new Set());
+        this.closeArchive();
+        this.success.set(action.records.length+' booking'+(action.records.length === 1 ? '' : 's')+
+          (action.archived ? ' archived. Find them in Archived; history is preserved.' : ' restored to Active.'));
+        if(this.detailsOnly()) this.recordClosed.emit();
+        this.changed.emit();
+      },
+      error:error => {
+        if(!sameCredentials(token,this.token()) || version !== this.sessionVersion) return;
+        this.saving.set(false);
+        this.archiveError.set(error.error?.message || 'Could not update your archive. Nothing was changed.');
+        this.focus('.tenant-archive-keep');
+        if([404,409].includes(error.status)) this.changed.emit();
+      },
+    });
   }
   requestDelete(records: TenantBookingRecord[], event?: Event): void {
     if (
@@ -215,6 +428,8 @@ export class TenantBookingsComponent {
       return;
     this.trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
     this.selectedId.set(null);
+    this.photosExpanded.set(false);
+    this.reservationCancelRequested.set(false);
     this.confirming.set(false);
     this.deletion.set(records.map((record) => ({ ...record })));
     this.deleteError.set('');
@@ -391,7 +606,12 @@ export class TenantBookingsComponent {
       ? record.room_number
       : `Room ${record.room_number || 'not recorded'}`;
   }
+  formatStayTime(time?:string):string {
+    if(!time||!/^([01]\d|2[0-3]):[0-5]\d/.test(time))return '';
+    const hour=Number(time.slice(0,2));return (hour%12||12)+time.slice(2,5)+(hour>=12?' pm':' am');
+  }
   duration(record: TenantBookingRecord): string {
+    if(record.stay_type==='transient')return record.stay_nights+' '+(record.tenant_scheduled?'day':'night')+(Number(record.stay_nights)===1?'':'s');
     return record.length_of_stay_months
       ? `${record.length_of_stay_months} month${record.length_of_stay_months === 1 ? '' : 's'}`
       : record.move_out_date
@@ -426,9 +646,12 @@ export class TenantBookingsComponent {
     this.trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
     this.selectedId.set(Number(record.id));
     this.leaseMode.set(false);
-    this.confirming.set(cancel && record.status === 'pending');
+    this.photosExpanded.set(false);
+    const cancelling = cancel && this.canCancel(record);
+    this.reservationCancelRequested.set(cancelling && !!Number(record.reservation_fee_cents));
+    this.confirming.set(cancelling && !Number(record.reservation_fee_cents));
     this.error.set('');
-    this.focus(cancel ? '.tenant-cancel-keep' : '.tenant-booking-close');
+    this.focus(this.confirming() ? '.tenant-cancel-keep' : '.tenant-booking-close');
   }
   showLease(): void {
     if (this.selectedLease()) {
@@ -452,7 +675,8 @@ export class TenantBookingsComponent {
     }
   }
   requestCancel(): void {
-    if (this.selected()?.status === 'pending' && !this.saving()) {
+    const record = this.selected();
+    if (record && !record.reservation_fee_cents && this.canCancel(record) && !this.saving()) {
       this.leaseMode.set(false);
       this.confirming.set(true);
       this.error.set('');
@@ -462,7 +686,14 @@ export class TenantBookingsComponent {
   confirmCancel(): void {
     const record = this.selected(),
       token = this.token();
-    if (!record || record.status !== 'pending' || !this.confirming() || this.saving() || !token)
+    if (
+      !record ||
+      record.reservation_fee_cents ||
+      record.status !== 'pending' ||
+      !this.confirming() ||
+      this.saving() ||
+      !token
+    )
       return;
     this.saving.set(true);
     this.error.set('');
@@ -505,7 +736,9 @@ export class TenantBookingsComponent {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      this.deletion().length
+      this.archiveConfirmation()
+        ? this.closeArchive()
+        : this.deletion().length
         ? this.closeDelete()
         : this.bulkIds().length
           ? this.closeBulk()
@@ -516,7 +749,11 @@ export class TenantBookingsComponent {
     }
     if (event.key !== 'Tab') return;
     const modal = event.currentTarget as HTMLElement;
-    const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary')];
+    const controls = [
+      ...modal.querySelectorAll<HTMLElement>(
+        'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary',
+      ),
+    ];
     const first = controls[0],
       last = controls.at(-1);
     if (!first || !last) {

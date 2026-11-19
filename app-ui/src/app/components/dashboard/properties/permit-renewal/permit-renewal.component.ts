@@ -1,3 +1,5 @@
+import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
+import { timeout } from 'rxjs';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../../services/photo-preparation';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
@@ -47,6 +49,7 @@ interface Compliance {
   expires_on: string | null;
   days_remaining: number | null;
   can_accept_new_requests: boolean;
+  owner_deactivated?:boolean;
   can_review: boolean;
   permit_details: Permit | null;
   submissions: Submission[];
@@ -60,18 +63,19 @@ interface Compliance {
 }
 @Component({
   selector: 'app-permit-renewal',
-  imports: [CommonModule, FormsModule, ActionConfirmationComponent, RoomPhotosComponent],
+  imports: [LoadingSkeletonComponent, CommonModule, FormsModule, ActionConfirmationComponent, RoomPhotosComponent],
   templateUrl: './permit-renewal.component.html',
-  styleUrl: './permit-renewal.component.css',
+  styleUrls: ['./permit-renewal.component.css', './permit-review-dialog.css', './permit-card-layout.css'],
 })
 export class PermitRenewalComponent {
   readonly propertyId = input.required<number>();
   readonly openUpload = input(false);
-  readonly expanded = signal(false);
+  readonly compact = input(false);
   private openedFromCard = false;
   private readonly permitYearInput = viewChild<ElementRef<HTMLInputElement>>('permitYearInput');
   readonly changed = output<void>();
   readonly record = signal<Compliance | null>(null);
+  readonly loading = signal(false);
   readonly error = signal('');
   readonly busy = signal(false);
   readonly editing = signal(false);
@@ -110,7 +114,6 @@ export class PermitRenewalComponent {
       untracked(() => {
         this.version++;
         this.record.set(null);
-        this.expanded.set(false);
         this.openedFromCard = false;
         this.editing.set(false);
         this.busy.set(false);
@@ -153,13 +156,15 @@ export class PermitRenewalComponent {
   load() {
     if (!this.session.token()) return;
     const version = this.version;
+    this.loading.set(true);
     this.http
       .get<Compliance>(this.url(), this.options())
-      .pipe(takeUntilDestroyed(this.destroy))
+      .pipe(timeout(15000), takeUntilDestroyed(this.destroy))
       .subscribe({
         next: (r) => {
           if (version === this.version) {
             this.record.set(r);
+            this.loading.set(false);
             if (this.openUpload() && !this.openedFromCard) {
               this.openedFromCard = true;
               this.open();
@@ -167,8 +172,7 @@ export class PermitRenewalComponent {
           }
         },
         error: (e) => {
-          if (version === this.version)
-            this.error.set(e.error?.message || 'Could not load permit status.');
+          if (version === this.version) { this.loading.set(false); this.error.set(e.error?.message || 'Could not load permit status.'); }
         },
       });
   }
@@ -176,24 +180,13 @@ export class PermitRenewalComponent {
     const r = this.record();
     if (this.pending()) return 'Permit under review';
     if (this.correction()) return 'Update your permit';
-    if (r?.status === 'needs_verification') return 'Current permit required';
+    if (r?.status === 'needs_verification') return this.compact() && r.can_review ? 'Permit verification needed' : 'Current permit required';
     if (r?.status === 'expired') return 'Permit expired';
     if (r?.status === 'valid') return 'Permit valid';
     return 'Permit renewal';
   }
   correction() {
     return !this.pending() && this.record()?.submissions[0]?.status === 'declined';
-  }
-  showContents() {
-    return (
-      this.record()?.status !== 'valid' ||
-      !!this.pending() ||
-      this.editing() ||
-      this.expanded() ||
-      !!this.review() ||
-      !!this.historical() ||
-      this.correction()
-    );
   }
   label(status: string) {
     return (
@@ -339,6 +332,19 @@ export class PermitRenewalComponent {
     this.error.set('');
     this.confirming.set(false);
     this.review.set({ submission: s, decision });
+  }
+  cancelReview(): void {
+    if (this.busy()) return;
+    this.review.set(null);
+    this.confirming.set(false);
+    this.error.set('');
+    this.note = '';
+    this.checked = false;
+  }
+  confirmReview(): void {
+    if (this.busy() || !this.validReview()) return;
+    this.confirming.set(true);
+    this.saveReview();
   }
   validReview() {
     const review = this.review();

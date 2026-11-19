@@ -13,7 +13,7 @@ describe('Protected owner room deletion',()=>{
   const allowed={canDelete:true,occupants:0,linkedRecordCounts:{bookings:0,leases:0}};
   beforeEach(()=>{
     vi.useFakeTimers();
-    TestBed.configureTestingModule({imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{queryParamMap:of(convertToParamMap({tab:'rooms'}))}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),inboxError:signal('')}}]});
+    TestBed.configureTestingModule({imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{queryParamMap:of(convertToParamMap({tab:'rooms'}))}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('')}}]});
     dashboard=TestBed.runInInjectionContext(()=>new DashboardComponent());dashboard.user={id:7,role:'owner',full_name:'Owner',email:'owner@example.com'};dashboard.token='test-token';dashboard.rooms.set([room]);http=TestBed.inject(HttpTestingController);
   });
   afterEach(()=>{dashboard.ngOnDestroy();http.verify();vi.restoreAllMocks();vi.useRealTimers();});
@@ -63,6 +63,6 @@ describe('Protected owner room deletion',()=>{
     await TestBed.compileComponents();const fixture=TestBed.createComponent(DashboardComponent);fixture.componentRef.setInput('user',{id:7,role:'owner',full_name:'Owner',email:'owner@example.com'});fixture.detectChanges();
     const component=fixture.componentInstance;component.token='test-token';component.requestRoomDelete(room);http.expectOne('http://localhost:5000/api/rooms/10/deletion-check').flush({canDelete:false,occupants:0,linkedRecordCounts:{bookings:2,'maintenance requests':1}});fixture.detectChanges();
     const root=fixture.nativeElement as HTMLElement;expect(root.querySelector('#delete-room-title')?.textContent).toBe('Room cannot be deleted');expect(root.querySelector('.room-delete-blocked')?.textContent).toContain('vacant');expect(root.querySelector('.room-delete-links')?.textContent).toContain('Bookings');expect(root.querySelector('.room-delete-confirm')).toBeNull();expect(root.querySelector('.app-shell')?.hasAttribute('inert')).toBe(true);
-    expect(root.querySelector('.delete-room-close')).toBeNull();root.querySelector<HTMLButtonElement>('[aria-label="Close room deletion"]')!.click();fixture.detectChanges();expect(root.querySelector('.delete-room-confirmation')).toBeNull();fixture.destroy();
+    expect(root.querySelector('.delete-room-close')).toBeNull();expect(root.querySelector('.room-delete-footer')).toBeNull();root.querySelector<HTMLButtonElement>('.room-delete-blocked-close')!.click();fixture.detectChanges();expect(root.querySelector('.delete-room-confirmation')).toBeNull();fixture.destroy();
   });
 });

@@ -27,7 +27,7 @@ describe('Admin scrollable user records and search',() => {
   beforeEach(() => {
     vi.useFakeTimers();
     localStorage.removeItem('bhms:admin:9:users-seen-ids'); localStorage.removeItem('bhms:admin:10:users-seen-ids');
-    TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
+    TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('') } }] });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:9,full_name:'Admin',email:'admin@example.com',role:'admin' }; dashboard.token = 'admin-token'; dashboard.users.set(accounts); http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); vi.useRealTimers(); });

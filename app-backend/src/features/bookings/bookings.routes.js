@@ -1,4 +1,4 @@
-const {eligibleSql}=require('../properties/permit-compliance');
+const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const {
@@ -11,6 +11,7 @@ const {
 } = require('../../shared/http-helpers');
 const router = express.Router();
 router.use(require('./reservation.routes'));
+router.use(require('./transient.routes'));
 const { depositAmount: calculateDeposit } = require('../rooms/deposit-rules');
 const ref = () => `BK-${require('node:crypto').randomBytes(12).toString('hex').toUpperCase()}`;
 const { positiveId } = require('../payments/payment-fields');
@@ -19,6 +20,8 @@ const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const unleasedReservationSlots = require('../rooms/unleased-reservations');
 const { validDate } = require('../leases/lease-billing');
 const deleteTenantBookings = require('./tenant-deletions')(db);
+const tenantArchive = require('./tenant-archive');
+router.post('/mine/archive', authenticateToken, tenantArchive.handler(db));
 router.post('/mine/deletions', authenticateToken, deleteTenantBookings);
 router.post('/owner-cancellations', authenticateToken, require('./owner-cancellations')(db));
 router.post('/owner-deletions', authenticateToken, require('./owner-record-actions')(db,'delete'));
@@ -53,7 +56,7 @@ router.post('/:id/cancel', authenticateToken, cancelTenantBooking);
 
 router.get('/', authenticateToken, async (req, res) => {
   try {
-    let query = `SELECT b.*,r.room_number,r.room_type,bh.name AS boarding_house_name,bh.owner_id,
+    let query = `SELECT b.*,${req.user.role === 'tenant' ? tenantArchive.fieldsSql() + ',' : ''}r.room_number,r.room_type,bh.name AS boarding_house_name,bh.owner_id,
       r.capacity,r.status AS room_status,${occupancyFields},
       (SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS room_thumbnail,
       ARRAY(SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 5) AS room_image_urls,
@@ -80,7 +83,8 @@ router.get('/:id', authenticateToken, async (req, res) => {
     if (!canAccessBooking(req.user, booking))
       return res.status(403).json({ message: 'Not allowed to view this booking.' });
     const tenant = (await db.query('SELECT profile_image FROM users WHERE id=$1', [booking.tenant_id])).rows[0];
-    res.json({ ...booking, tenant_profile_image: tenant?.profile_image || null });
+    const archive = req.user.role === 'tenant' ? (await db.query(`SELECT ${tenantArchive.fieldsSql()} FROM bookings b WHERE b.id=$1 AND b.tenant_id=$2`, [id,req.user.sub])).rows[0] : {};
+    res.json({ ...booking, ...archive, tenant_profile_image: tenant?.profile_image || null });
   } catch (e) {
     res.status(500).json({ message: e.message });
   }
@@ -90,11 +94,12 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
   const openEndedLease = isOpenEnded === true || isOpenEnded === 'true' || lengthOfStayMonths === null || lengthOfStayMonths === '';
   if (!positiveId(roomId) || !validDate(moveInDate))
     return res.status(400).json({ message: 'roomId and moveInDate are required.' });
-  if (Number(numberOfOccupants) !== 1 || !['number','string'].includes(typeof numberOfOccupants))
-    return res.status(400).json({ message: 'Each new booking is for one tenant only.' });
   let client;
   try {
     const room = await getRoomWithOwner(roomId);
+    if(room?.property_owner_deactivated)return res.status(409).json({message:'This property is deactivated and is not accepting new bookings.'});
+    if(room?.room_type==='transient')return require('./transient-stays').create(req,res,db);
+    if(Number(numberOfOccupants)!==1||!['number','string'].includes(typeof numberOfOccupants))return res.status(400).json({message:'Each monthly booking is for one tenant only.'});
     if(room?.permit_current===false)return res.status(409).json({message:'This property needs a verified current permit before new bookings can be accepted.'});
     if (!room || room.boarding_house_status !== 'approved' || room.status !== 'available')
       return res.status(400).json({ message: 'Room is not available for booking.' });
@@ -120,7 +125,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     // the queue halfway through confirming and declining its competitors.
     const lockedRoom = (await client.query(`SELECT r.*,bh.status AS boarding_house_status,${eligibleSql()} AS permit_current FROM rooms r
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 FOR UPDATE OF r,bh`, [Number(roomId)])).rows[0];
-    if(lockedRoom?.permit_current===false)return await reject(409,'This property needs a verified current permit before new bookings can be accepted.');
+    if(lockedRoom?.permit_current===false)return await reject(409,'This property is not accepting new bookings. Check its availability and current permit.');
     if (!lockedRoom || lockedRoom.boarding_house_status !== 'approved' || lockedRoom.status !== 'available')
       return await reject(409, 'Room is not available for booking.');
     if(!require('./reservation-rules').accepted(req.body,lockedRoom))return await reject(409,'Reservation payment terms changed. Reopen the room and accept its current amount and cancellation policy.');

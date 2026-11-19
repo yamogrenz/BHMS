@@ -1,4 +1,4 @@
-const {eligibleSql}=require('./permit-compliance');
+const {listedSql:eligibleSql}=require('./permit-compliance');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, isHouseOwner, isAdmin } = require('../../shared/http-helpers');
@@ -10,6 +10,8 @@ router.use('/draft', require('./property-drafts.routes'));
 const { permitDetails: validatePermitDetails } = require('./mayors-permit');
 const { router:adminProperties,deleteAdminProperty } = require('./admin-properties.routes.js');
 router.use('/manage',adminProperties);
+const ownerLifecycle = require('./owner-property-lifecycle')(db);
+router.use('/owner',ownerLifecycle.router);
 router.use(require('./permit-renewals.routes'));
 
 // Public: approved boarding houses only. Owners/admins also see their managed entries.
@@ -233,18 +235,7 @@ router.delete(
   authorize('boarding_houses:update_own'),
   async (req, res) => {
     if (isAdmin(req.user)) return deleteAdminProperty(req,res);
-    const id = idParam(req.params.id);
-    if (!id) return res.status(400).json({ message: 'Invalid boarding house id.' });
-    if (!(await isHouseOwner(req.user, id)))
-      return res.status(403).json({ message: 'You can only delete your own boarding house.' });
-    try {
-      await db.query('DELETE FROM boarding_houses WHERE id = $1', [id]);
-      res.status(204).end();
-    } catch (error) {
-      if (['23503','23001'].includes(error.code) && error.constraint?.startsWith('maintenance_')) return res.status(409).json({message:'This property has maintenance history that must be preserved. Keep the property record instead of deleting it.'});
-      if(['23503','23001'].includes(error.code)&&error.constraint?.startsWith('property_permit_'))return res.status(409).json({message:'This property has permit review history that must be preserved. Keep its record instead of deleting it.'});
-      res.status(500).json({ message: error.message });
-    }
+    return ownerLifecycle.deleteProperty(req,res);
   },
 );
 

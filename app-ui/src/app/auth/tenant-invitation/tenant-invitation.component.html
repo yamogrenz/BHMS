@@ -12,7 +12,7 @@
     <p>Review your lease and create your tenant account.</p>
   </header>
   @if (loading()) {
-    <p class="invitation-loading" role="status">Checking your invitation…</p>
+    <app-loading-skeleton variant="details" label="Checking your invitation…" [rows]="3" />
   }
   @if (error()) {
     <div class="invitation-feedback">

@@ -1,3 +1,4 @@
+const receiving=require('./receiving-accounts');
 const {creditSelect,creditForMonth}=require('../bookings/reservation-rules');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
@@ -12,7 +13,7 @@ router.get('/options', authenticateToken, async (req, res) => {
   if (req.user.role !== 'tenant') return res.status(403).json({ message: 'Payment options are available to tenants.' });
   try {
     const result = await db.query(`SELECT ${creditSelect},b.id AS booking_id,b.booking_reference,r.room_number,
-      bh.name AS boarding_house_name,bh.owner_id,bh.gcash_account_name,bh.gcash_number,l.monthly_rate,
+      bh.name AS boarding_house_name,bh.owner_id,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,l.monthly_rate,
       to_char(l.start_date,'YYYY-MM') AS start_month,to_char(l.end_date,'YYYY-MM') AS end_month
       FROM bookings b JOIN leases l ON l.booking_id=b.id JOIN rooms r ON r.id=b.room_id
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id
@@ -23,28 +24,24 @@ router.get('/options', authenticateToken, async (req, res) => {
 });
 
 router.get('/settings', authenticateToken, async (req, res) => {
-  if (!ownerRole(req.user)) return res.status(403).json({ message: 'Only owners can manage GCash accounts.' });
+  if (!ownerRole(req.user)) return res.status(403).json({ message: 'Only owners can manage receiving accounts.' });
   try {
-    const rows = (await db.query(`SELECT id,name,owner_id,gcash_account_name,gcash_number FROM boarding_houses
+    const rows = (await db.query(`SELECT id,name,owner_id,gcash_account_name,gcash_number,bank_name,bank_account_name,bank_account_number,cash_enabled,preferred_payment_method FROM boarding_houses
       ${isAdmin(req.user) ? '' : 'WHERE owner_id=$1'} ORDER BY name`, isAdmin(req.user) ? [] : [req.user.sub])).rows;
     res.json(rows.map(({owner_id,...property})=>property));
-  } catch { res.status(500).json({ message: 'Could not load GCash settings.' }); }
+  } catch { res.status(500).json({ message: 'Could not load receiving accounts.' }); }
 });
 router.put('/settings/:id', authenticateToken, async (req, res) => {
-  if (!ownerRole(req.user)) return res.status(403).json({ message: 'Only owners can manage GCash accounts.' });
+  if (!ownerRole(req.user)) return res.status(403).json({ message: 'Only owners can manage receiving accounts.' });
   if (!positiveId(req.params.id)) return res.status(400).json({ message: 'Invalid property id.' });
-  const name = typeof req.body.accountName === 'string' ? req.body.accountName.trim() : '';
-  const rawNumber = typeof req.body.accountNumber === 'string' ? req.body.accountNumber.replace(/[\s-]/g, '') : '';
-  const number = rawNumber.replace(/^\+?63/, '0');
-  if (name.length < 2 || name.length > 120 || !/^09\d{9}$/.test(number))
-    return res.status(400).json({ message: 'Provide the registered GCash name and a valid Philippine mobile number.' });
+  const checked=receiving.validate(req.body);
+  if(checked.error)return res.status(400).json({message:checked.error});
+  const values=receiving.fields.map(field=>checked.value[field]);
   try {
-    const result = await db.query(`UPDATE boarding_houses SET gcash_account_name=$1,gcash_number=$2
-      WHERE id=$3 ${isAdmin(req.user) ? '' : 'AND owner_id=$4'} RETURNING id,name,gcash_account_name,gcash_number`,
-      isAdmin(req.user) ? [name, number, Number(req.params.id)] : [name, number, Number(req.params.id), req.user.sub]);
+    const result = await db.query(`UPDATE boarding_houses SET ${receiving.fields.map((field,index)=>field+'=$'+(index+1)).join(',')} WHERE id=$8 ${isAdmin(req.user)?'':'AND owner_id=$9'} RETURNING id,name,${receiving.select('boarding_houses')}`, [...values,Number(req.params.id),...(isAdmin(req.user)?[]:[req.user.sub])]);
     if (!result.rowCount) return res.status(404).json({ message: 'Property not found or not owned by you.' });
     res.json(result.rows[0]);
-  } catch { res.status(500).json({ message: 'Could not save the GCash receiving account.' }); }
+  } catch { res.status(500).json({ message: 'Could not save the receiving accounts.' }); }
 });
 
 router.post('/', authenticateToken, async (req, res, next) => {
@@ -59,7 +56,7 @@ router.post('/', authenticateToken, async (req, res, next) => {
   let client;
   try {
     client = await db.connect(); await client.query('BEGIN');
-    const context = (await client.query(`SELECT ${creditSelect},l.monthly_rate,bh.gcash_account_name,bh.gcash_number,
+    const context = (await client.query(`SELECT ${creditSelect},l.monthly_rate,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,
       to_char(l.start_date,'YYYY-MM') AS start_month,to_char(l.end_date,'YYYY-MM') AS end_month
       FROM bookings b JOIN leases l ON l.booking_id=b.id JOIN rooms r ON r.id=b.room_id
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id
@@ -81,10 +78,11 @@ router.post('/', authenticateToken, async (req, res, next) => {
       payment_status,paid_at,submitted_by_role,rent_month,proof_image,gcash_account_name,gcash_number)
       VALUES($1,$2,'rent',$8,$3,'pending',NULL,'tenant',$4::date,$5,$6,$7) RETURNING id,booking_id,amount,payment_for,payment_method,reference_number,payment_status,paid_at,created_at,submitted_by_role,to_char(rent_month,'YYYY-MM') AS rent_month,gcash_account_name,gcash_number,review_note,reviewed_at`,
       [Number(bookingId), ((cents(context.monthly_rate)-creditForMonth(context,rentMonth))/100).toFixed(2), reference || null, `${rentMonth}-01`, proofImage, paymentMethod==='gcash' ? context.gcash_account_name : null, paymentMethod==='gcash' ? context.gcash_number : null, paymentMethod]);
+    await receiving.capture(client,result.rows[0]);
     await client.query('COMMIT'); res.status(201).json(result.rows[0]);
   } catch (error) {
     if (client) await client.query('ROLLBACK');
-    res.status(error.code === '23505' ? 409 : 500).json({ message: error.code === '23505'
+    res.status(error.status || (error.code === '23505' ? 409 : 500)).json({ message: error.status ? error.message : error.code === '23505'
       ? 'A receipt for this rent month or reference is already pending or paid. Check your payment records before resubmitting.'
       : 'Could not submit the payment. Please try again.' });
   } finally { client?.release(); }

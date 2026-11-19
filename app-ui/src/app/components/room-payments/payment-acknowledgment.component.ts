@@ -24,6 +24,7 @@ import { IssuedAcknowledgment, printIssuedAcknowledgment } from './issued-paymen
   styleUrl: './payment-acknowledgment.component.css',
 })
 export class PaymentAcknowledgmentComponent implements OnChanges {
+  @Input() compact = false;
   @Input({ required: true }) paymentId!: number | string;
   @Input({ required: true }) token = '';
   readonly record = signal<IssuedAcknowledgment | null>(null);

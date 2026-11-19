@@ -2,10 +2,10 @@ import { roomCapacityState, RoomCapacity } from '../../../../services/room-capac
 
 type Id = number | string;
 export interface ReportProperty { id: Id; name: string; }
-export interface ReportRoom extends RoomCapacity { id: Id; boarding_house_id?: Id; status: string; }
+export interface ReportRoom extends RoomCapacity { room_type?:string; id: Id; boarding_house_id?: Id; status: string; }
 export interface ReportPayment {
   id: Id; booking_id?: Id; boarding_house_id?: Id; amount: number | string;
-  payment_for: string; payment_status: string; gateway_livemode?: boolean | null;
+  stay_type?:string; payment_for: string; payment_status: string; gateway_livemode?: boolean | null;
   paid_at?: string | null; created_at: string; boarding_house_name?: string;
 }
 export interface ReportLease {
@@ -54,10 +54,11 @@ export function buildOwnerReport(
   });
   const selected = paid.filter(p => paymentMonth(p) === month);
   const sum = (rows: ReportPayment[], type?: string) => rows.reduce((total, row) => total + (!type || row.payment_for === type ? money(row.amount) : 0), 0) / 100;
-  const rent = sum(selected, 'rent'), deposits = sum(selected, 'deposit');
+  const isRent=(p:ReportPayment)=>p.payment_for==='rent'||p.payment_for==='transient_balance'||p.payment_for==='reservation'&&p.stay_type==='transient';
+  const rent = sum(selected.filter(isRent)), deposits = sum(selected, 'deposit');
   const other = sum(selected.filter(p => ['utility', 'other'].includes(p.payment_for)));
   const income = Math.round((rent + other) * 100) / 100;
-  const previous = paid.filter(p => paymentMonth(p) === shiftMonth(month, -1) && ['rent', 'utility', 'other'].includes(p.payment_for));
+  const previous = paid.filter(p => paymentMonth(p) === shiftMonth(month, -1) && (isRent(p)||['utility','other'].includes(p.payment_for)));
   const previousIncome = sum(previous);
   const change = previousIncome > 0 ? Math.round((income - previousIncome) / previousIncome * 100) : null;
   const active = allLeases.filter(l => l.status === 'active' && dateOnly(l.start_date) <= today && (!l.end_date || dateOnly(l.end_date) > today) && (!l.booking_status || ['confirmed', 'checked_in'].includes(l.booking_status)));
@@ -65,7 +66,7 @@ export function buildOwnerReport(
   const knownBalances = billed.filter(l => l.current_remaining_amount != null && Number.isFinite(Number(l.current_remaining_amount)) && Number(l.current_remaining_amount) >= 0);
   const outstanding = knownBalances.reduce((total, l) => total + money(l.current_remaining_amount), 0) / 100;
   const overdue = knownBalances.filter(l => l.current_payment_status === 'overdue').reduce((total, l) => total + money(l.current_remaining_amount), 0) / 100;
-  const capacity = allRooms.map(roomCapacityState);
+  const capacity = allRooms.filter(r=>r.room_type!=='transient').map(roomCapacityState);
   const capacityComplete = capacity.every(c => c.total !== null && c.available !== null);
   const total = capacity.reduce((sum, c) => sum + (c.total || 0), 0);
   const available = capacity.reduce((sum, c) => sum + (c.available || 0), 0);
@@ -73,7 +74,7 @@ export function buildOwnerReport(
   const occupancy = capacityComplete && total ? Math.round(filled / total * 100) : null;
   const trend = Array.from({ length: 6 }, (_, i) => {
     const key = shiftMonth(month, i - 5), rows = paid.filter(p => paymentMonth(p) === key);
-    return { month: key, label: monthLabel(key), rent: sum(rows, 'rent'), other: sum(rows.filter(p => ['utility', 'other'].includes(p.payment_for))) };
+    return { month: key, label: monthLabel(key), rent: sum(rows.filter(isRent)), other: sum(rows.filter(p => ['utility', 'other'].includes(p.payment_for))) };
   });
   const chartMax = Math.max(1, ...trend.map(p => p.rent + p.other));
   const roomById = new Map(allRooms.map(r => [String(r.id), r]));
@@ -87,13 +88,13 @@ export function buildOwnerReport(
   };
   const byProperty = houses.map(property => {
     const id = String(property.id), propertyRooms = allRooms.filter(r => String(r.boarding_house_id) === id);
-    const slots = propertyRooms.map(roomCapacityState);
+    const slots = propertyRooms.filter(r=>r.room_type!=='transient').map(roomCapacityState);
     const complete = slots.every(s => s.total !== null && s.available !== null);
     const receipts = selected.filter(p => propertyId(p) === id);
     return { id, name: property.name, rooms: propertyRooms.length,
       available: complete ? slots.reduce((sum, s) => sum + (s.available || 0), 0) : null,
       total: complete ? slots.reduce((sum, s) => sum + (s.total || 0), 0) : null,
-      rent: sum(receipts, 'rent'), other: sum(receipts.filter(p => ['utility', 'other'].includes(p.payment_for))), deposits: sum(receipts, 'deposit') };
+      rent: sum(receipts.filter(isRent)), other: sum(receipts.filter(p => ['utility', 'other'].includes(p.payment_for))), deposits: sum(receipts, 'deposit') };
   });
   return { today, currentMonth, rent, other, deposits, income, receipts: sum(selected), paidCount: selected.length, change,
     outstanding, overdue, incompleteBalances: billed.length !== knownBalances.length || active.some(l => l.billing_month !== currentMonth || !l.current_payment_status), activeLeases: active.length,

@@ -1,0 +1,87 @@
+/* Owner request workspaces: shared hierarchy, separate status and action colors. */
+:is(.owner-bookings-card,.owner-visits-card) .owner-record-heading-copy { display:flex; align-items:center; gap:10px; min-width:0; }
+.owner-record-heading-copy>div { min-width:0; }
+.owner-record-heading-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:11px; background:#e7f4ef; color:#14796f; }
+.owner-record-heading-icon svg { width:20px; height:20px; }
+:is(.owner-bookings-card,.owner-visits-card) h3 { color:#193b45; letter-spacing:-.02em; }
+:is(.owner-bookings-card,.owner-visits-card) .table-wrap { border-color:#dce7e3; border-radius:10px; }
+:is(.owner-bookings-card,.owner-visits-card) thead th { background:#eaf3ef; color:#496c68; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.035em; }
+:is(.owner-bookings-card,.owner-visits-card) td { color:#345156; font-size:12px; border-color:#e7eeeb; }
+:is(.owner-bookings-card,.owner-visits-card) :is(.booking-record,.visit-request-record,.booking-mobile-card,.visit-mobile-card) { --record-accent:#c4d3d0; }
+:is(.owner-bookings-card,.owner-visits-card) [data-status='pending'] { --record-accent:#d9a24a; }
+:is(.owner-bookings-card,.owner-visits-card) [data-status='awaiting_payment'] { --record-accent:#d9a24a; }
+:is(.owner-bookings-card,.owner-visits-card) [data-status='payment_review'] { --record-accent:#779bc5; }
+:is(.owner-bookings-card,.owner-visits-card) :is([data-status='confirmed'],[data-status='checked_in'],[data-status='approved']) { --record-accent:#469d84; }
+:is(.owner-bookings-card,.owner-visits-card) :is([data-status='rejected'],[data-status='declined']) { --record-accent:#d18a96; }
+:is(.owner-bookings-card,.owner-visits-card) tbody tr>td:first-child { box-shadow:inset 3px 0 var(--record-accent); }
+:is(.owner-bookings-card,.owner-visits-card) tbody tr:hover>td { background:#f3f9f6; }
+.owner-visits-card .visit-is-selected td { background:#eaf6ef; }
+:is(.owner-bookings-card,.owner-visits-card) :is(.booking-tenant-details,.visit-tenant-link) { font-size:13px; line-height:1.5; color:#1c3e48; }
+:is(.owner-bookings-card,.owner-visits-card) td small { color:#6b8381; font-size:11px; line-height:1.5; }
+.owner-record-type { display:inline-flex; width:fit-content; max-width:100%; margin-top:3px; padding:2px 6px; border-radius:5px; background:#edf3ef; color:#456d62; font-size:10px; font-weight:600; line-height:1.4; }
+.owner-record-type[data-type='transient'] { background:#eaf0ff; color:#41639e; }
+:is(.owner-bookings-card,.owner-visits-card) .owner-record-schedule>strong { display:block; color:#156e67; font-size:14px; font-weight:700; letter-spacing:-.015em; }
+:is(.owner-bookings-card,.owner-visits-card) .owner-record-schedule>span { display:block; margin-top:3px; color:#547980; font-size:12px; font-weight:600; }
+:is(.owner-bookings-card,.owner-visits-card) .owner-record-schedule>small { display:block; color:#81948d; font-size:10px; }
+.owner-bookings-card td.owner-record-rate>strong { color:#116e67; font-size:17px; letter-spacing:-.035em; }
+:is(.owner-bookings-card,.owner-visits-card) .badge { display:inline-flex; max-width:100%; border:1px solid transparent; padding:4px 8px; border-radius:20px; font-size:10px; font-weight:650; line-height:1.4; white-space:normal; }
+:is(.owner-bookings-card,.owner-visits-card) .badge:is([data-status='pending'],[data-status='awaiting_payment']) { background:#fff1d9; color:#895a16; border-color:#f3e3c5; }
+:is(.owner-bookings-card,.owner-visits-card) .badge:is([data-status='confirmed'],[data-status='checked_in'],[data-status='approved']) { background:#dff2e8; color:#276b53; border-color:#cde8db; }
+.owner-bookings-card .badge[data-status='payment_review'] { background:#eaf0fc; color:#41639e; }
+:is(.owner-bookings-card,.owner-visits-card) .badge:is([data-status='declined'],[data-status='rejected']) { background:#fbecef; color:#9b4357; }
+:is(.owner-bookings-card,.owner-visits-card) .badge:is([data-status='cancelled'],[data-status='completed'],[data-status='expired']) { background:#eff2f3; color:#687b80; }
+.owner-visits-card .visit-row-actions>button { border-radius:8px; font-size:11px; }
+@media(max-width:850px) {
+ .owner-bookings-card .owner-record-heading-icon { display:none; }
+ .owner-bookings-card .booking-mobile-card { border-color:#dce7e3; border-radius:11px; background:#fff; box-shadow:0 2px 6px #214d4010; }
+ .owner-bookings-card .booking-mobile-header { border-top:3px solid var(--record-accent); background:#f3f8f5; }
+ .owner-bookings-card .booking-mobile-info { padding:11px 10px; gap:10px; }
+ .owner-bookings-card .booking-mobile-info .person-copy>strong { color:#1c3e48; font-size:13px; }
+ .owner-bookings-card .booking-mobile-info .person-copy>span { color:#718783; font-size:11px; }
+ .owner-bookings-card .booking-mobile-property { min-width:0; text-align:right; }
+ .owner-bookings-card .booking-mobile-property>strong { display:block; color:#34565d; font-size:12px; }
+ .owner-bookings-card .booking-mobile-property>small { color:#718783; font-size:11px; overflow-wrap:anywhere; }
+ .owner-bookings-card .booking-mobile-footer { background:#f5faf7; border-color:#e3ece6; padding:9px 10px; gap:8px; }
+ .owner-bookings-card .booking-mobile-footer>span:first-child { color:#6b8381; font-size:10px; }
+ .owner-bookings-card .booking-mobile-footer time { color:#176f66; font-weight:700; }
+ .owner-bookings-card .owner-record-time { display:block; margin-top:3px; color:#547980; font-size:11px; }
+ .owner-bookings-card .booking-mobile-rate { color:#116e67; font-size:14px; font-weight:750; }
+ .owner-bookings-card .booking-mobile-rate small { color:#6c8380; font-size:10px; font-weight:400; }
+}
+@media(max-width:700px) {
+ .owner-visits-card .owner-record-heading-icon { display:none; }
+ .owner-visits-card .visit-mobile-card { border-color:#dce7e3; border-radius:11px; overflow:hidden; box-shadow:0 2px 6px #214d4010; }
+ .owner-visits-card .visit-mobile-card-heading { align-items:center; padding:8px 10px; gap:7px; border-top:3px solid var(--record-accent); background:#f3f8f5; border-bottom:1px solid #e2ece6; }
+ .owner-visits-card .visit-mobile-title { color:#203f48; font-size:12px; line-height:1.5; }
+ .owner-visits-card .visit-mobile-card-heading .badge { font-size:9px; flex:none; }
+ .owner-visits-card .visit-mobile-body { padding:10px; }
+ .owner-visits-card .owner-visit-person .person-identity { margin:0; gap:8px; }
+ .owner-visits-card .owner-visit-person .person-identity>div { min-width:0; }
+ .owner-visits-card .owner-visit-person strong { color:#1c3e48; font-size:13px; }
+ .owner-visits-card .owner-visit-person small { display:block; color:#718783; font-size:11px; overflow-wrap:anywhere; }
+ .owner-visits-card .owner-visit-person>p { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0 0; color:#627c7b; font-size:11px; }
+ .owner-visits-card .owner-visit-schedule { display:grid; grid-template-columns:1fr auto; gap:3px 8px; padding:9px 10px; margin-top:9px; background:#eaf6f0; border:1px solid #dcebe3; border-radius:8px; }
+ .owner-visits-card .owner-visit-schedule .visit-date { color:#156e67; font-size:13px; font-weight:700; }
+ .owner-visits-card .owner-visit-schedule .visit-time { color:#547980; font-size:12px; font-weight:600; }
+ .owner-visits-card .owner-visit-schedule small { grid-column:1/-1; color:#718783; font-size:10px; }
+ .owner-visits-card .visit-mobile-card>.visit-row-actions { padding:8px 10px; border-top:1px solid #e3ece6; background:#f9fbfa; }
+}
+@media(max-width:380px) {
+ .owner-visits-card .visit-record-controls>.visit-record-heading { gap:4px; flex-wrap:nowrap; }
+ .owner-visits-card .visit-heading-copy h3 { font-size:13px; }
+ .owner-visits-card .visit-record-controls .visit-bulk-actions { gap:4px; }
+ .owner-visits-card .visit-bulk-actions .booking-bulk-button { font-size:10px; padding-inline:4px; min-width:0; }
+}
+
+.owner-visits-card .visit-requests-table thead th { background:#eaf3ef; color:#496c68; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.035em; }
+
+/* Three bulk decisions need their own row on phones, without covering the title. */
+@media(max-width:600px) {
+ .app-shell .owner-bookings-page .owner-bookings-card>.card-heading.has-booking-selection { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+ .app-shell .owner-bookings-page .owner-bookings-card>.has-booking-selection>.owner-record-heading-copy { grid-column:1; grid-row:1; }
+ .app-shell .owner-bookings-page .owner-bookings-card>.has-booking-selection>app-responsive-filters { grid-column:2; grid-row:1; margin-left:0; }
+ .app-shell .owner-bookings-page .owner-bookings-card>.has-booking-selection>.booking-bulk-actions { display:flex; grid-column:1/-1; grid-row:2; width:100%; min-width:0; gap:6px; margin:0; }
+ .app-shell .owner-bookings-page .owner-bookings-card .has-booking-selection app-owner-booking-actions { display:block; width:100%; min-width:0; }
+}
+
+.booking-next-hint{display:block;font-size:11px;line-height:1.4;color:#57756f;margin-top:5px;max-width:230px;overflow-wrap:anywhere;font-weight:400}.booking-row-deadline{display:block;font-size:11px;color:#936010;margin-top:4px}.booking-decline-reason{display:grid;gap:6px;margin-top:14px;font-size:13px;color:#355c55}.booking-decline-reason textarea{box-sizing:border-box;width:100%;min-height:80px;border:1px solid #c8dad4;border-radius:8px;padding:10px;color:#183e36;background:#fff}.booking-decline-reason small{font-size:11px;color:#627b75}.tenant-payment-next{background:#e4f3ed!important;border-color:#b7d9cd!important;color:#145e51!important}.tenant-booking-state{min-width:0}

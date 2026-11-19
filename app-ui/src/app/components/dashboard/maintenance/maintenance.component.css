@@ -477,12 +477,8 @@ textarea:focus-visible {
   align-items: center;
   gap: 14px;
   width: min(430px, calc(100vw - 32px));
-  padding: 14px 16px;
-  border: 1px solid #bcdfd1;
-  border-left: 3px solid #147c6e;
-  border-radius: 10px;
-  background: #e5f5ed;
-  color: #285d48;
+  padding: 14px 16px;border:1px solid var(--notification-success-border);border-left:3px solid var(--notification-success-border);
+  border-radius: 10px;background:var(--notification-success-background);color:var(--notification-success-text);
   box-shadow: 0 8px 24px #102f3724;
   line-height: 1.5;
 }
@@ -496,8 +492,7 @@ textarea:focus-visible {
   min-width: 32px;
   min-height: 32px;
 }
-.maintenance-toast button:hover {
-  background: #cde7db;
+.maintenance-toast button:hover {background:var(--notification-success-hover);
 }
 @media (max-width: 700px) {
   .maintenance-card {
@@ -591,8 +586,7 @@ textarea:focus-visible {
   }
   .maintenance-toast {
     right: 12px;
-    bottom: 12px;
-  }
+    bottom: 12px;background:var(--notification-success-background);color:var(--notification-success-text);border:1px solid var(--notification-success-border);border-left:3px solid var(--notification-success-border);}
   .maintenance-summary {
     gap: 5px;
   }
@@ -600,3 +594,4 @@ textarea:focus-visible {
     gap: 8px;
   }
 }
+.maintenance-toast button:focus-visible{outline:2px solid var(--notification-success-focus);outline-offset:-2px}

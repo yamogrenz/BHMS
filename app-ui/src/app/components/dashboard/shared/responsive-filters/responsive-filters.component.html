@@ -87,13 +87,10 @@
     }
   </div>
   @if (expanded()) {
-    <button
-      class="filter-panel-backdrop"
-      type="button"
-      tabindex="-1"
-      aria-label="Close filters"
-      (click)="close()"
-    ></button>
+    <div
+      class="filter-panel-backdrop" aria-hidden="true"
+      (click)="$event.stopPropagation()"
+    ></div>
   }
   <section
     #panel

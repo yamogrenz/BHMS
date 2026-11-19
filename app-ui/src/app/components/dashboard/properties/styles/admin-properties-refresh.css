@@ -1,0 +1,60 @@
+/* Administrator property records only. */
+.admin-properties-card>.card-heading .property-page-heading{display:flex;align-items:center;gap:11px;min-width:0}
+.admin-properties-title-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border:1px solid #c9e5dc;border-radius:12px;background:#e8f5ef;color:#11786c}
+.admin-properties-title-icon svg{width:23px;height:23px}
+.admin-properties-card>.card-heading .property-page-heading h3{font-size:20px;color:#173c3c;letter-spacing:-.025em}
+.admin-properties-card>.card-heading .property-page-heading p{display:block;margin:4px 0 0;color:#657c79;font-size:12px}
+.admin-properties-card>.admin-property-results{min-height:25px;margin:0 0 7px;padding:0;color:#627a75;font-size:11px}
+.admin-properties-card>.admin-property-results>span{padding:4px 8px;background:#edf5f1;border-radius:6px;color:#3e6960}
+.app-shell .admin-dashboard .admin-properties-grid[data-view='grid']{align-items:stretch;gap:12px;grid-auto-rows:max-content}
+.admin-properties-card .admin-property-card{--property-accent:#479e8b;box-shadow:0 2px 6px #173d3510;position:relative;border-color:#d6e6df}
+.admin-properties-card .admin-property-card[data-status='pending']{--property-accent:#d49a38}
+.admin-properties-card .admin-property-card[data-status='suspended'],.admin-properties-card .admin-property-card[data-status='rejected']{--property-accent:#96a5ab}
+.admin-properties-card .admin-property-card:before{content:'';position:absolute;inset:0 auto 0 0;width:3px;border-radius:10px 0 0 10px;background:var(--property-accent);pointer-events:none}
+.admin-properties-card .admin-property-card:hover{border-color:#86bcae;box-shadow:0 4px 13px #173d3512}
+.admin-properties-card .admin-property-card:focus-visible{outline:2px solid #148576;outline-offset:2px}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card{padding:12px;border-radius:12px}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-header{padding:0 0 10px;border-bottom:1px solid #e4eee9;grid-template-columns:62px minmax(0,1fr) 34px;gap:10px}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-photo{width:62px;height:72px;background:linear-gradient(145deg,#eaf6f1,#d6ebe5);color:#44877a;border-color:#d2e6de}
+.admin-properties-card .admin-property-card-summary>strong{color:#1c514b;font-size:14px;line-height:1.4}
+.admin-properties-card .admin-property-card-summary p{color:#6b807c;font-size:11px;line-height:1.45}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-owner{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;margin:10px 0 8px;padding:0;border:0;min-width:0}
+.admin-properties-card .admin-property-owner-copy{display:grid;min-width:0;gap:2px}
+.admin-properties-card .admin-property-owner-copy strong{font-size:12px;font-weight:650;color:#375b55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-properties-card .admin-property-owner-copy small{display:block;max-width:100%;font-size:10px;font-weight:400;color:#6e827d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .property-permit-label{display:inline-flex;width:fit-content;max-width:100%;margin:0 0 8px;padding:4px 7px;border-radius:6px;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0;min-width:0}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics>span{display:grid;gap:3px;padding:8px 5px;border-radius:7px;text-align:center;background:#f0f6f3;color:#3c655a;min-width:0}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics>span:nth-child(2){background:#edf4fd;color:#3f6e9d}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics>span:nth-child(3){background:#fff6e7;color:#99682b}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics strong{font-size:17px;line-height:1.2;font-variant-numeric:tabular-nums}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics small{font-size:9px;line-height:1.3}
+.admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-footer{margin:10px 0 0;padding:9px 0 0}
+.admin-properties-card .admin-property-card .admin-property-more{border-color:#d1e3da;background:#f0f6f3;color:#326e60}
+.admin-properties-card .admin-property-approve{background:#147b70;border-color:#147b70;color:#fff}
+.admin-properties-card .admin-property-reject{background:#fff5f5;border-color:#efced3;color:#ac394b}
+.admin-properties-card .admin-property-list-heading{background:#eaf3ef;color:#4a7165}
+.app-shell .admin-properties-card .admin-properties-list .admin-property-card{box-shadow:none;background:#fff}
+.app-shell .admin-properties-card .admin-properties-list .admin-property-card[data-status='pending']{background:#fffdf8}
+.app-shell .admin-properties-card .admin-properties-list .admin-property-card:hover{background:#f2faf6}
+.admin-properties-card .admin-properties-list .admin-property-card-statistics>span:nth-child(2) strong{color:#287f70}
+.admin-properties-card .admin-properties-list .admin-property-card-statistics>span:nth-child(3) strong{color:#a3702f}
+@media(max-width:850px){
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card{padding:0;overflow:hidden}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-header{display:flex;padding:0;border:0;gap:0}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-photo{width:100%;height:clamp(90px,27vw,150px);border:0;border-radius:0}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-summary{padding:8px 8px 6px;background:#f4faf7}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-summary>strong{font-size:12px;min-height:2.6em}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-summary p{font-size:10px;margin:3px 0 5px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-owner{margin:7px 8px;gap:5px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-owner-copy strong{font-size:10px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-owner-copy small{display:none}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .property-permit-label{margin:0 8px 7px;max-width:calc(100% - 16px);font-size:9px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics{gap:3px;margin:0 7px 8px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics>span{padding:6px 2px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics strong{font-size:14px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-statistics small{font-size:8px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card-footer{margin:0;padding:6px 7px 8px}
+ .admin-properties-card .admin-properties-grid[data-view='grid'] .admin-property-card .admin-property-more{background:#fffffff2}
+}
+@media(max-width:700px){.admin-properties-title-icon{width:34px;height:34px;flex-basis:34px;border-radius:10px}.admin-properties-title-icon svg{width:20px;height:20px}.admin-properties-card>.card-heading .property-page-heading{gap:8px}.admin-properties-card>.card-heading .property-page-heading h3{font-size:16px}.admin-properties-card>.card-heading .property-page-heading p{display:none}.admin-properties-card .admin-properties-list .admin-property-owner-copy small{display:none}}

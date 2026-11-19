@@ -45,3 +45,13 @@
 @media(min-width:1101px) {
   .property-list-heading.inventory-heading:has(.inline-search-open) { padding-right:420px; }
 }
+
+.property-filters .property-filter-help{margin:0;color:#647875;font-size:12px;line-height:1.6}
+@media(max-width:700px){
+  :host .property-list-heading.compact-browse-heading{--filter-icon-size:44px;display:flex;flex-wrap:nowrap;align-items:center;min-height:44px;margin:8px 0 10px;padding:0 108px 0 0;gap:8px}
+  :host .property-list-heading.compact-browse-heading>.property-heading-copy,:host .property-list-heading.compact-browse-heading:has(.inline-search-open)>.property-heading-copy{display:none;visibility:visible}
+  :host .property-list-heading.compact-browse-heading>app-responsive-filters{top:0;right:0;bottom:auto;margin:0}
+  :host .property-list-heading.compact-browse-heading>app-responsive-filters.inline-search-open{width:100%;max-width:100%}
+  :host .property-list-heading.compact-browse-heading:has(.inline-search-open){--browse-mode-visibility:hidden}
+  :host .property-list-heading.compact-browse-heading~.clear{display:none}
+}

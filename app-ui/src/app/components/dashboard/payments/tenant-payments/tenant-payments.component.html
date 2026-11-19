@@ -1,9 +1,9 @@
 <section class="tenant-payments-card" aria-labelledby="tenant-payments-title">
   <header class="tenant-payments-heading">
-    <div>
+    <div class="tenant-payments-heading-copy"><span class="tenant-payments-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h15v4H4a2 2 0 0 1 0-4Zm-2 2v13h19V9H4a2 2 0 0 1-2-2Z"/><path d="M16 13h5v4h-5z"/></svg></span><div>
       <h2 id="tenant-payments-title">My payments</h2>
       <p>Rent, utilities and your payment history.</p>
-    </div>
+    </div></div>
     <div class="tenant-payments-tools">
       <app-room-payments
         [hideToolbar]="true"
@@ -130,7 +130,7 @@
         <tbody>
           @for (payment of filtered(); track payment.id) {
             <tr
-              class="clickable-row"
+              class="clickable-row" [attr.data-status]="payment.payment_status"
               tabindex="0"
               recordActivity="payment"
               [recordId]="payment.id"
@@ -206,7 +206,7 @@
       <div class="tenant-payment-mobile-list">
         @for (payment of filtered(); track payment.id) {
           <button
-            class="tenant-payment-record"
+            class="tenant-payment-record" [attr.data-status]="payment.payment_status"
             type="button"
             recordActivity="payment"
             [recordId]="payment.id"

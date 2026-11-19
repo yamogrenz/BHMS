@@ -45,6 +45,7 @@ export class MessagingService {
   private readonly api = 'http://localhost:5000/api/messages';
   readonly conversations = signal<Conversation[]>([]);
   readonly inboxError = signal('');
+  readonly loading = signal(false);
   readonly unreadCount = computed(() =>
     this.conversations()
       .filter((chat) => !chat.is_archived)
@@ -63,6 +64,7 @@ export class MessagingService {
       this.busy = false;
       this.conversations.set([]);
       this.inboxError.set('');
+      this.loading.set(false);
       if (!token || !['tenant', 'owner'].includes(role ?? '')) return;
       untracked(() => this.refresh());
       onCleanup(automaticRefresh(() => this.refresh()));
@@ -76,6 +78,7 @@ export class MessagingService {
     const epoch = this.epoch;
     const token = this.session.token();
     this.busy = true;
+    this.loading.set(true);
     this.http
       .get<Conversation[]>(`${this.api}/conversations`, { headers: this.headers() })
       .pipe(timeout(15_000))
@@ -83,6 +86,7 @@ export class MessagingService {
         next: (chats) => {
           if (epoch !== this.epoch || !sameCredentials(token, this.session.token())) return;
           this.busy = false;
+          this.loading.set(false);
           this.inboxError.set('');
           this.conversations.set(
             chats.map((chat) => ({
@@ -98,6 +102,7 @@ export class MessagingService {
         error: (error) => {
           if (epoch !== this.epoch || !sameCredentials(token, this.session.token())) return;
           this.busy = false;
+          this.loading.set(false);
           this.inboxError.set(error.error?.message ?? 'Could not load conversations. Try again.');
         },
       });

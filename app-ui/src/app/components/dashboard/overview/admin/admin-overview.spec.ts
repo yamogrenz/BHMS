@@ -82,7 +82,7 @@ describe('Admin overview API refresh integration', () => {
   const navigate = vi.fn();
   beforeEach(() => {
     vi.useFakeTimers(); vi.setSystemTime(now); navigate.mockReset();
-    TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate}},{provide:ActivatedRoute,useValue:{}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),inboxError:signal('')}}]}); dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = account(9,'admin'); dashboard.token = 'admin-token'; http = TestBed.inject(HttpTestingController);
+    TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate}},{provide:ActivatedRoute,useValue:{}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('')}}]}); dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = account(9,'admin'); dashboard.token = 'admin-token'; http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); vi.useRealTimers(); });
   const finish = () => { for (const req of http.match(() => true)) req.flush(req.request.url.endsWith('/users') ? [account(1)] : req.request.url.endsWith('/boarding-houses/manage') ? [property(1)] : []); };

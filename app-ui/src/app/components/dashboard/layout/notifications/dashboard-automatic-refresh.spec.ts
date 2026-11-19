@@ -11,7 +11,7 @@ for(const role of ['owner','tenant','admin'] as const)describe(role+' dashboard 
   let dashboard:DashboardComponent,http:HttpTestingController;
   beforeEach(()=>{
     vi.useFakeTimers();vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
-    TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{queryParamMap:of({get:()=>null})}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),inboxError:signal('')}}]});
+    TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{queryParamMap:of({get:()=>null})}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('')}}]});
     dashboard=TestBed.runInInjectionContext(()=>new DashboardComponent());dashboard.user={id:1,role,full_name:'Example',email:'example@test.invalid'};dashboard.token='token';http=TestBed.inject(HttpTestingController);dashboard.ngOnInit();
   });
   afterEach(()=>{dashboard.ngOnDestroy();http.verify();vi.restoreAllMocks();vi.useRealTimers();});

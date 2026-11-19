@@ -11,3 +11,5 @@ button:disabled { opacity:.55; cursor:not-allowed; }
   .tenant-visit-actions { display:flex; max-width:none; padding:9px 10px; border-top:1px solid #e0e9e5; }
   .mini { flex:1; min-height:44px; font-size:12px; }
 }
+
+@media(max-width:700px){.tenant-visit-actions{justify-content:flex-end;padding:8px 10px;background:#fcfefd}.tenant-visit-actions .mini{flex:0 1 auto;min-height:40px;padding:7px 12px;font-size:11px}.tenant-visit-actions:has(.visit-no-actions){display:none}}

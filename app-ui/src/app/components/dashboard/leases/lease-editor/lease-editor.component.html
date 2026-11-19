@@ -1,4 +1,4 @@
-<div class="lease-edit-overlay" (click)="cancel()">
+<div class="lease-edit-overlay" (click)="$event.stopPropagation()">
   <section class="details-modal lease-editor-modal" [class.confirmation-card]="confirming()" [class.confirmation-positive]="confirming()" role="dialog" aria-modal="true" aria-labelledby="lease-edit-title" tabindex="-1" [attr.aria-busy]="saving()" (click)="$event.stopPropagation()" (keydown)="onKey($event)">
     <header><div><p>{{ lease().public_reference || 'Lease record' }}</p><h2 id="lease-edit-title">{{ confirming() ? 'Save lease changes?' : 'Edit lease' }}</h2></div><button type="button" class="mini lease-edit-close" aria-label="Close lease editor" [disabled]="saving()" (click)="cancel()">×</button></header>
     <div class="lease-edit-body">
@@ -20,7 +20,7 @@
             <label class="wide">Notes<textarea name="leaseNotes" [(ngModel)]="form.notes" rows="3" maxlength="3000"></textarea></label>
           </div>
         }
-      } @else { <p role="status">Loading lease editor...</p> }
+      } @else { <app-loading-skeleton variant="details" label="Loading lease editor..." [rows]="3" /> }
     </div>
     <footer class="lease-detail-actions">
       @if (confirming()) { <button class="mini lease-edit-back" type="button" [disabled]="saving()" (click)="back()">Cancel</button><button class="mini approve lease-edit-save" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? 'Saving...' : 'Save changes' }}</button> }

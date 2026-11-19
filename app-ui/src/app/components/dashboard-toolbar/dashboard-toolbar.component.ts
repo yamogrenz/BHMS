@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { ActionConfirmationComponent } from '../dashboard/shared/action-confirmation/action-confirmation.component';
 import { SupportComponent } from '../dashboard/support/support.component';
 import { ConversationPopupComponent } from '../shared/conversation-popup/conversation-popup.component';
@@ -59,7 +60,7 @@ export interface DashboardAlert {
 @Component({
   selector: 'app-dashboard-toolbar',
   standalone: true,
-  imports: [
+  imports: [LoadingSkeletonComponent, 
     ActionConfirmationComponent,
     SupportComponent,
     ConversationPopupComponent,

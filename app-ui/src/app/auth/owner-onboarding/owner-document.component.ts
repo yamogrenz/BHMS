@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../components/shared/loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../services/photo-preparation';
 import { HttpClient } from '@angular/common/http';
 import {
@@ -16,6 +17,7 @@ import {
 import { AuthSessionService } from '../../services/auth-session.service';
 import { backendUrl } from '../../services/backend-origin.interceptor';
 @Component({
+  imports: [LoadingSkeletonComponent],
   selector: 'app-owner-document',
   template: `<article>
       <header>
@@ -32,7 +34,7 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
           <img [src]="preview()" [alt]="label()" /><span>View larger ↗</span>
         </button>
       } @else {
-        <div class="empty">{{ loading() ? 'Loading document…' : 'No document uploaded' }}</div>
+        @if (loading()) {<app-loading-skeleton variant="media" label="Loading document" [rows]="3" />} @else {<div class="empty">No document uploaded</div>}
       }
       @if (error()) {
         <p role="alert">{{ error() }}</p>
@@ -52,7 +54,7 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
           }
         </footer>
       }
-      <small class="private">Private · JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></small>
+      <small class="private">Private · JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></small>
     </article>
     @if (enlarged()) {
       <dialog #viewer (cancel)="close()" (click)="backdrop($event)">
@@ -295,15 +297,7 @@ export class OwnerDocumentComponent {
     this.opener?.focus();
   }
   backdrop(event: MouseEvent) {
-    if (event.target === this.viewer()?.nativeElement) {
-      const r = this.viewer()!.nativeElement.getBoundingClientRect();
-      if (
-        event.clientX < r.left ||
-        event.clientX > r.right ||
-        event.clientY < r.top ||
-        event.clientY > r.bottom
-      )
-        this.close();
-    }
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
 }

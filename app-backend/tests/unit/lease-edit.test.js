@@ -22,6 +22,7 @@ const query = async (sql, values) => {
     return { rows: [{ id: 11 }], rowCount: failure === 'booking-count' ? 0 : 1 };
   }
   if (sql.startsWith('SELECT l.*')) return { rows: failure === 'missing-result' ? [] : [{ ...lease, rent_payments: [] }] };
+  if (sql.startsWith('INSERT INTO account_notifications') && failure === 'notification') throw new Error('Notification failed');
   if (sql === 'COMMIT' && failure === 'commit') throw new Error('Commit failed');
   return { rows: [], rowCount: 0 };
 };
@@ -77,7 +78,7 @@ test('confirmed edits synchronize lease and booking terms atomically, preserving
   assert.equal(updated.monthly_rate, 1800); assert.equal(updated.deposit_amount, 1800); assert.equal(updated.notes, 'New desk'); assert.equal(updated.edit_version, 'b'.repeat(32));
   assert.equal(updated.status, 'active'); assert.equal(updated.start_date, base.start_date); assert.equal(updated.tenant_id, 2); assert.equal(updated.booking_id, 11);
   assert.equal(queries[0].sql, 'BEGIN'); assert.match(queries[1].sql, /WHERE l.id=\$1 AND bh.owner_id=\$2 FOR UPDATE OF r,b,l,bh/); assert.deepEqual(queries[1].values, [1, 7]);
-  const writes = queries.filter(item => /^(UPDATE|INSERT|DELETE)/.test(item.sql)); assert.equal(writes.length, 2);
+  const writes = queries.filter(item => /^(UPDATE|INSERT|DELETE) (leases|bookings)/.test(item.sql)); assert.equal(writes.length, 2);
   assert.deepEqual(writes[0].values, [1, 1800, null, 'lease_start', null]); assert.deepEqual(writes[1].values, [11, 1800, 1800, 1, 'New desk', null, 1]);
   assert(!writes.some(item => /payments|SET status|SET tenant_id|SET room_id|SET start_date|SET move_in_date/.test(item.sql)));
   assert.equal(queries.at(-1).sql, 'COMMIT'); assert.equal(released, 1);
@@ -108,7 +109,7 @@ for (const changed of [{ edit_version: 'b'.repeat(32) }, { status: 'cancelled' }
 test('active end dates must be future dates after the start', async () => { assert.equal((await edit({ ...draft, endDate: manilaToday() })).status, 400); assert(!queries.some(item => item.sql.startsWith('UPDATE'))); });
 test('occupant increases cannot exceed room capacity', async () => { assert.equal((await edit({ ...draft, numberOfOccupants: 6 })).status, 400); });
 test('unchanged historical occupants do not prevent correcting notes', async () => { lease.capacity = 0; assert.equal((await edit()).status, 200); });
-for (const kind of ['booking', 'commit', 'lease-count', 'booking-count', 'missing-result']) test(`rolls back ${kind} failure with a safe error`, async () => {
+for (const kind of ['booking', 'commit', 'lease-count', 'booking-count', 'missing-result', 'notification']) test(`rolls back ${kind} failure with a safe error`, async () => {
   failure = kind; const response = await edit(); assert.equal(response.status, 500); assert.match((await response.json()).message, /No changes were saved/); assert.equal(queries.at(-1).sql, 'ROLLBACK'); assert.equal(released, 1);
 });
 test('requires authentication', async () => { assert.equal((await fetch(`${url}/1`, { method: 'PUT' })).status, 401); assert.equal(queries.length, 0); });

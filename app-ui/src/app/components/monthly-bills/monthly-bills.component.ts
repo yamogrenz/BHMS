@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { UtilityBillReceiptsComponent } from '../utility-bills/utility-bill-receipts.component';
 import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
 import { CommonModule } from '@angular/common';
@@ -19,9 +20,9 @@ import { RoomPaymentsComponent, PaymentRecord } from '../room-payments/room-paym
 import { MonthlyInvoice, MonthlyBillItem, MonthlyPaymentRequest } from './monthly-bill';
 @Component({
   selector: 'app-monthly-bills',
-  imports: [UtilityBillReceiptsComponent,CommonModule, RoomPaymentsComponent],
+  imports: [LoadingSkeletonComponent, UtilityBillReceiptsComponent,CommonModule, RoomPaymentsComponent],
   templateUrl: './monthly-bills.component.html',
-  styleUrl: './monthly-bills.component.css',
+  styleUrls: ['./monthly-bills.component.css','./monthly-bills-theme.css'],
 })
 export class MonthlyBillsComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) user!: User;

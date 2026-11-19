@@ -202,6 +202,7 @@ export class UtilityBillPhotoComponent implements OnChanges {
     this.trigger?.focus();
   }
   backdrop(event: MouseEvent) {
-    if (event.target === this.viewer()?.nativeElement) this.closePreview();
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
 }

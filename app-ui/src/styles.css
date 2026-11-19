@@ -1,5 +1,6 @@
 /* Public/shared styles. Dashboard feature rules load with its route. */
 @import './styles/base/responsive.css';
+@import './styles/shared/notification-colors.css';
 @import './styles/shared/filters.css';
 @import './styles/shared/profile-identities.css';
 @import './styles/shared/bulk-record-actions.css';
@@ -11,3 +12,5 @@
 @import './styles/shared/confirmations-section-2.css';
 @import './styles/shared/confirmations-section-3.css';
 @import './styles/shared/upload-privacy.css';
+
+@import './styles/shared/form-placeholders.css';

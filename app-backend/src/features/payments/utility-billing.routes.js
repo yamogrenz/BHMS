@@ -1,3 +1,4 @@
+const receiving=require('./receiving-accounts');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
 const { db } = require('../../shared/http-helpers');
@@ -21,7 +22,7 @@ const chargeSql = `SELECT ${photoColumns} c.id,c.booking_id,c.tenant_id,c.electr
   ((c.electricity_cents+c.water_cents)::numeric/100)::numeric(12,2) AS amount,
   ub.id AS bill_id,to_char(ub.billing_month,'YYYY-MM') AS billing_month,
   ub.electricity_cents AS room_electricity_cents,ub.water_cents AS room_water_cents,ub.tenant_count,ub.created_at,
-  r.room_number,bh.name AS boarding_house_name,bh.gcash_account_name,bh.gcash_number,
+  r.room_number,bh.name AS boarding_house_name,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,
   COALESCE(NULLIF(TRIM(u.full_name),''),u.email) AS tenant_name,
   COALESCE(receipt.payment_status,'unpaid') AS payment_status,receipt.id AS payment_id
   FROM room_utility_charges c JOIN room_utility_bills ub ON ub.id=c.bill_id
@@ -263,13 +264,14 @@ router.post('/charges/:id/receipt', async (req, res) => {
         ],
       )
     ).rows[0];
+    await receiving.capture(client,payment);
     await client.query('COMMIT');
     res.status(201).json(payment);
   } catch (error) {
     if (client) await client.query('ROLLBACK');
-    res.status(error.code === '23505' ? 409 : 500).json({
+    res.status(error.status || (error.code === '23505' ? 409 : 500)).json({
       message:
-        error.code === '23505'
+        error.status ? error.message : error.code === '23505'
           ? 'A receipt for this charge or reference is already pending or paid.'
           : 'Could not submit your utility receipt.',
     });

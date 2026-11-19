@@ -1,0 +1,71 @@
+/* Property list columns stay aligned whether review actions are present or not. */
+.app-shell .admin-dashboard .admin-properties-grid.admin-properties-list {
+ --property-list-columns:minmax(0,1.45fr) minmax(0,1.05fr) minmax(120px,.8fr) 148px 184px;
+ gap:0; padding:0; border:1px solid #dce7e2; border-radius:12px; background:#fff;
+}
+.admin-property-list-heading { position:sticky; top:0; z-index:2; display:grid; grid-template-columns:var(--property-list-columns); align-items:center; gap:14px; padding:11px 14px; border-bottom:1px solid #dce7e2; background:#f4f8f6; color:#62796f; font-size:10px; font-weight:700; letter-spacing:.035em; text-transform:uppercase; }
+.admin-property-list-heading>span:nth-child(4) { text-align:center; }
+.admin-property-list-heading>span:last-child { text-align:right; }
+.app-shell .admin-properties-list .admin-property-card { display:grid; position:relative; grid-template-columns:var(--property-list-columns); align-items:center; gap:14px; margin:0; padding:12px 14px; border:0; border-bottom:1px solid #e4ece7; border-radius:0; box-shadow:none; transition:background-color .15s; }
+.app-shell .admin-properties-list .admin-property-card:last-child { border-bottom:0; }
+.app-shell .admin-properties-list .admin-property-card:hover { background:#f7fbf9; }
+.app-shell .admin-properties-list .admin-property-card:focus-visible { outline:2px solid #358f7b; outline-offset:-2px; }
+.app-shell .admin-properties-list .admin-property-card-header { display:grid; grid-template-columns:48px minmax(0,1fr); grid-column:1; grid-row:1; align-items:center; gap:10px; min-width:0; }
+.app-shell .admin-properties-list .admin-property-card-photo { grid-column:auto; grid-row:auto; width:48px; height:56px; margin:0; border-radius:8px; }
+.app-shell .admin-properties-list .admin-property-card-summary { display:block; grid-column:auto; grid-row:auto; min-width:0; }
+.app-shell .admin-properties-list .admin-property-card-summary>strong { display:-webkit-box; overflow:hidden; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-size:13px; font-weight:700; line-height:1.4; white-space:normal; }
+.app-shell .admin-properties-list .admin-property-card-summary p { display:block; margin:3px 0 5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#7a8a84; font-size:11px; line-height:1.4; }
+.app-shell .admin-properties-list .admin-property-card-summary .badge { display:inline-flex; width:fit-content; padding:3px 7px; font-size:10px; line-height:1.3; white-space:nowrap; }
+.app-shell .admin-properties-list .admin-property-owner { display:flex; grid-column:2; grid-row:1; flex-wrap:nowrap; align-items:center; min-width:0; gap:8px; margin:0; padding:0; border:0; }
+.app-shell .admin-properties-list .admin-property-owner app-profile-avatar { flex:0 0 30px; --avatar-size:30px!important; }
+.admin-property-owner-copy { min-width:0; }
+.app-shell .admin-properties-list .admin-property-owner-copy strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#30493f; font-size:12px; font-weight:600; line-height:1.5; }
+.app-shell .admin-properties-list .admin-property-owner-copy small { display:block; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#809087; font-size:10px; line-height:1.5; }
+.admin-property-compliance { display:flex; grid-column:3; grid-row:1; align-items:center; min-width:0; gap:5px; }
+.admin-property-cell-label { display:none; }
+.app-shell .admin-properties-list .property-permit-label { width:fit-content; max-width:100%; margin:0; padding:4px 8px; border-radius:6px; font-size:10px; line-height:1.4; white-space:normal; overflow-wrap:anywhere; }
+.admin-property-untracked { color:#87948d; font-size:11px; }
+.app-shell .admin-properties-list .admin-property-card-statistics { display:grid; grid-column:4; grid-row:1; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; min-width:0; margin:0; }
+.app-shell .admin-properties-list .admin-property-card-statistics>span { display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0; padding:0 5px; border-radius:0; background:transparent; color:#304b40; }
+.admin-properties-list .admin-property-card-statistics>span+span { border-left:1px solid #e3ebe6; }
+.admin-properties-list .admin-property-card-statistics strong { font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1.2; }
+.admin-properties-list .admin-property-card-statistics small { font-size:9px; color:#839188; line-height:1.4; }
+.admin-properties-list .admin-property-card-statistics .has-availability strong { color:#267363; }
+.admin-properties-list .admin-property-card-statistics .has-pending strong { color:#996727; }
+.admin-property-list-controls { display:flex; grid-column:5; grid-row:1; align-items:center; justify-content:flex-end; gap:8px; min-width:0; }
+.app-shell .admin-properties-list .admin-property-list-controls .admin-property-card-footer { display:block; flex:0 0 auto; margin:0; padding:0; border:0; }
+.app-shell .admin-properties-list .admin-property-review-actions { display:flex; flex-wrap:nowrap; gap:6px; width:auto; }
+.app-shell .admin-properties-list .admin-property-list-controls .mini { min-height:36px; margin:0; padding:8px 10px; font-size:11px; line-height:1.4; }
+.app-shell .admin-properties-list .admin-property-list-controls .admin-property-more { position:static; flex:0 0 36px; width:36px; min-width:36px; height:36px; min-height:36px; margin:0; padding:0; transform:none; font-size:20px; transition:background-color .15s,color .15s; }
+@media (min-width:701px) and (max-width:1200px) {
+ .admin-property-list-heading { display:none; }
+ .app-shell .admin-properties-list .admin-property-card { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) 184px; gap:10px 14px; }
+ .app-shell .admin-properties-list .admin-property-card-header { grid-column:1; grid-row:1; }
+ .app-shell .admin-properties-list .admin-property-owner { grid-column:2; grid-row:1; }
+ .admin-property-compliance { grid-column:2; grid-row:2; }
+ .admin-property-cell-label { display:inline; color:#8b978f; font-size:10px; }
+ .app-shell .admin-properties-list .admin-property-card-statistics { grid-column:1; grid-row:2; max-width:180px; }
+ .admin-property-list-controls { grid-column:3; grid-row:1 / span 2; }
+}
+@media (max-width:700px) {
+ .admin-property-list-heading { display:none; }
+ .app-shell .admin-properties-list .admin-property-card { grid-template-columns:minmax(0,1fr) minmax(0,142px); gap:9px 8px; padding:12px; }
+ .app-shell .admin-properties-list .admin-property-card-header { grid-column:1 / -1; grid-row:1; grid-template-columns:42px minmax(0,1fr); gap:9px; }
+ .app-shell .admin-properties-list .admin-property-card-photo { width:42px; height:52px; }
+ .app-shell .admin-properties-list .admin-property-card-summary>strong { -webkit-line-clamp:1; font-size:13px; }
+ .app-shell .admin-properties-list .admin-property-card-summary p { margin:2px 0 4px; font-size:10px; }
+ .app-shell .admin-properties-list .admin-property-owner { grid-column:1; grid-row:2; gap:6px; }
+ .app-shell .admin-properties-list .admin-property-owner app-profile-avatar { flex-basis:22px; --avatar-size:22px!important; }
+ .app-shell .admin-properties-list .admin-property-owner-copy strong { font-size:11px; }
+ .app-shell .admin-properties-list .admin-property-owner-copy small { display:none; }
+ .admin-property-compliance { grid-column:2; grid-row:2; flex-direction:column; align-items:flex-end; gap:3px; }
+ .admin-property-cell-label { display:inline; color:#8b978f; font-size:9px; }
+ .app-shell .admin-properties-list .property-permit-label { align-self:flex-end; padding:3px 6px; font-size:9px; text-align:right; }
+ .app-shell .admin-properties-list .admin-property-card-statistics { grid-column:1; grid-row:3; }
+ .admin-property-list-controls { grid-column:2; grid-row:3; }
+ .app-shell .admin-properties-list .admin-property-card:has(.admin-property-card-footer) .admin-property-card-statistics { grid-column:1 / -1; grid-row:3; max-width:190px; }
+ .admin-properties-list .admin-property-card:has(.admin-property-card-footer) .admin-property-list-controls { grid-column:1 / -1; grid-row:4; }
+ .app-shell .admin-properties-list .admin-property-list-controls .mini { min-height:40px; }
+ .app-shell .admin-properties-list .admin-property-list-controls .admin-property-more { flex-basis:40px; width:40px; min-width:40px; height:40px; }
+ .admin-properties-list .admin-property-card-statistics strong { font-size:14px; }
+}

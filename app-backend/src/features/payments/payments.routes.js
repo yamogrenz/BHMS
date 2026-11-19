@@ -62,6 +62,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     const old = await db.query('SELECT * FROM payments WHERE id=$1', [id]);
     if (!old.rowCount) return res.status(404).json({ message: 'Payment not found.' });
     const booking = await getBookingWithAccess(old.rows[0].booking_id);
+    if(booking?.stay_type==='transient')return res.status(409).json({message:'Review transient payments in booking details so the stay balance stays consistent.'});
     if (!booking || (!isAdmin(req.user) && Number(booking.owner_id) !== Number(req.user.sub)))
       return res.status(403).json({ message: 'Only the owner or admin can update a payment.' });
     if(old.rows[0].payment_for==='reservation')return res.status(409).json({message:'Review reservation payments in booking details.'});
@@ -98,7 +99,7 @@ router.post('/:id/refund',authenticateToken,async(req,res)=>{
     const result=await db.query(`UPDATE payments p SET payment_status='refunded',review_note=$2,reviewed_at=NOW(),reviewed_by=$3
       WHERE p.id=$1 AND p.payment_status='paid' AND p.payment_provider IS NULL AND p.payment_for<>'reservation'
       AND to_jsonb(p)->>'receipt_group_id' IS NULL
-      AND EXISTS(SELECT 1 FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=p.booking_id AND ($4::bigint IS NULL OR bh.owner_id=$4)) RETURNING *`,[Number(req.params.id),note,req.user.sub,isAdmin(req.user)?null:req.user.sub]);
+      AND EXISTS(SELECT 1 FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=p.booking_id AND COALESCE(to_jsonb(b)->>'stay_type','monthly')<>'transient' AND ($4::bigint IS NULL OR bh.owner_id=$4)) RETURNING *`,[Number(req.params.id),note,req.user.sub,isAdmin(req.user)?null:req.user.sub]);
     if(!result.rowCount){
       const grouped=(await db.query("SELECT *,to_jsonb(p)->>'receipt_group_id' AS receipt_group_id FROM payments p WHERE id=$1",[Number(req.params.id)])).rows[0];
       if(grouped?.receipt_group_id)return require('./receipt-group-review').reviewGroup(req,res,grouped,true);

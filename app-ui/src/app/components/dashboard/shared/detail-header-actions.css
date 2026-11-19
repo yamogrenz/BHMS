@@ -1,0 +1,27 @@
+/* Shared by booking and visit dialogs in the owner and tenant dashboards. */
+:host header.has-header-message { position:relative; padding-right:118px; }
+:host .record-header-actions { position:absolute; top:12px; right:12px; display:flex; align-items:center; gap:8px; width:auto; min-width:0; padding:0; margin:0; }
+:host .record-header-actions>button:is(.record-message-icon,.record-header-close) { position:static; inset:auto; display:inline-flex; align-items:center; justify-content:center; flex:0 0 44px; box-sizing:border-box; width:44px; height:44px; min-width:44px; min-height:44px; max-width:44px; padding:0; margin:0; border:1px solid #ffffff38; border-radius:10px; background:#ffffff14; color:#fff; font-size:23px; line-height:1; cursor:pointer; transform:none; }
+:host .record-header-actions>.record-message-icon svg { width:21px; height:21px; flex:none; }
+:host .record-header-actions>button:is(.record-message-icon,.record-header-close):is(:hover,:active):not(:disabled) { background:#ffffff2e; border-color:#ffffff65; color:#fff; transform:none; filter:none; }
+:host .record-header-actions>button:focus-visible { outline:2px solid #fff; outline-offset:3px; }
+:host .record-header-actions>button:disabled { opacity:.45; cursor:not-allowed; }
+:host .owner-booking-header,:host .visit-detail-header,:host .tenant-booking-dialog>header { position:relative; }
+:host .owner-booking-footer,:host .visit-detail-footer { justify-content:flex-end; }
+:host .owner-booking-details .owner-booking-footer>.owner-booking-button { flex:0 1 auto; }
+:host .tenant-booking-dialog.confirmation-card .record-header-actions>.record-header-close { background:#f2f7f5; border-color:#d9e6df; color:#315d55; }
+@media(max-width:600px) {
+ :host header.has-header-message { padding-right:116px; }
+ :host .record-header-actions { top:12px; right:12px; }
+ :host .owner-booking-details .owner-booking-footer>.owner-booking-button { flex:1 1 0; min-width:0; }
+ :host .owner-visit-details .visit-detail-footer>.visit-detail-decision-actions { flex:1; }
+}
+
+:host .tenant-booking-dialog>header:not(.has-header-message) { padding-right:68px; }
+
+/* Reserve both touch targets even when the original dialog's phone rules apply. */
+:host .owner-booking-details>.owner-booking-header.has-header-message,
+:host .tenant-booking-dialog>header.has-header-message,
+:host .visit-details-modal>.visit-detail-header.has-header-message { padding-right:118px; }
+:host header.has-header-message>div:not(.record-header-actions) { min-width:0; max-width:100%; }
+:host header.has-header-message h2 { white-space:normal; overflow-wrap:anywhere; }

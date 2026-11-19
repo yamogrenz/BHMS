@@ -16,7 +16,7 @@ export interface LeaseRentRequest { booking_id: number; rent_month: string; can_
   selector: 'app-tenant-leases',
   imports: [UpfrontCostsComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, RecordActivityDirective, ResponsiveFiltersComponent],
   templateUrl: './tenant-leases.component.html',
-  styleUrl: './tenant-leases.component.css',
+  styleUrls: ['./tenant-leases.component.css','./tenant-leases-refresh.css','./tenant-leases-detail-refresh.css','../../shared/detail-header-actions.css'],
 })
 export class TenantLeasesComponent {
   readonly rentDueLabel = rentDueLabel;

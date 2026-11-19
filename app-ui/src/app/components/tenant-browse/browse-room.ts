@@ -1,4 +1,6 @@
 export interface BrowseRoom {
+  nightly_rate_cents?:number;stay_type?:string;stay_nights?:number;stay_total_cents?:number;check_in_time?:string;check_out_time?:string;
+
   reservation_fee_cents?: number;reservation_refund_policy?: string;reservation_policy_note?: string;reservation_hold_hours?: number;reservation_state?:string;reservation_credit_cents?:number;reservation_credit_month?:string;
 
   owner_public_id?: string; tenant_public_id?: string;

@@ -50,3 +50,7 @@
 .toolbar-role { display: inline-flex; align-items: center; margin-bottom: 14px; padding: .3rem .55rem; border-radius: 99px; background: var(--role-badge-background, #edf1f3); color: var(--role-badge-color, #59656f); font-size: .7rem; font-weight: 800; }
 .toolbar-account-action { display: block; width: 100%; border: 0; border-radius: 8px; padding: 11px 9px; background: #f4f8f7; color: #264b46; text-align: left; font: inherit; font-size: .85rem; cursor: pointer; }
 .toolbar-account-action + .toolbar-account-action { margin-top: 7px; }
+
+.toolbar-panel > .toolbar-panel-close { position:absolute; top:8px; right:8px; z-index:2; display:grid; place-items:center; width:36px; min-height:36px; padding:0; border:1px solid #dce7e3; border-radius:8px; background:#f3f8f6; color:#2b6157; font-size:22px; cursor:pointer; }
+.toolbar-panel > .toolbar-panel-close:hover { background:#e3f0e9; }
+.toolbar-panel > h2, .toolbar-panel > .notification-heading, .toolbar-panel > .profile-menu-identity { padding-right:32px; }

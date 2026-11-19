@@ -1,0 +1,20 @@
+
+.tenant-visit-archive-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0;flex-shrink:0}
+.tenant-visit-archive-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:8px 14px;border:1px solid #d7e5df;border-radius:9px;background:#f3f7f5;color:#526e70;font:inherit;font-size:13px;cursor:pointer}
+.tenant-visit-archive-tabs button[aria-pressed="true"]{background:#14776d;border-color:#14776d;color:white;font-weight:700}
+.tenant-visit-archive-tabs button span{border-radius:5px;padding:1px 5px;background:#7b9b9026;font-size:11px}
+.tenant-visit-archive-tabs button[aria-pressed="true"] span{background:#ffffff2b}
+.tenant-visit-archive-tabs small{margin-left:auto;color:#627c7e;font-size:12px}
+.tenant-visit-archive-tabs button:focus-visible{outline:2px solid #14776d;outline-offset:2px}
+.tenant-visits-card .visit-bulk-archive,.tenant-visit-details .visit-archive-action{background:#e9f4ef;color:#17695e;border:1px solid #c7e1d4}
+@media(max-width:700px){.tenant-visit-archive-tabs{margin:8px 0}.tenant-visit-archive-tabs small{flex-basis:100%;margin:2px 0;font-size:11px}.tenant-visits-card .visit-bulk-actions{flex-wrap:wrap;gap:5px}}
+
+@media(max-width:700px){
+ .tenant-visits-card .visit-record-controls>.visit-record-heading:has(.visit-bulk-actions){display:flex;flex-wrap:wrap}
+ .tenant-visits-card .visit-record-controls .visit-heading-copy{flex:1 1 auto}
+ .tenant-visits-card .visit-record-controls .visit-bulk-actions{order:3;flex:1 0 100%;max-width:100%;justify-content:flex-end;margin:4px 0 0}
+ .tenant-visits-card .visit-record-controls .visit-bulk-actions .booking-bulk-button{min-height:40px;padding-inline:10px;font-size:11px}
+}
+
+/* Use the same shared destructive confirmation styling as tenant bookings. */
+body .tenant-visit-delete-confirmation.confirmation-card .visit-delete-content{padding:0}

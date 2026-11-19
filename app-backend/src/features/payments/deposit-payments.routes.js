@@ -1,3 +1,4 @@
+const receiving=require('./receiving-accounts');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
 const { db } = require('../../shared/http-helpers');
@@ -14,7 +15,7 @@ const context = `FROM bookings b JOIN leases l ON l.booking_id=b.id
   AND (($2='tenant' AND b.tenant_id=$1) OR ($2='owner' AND bh.owner_id=$1))`;
 const fields = `b.id AS booking_id,b.booking_reference,b.deposit_amount,b.deposit_months,l.monthly_rate,
   to_char(l.start_date,'YYYY-MM') AS start_month,to_char(l.end_date,'YYYY-MM') AS end_month,
-  r.room_number,bh.name AS boarding_house_name,bh.gcash_account_name,bh.gcash_number,
+  r.room_number,bh.name AS boarding_house_name,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,
   u.full_name AS tenant_name,u.email AS tenant_email`;
 const balances = `SELECT COALESCE(SUM(amount) FILTER(WHERE payment_status IN ('paid','refunded')),0) AS paid,
   COALESCE(BOOL_OR(payment_status='pending'),false) AS pending,
@@ -163,6 +164,7 @@ async function submit(req, res, ownerRecorded) {
         ],
       )
     ).rows[0];
+    await receiving.capture(client,payment);
     await client.query('COMMIT');
     res.status(201).json(payment);
   } catch (error) {

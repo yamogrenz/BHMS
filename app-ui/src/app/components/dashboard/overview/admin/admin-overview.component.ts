@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-avatar.component';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -8,7 +9,7 @@ export type OverviewDestination = 'users' | 'properties' | 'pendingOwners';
 
 @Component({
   selector: 'app-admin-overview',
-  imports: [ProfileAvatarComponent,DatePipe, DecimalPipe],
+  imports: [LoadingSkeletonComponent, ProfileAvatarComponent,DatePipe, DecimalPipe],
   templateUrl: './admin-overview.component.html',
 })
 export class AdminOverviewComponent {

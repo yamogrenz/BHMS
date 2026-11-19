@@ -20,7 +20,7 @@ describe('Owner inventory view controls',() => {
     Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});
     for (const section of ['properties','rooms']) { localStorage.removeItem(key(section)); localStorage.removeItem(key(section,43)); }
     params.next(convertToParamMap({ tab:'properties' }));
-    TestBed.configureTestingModule({ imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{ queryParamMap:params } },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
+    TestBed.configureTestingModule({ imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{ queryParamMap:params } },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('') } }] });
   });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); for (const section of ['properties','rooms']) { localStorage.removeItem(key(section)); localStorage.removeItem(key(section,43)); } vi.restoreAllMocks(); if(nativeShow)Object.defineProperty(HTMLDialogElement.prototype,'showModal',nativeShow);else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');if(nativeClose)Object.defineProperty(HTMLDialogElement.prototype,'close',nativeClose);else Reflect.deleteProperty(HTMLDialogElement.prototype,'close'); });
   beforeEach(async () => { await TestBed.compileComponents(); });
@@ -31,8 +31,8 @@ describe('Owner inventory view controls',() => {
     const fixture = create(); params.next(convertToParamMap({ tab:section })); fixture.detectChanges(); const root = fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLButtonElement>('.owner-view-toggle [aria-label="List view"]')!.click(); fixture.detectChanges();
     expect(root.querySelector('.owner-view-toggle [aria-label="List view"]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(root.querySelector(section === 'rooms' ? '.owner-room-list-view .room-edit' : '.owner-property-list-view .property-card-actions')).not.toBeNull();
-    expect(root.querySelectorAll(section === 'rooms' ? '.owner-room-card' : '.property-row')).toHaveLength(1);
+    expect(root.querySelector(section === 'rooms' ? '.owner-room-list-view .room-edit' : '.owner-property-list-view .owner-property-card-actions')).not.toBeNull();
+    expect(root.querySelectorAll(section === 'rooms' ? '.owner-room-card' : '.owner-property-card')).toHaveLength(1);
     root.querySelector<HTMLButtonElement>('.owner-inventory-actions .dashboard-add-button')!.click(); fixture.detectChanges();
     expect(root.querySelector(section === 'rooms' ? '.add-room-card' : '.property-wizard')).not.toBeNull();
     if(section==='properties')TestBed.inject(HttpTestingController).expectOne('http://localhost:5000/api/boarding-houses/draft').flush(null);
@@ -53,7 +53,7 @@ describe('Owner inventory view controls',() => {
     localStorage.setItem(key('properties'),'list'); const fixture = create(),dashboard = fixture.componentInstance;
     expect(dashboard.ownerPropertyView()).toBe('list'); expect(dashboard.ownerRoomView()).toBe('grid'); dashboard.setOwnerRecordView('rooms','list');
     expect(localStorage.getItem(key('rooms'))).toBe('list'); dashboard.setOwnerRecordView('properties','grid'); expect(dashboard.ownerRoomView()).toBe('list');
-    fixture.componentRef.setInput('user',{ ...owner,id:43 }); fixture.detectChanges(); expect(dashboard.ownerPropertyView()).toBe('grid'); expect(dashboard.ownerRoomView()).toBe('grid'); fixture.destroy();
+    fixture.componentRef.setInput('user',{ ...owner,id:43 }); fixture.detectChanges(); expect(dashboard.ownerPropertyView()).toBe('list'); expect(dashboard.ownerRoomView()).toBe('grid'); fixture.destroy();
   });
   for(const role of ['tenant','owner','admin'] as const) it(`removes the sidebar footer for ${role} and keeps account-menu sign-out`,()=>{
     const fixture=create(),root=fixture.nativeElement as HTMLElement,logout=vi.fn();fixture.componentInstance.logoutRequested.subscribe(logout);
@@ -95,7 +95,7 @@ describe('Owner inventory view controls',() => {
     fixture.destroy();localStorage.removeItem('bhms:admin:90:properties:view');localStorage.removeItem('bhms:admin:91:properties:view');
   });
   it('ignores invalid stored values and remains usable when storage is unavailable',() => {
-    localStorage.setItem(key('properties'),'invalid'); const fixture = create(),dashboard = fixture.componentInstance; expect(dashboard.ownerPropertyView()).toBe('grid');
+    localStorage.setItem(key('properties'),'invalid'); const fixture = create(),dashboard = fixture.componentInstance; expect(dashboard.ownerPropertyView()).toBe('list');
     vi.spyOn(Storage.prototype,'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); }); dashboard.setOwnerRecordView('properties','list'); expect(dashboard.ownerPropertyView()).toBe('list'); fixture.destroy();
   });
   it('does not display or change owner view preferences for admins or tenants',() => {

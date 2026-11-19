@@ -10,7 +10,7 @@ describe('Owner payment workspace',()=>{
  let dashboard:DashboardComponent;
  const record=(id:number,type:string,status:string,extra:Partial<Payment>={}):Payment=>({id,amount:500,payment_for:type,payment_status:status,tenant_name:'Maria',tenant_email:'maria@example.test',room_number:'101',boarding_house_name:'Cozy House',payment_method:'cash',rent_month:'2026-10',created_at:'2026-11-02T08:00:00Z',...extra});
  beforeEach(()=>{
-  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),inboxError:signal('')}}]});
+  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('')}}]});
   dashboard=TestBed.runInInjectionContext(()=>new DashboardComponent());dashboard.user={id:7,role:'owner',full_name:'Owner',email:'owner@example.test'};
   dashboard.payments.set([record(1,'rent','paid'),record(2,'utility','pending'),record(3,'deposit','failed'),record(4,'rent','pending',{tenant_name:'Alex',room_number:'102'}),record(5,'rent','paid',{gateway_livemode:false})]);
  });

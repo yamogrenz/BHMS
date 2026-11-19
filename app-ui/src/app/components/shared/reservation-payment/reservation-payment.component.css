@@ -3,13 +3,13 @@
   min-width: 0;
 }
 .reservation-card {
-  padding: 16px;
+  padding: var(--reservation-card-padding,16px);
   border: 1px solid #d4e5df;
   border-radius: 14px;
-  background: #f5faf8;
+  background: var(--reservation-card-background,#f5faf8);
   color: #203c40;
   font-size: 13px;
-  margin: 12px 0;
+  margin: var(--reservation-card-margin,12px 0);
 }
 .reservation-card header {
   display: flex;
@@ -22,6 +22,7 @@
   color: #5c7776;
 }
 .reservation-card h3 {
+  color:var(--reservation-heading-color,inherit);
   font-size: 23px;
   margin: 4px 0;
 }
@@ -42,9 +43,12 @@
 }
 .reservation-highlight {
   padding: 10px;
-  background: #e3f1eb;
+  background: var(--reservation-highlight-background,#e3f1eb);
+  color:var(--reservation-highlight-color,inherit);
   border-radius: 8px;
 }
+.reservation-actions:empty { display:none; }
+.reservation-badge { flex-shrink:0; max-width:55%; text-align:center; overflow-wrap:anywhere; }
 .reservation-actions {
   display: flex;
   flex-wrap: wrap;
@@ -166,3 +170,7 @@ textarea:focus-visible {
   font-weight: 400;
   line-height: 1.5;
 }
+
+.reservation-countdown{display:block;margin:4px 0;color:inherit}
+
+.reservation-card[data-status='payment_review'] .reservation-highlight{background:var(--reservation-review-background,#e3f1eb);color:var(--reservation-review-color,inherit)}

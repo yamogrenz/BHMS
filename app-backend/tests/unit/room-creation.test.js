@@ -60,7 +60,7 @@ for(const [type,capacity] of [['single',1],['double',2]]) {
   });
 }
 test('keeps custom capacities available for bedspace and other room types',async()=>{
-  for(const roomType of ['bedspace','studio','shared','transient']) {
+  for(const roomType of ['bedspace','studio','shared']) {
     queries=[];assert.equal((await send({...room,roomType,capacity:8})).status,201);
     assert.equal(queries.find(q=>q.sql.startsWith('INSERT')).values[6],8);
   }

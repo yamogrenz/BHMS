@@ -1,4 +1,4 @@
-const {eligibleSql}=require('../properties/permit-compliance');
+const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const { positiveId } = require('../payments/payment-fields');
 const {occupancyJoin,occupancyFields}=require('../rooms/room-occupancy');
 const unleasedReservationSlots=require('../rooms/unleased-reservations');
@@ -7,6 +7,9 @@ const unleasedReservationSlots=require('../rooms/unleased-reservations');
 module.exports = (db, action) => async (req, res) => {
   if (req.user.role !== 'owner') return res.status(403).json({message:'Only the property owner can manage these records.'});
   const {bookings,confirmAction,status}=req.body || {};
+  let reason = null;
+  try { if (action === 'review' && status === 'rejected') reason = require('./decline-reason')(req.body); }
+  catch (error) { return res.status(error.status).json({message:error.message}); }
   const allowed=action==='delete' ? ['rejected','cancelled'] : ['pending'];
   if(confirmAction!==true || !Array.isArray(bookings) || !bookings.length || bookings.length>100 ||
     bookings.some(record=>!record || !positiveId(record.id) || !allowed.includes(record.expectedStatus)) ||
@@ -39,7 +42,14 @@ module.exports = (db, action) => async (req, res) => {
       if(result.rowCount!==ids.length)throw Error('Delete count mismatch');
       await client.query('COMMIT');return res.json({deletedIds:ids});
     }
-    if(status==='confirmed'&&records.some(p=>p.permit_current===false))return await reject(409,'Verify current permits before accepting these bookings.');
+    if(status==='confirmed'&&records.some(p=>p.permit_current===false))return await reject(409,'These properties are not accepting new bookings. Check their availability and current permits.');
+    if(records.some(record=>record.stay_type==='transient')){
+      if(records.length!==1)return await reject(409,'Review transient stays one at a time so their dates and deposit can be checked.');
+      const b=records[0];let row;
+      if(status==='confirmed')row=await require('./transient-stays').accept(client,b,req.user);
+      else{row=(await client.query("UPDATE bookings SET status='rejected',reservation_state='cancelled',decline_reason=$2,updated_at=NOW() WHERE id=$1 RETURNING *",[b.id,reason])).rows[0];await require('./reservation-payments').audit(client,b.id,req.user.sub,'request_declined',reason);}
+      await client.query('COMMIT');return res.json({bookings:[row],autoDeclinedIds:[]});
+    }
     if(status==='confirmed') {
       if(records.some(record=>!Number.isSafeInteger(Number(record.number_of_occupants)) || Number(record.number_of_occupants)<1))
         return await reject(409,'A selected booking has an invalid occupant count. Refresh and review it again. Nothing was changed.');
@@ -65,9 +75,9 @@ module.exports = (db, action) => async (req, res) => {
       const row=await require('./reservation-payments').acceptLocked(client,{...records[0],...account,owner_id:req.user.sub});
       await client.query('COMMIT');return res.json({bookings:[row],autoDeclinedIds:[]});
     }
-    const updated=await client.query("UPDATE bookings SET status=$2,updated_at=NOW() WHERE id=ANY($1::bigint[]) AND status='pending' RETURNING id,status",[ids,status]);
+    const updated=await client.query("UPDATE bookings SET status=$2,decline_reason=$3,updated_at=NOW() WHERE id=ANY($1::bigint[]) AND status='pending' RETURNING id,status,decline_reason",[ids,status,reason]);
     if(updated.rowCount!==ids.length)throw Error('Review count mismatch');
-    if(status==='rejected')for(const booking of records.filter(record=>Number(record.reservation_fee_cents)>0)){await client.query("UPDATE bookings SET reservation_state='cancelled' WHERE id=$1",[booking.id]);await require('./reservation-payments').audit(client,booking.id,req.user.sub,'request_declined','The owner declined the unpaid request.');}
+    if(status==='rejected')for(const booking of records.filter(record=>Number(record.reservation_fee_cents)>0)){await client.query("UPDATE bookings SET reservation_state='cancelled' WHERE id=$1",[booking.id]);await require('./reservation-payments').audit(client,booking.id,req.user.sub,'request_declined',reason);}
     if(status==='confirmed')await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate)
       SELECT b.id,b.tenant_id,bh.owner_id,b.room_id,b.move_in_date,b.move_out_date,b.monthly_rate FROM bookings b
       JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id

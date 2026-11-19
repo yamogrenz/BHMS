@@ -1,4 +1,4 @@
-const {eligibleSql}=require('../properties/permit-compliance');
+const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
 const { logError } = require('../../shared/security');

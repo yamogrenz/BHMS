@@ -7,7 +7,7 @@
   aria-describedby="maintenance-cancel-description"
   [attr.aria-busy]="busy()"
   (cancel)="$event.preventDefault(); cancel()"
-  (click)="backdrop($event)"
+  (click)="$event.stopPropagation()"
 >
   <header>
     <span class="editor-decision-icon" aria-hidden="true">!</span

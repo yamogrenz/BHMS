@@ -43,6 +43,6 @@
   @if (error()) {<p class="video-error" role="alert">{{error()}}</p>}
   <div #helpPanel [id]="helpId" popover="auto" class="media-limits-popover" role="dialog" aria-label="Upload limits" (toggle)="helpToggled()">
     <header><strong>Upload limits</strong><button type="button" aria-label="Close upload limits" (click)="closeHelp()">×</button></header>
-    <dl><div><dt>Photos</dt><dd>Up to 3 · Optimized automatically</dd></div><div><dt>Video</dt><dd>1 · 30 sec · 20 MB</dd></div></dl><p class="upload-privacy-note">Photos and videos are shared with conversation participants, or administrators for Support. <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></p>
+    <dl><div><dt>Photos</dt><dd>Up to 3 · Optimized automatically</dd></div><div><dt>Video</dt><dd>1 · 30 sec · 20 MB</dd></div></dl><p class="upload-privacy-note">Photos and videos are shared with conversation participants, or administrators for Support. <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></p>
   </div>
 </div>

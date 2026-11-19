@@ -1,4 +1,7 @@
 export interface Booking {
+  decline_reason?: string | null; reservation_expires_at?: string;
+  nightly_rate_cents?:number;stay_type?:string;tenant_scheduled?:boolean;stay_nights?:number;stay_total_cents?:number;check_in_time?:string;check_out_time?:string;
+
   available_slots?:number|null; room_status?:string;
   reservation_fee_cents?: number;reservation_refund_policy?: string;reservation_policy_note?: string;reservation_hold_hours?: number;reservation_state?:string;reservation_credit_cents?:number;reservation_credit_month?:string;
 
@@ -12,6 +15,7 @@ export interface Booking {
   room_id?: number;
   booking_reference: string;
   room_number: string;
+  room_type?: string;
   boarding_house_name: string;
   move_in_date: string;
   move_out_date?: string;

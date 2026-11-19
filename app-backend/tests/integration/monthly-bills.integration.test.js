@@ -55,6 +55,7 @@ before(async () => {
   await query(
     "CREATE UNIQUE INDEX monthly_test_rent ON payments(booking_id,rent_month) WHERE submitted_by_role='tenant' AND payment_for='rent' AND payment_status IN ('pending','paid'); CREATE UNIQUE INDEX monthly_test_utility ON payments(utility_charge_id) WHERE payment_status IN ('pending','paid')",
   );
+  await require('../helpers/receiving-account-fixture')(query);
   require.cache[require.resolve('../../src/config/database')].exports = { query, connect };
   process.env.JWT_SECRET = 'monthly-bills-integration-only';
   proof =
@@ -94,12 +95,27 @@ async function request(path, body, sub = 2, role = 'tenant', method = body ? 'PO
   return { status: res.status, body: await res.json() };
 }
 const payload = (extra) => ({
-  groupKey: '7:09123456789:Owner',
+  groupKey: require('../../src/features/payments/receiving-accounts').groupKey({owner_id:7,gcash_account_name:'Owner',gcash_number:'09123456789',preferred_payment_method:'gcash',cash_enabled:true}),
   itemIds: ['rent:11:' + month, 'utility:51'],
   amount: 2000,
   paymentMethod: 'gcash',
   proofImage: proof,
   ...extra,
+});
+test('a bank-only monthly invoice pays rent and utilities to the same snapshotted bank account',async()=>{
+  try{
+    await query("UPDATE boarding_houses SET gcash_account_name=NULL,gcash_number=NULL,bank_name='Test Bank',bank_account_name='Test Owner',bank_account_number='001234567890',cash_enabled=false,preferred_payment_method='bank_transfer' WHERE id=1");
+    const group=(await request('/monthly-bills')).body.find(g=>g.bank_account_number==='001234567890');
+    assert.ok(group);assert.equal(group.total,'2000.00');assert.equal(group.preferred_payment_method,'bank_transfer');
+    const result=await request('/monthly-bills/receipt',payload({groupKey:group.key,paymentMethod:'bank_transfer'}));
+    assert.equal(result.status,201,JSON.stringify(result.body));
+    const rows=(await query('SELECT bank_account_number,gcash_number FROM payments ORDER BY id')).rows;
+    assert.equal(rows.length,2);assert.ok(rows.every(row=>row.bank_account_number==='001234567890'&&row.gcash_number===null));
+    await query("UPDATE boarding_houses SET bank_account_number='009999999999' WHERE id=1");
+    assert.ok((await query('SELECT bank_account_number FROM payments')).rows.every(row=>row.bank_account_number==='001234567890'));
+  }finally{
+    await query("UPDATE boarding_houses SET gcash_account_name='Owner',gcash_number='09123456789',bank_name=NULL,bank_account_name=NULL,bank_account_number=NULL,cash_enabled=true,preferred_payment_method='gcash' WHERE id=1");
+  }
 });
 test('outstanding summary itemizes rent and utility shares, with separate owners/accounts', async () => {
   const r = await request('/monthly-bills');

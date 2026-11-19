@@ -110,10 +110,8 @@ export class MobileSelectComponent {
     if (restoreFocus && source?.isConnected && !source.matches(':disabled')) source.focus({ preventScroll: true });
   }
   backdrop(event: MouseEvent): void {
-    const dialog = this.dialog()?.nativeElement;
-    if (!dialog || event.target !== dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) this.close();
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
   private resize(): void {
     const viewport = window.visualViewport;

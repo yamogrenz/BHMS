@@ -1,0 +1,43 @@
+/* Browse and saved-room cards share a clear listing hierarchy. */
+.tenant-browse.browse-page .browse-room-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.browse-page .room-card{color:#19343b;border-color:#d9e5e0;border-radius:16px;box-shadow:0 3px 12px #193d340b}
+.browse-page .room-card:hover,.browse-page .room-card:focus-within{border-color:#8bb9ab;box-shadow:0 5px 18px #193d3414}
+.browse-page .room-card .photo{height:195px;background:#edf3ef}
+.browse-page .room-card .photo .browse-availability{left:12px;right:auto;bottom:12px;max-width:calc(100% - 24px);padding:6px 10px;border:1px solid #c5dfd2;border-radius:8px;background:#e8f5ed;color:#235d43;font-size:11px;line-height:1.3}
+.browse-page .room-card .photo .browse-availability.is-full{background:#fff0f0;color:#9d414e;border-color:#f1d9df}
+.browse-page .room-card .room-save{left:auto;right:12px;top:12px;display:grid;place-items:center;width:42px;min-width:42px;min-height:42px;padding:0;border-radius:11px;background:#fffffff5;color:#31584e}
+.browse-page .room-card .room-save.is-saved{background:#e3f3ec;color:#116d67}
+.room-save-label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.browse-page .room-card .card-body{gap:0;padding:16px}
+.browse-room-identity{display:flex;flex-wrap:wrap;align-items:center;gap:7px 9px;margin-bottom:5px}
+.browse-page .room-card .card-body h3{min-width:0;margin:0;font-size:19px;line-height:1.3}
+.browse-page .room-card h3 button{color:#19343b;font-weight:750;line-height:inherit}
+.browse-room-type{flex:0 0 auto;padding:4px 8px;border-radius:6px;background:#eaf4ef;color:#356353;font-size:10px;font-weight:700;line-height:1.3}
+.browse-room-type.is-transient{background:#eaf0fc;color:#365e9d}
+.browse-page .room-card .browse-property{margin:0 0 5px;color:#536d65;font-size:12px;font-weight:600;line-height:1.4}
+.browse-page .room-card .browse-location{align-items:center;min-height:0;margin:0;color:#647875;font-size:11px;line-height:1.5}
+.browse-page .room-card .browse-location span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browse-page .room-card .browse-location svg{flex-shrink:0}
+.browse-page .room-card .browse-rate{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 7px;margin:15px 0 8px;padding:0;border:0}
+.browse-page .room-card .browse-rate strong{display:inline;color:#116f68;font-size:26px;line-height:1.15;letter-spacing:-.04em;font-weight:800}
+.browse-page .room-card .browse-rate small{display:inline;margin:0;color:#647875;font-size:11px;line-height:1.5}
+.browse-capacity{display:flex;align-items:center;gap:7px;margin-bottom:10px;color:#536e65;font-size:12px;line-height:1.5}
+.browse-capacity svg{flex:0 0 16px;width:16px;height:16px;fill:none;stroke:#5d897b;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.browse-capacity strong{color:#294f45;font-weight:700}
+.browse-page .room-card .browse-description{min-height:36px;max-height:36px;margin:0 0 14px;color:#647875;font-size:12px;line-height:18px}
+.browse-payment-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 14px;margin:auto 0 12px;padding:11px 12px;border:1px solid #e0ebe5;border-radius:10px;background:#f3f8f5}
+.browse-payment-summary>div{display:grid;gap:3px;min-width:0;align-content:start}
+.browse-payment-summary span{color:#60786f;font-size:10px;line-height:1.4}
+.browse-payment-summary strong{color:#294f45;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.browse-payment-summary.is-transient{grid-template-columns:minmax(0,1fr)}
+.browse-payment-summary.is-transient>div{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.browse-payment-summary>small{grid-column:1/-1;color:#60786f;font-size:10px;line-height:1.5}
+.browse-page .room-card footer{gap:8px;padding-top:0}
+.browse-page .room-card footer .visit{border-color:#c6dcd3;background:#fff;color:#21695c}
+.browse-page .room-card footer .visit:hover{background:#edf5f0}
+.browse-page .room-card footer .book:not(:disabled){background:#116f68;border-color:#116f68}
+.browse-page .room-card footer .book:not(:disabled):hover{background:#095a55}
+.browse-page .room-card :is(.room-save,h3 button):focus-visible{outline:3px solid #70b5a3;outline-offset:2px}
+@media(max-width:1100px){.tenant-browse.browse-page .browse-room-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.browse-page .room-card .photo{height:185px}}
+@media(max-width:650px){.tenant-browse.browse-page .browse-room-grid{grid-template-columns:minmax(0,1fr);gap:16px}.browse-page .room-card .photo{height:190px}.browse-page .room-card .card-body{padding:14px}.browse-page .room-card .card-body h3{font-size:18px}.browse-page .room-card .browse-rate strong{font-size:25px}.browse-page .room-card footer button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.browse-page .room-card{transition:none}}

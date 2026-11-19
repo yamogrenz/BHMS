@@ -1,4 +1,4 @@
-<dialog #dialog class="mobile-select-dialog" aria-labelledby="mobile-select-title" (cancel)="$event.preventDefault(); close()" (click)="backdrop($event)">
+<dialog #dialog class="mobile-select-dialog" aria-labelledby="mobile-select-title" (cancel)="$event.preventDefault(); close()" (click)="$event.stopPropagation()">
   @if (picker(); as current) {
     <header class="mobile-select-header"><div><p>CHOOSE AN OPTION</p><h2 id="mobile-select-title">{{ current.label }}</h2></div><button class="mobile-select-close" type="button" aria-label="Close choices" (click)="close()">&times;</button></header>
     <div #list class="mobile-select-options" role="listbox" tabindex="0" aria-labelledby="mobile-select-title" [attr.aria-activedescendant]="'mobile-choice-' + active()">

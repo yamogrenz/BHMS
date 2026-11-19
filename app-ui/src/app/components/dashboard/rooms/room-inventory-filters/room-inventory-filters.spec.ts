@@ -37,3 +37,5 @@ describe('Owner room inventory filtering', () => {
     expect(filterRoomInventory(fixtures, { ...defaultRoomInventoryFilters(), sort: 'occupancy-desc' }).map(room => room.id)).toEqual([2, 1]);
   });
 });
+
+ it('sorts transient listings by their nightly price and keeps unpriced listings last',()=>{const rows=[{id:10,capacity:4,room_number:'T1',room_type:'transient',monthly_rate:0,nightly_rate_cents:200000},{id:11,capacity:1,room_number:'M1',monthly_rate:1500},{id:12,capacity:4,room_number:'T2',room_type:'transient',monthly_rate:0}];expect(filterRoomInventory(rows,{...defaultRoomInventoryFilters(),sort:'price-asc'}).map(r=>r.id)).toEqual([11,10,12]);});

@@ -12,7 +12,7 @@ describe('Admin property management',() => {
   const api = 'http://localhost:5000/api/boarding-houses/manage/1';
   const deletionCheck = (canDelete = true) => { dashboard.requestAdminPropertyAction(property,'delete'); http.expectOne(api+'/deletion-check').flush({ property:{ id:1,name:property.name,status:property.status },canDelete,linkedRecordCounts:canDelete ? {} : { rooms:2,bookings:3,payments:1 } }); };
   beforeEach(() => {
-    vi.useFakeTimers(); TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
+    vi.useFakeTimers(); TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('') } }] });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:9,role:'admin',full_name:'Admin',email:'admin@example.com' }; dashboard.token = 'admin-token'; dashboard.properties.set([property,{ ...property,id:2,name:'Other House' }]); http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); vi.useRealTimers(); });

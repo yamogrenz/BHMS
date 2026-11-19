@@ -1,0 +1,57 @@
+/* Admin user directory: compact records, distinct roles and review states. */
+.users-records-card .users-page-heading{display:flex;align-items:center;gap:11px;min-width:0}
+.users-page-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border:1px solid #c9e5dc;border-radius:12px;background:#e8f5ef;color:#11786c}
+.users-page-icon svg{width:23px;height:23px}
+.app-shell .admin-dashboard .users-records-card .users-page-heading h3{font-size:20px;letter-spacing:-.025em;color:#173f3c}
+.app-shell .users-records-card .users-page-heading p{display:block;margin:4px 0 0;color:#657c79;font-size:12px}
+.users-records-card .users-results-summary{padding:6px 0 9px;font-size:11px;gap:6px}
+.users-records-card .users-results-summary>span:first-child{padding:5px 8px;border-radius:6px;background:#edf5f1;color:#3e6960;font-weight:600}
+.users-records-card .users-desktop-table th{background:#eaf3ef;color:#4b7066;padding:11px 10px;font-size:11px;letter-spacing:.025em}
+.users-records-card .users-desktop-table td{padding:9px 10px;border-bottom-color:#e5eeea;font-size:12px;line-height:1.4}
+.users-records-card .users-desktop-table tr{--user-accent:#72a5cb}
+.users-records-card .users-desktop-table tr[data-role='owner'],.users-mobile-card[data-role='owner']{--user-accent:#479e8b}
+.users-records-card .users-desktop-table tr[data-role='admin'],.users-mobile-card[data-role='admin']{--user-accent:#9c7ac3}
+.users-records-card .users-desktop-table tr[data-review='pending'],.users-mobile-card[data-review='pending']{--user-accent:#d49a38}
+.users-records-card .users-desktop-table tr[data-account-state='inactive'],.users-mobile-card[data-account-state='inactive']{--user-accent:#a0adb2}
+.users-records-card .users-desktop-table tbody tr>td:first-child{border-left:3px solid var(--user-accent)}
+.users-records-card .users-desktop-table tbody tr[data-review='pending']>td{background:#fffdf8}
+.users-records-card .users-desktop-table tbody tr:hover>td{background:#f0f8f5}
+.users-records-card .users-desktop-table tbody tr.user-selected>td{background:#e7f5ef}
+.users-records-card .users-identity{gap:9px;min-width:0}
+.users-records-card .users-identity strong{font-size:13px;line-height:1.4;color:#214f48;overflow-wrap:anywhere}
+.users-records-card :is(.users-desktop-table,.users-mobile-status) :is(.badge,.role-pill){font-size:10px;padding:5px 8px;line-height:1.3;border-radius:7px}
+.users-records-card .users-desktop-table .muted{font-size:11px;color:#71837d}
+.app-shell .admin-dashboard .users-records-card .users-approve{background:#147b70;border-color:#147b70;color:#fff}
+.app-shell .admin-dashboard .users-records-card .users-reject{background:#fff5f5;border-color:#efced3;color:#ac394b}
+.app-shell .admin-dashboard .users-records-card .users-more-toggle{background:#f0f6f3;color:#326e60;border-color:#d1e3da}
+.users-records-card .users-desktop-table .users-record-actions{gap:6px}
+.app-shell .admin-dashboard .users-records-card .users-record-actions>.mini{padding:8px 10px;font-size:11px;min-height:40px}
+.app-shell .admin-dashboard .users-records-card .users-record-actions>.users-more-toggle{width:40px;min-width:40px;flex-basis:40px;padding:0}
+.users-records-card .users-desktop-table tr:focus-visible{outline:2px solid #168071;outline-offset:-2px}
+@media(max-width:1100px) and (min-width:851px){.users-records-card .users-desktop-table td{padding:8px 6px}.users-records-card .users-desktop-table th{padding:10px 6px}.users-records-card .users-record-actions{gap:4px}.app-shell .admin-dashboard .users-records-card .users-record-actions>.mini{padding:7px 8px}}
+@media(max-width:850px){
+ .users-records-card .users-mobile-selection{padding:8px 10px;background:#eaf3ef;color:#4b7066}
+ .users-records-card .users-mobile-list{padding:8px;gap:8px;background:#f6faf8}
+ .users-records-card .users-mobile-card{--user-accent:#72a5cb;border:1px solid #d9e7e1;border-left:3px solid var(--user-accent);border-radius:10px;box-shadow:0 2px 5px #173d3508;overflow:hidden}
+ .users-records-card .users-mobile-card[data-role='owner']{--user-accent:#479e8b}
+ .users-records-card .users-mobile-card[data-role='admin']{--user-accent:#9c7ac3}
+ .users-records-card .users-mobile-card[data-review='pending']{--user-accent:#d49a38}
+ .users-records-card .users-mobile-card[data-account-state='inactive']{--user-accent:#a0adb2}
+ .users-records-card .users-mobile-owner-select{padding:8px 10px 0;font-size:10px;min-height:30px}
+ .users-records-card .users-mobile-identity{padding:9px 10px;gap:8px;box-sizing:border-box}
+ .users-records-card .users-mobile-identity strong{color:#214f48;font-size:13px}
+ .users-records-card .users-mobile-identity small{font-size:11px;color:#6b807b}
+ .users-records-card .users-mobile-status{padding:0 10px 9px;gap:5px}
+ .users-records-card .users-mobile-actions{padding:6px 9px;gap:6px;background:#f4f9f6}
+ .users-records-card .users-mobile-card.user-selected{background:#e7f5ef}
+ .users-records-card .users-mobile-identity:focus-visible{outline:2px solid #168071;outline-offset:-2px}
+}
+@media(max-width:700px){.app-shell .users-records-card>.card-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px}.users-page-icon{width:34px;height:34px;flex-basis:34px;border-radius:10px}.users-page-icon svg{width:20px;height:20px}.users-records-card .users-page-heading{gap:8px}.app-shell .admin-dashboard .users-records-card .users-page-heading h3{font-size:16px}.app-shell .users-records-card .users-page-heading p{display:none}}
+@media(max-height:550px){.users-records-card .users-page-icon{display:none}.users-records-card .users-results-summary{padding:3px 0 5px}.app-shell .users-records-card .users-page-heading p{display:none}}
+
+@media(max-width:850px){
+ .users-records-card .users-mobile-card{position:relative}
+ .users-records-card .users-mobile-card:not(:has(.users-approve)) .users-mobile-owner-select{padding-right:55px}
+ .users-records-card .users-mobile-card:not(:has(.users-approve)) .users-mobile-actions{position:absolute;top:5px;right:7px;padding:0;border:0;background:transparent;border-radius:0}
+ .users-records-card .users-mobile-card:not(:has(.users-approve)) .users-mobile-identity{padding-right:47px}
+}

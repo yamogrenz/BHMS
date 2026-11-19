@@ -226,9 +226,7 @@ code {
 }
 .security-notice {
   padding: 10px;
-  border-radius: 8px;
-  background: #eaf5ef;
-  color: #27674d;
+  border-radius: 8px;background:var(--notification-success-background);color:var(--notification-success-text);
 }
 @media (max-width: 480px) {
   header {

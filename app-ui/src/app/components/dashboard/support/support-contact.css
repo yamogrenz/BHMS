@@ -1,0 +1,30 @@
+.support-new-message { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:40px; white-space:nowrap; }
+.support-new-message svg { flex:none; width:18px; height:18px; }
+.admin-support-workspace .support-header { padding-right:232px; }
+.admin-support-workspace .support-tools { gap:8px; }
+.admin-support-workspace .support-tools:has(.inline-search-open)>.support-new-message { display:none; }
+.support-recipient-picker { min-width:0; }
+.support-create .support-fields:has(>label:only-child) { grid-template-columns:minmax(0,1fr); }
+.support-recipient-picker>small { display:block; margin-top:5px; color:#74877e; font-size:11px; }
+.support-recipient-results { display:grid; max-height:180px; overflow:auto; margin-top:8px; border:1px solid #d7e5dd; border-radius:9px; background:#fff; }
+.support-recipient-results>button { display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0; min-height:52px; padding:9px 11px; border:0; border-bottom:1px solid #e7eee9; background:#fff; color:#294d41; text-align:left; font:inherit; cursor:pointer; }
+.support-recipient-results>button:last-child { border-bottom:0; }
+.support-recipient-results>button:hover { background:#edf7f2; }
+.support-recipient-results>button:focus-visible { outline:2px solid #23837c; outline-offset:-2px; }
+.support-recipient-results>button>span:first-child { flex:1; min-width:0; }
+.support-recipient-results strong,.support-recipient-results small { display:block; overflow-wrap:anywhere; }
+.support-recipient-results strong { font-size:13px; }
+.support-recipient-results small { margin-top:2px; color:#77897f; font-size:11px; }
+.support-recipient-status { margin:8px 0 0; color:#71867b; font-size:12px; }
+.support-selected-recipient { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid #cfe2d7; border-radius:9px; background:#f1f8f4; }
+.support-selected-recipient>div { min-width:0; }
+.support-selected-recipient :is(strong,small,span) { display:block; overflow-wrap:anywhere; }
+.support-selected-recipient strong { margin:3px 0; font-size:14px; }
+.support-selected-recipient :is(small,span) { color:#72867a; font-size:11px; }
+.support-selected-recipient .support-x { flex:0 0 36px; }
+@media(max-width:650px) {
+ .admin-support-workspace .support-header { padding-right:148px; }
+ .support-new-message { width:40px; min-width:40px; min-height:40px; padding:8px; }
+ .support-new-message>span { display:none; }
+ .admin-support-workspace .support-tools { gap:6px; }
+}

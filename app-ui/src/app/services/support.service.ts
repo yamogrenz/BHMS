@@ -5,7 +5,9 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { tap, timeout } from 'rxjs';
 import { AuthSessionService } from './auth-session.service';
 import { automaticRefresh } from './automatic-refresh';
+export interface SupportRecipient {id:number;public_id?:string;full_name:string;email:string;role:'tenant'|'owner';}
 export interface SupportTicket {
+  initiated_by_support?:boolean;
   id:number;reference:string;subject:string;is_archived?:boolean;category:string;status:'open'|'in_progress'|'resolved';
   requester_id:number;requester_name:string;requester_role:string;requester_photo?:string;
   related_type?:string;related_id?:number;related_label?:string;version:number;created_at:string;updated_at:string;unread_count:number;last_message:string;
@@ -46,6 +48,8 @@ export class SupportService {
   archive(id:number,archived:boolean){const identity=this.credential(),account=this.session.user()?.id;return this.http.patch(this.api+'/'+id+'/inbox',{archived,confirmAction:true},this.options()).pipe(timeout(12000),tap(()=>{if(identity===this.credential()&&account===this.session.user()?.id)this.inboxChanged(Number(id),archived);}));}
   deleteConversation(id:number){const identity=this.credential(),account=this.session.user()?.id;return this.http.delete(this.api+'/'+id+'/inbox',{...this.options(),body:{confirmDeletion:true}}).pipe(timeout(12000),tap(()=>{if(identity===this.credential()&&account===this.session.user()?.id)this.inboxChanged(Number(id),false,true);}));}
   detail(id:number){return this.http.get<SupportDetail>(this.api+'/'+id,this.options()).pipe(timeout(12000));}
+  recipients(query:string){return this.http.get<SupportRecipient[]>(this.api+'/recipients',{...this.options(),params:{q:query}}).pipe(timeout(12000));}
+  contactUser(body:unknown){return this.http.post<{id:number;reference:string}>(this.api+'/contact-user',body,this.options()).pipe(timeout(20000));}
   related(){return this.http.get<SupportRelated[]>(this.api+'/related-records',this.options()).pipe(timeout(12000));}
   create(body:unknown){return this.http.post<{id:number;reference:string}>(this.api,body,this.options()).pipe(timeout(20000));}
   reply(id:number,body:unknown){return this.http.post(this.api+'/'+id+'/messages',body,this.options()).pipe(timeout(20000));}

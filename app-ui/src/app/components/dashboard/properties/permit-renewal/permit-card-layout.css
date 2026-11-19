@@ -1,0 +1,40 @@
+.permit-renewal>header { gap:10px; }
+.permit-renewal>header h3 { font-size:14px; line-height:1.5; }
+.permit-notice-row { display:flex; align-items:center; gap:8px; margin-top:4px; }
+.permit-notice-row .permit-notice { flex:1; min-width:0; margin:0; font-size:12px; line-height:1.5; }
+.permit-notice-help { position:relative; flex:0 0 32px; }
+.permit-notice-help summary { display:grid; place-items:center; width:32px; height:32px; padding:0; border-radius:7px; color:#647f73; cursor:pointer; list-style:none; }
+.permit-notice-help summary::-webkit-details-marker { display:none; }
+.permit-notice-help summary:hover,.permit-notice-help[open] summary { background:#e8f0eb; color:#195e50; }
+.permit-notice-help summary:focus-visible { outline:2px solid #23837c; outline-offset:2px; }
+.permit-notice-help svg { width:17px; height:17px; }
+.permit-notice-help-content { position:absolute; top:calc(100% + 4px); right:0; z-index:3; box-sizing:border-box; width:min(280px,calc(100vw - 76px)); padding:10px 12px; border:1px solid #d1dfd7; border-radius:8px; background:#fff; color:#466456; box-shadow:0 5px 20px #173b3426; }
+.permit-notice-help-content p { margin:0; font-size:12px; line-height:1.5; }
+.permit-notice-help-content p+p { margin-top:7px; }
+.permit-renewal .permit-pending { margin-top:8px; padding-top:12px; }
+.permit-submission-layout { display:grid; grid-template-columns:minmax(0,1fr) 220px; align-items:start; gap:16px; }
+.permit-renewal .permit-submission-facts { grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px 12px; margin:0; }
+.permit-submission-facts div { min-width:0; }
+.permit-submission-facts dt { font-size:11px; line-height:1.4; color:#72847c; }
+.permit-submission-facts dd { margin:4px 0 0; font-size:13px; font-weight:600; line-height:1.45; color:#2c4c40; overflow-wrap:anywhere; }
+.permit-document-preview { min-width:0; --room-photo-stage-height:140px; }
+.permit-document-preview app-room-photos { margin-bottom:0; }
+.permit-pending>.permit-actions { gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid #e0e8e2; }
+.permit-pending>.permit-actions button { min-height:42px; }
+.permit-renewal .permit-history { margin-top:10px; }
+@media(max-width:650px) {
+ .permit-renewal>header { align-items:center; gap:8px; }
+ .permit-renewal>header h3 { font-size:13px; }
+ .permit-submission-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+ .permit-renewal .permit-submission-facts { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+ .permit-document-preview { --room-photo-stage-height:120px; }
+ .permit-pending>.permit-actions button { flex:1 1 0; min-width:0; min-height:44px; padding:8px 6px; font-size:12px; }
+ .permit-notice-help { flex-basis:40px; }
+ .permit-notice-help summary { width:40px; height:40px; }
+ .permit-notice-row .permit-notice { font-size:12px; }
+}
+
+.permit-renewal.permit-compact { margin:0; padding:12px; border-radius:10px; }
+.permit-compact > header h3 { font-size:13px; }
+.permit-compact .permit-history { margin-top:8px; padding-top:8px; }
+.permit-compact .permit-notice-row { margin-top:4px; }

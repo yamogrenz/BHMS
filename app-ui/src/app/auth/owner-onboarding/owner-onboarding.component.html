@@ -135,7 +135,7 @@
                   <option value="manager">Authorized property manager</option>
                 </select></label
               >
-              <section class="identity-consent-note"><h3>Identity verification</h3><p>Your ID and, for managers, authorization are used by KALIrent administrators to check your identity and authority to manage property. They are kept out of public listings. <a href="/privacy" target="_blank" rel="noopener">Read the Privacy Notice</a>.</p><label><input type="checkbox" [checked]="identityConsent()" (change)="identityConsent.set($any($event.target).checked)" [disabled]="busy() || !!a.identityConsent" /><span>I consent to KALIrent processing my ID and authorization documents for owner identity verification.</span></label>@if(a.identityConsent){<small>Permission recorded {{ a.identityConsent.acknowledgedAt | date:'mediumDate' }}. Contact corelink.bhms@gmail.com for withdrawal requests.</small>}</section><div class="document-grid">
+              <section class="identity-consent-note"><h3>Identity verification</h3><p>Your ID and, for managers, authorization are used by KALIrent administrators to check your identity and authority to manage property. They are kept out of public listings. <a href="/privacy" aria-haspopup="dialog">Read the Privacy Notice</a>.</p><label><input type="checkbox" [checked]="identityConsent()" (change)="identityConsent.set($any($event.target).checked)" [disabled]="busy() || !!a.identityConsent" /><span>I consent to KALIrent processing my ID and authorization documents for owner identity verification.</span></label>@if(a.identityConsent){<small>Permission recorded {{ a.identityConsent.acknowledgedAt | date:'mediumDate' }}. Contact corelink.bhms@gmail.com for withdrawal requests.</small>}</section><div class="document-grid">
                 <app-owner-document
                   label="Government-issued ID"
                   [source]="source('government_id')"
@@ -263,7 +263,7 @@
         </aside>
       </div>
     } @else {
-      <p role="status">Loading your application…</p>
+      <app-loading-skeleton variant="details" label="Loading your application…" [rows]="3" />
     }
   }
 </main>

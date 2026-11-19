@@ -1,0 +1,45 @@
+:host .owner-visit-details { background:#f6f9f8; border-radius:16px; }
+:host .owner-visit-details>.visit-detail-header { padding:14px 66px 14px 16px; background:linear-gradient(115deg,#194747,#17695e); border:0; }
+:host .owner-visit-details .visit-detail-header .eyebrow { color:#c0dbd3; font-size:10px; }
+:host .owner-visit-details .visit-detail-header h2 { color:#fff; font-size:20px; margin:0 0 3px; }
+:host .owner-visit-details .visit-detail-contact { color:#cce2db; font-size:12px; }
+:host .owner-visit-details .visit-detail-header .person-identity { margin-top:9px; gap:10px; }
+:host .owner-visit-details>.modal-close { top:12px; right:12px; width:44px; height:44px; min-height:44px; background:#ffffff14; border-color:#ffffff38; color:#fff; border-radius:10px; }
+:host .owner-visit-details>.modal-close:is(:hover,:active):not(:disabled) { background:#ffffff28; color:#fff; }
+:host .owner-visit-details>.visit-detail-body { padding:14px 16px; }
+:host .owner-visit-details .booking-detail-grid { gap:8px; }
+:host .owner-visit-details .booking-detail-grid>span { border-radius:10px; padding:11px 12px; background:#fff; }
+:host .owner-visit-details .booking-detail-grid .visit-detail-date { background:#eaf6f0; border-color:#cfe6dc; }
+:host .owner-visit-details .booking-detail-grid .visit-detail-time { background:#edf4fb; border-color:#dce7f2; }
+:host .owner-visit-details .booking-detail-grid small { color:#617d78; font-size:11px; }
+:host .owner-visit-details .booking-detail-grid strong { color:#2c4e51; font-size:13px; }
+:host .owner-visit-details .booking-detail-grid :is(.visit-detail-date,.visit-detail-time) strong { color:#1d6259; font-size:20px; font-weight:750; letter-spacing:-.025em; }
+:host .owner-visit-details .booking-detail-grid .visit-detail-time strong { color:#3c6286; }
+:host .owner-visit-details .booking-detail-grid .visit-detail-received { padding:2px 0; background:transparent; }
+:host .owner-visit-details .booking-detail-grid .visit-detail-received strong { color:#738783; font-size:11px; font-weight:400; }
+:host .owner-visit-details .booking-notes { padding:12px; background:#fff; border-radius:10px; }
+:host .owner-visit-details .booking-notes>strong { color:#2b5755; font-size:12px; }
+:host .owner-visit-details .booking-notes p { color:#527073; font-size:12px; line-height:1.6; }
+:host .owner-visit-details .owner-visit-photos { overflow:hidden; margin-top:12px; border:1px solid #dce7ed; border-radius:10px; background:#fff; }
+:host .owner-visit-details .owner-visit-photos>summary { padding:11px 12px; background:#edf3fa; color:#3c648a; font-size:12px; font-weight:650; cursor:pointer; }
+:host .owner-visit-details .owner-visit-photos>div { padding:10px; }
+:host .owner-visit-details>.visit-detail-footer { background:#fff; padding:11px 16px; gap:8px; }
+:host .owner-visit-details .visit-detail-footer .booking-detail-actions .mini { min-height:44px; font-size:12px; border-radius:9px; padding:9px 12px; }
+:host .owner-visit-details .visit-detail-footer .visit-detail-decision-actions .approve { background:#126f68; border-color:#126f68; color:#fff; }
+:host .owner-visit-details .visit-detail-footer .visit-detail-decision-actions .approve:hover:not(:disabled) { background:#0d5953; border-color:#0d5953; }
+:host .owner-visit-details .visit-detail-footer .visit-detail-decision-actions .reject { background:#fff; color:#a63d51; border-color:#ebd0d5; }
+@media(max-width:850px) {
+ :host .owner-visit-details>.visit-detail-header { padding:12px 64px 12px 12px; }
+ :host .owner-visit-details .visit-detail-header h2 { font-size:18px; }
+ :host .owner-visit-details>.visit-detail-body { padding:12px; }
+ :host .owner-visit-details .booking-detail-grid :is(.visit-detail-date,.visit-detail-time) strong { font-size:18px; }
+ :host .owner-visit-details .booking-detail-grid>span { padding:10px; }
+ :host .owner-visit-details>.visit-detail-footer { padding:10px 12px; }
+ :host .owner-visit-details .visit-detail-footer .booking-detail-actions .mini { padding-inline:6px; font-size:11px; }
+}
+@media(max-height:500px) { :host .owner-visit-details>.visit-detail-header { padding-block:8px; }:host .owner-visit-details>.visit-detail-footer { padding-block:8px; } }
+
+:host .owner-visit-details .visit-detail-footer .visit-detail-decision-actions .approve:is(:hover,:active):not(:disabled) { background:#0d5953; border-color:#0d5953; }
+:host .owner-visit-details .visit-detail-footer .visit-detail-decision-actions .reject:is(:hover,:active):not(:disabled) { background:#fae9eb; border-color:#d7aaaf; }
+
+:host details>summary { min-height:44px; box-sizing:border-box; }

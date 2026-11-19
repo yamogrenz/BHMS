@@ -15,7 +15,7 @@ describe('Owner lease records and actions', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-10T03:00:00Z'));
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(),
       { provide: Router, useValue: { navigate: vi.fn() } }, { provide: ActivatedRoute, useValue: {} },
-      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } }],
+      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('') } }],
     });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent());
     dashboard.user = { id: 7, role: 'owner', full_name: 'Owner', email: 'owner@example.com' }; dashboard.token = 'owner-token';

@@ -12,6 +12,6 @@ const occupancyJoin = `LEFT JOIN LATERAL (
 
 const occupancyFields = `COALESCE(occupancy.leased_occupants, 0) AS leased_occupants,
   COALESCE(occupancy.held_occupants,0) AS held_occupants,
-  GREATEST(r.capacity - COALESCE(occupancy.leased_occupants, 0) - COALESCE(occupancy.held_occupants,0), 0) AS available_slots`;
+  CASE WHEN r.room_type='transient' THEN r.capacity ELSE GREATEST(r.capacity - COALESCE(occupancy.leased_occupants, 0) - COALESCE(occupancy.held_occupants,0), 0) END AS available_slots`;
 
 module.exports = { occupancyJoin, occupancyFields };

@@ -1,3 +1,6 @@
+import {BookingGuidanceComponent} from '../booking-guidance.component';
+import {bookingStatusLabel, nextBookingAction} from '../booking-guidance';
+import {RoomPricePipe} from '../../../../services/room-price.pipe';
 import { bookingApprovalIssue } from '../booking-capacity';
 import {ReservationPaymentComponent} from '../../../shared/reservation-payment/reservation-payment.component';
 import { UpfrontCostsComponent } from "../../../shared/upfront-costs/upfront-costs.component";
@@ -17,11 +20,12 @@ export interface OwnerBookingDetails extends TenantBookingRecord {
 
 @Component({
   selector: 'app-owner-booking-details',
-  imports: [ReservationPaymentComponent,UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
+  imports:[BookingGuidanceComponent,RoomPricePipe,ReservationPaymentComponent,UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
   templateUrl: './owner-booking-details.component.html',
-  styleUrl: './owner-booking-details.component.css',
+  styleUrls: ['./owner-booking-details.component.css','./owner-booking-refresh.css','../../shared/detail-header-actions.css'],
 })
 export class OwnerBookingDetailsComponent {
+  readonly bookingStatusLabel=bookingStatusLabel; readonly nextBookingAction=nextBookingAction;
   readonly booking = input.required<OwnerBookingDetails>();
   readonly canManage = input(false);
   readonly approvalIssue = computed(()=>bookingApprovalIssue([this.booking()]));
@@ -57,7 +61,8 @@ export class OwnerBookingDetailsComponent {
     if (event.key !== 'Tab') return;
     const modal = event.currentTarget as HTMLElement;
     const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary')];
-    const first = controls[0], last = controls.at(-1);
+    const visibleControls=controls.filter(control=>{const details=control.closest('details:not([open])');return !details || control===details.querySelector('summary');});
+    const first = visibleControls[0], last = visibleControls.at(-1);
     if (!first || !last) return;
     if (!modal.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first.focus(); }
     else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }

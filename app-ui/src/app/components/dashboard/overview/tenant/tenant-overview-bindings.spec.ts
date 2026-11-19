@@ -11,7 +11,7 @@ describe('Tenant overview dashboard bindings',()=>{
   const conversations=signal([{id:1,contact_role:'owner',unread_count:2},{id:2,contact_role:'tenant',unread_count:7}]);
   let dashboard:DashboardComponent,http:HttpTestingController;
   beforeEach(()=>{
-    TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{}},{provide:MessagingService,useValue:{conversations,unreadCount:signal(9),inboxError:signal('')}}]});
+    TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{}},{provide:MessagingService,useValue:{conversations,unreadCount:signal(9),loading: signal(false), inboxError: signal('')}}]});
     dashboard=TestBed.runInInjectionContext(()=>new DashboardComponent());dashboard.user={id:2,role:'tenant',full_name:'Maria',email:'tenant@example.test'};dashboard.token='test-token';http=TestBed.inject(HttpTestingController);
   });
   afterEach(()=>{dashboard.ngOnDestroy();http.verify();});

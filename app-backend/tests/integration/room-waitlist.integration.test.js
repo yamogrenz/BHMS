@@ -18,7 +18,8 @@ before(async()=>{
     INSERT INTO boarding_houses VALUES(1,'Test House','approved');
     INSERT INTO rooms VALUES(1,1,'Room 101','available',1),(2,1,'Room 102','available',2);
     INSERT INTO bookings VALUES(1,1,1,'confirmed'),(2,2,1,'confirmed'),(3,1,1,'pending');
-    INSERT INTO leases VALUES(1,1,1,'active'),(2,2,2,'active');`);
+    INSERT INTO leases VALUES(1,1,1,'active'),(2,2,2,'active');
+    ALTER TABLE rooms ADD COLUMN room_type TEXT DEFAULT 'single';`);
   const sql=fs.readFileSync(path.join(__dirname,'../../database/migrations/room-availability-waitlist.sql'),'utf8').replace('CREATE TABLE IF NOT EXISTS room_availability_waitlist','CREATE TEMP TABLE IF NOT EXISTS room_availability_waitlist');
   await client.query(sql);await client.query(sql);
   const persistence=await client.query("SELECT relpersistence FROM pg_class WHERE oid=ANY(ARRAY['users'::regclass,'boarding_houses'::regclass,'rooms'::regclass,'bookings'::regclass,'leases'::regclass,'room_availability_waitlist'::regclass])");

@@ -1,6 +1,6 @@
-<section class="utilities" [class.utility-workspace]="workspace" aria-labelledby="utility-heading">
+<section class="utilities" [class.utility-workspace]="workspace" [class.owner-utilities]="user.role === 'owner'" aria-labelledby="utility-heading">
   <header class="utility-heading">
-    <div>
+    <div class="utility-heading-copy">@if(user.role === 'owner'){<span class="utility-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/></svg></span>}<div>
       <h3 id="utility-heading">Electricity &amp; water</h3>
       <p>
         {{
@@ -9,7 +9,7 @@
             : 'Your monthly share of room utility bills.'
         }}
       </p>
-    </div>
+    </div></div>
     <div class="utility-heading-actions">
       @if (!workspace) {
         <button
@@ -30,10 +30,11 @@
       }
     </div>
   </header>
+  @if (recordsLoading() && !charges().length) {<app-loading-skeleton variant="rows" label="Loading utility bills" [rows]="3" />}
   @if (error()) {
     <p class="utility-error" role="alert">{{ error() }}</p>
   }
-  <div
+  @if (!recordsLoading() || charges().length) {<div
     class="utility-list"
     [class.is-expanded]="expanded()"
     [class.owner-list]="user.role === 'owner'"
@@ -104,62 +105,17 @@
       }
     } @else {
       @for (bill of bills(); track bill.bill_id) {
-        <details class="utility-bill">
-          <summary>
-            <div>
-              <strong>{{ roomLabel(bill.room_number) }}</strong
-              ><small
-                >{{ bill.boarding_house_name }} · {{ bill.billing_month + '-01' | date: 'MMM y' }} ·
-                {{ bill.tenant_count }} tenants</small
-              >
-            </div>
-            <strong>{{
-              (+bill.room_electricity_cents + +bill.room_water_cents) / 100
-                | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
-            }}</strong
-            ><span aria-hidden="true">⌄</span>
-          </summary>
-          <p>
-            Room electricity:
-            {{ +bill.room_electricity_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }} ·
-            Water: {{ +bill.room_water_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
-          </p>
-          <div class="utility-bill-photos" aria-label="Owner utility bill receipts">
-            @if (bill.electricity_receipt_url) {
-              <app-utility-bill-photo
-                label="Electricity bill receipt"
-                [source]="bill.electricity_receipt_url!"
-                [token]="token"
-              />
-            }
-            @if (bill.water_receipt_url) {
-              <app-utility-bill-photo
-                label="Water bill receipt"
-                [source]="bill.water_receipt_url!"
-                [token]="token"
-              />
-            }
-          </div>
-          @for (charge of participants(bill.bill_id); track charge.id) {
-            <div class="utility-person">
-              <strong>{{ charge.tenant_name }}</strong
-              ><span
-                >{{ +charge.electricity_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
-                electricity +
-                {{ +charge.water_cents / 100 | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}
-                water</span
-              ><strong>{{ charge.amount | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</strong
-              ><span class="utility-status" [attr.data-status]="charge.payment_status">{{
-                label(charge.payment_status)
-              }}</span>
-              @if (charge.payment_id) {
-                <button type="button" class="utility-secondary" (click)="viewReceipt(charge)">
-                  {{ charge.payment_status === 'pending' ? 'Review receipt' : 'View receipt' }}
-                </button>
-              }
-            </div>
-          }
-        </details>
+        <article class="utility-bill">
+          <button type="button" class="utility-bill-trigger" aria-haspopup="dialog" [attr.aria-label]="'View utility bill for ' + roomLabel(bill.room_number) + ', ' + (bill.billing_month + '-01' | date:'MMMM y')" (click)="openBill(bill,$event)">
+            <span class="utility-room-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v11H3V10Z"/><path d="M9 21v-8h6v8"/></svg></span>
+            <span class="utility-bill-identity">
+              <span class="utility-bill-title"><strong>{{ roomLabel(bill.room_number) }}</strong><span class="utility-month">{{bill.billing_month + '-01' | date:'MMM y'}}</span></span>
+              <span class="utility-bill-meta"><small>{{bill.boarding_house_name}}</small><span>{{bill.tenant_count}} {{bill.tenant_count === 1 ? 'tenant' : 'tenants'}} · Equal split</span></span>
+            </span>
+            <span class="utility-room-total"><small>Room total</small><strong>{{(+bill.room_electricity_cents + +bill.room_water_cents) / 100 | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></span>
+            <svg class="utility-bill-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+        </article>
       } @empty {
         <p class="utility-empty">
           {{
@@ -170,8 +126,50 @@
         </p>
       }
     }
-  </div>
+  </div>}
 </section>
+
+<ng-template #utilityBillBody let-bill>
+          <div class="utility-bill-body">
+            <div class="utility-room-breakdown" aria-label="Room bill totals">
+              <div class="utility-electricity"><span class="utility-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/></svg></span><div><small>Electricity</small><strong>{{+bill.room_electricity_cents / 100 | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></div>
+              <div class="utility-water"><span class="utility-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-12Z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg></span><div><small>Water</small><strong>{{+bill.room_water_cents / 100 | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></div>
+            </div>
+            @if(bill.electricity_receipt_url || bill.water_receipt_url){
+              <div class="utility-bill-photos" aria-label="Owner utility bill receipts">
+                @if(bill.electricity_receipt_url){<app-utility-bill-photo label="Electricity bill receipt" [source]="bill.electricity_receipt_url!" [token]="token"/>}
+                @if(bill.water_receipt_url){<app-utility-bill-photo label="Water bill receipt" [source]="bill.water_receipt_url!" [token]="token"/>}
+              </div>
+            }
+            <div class="utility-shares-title"><h4>Tenant shares</h4><small>Charges fixed when issued</small></div>
+            <div class="utility-shares-table">
+              <div class="utility-shares-head" aria-hidden="true"><span>Tenant</span><span>Electricity</span><span>Water</span><span>Share total</span><span>Payment</span></div>
+              @for(charge of participants(bill.bill_id);track charge.id){
+                <div class="utility-person" [attr.data-status]="charge.payment_status">
+                  <div class="utility-tenant-name"><span class="utility-tenant-icon" aria-hidden="true">{{(charge.tenant_name || 'T').slice(0,1) | uppercase}}</span><strong>{{charge.tenant_name || 'Tenant'}}</strong></div>
+                  <div class="utility-electricity-share"><small class="utility-share-label">Electricity</small><span>{{+charge.electricity_cents / 100 | currency:'PHP':'symbol-narrow':'1.2-2'}}</span></div>
+                  <div class="utility-water-share"><small class="utility-share-label">Water</small><span>{{+charge.water_cents / 100 | currency:'PHP':'symbol-narrow':'1.2-2'}}</span></div>
+                  <div class="utility-share-total"><small class="utility-share-label">Share total</small><strong>{{charge.amount | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div>
+                  <div class="utility-person-actions"><span class="utility-status" [attr.data-status]="charge.payment_status">{{label(charge.payment_status)}}</span>
+                    @if(charge.payment_id){<button type="button" class="utility-secondary" (click)="viewReceipt(charge,$event)">{{charge.payment_status === 'pending' ? 'Review receipt' : 'View receipt'}}</button>}
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+
+</ng-template>
+@if(selectedBill();as bill){
+  <div class="utility-record-overlay owner-utilities" [attr.inert]="selectedPayment() ? '' : null" [attr.aria-hidden]="selectedPayment() ? true : null" (click)="$event.stopPropagation()">
+    <section class="utility-record-card" role="dialog" aria-modal="true" aria-labelledby="utility-record-title" tabindex="-1" (click)="$event.stopPropagation()">
+      <header class="utility-record-header"><div><p>UTILITY BILL <span class="utility-month">{{bill.billing_month + '-01' | date:'MMM y'}}</span></p><h2 id="utility-record-title">{{roomLabel(bill.room_number)}}</h2><small>{{bill.boarding_house_name}}</small></div><button type="button" class="utility-record-close" aria-label="Close utility bill details" (click)="closeBill()">&times;</button></header>
+      <div class="utility-record-body" tabindex="0" role="region" aria-label="Utility bill breakdown and tenant shares">
+        <div class="utility-record-total"><div><small>Room total</small><strong>{{(+bill.room_electricity_cents + +bill.room_water_cents) / 100 | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div><span>{{bill.tenant_count}} {{bill.tenant_count === 1 ? 'tenant' : 'tenants'}} · Equal split</span></div>
+        <ng-container [ngTemplateOutlet]="utilityBillBody" [ngTemplateOutletContext]="{$implicit:bill}"/>
+      </div>
+    </section>
+  </div>
+}
 <app-room-payments
   [user]="user"
   [token]="token"
@@ -179,14 +177,14 @@
   [requestedUtility]="requestedPayment()"
   (paymentRequestClosed)="requestedPayment.set(null)"
   [record]="selectedPayment()"
-  (recordClosed)="selectedPayment.set(null)"
+  (recordClosed)="closeBillReceipt()"
   (changed)="paymentChanged($event)"
   (reviewed)="paymentChanged($event)"
 />
 @if (opened()) {
-  <div class="utility-overlay" (click)="close()">
+  <div class="utility-overlay" (click)="$event.stopPropagation()">
     <section
-      class="utility-dialog"
+      class="utility-dialog" [class.owner-utility-dialog]="user.role === 'owner'"
       role="dialog"
       aria-modal="true"
       aria-labelledby="utility-dialog-title"
@@ -212,7 +210,7 @@
       </header>
       <div class="utility-body">
         @if (loading()) {
-          <p role="status">Loading current tenants…</p>
+          <app-loading-skeleton variant="rows" label="Loading current tenants…" [rows]="3" />
         } @else if (!reviewing()) {
           <p class="utility-info">
             Enter the total for the room. Only tenants with an active lease who have moved in are
@@ -271,7 +269,7 @@
           </div>
           <p class="utility-photo-privacy">
             Optional supporting photos, shared with tenants charged for this bill. Crop unrelated
-            account details. <a href="/privacy" target="_blank" rel="noopener">Privacy Notice</a>
+            account details. <a href="/privacy" aria-haspopup="dialog">Privacy Notice</a>
           </p>
           @if (room(); as selected) {
             <p class="utility-info">

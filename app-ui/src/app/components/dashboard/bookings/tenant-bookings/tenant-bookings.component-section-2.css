@@ -10,7 +10,7 @@
 .tenant-booking-empty { display:grid; place-items:center; gap:.4rem; padding:3rem .8rem; text-align:center; }
 .tenant-booking-empty p { margin:0 0 .4rem; color:#6f8383; font-size:.8rem; }
 .tenant-booking-success,.tenant-booking-error { padding:.65rem; margin:0 0 .6rem; border-radius:7px; background:#e4f4eb; color:#32664c; font-size:.77rem; }
-.tenant-booking-success { position:fixed; right:40px; bottom:24px; z-index:23; display:flex; align-items:center; gap:8px; width:min(360px,calc(100vw - 32px)); margin:0; border:1px solid #c5dfd7; border-left:3px solid #16766d; box-shadow:0 6px 24px #153d3c26; }
+.tenant-booking-success { position:fixed; right:40px; bottom:24px; z-index:23; display:flex; align-items:center; gap:8px; width:min(360px,calc(100vw - 32px)); margin:0;border:1px solid var(--notification-success-border);border-left:3px solid var(--notification-success-border); box-shadow:0 6px 24px #153d3c26;background:var(--notification-success-background);color:var(--notification-success-text);}
 .tenant-booking-success span { flex:1; min-width:0; overflow-wrap:anywhere; }
 :host .tenant-feedback-close { flex:0 0 40px; min-height:40px; padding:0; border:0; background:transparent; font-size:22px; }
 .tenant-booking-error { background:#fff0f1; color:#a23745; border:1px solid #edc1c7; }
@@ -37,3 +37,6 @@
 .tenant-cancel-warning p,.tenant-lease-summary { margin:0; font-size:.75rem; line-height:1.5; color:#7d674e; }
 .tenant-lease-summary { margin-bottom:.65rem; color:#376b59; }
 @media(max-width:1100px) and (min-width:851px) { .tenant-booking-table-heading,.tenant-booking-row { grid-template-columns:28px minmax(0,1.6fr) minmax(0,1fr) minmax(0,.95fr) minmax(0,.85fr) minmax(100px,1fr); gap:.65rem; padding:.7rem; }.tenant-booking-thumbnail { flex-basis:42px; width:42px; height:42px; }.tenant-booking-actions .tenant-action { width:100%; padding-inline:.3rem; } }
+:host .tenant-booking-success .tenant-feedback-close{color:var(--notification-success-text)}
+:host .tenant-booking-success .tenant-feedback-close:is(:hover,:active){background:var(--notification-success-hover)}
+:host .tenant-booking-success .tenant-feedback-close:focus-visible{outline:2px solid var(--notification-success-focus);outline-offset:-2px}

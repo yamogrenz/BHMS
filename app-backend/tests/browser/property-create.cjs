@@ -8,6 +8,7 @@ const assert = require('node:assert/strict'),
 const assets = path.resolve(__dirname, '../../../app-ui/dist/app-ui/browser'),
   artifacts = path.resolve(__dirname, '../../artifacts/responsive');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const browserSessionFixture = require('./browser-session-fixture.cjs');
 const png =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhV8AAAAASUVORK5CYII=';
 const now = new Date().toISOString();
@@ -200,6 +201,7 @@ function response(req) {
         }
       } else if (data.method === 'Fetch.requestPaused') {
         const { requestId, request } = data.params;
+        if (browserSessionFixture.bootstrap(request, requestId, send, origin, error => errors.push(error.message))) return;
         if (new URL(request.url).pathname.startsWith('/uploads/profile/')) {
           // Match pending-owner behavior: public photos load without a private API request.
           const authorized = Object.keys(request.headers).some(name => name.toLowerCase() === 'authorization');
@@ -218,8 +220,9 @@ function response(req) {
               name: 'Content-Type',
               value: request.url.includes('/documents/') ? 'image/png' : 'application/json',
             },
-            { name: 'Access-Control-Allow-Origin', value: '*' },
-            { name: 'Access-Control-Allow-Headers', value: 'Authorization, Content-Type' },
+            { name: 'Access-Control-Allow-Origin', value: origin },
+            { name: 'Access-Control-Allow-Credentials', value: 'true' },
+            { name: 'Access-Control-Allow-Headers', value: 'Authorization, Content-Type, X-KALIrent-Session' },
             { name: 'Access-Control-Allow-Methods', value: 'GET, POST, PUT, PATCH, DELETE, OPTIONS' },
           ],
           body: Buffer.from(
@@ -280,11 +283,12 @@ function response(req) {
       await wait(70);
     }
     await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: browserSessionFixture.source });
     await send('Runtime.enable');
     await send('Fetch.enable', { patterns: [{ urlPattern: '*://*/api/*' }, { urlPattern: '*://*/uploads/profile/*' }] });
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.navigate', { url: origin });
-    await ready('app-root');
+    await ready('.home-page');
 
     async function click(selector) {
       await ready(selector);
@@ -309,11 +313,35 @@ function response(req) {
       await ready('.property-wizard[open]');
       await check('property details '+width);
       assert(await evaluate('document.querySelector(".property-wizard button[type=submit]").disabled'));
-      await input('[name=propertyName]','Private draft house');await click('.draft-save');await ready('.draft-message');
+      await input('[name=propertyName]','Private draft house');await click('.draft-save');await ready('.draft-footer-status.saved');
+      assert.equal(await evaluate('document.querySelector(".draft-footer-status").textContent.trim()'),'✓ Draft saved');
+      assert(await evaluate('document.querySelector(".draft-save").textContent.trim()==="Discard draft"&&!document.querySelector(".draft-menu-trigger")'),'A saved draft must replace Save with Discard and have no three-dot menu');
+      assert(await evaluate('!document.querySelector(".draft-message:not(.draft-warning)")'),'Saved feedback belongs in the footer');
+      await check('saved draft footer '+width);
+      if(width===1440||width===390||width===320){
+        const shot=await send('Page.captureScreenshot',{format:'png'});
+        fs.writeFileSync(path.join(artifacts,'property-draft-saved-'+width+'.png'),Buffer.from(shot.data,'base64'));
+      }
+      const footerStatus=await evaluate('(()=>{const status=document.querySelector(".draft-footer-status").getBoundingClientRect(),save=document.querySelector(".draft-save").getBoundingClientRect();return {top:status.top,bottom:status.bottom,left:status.left,saveTop:save.top,saveLeft:save.left,saveRight:save.right};})()');
+      assert(width<=700?footerStatus.bottom<=footerStatus.saveTop:footerStatus.left>=footerStatus.saveRight,'Draft status should be beside Save on desktop and above the buttons on mobile: '+JSON.stringify(footerStatus));
+      const savedFooterTop=await evaluate('document.querySelector(".wizard-footer").getBoundingClientRect().top');
+      await input('[name=propertyName]','Changed draft house');
+      assert.equal(await evaluate('document.querySelector(".draft-footer-status").textContent.trim()'),'Unsaved changes');
+      assert.equal(await evaluate('document.querySelector(".draft-save").textContent.trim()'),'Save draft');
+      assert.equal(await evaluate('document.querySelector(".wizard-footer").getBoundingClientRect().top'),savedFooterTop,'Editing must not shift the footer');
       assert(draft&&draft.payload.property.name==='Private draft house'&&draft.payload.propertyPhotos.length===0,'Incomplete drafts should save without photos');
-      await click('.wizard-close');await click('.owner-inventory-actions .dashboard-add-button');await ready('.draft-message');
+      await click('.wizard-close');await click('.owner-inventory-actions .dashboard-add-button');await ready('.draft-footer-status.saved');
       assert.equal(await evaluate('document.querySelector("[name=propertyName]").value'),'Private draft house');
-      await click('.draft-message button');await wait(120);assert.equal(draft,null);
+      await click('.draft-discard');await ready('.action-confirmation[open]');await check('discard draft confirmation '+width);
+      assert(draft&&draft.payload.property.name==='Private draft house','Opening confirmation must not discard the draft');
+      if(width===1440||width===390||width===320){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifacts,'property-discard-confirmation-'+width+'.png'),Buffer.from(shot.data,'base64'));}
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(80);
+      assert(await evaluate('!!document.querySelector(".property-wizard[open]")&&!document.querySelector(".action-confirmation")&&document.activeElement.classList.contains("draft-discard")'),'Escape should close only the discard confirmation and return focus');
+      assert(draft,'Escape must keep the saved draft');
+      await click('.draft-discard');await ready('.action-confirmation[open]');await click('.action-cancel');
+      assert(draft&&await evaluate('document.querySelector("[name=propertyName]").value==="Private draft house"'),'Cancel must preserve the saved draft and current entries');
+      await click('.draft-discard');await ready('.action-confirmation[open]');await click('.action-confirm');await wait(120);assert.equal(draft,null);
+      assert(await evaluate('!document.querySelector(".action-confirmation")&&document.querySelector(".draft-footer-status").textContent.trim()===""&&document.querySelector(".draft-save").textContent.trim()==="Save draft"'),'Confirmed discard should clear the form and restore Save draft');
       await input('[name=propertyName]','Garden House');await input('[name=address]','12 Test Street');
       await input('[name=propertyEmail]','owner@example.test');await input('[name=contact]','09123456789');
       await input('[name=propertyRules]','No smoking. Quiet hours after 10 PM.');

@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
 import { ActionConfirmationComponent } from '../dashboard/shared/action-confirmation/action-confirmation.component';
 import { CommonModule } from '@angular/common';
@@ -45,7 +46,7 @@ interface RecordOptions {
 }
 @Component({
   selector: 'app-owner-record-payment',
-  imports: [CommonModule, FormsModule, ActionConfirmationComponent],
+  imports: [LoadingSkeletonComponent, CommonModule, FormsModule, ActionConfirmationComponent],
   templateUrl: './owner-record-payment.component.html',
   styleUrl: './owner-record-payment.component.css',
 })

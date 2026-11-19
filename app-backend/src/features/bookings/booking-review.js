@@ -1,4 +1,4 @@
-const {eligibleSql}=require('../properties/permit-compliance');
+const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const { positiveId } = require('../payments/payment-fields');
 const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const unleasedReservationSlots = require('../rooms/unleased-reservations');
@@ -8,6 +8,9 @@ const unleasedReservationSlots = require('../rooms/unleased-reservations');
 module.exports = db => async (req, res) => {
   if (!positiveId(req.params.id)) return res.status(400).json({message:'Invalid booking id.'});
   const {status,notes}=req.body;
+  let reason = null;
+  try { if (status === 'rejected') reason = require('./decline-reason')(req.body); }
+  catch (error) { return res.status(error.status).json({message:error.message}); }
   if (notes !== undefined && (typeof notes!=='string' || notes.length>3000)) return res.status(400).json({message:'Notes must contain at most 3000 characters.'});
   let client;
   try {
@@ -22,7 +25,13 @@ module.exports = db => async (req, res) => {
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ($3::boolean OR bh.owner_id=$2)
       FOR UPDATE OF b`,values)).rows[0];
     if(!booking || Number(booking.room_id)!==Number(room.id) || booking.status!=='pending')return await reject(409,'This booking changed before the action was saved. Refresh the record before continuing.');
-    if(status==='confirmed'&&room.permit_current===false)return await reject(409,'Verify the property permit before accepting a new booking.');
+    if(status==='confirmed'&&room.permit_current===false)return await reject(409,'This property is not accepting new bookings. Check its availability and current permit.');
+    if(booking.stay_type==='transient'){
+      let row;
+      if(status==='confirmed')row=await require('./transient-stays').accept(client,booking,req.user);
+      else{row=(await client.query("UPDATE bookings SET status='rejected',reservation_state='cancelled',decline_reason=$2,updated_at=NOW() WHERE id=$1 RETURNING *",[booking.id,reason])).rows[0];await require('./reservation-payments').audit(client,booking.id,req.user.sub,'request_declined',reason);}
+      await client.query('COMMIT');return res.json({...row,autoDeclinedIds:[]});
+    }
     if(status==='confirmed') {
       // Add lease may consume a slot while this request stays pending. Recheck
       // after the same room lock so approval cannot overbook the remaining slot.
@@ -40,9 +49,9 @@ module.exports = db => async (req, res) => {
       const row=await require('./reservation-payments').acceptLocked(client,{...booking,...account},req.user.sub);
       await client.query('COMMIT');return res.json({...row,autoDeclinedIds:[]});
     }
-    const updated=await client.query("UPDATE bookings SET status=$2,notes=COALESCE($3,notes),updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING *",[booking.id,status,notes??null]);
+    const updated=await client.query("UPDATE bookings SET status=$2,notes=COALESCE($3,notes),decline_reason=$4,updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING *",[booking.id,status,notes??null,reason]);
     if(updated.rowCount!==1)throw Error('Review count mismatch');
-    if(status==='rejected'&&Number(booking.reservation_fee_cents)>0){await client.query("UPDATE bookings SET reservation_state='cancelled' WHERE id=$1",[booking.id]);updated.rows[0].reservation_state='cancelled';await require('./reservation-payments').audit(client,booking.id,req.user.sub,'request_declined','The owner declined the unpaid request.');}
+    if(status==='rejected'&&Number(booking.reservation_fee_cents)>0){await client.query("UPDATE bookings SET reservation_state='cancelled' WHERE id=$1",[booking.id]);updated.rows[0].reservation_state='cancelled';await require('./reservation-payments').audit(client,booking.id,req.user.sub,'request_declined',reason);}
     if(status==='confirmed')await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate)
       SELECT b.id,b.tenant_id,bh.owner_id,b.room_id,b.move_in_date,b.move_out_date,b.monthly_rate FROM bookings b
       JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id

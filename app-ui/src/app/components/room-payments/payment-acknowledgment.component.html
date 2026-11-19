@@ -2,8 +2,10 @@
   <button #openButton type="button" [disabled]="busy()" (click)="view()">
     View acknowledgment
   </button>
+  @if (!compact) {
   <button type="button" [disabled]="busy()" (click)="download()">Download PDF</button>
   <button type="button" [disabled]="busy()" (click)="print()">Print</button>
+  }
 </section>
 @if (error() && !opened()) {
   <p class="ack-error" role="alert">{{ error() }}</p>

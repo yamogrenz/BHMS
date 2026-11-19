@@ -38,6 +38,8 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
         await ready('.toolbar-panel');await check('Docked header profile '+role+' '+width+'x'+height);checks++;
         if(width===390)await screenshot('docked-header-'+role+'-'+width);
         await evaluate(`document.querySelector('.toolbar-backdrop').click()`);
+        assert(await evaluate(`!!document.querySelector('.toolbar-panel')`),'The profile card must stay open on backdrop clicks');
+        await evaluate(`document.querySelector('.toolbar-panel-close').click()`);
         if(mobile){await evaluate(`document.querySelector('.mobile-navigation-toggle').click()`);await ready('.sidebar-navigation.is-open');assert(await evaluate(`document.querySelector('.main-content').inert`));await evaluate(`document.querySelector('.mobile-navigation-toggle').click()`);}
       }
     }

@@ -1,0 +1,182 @@
+.tenant-booking-dialog:not(.confirmation-card) {
+  width: min(640px, 100%);
+  box-shadow: 0 24px 70px #102e3d33;
+}
+.tenant-booking-dialog:not(.confirmation-card) > header {
+  padding: 14px 18px;
+}
+.tenant-booking-dialog:not(.confirmation-card) .tenant-booking-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+}
+.tenant-move-in-summary {
+  border: 1px solid #cce3da;
+  border-radius: 10px;
+  padding: 14px;
+  background: linear-gradient(110deg, #edf8f3, #f7fbf9);
+}
+.tenant-move-in-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tenant-move-in-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+.tenant-move-in-heading p {
+  margin: 0 0 3px;
+  color: #52766b;
+  font-size: 12px;
+}
+.tenant-move-in-heading strong {
+  display: block;
+  color: #164e48;
+  font-size: 23px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+.tenant-date-icon {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  height: 40px;
+  border: 1px solid #d1e6dd;
+  border-radius: 10px;
+  background: #fff;
+  color: #19776a;
+}
+.tenant-date-icon svg {
+  width: 22px;
+  height: 22px;
+}
+.tenant-move-in-summary .tenant-detail-reference {
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid #d9e9e2;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.tenant-stay-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.tenant-stay-facts dt {
+  color: #70827e;
+  font-size: 11px;
+}
+.tenant-stay-facts dd {
+  color: #243f3c;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.tenant-upfront-summary {
+  padding: 12px;
+  border: 1px solid #e1eae6;
+  border-radius: 9px;
+  background: #fafcfb;
+}
+.tenant-upfront-summary h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.tenant-booking-dialog:not(.confirmation-card) .tenant-detail-notes {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid #e5ede9;
+}
+.tenant-detail-photos {
+  flex-shrink: 0;
+  border: 1px solid #dde8e2;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.tenant-photo-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  background: #f7faf8;
+  color: #315b51;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.tenant-photo-toggle:hover {
+  background: #edf5f0;
+}
+.tenant-photo-toggle > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tenant-photo-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+.tenant-photo-chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+.tenant-photo-chevron.expanded {
+  transform: rotate(180deg);
+}
+#tenant-booking-photo-gallery {
+  padding: 10px;
+  border-top: 1px solid #e3ece7;
+  --room-photo-stage-height: 160px;
+}
+#tenant-booking-photo-gallery app-room-photos {
+  margin-bottom: 0;
+}
+.tenant-booking-dialog:not(.confirmation-card) > footer {
+  padding: 12px 18px;
+}
+@media (max-width: 600px) {
+  .tenant-booking-dialog:not(.confirmation-card) > header,
+  .tenant-booking-dialog:not(.confirmation-card) > footer {
+    padding: 12px;
+  }
+  .tenant-booking-dialog:not(.confirmation-card) .tenant-booking-dialog-body {
+    gap: 12px;
+    padding: 12px;
+  }
+  .tenant-move-in-summary {
+    padding: 12px;
+  }
+  .tenant-move-in-heading {
+    gap: 8px;
+  }
+  .tenant-move-in-heading strong {
+    font-size: 21px;
+  }
+  .tenant-date-icon {
+    flex-basis: 34px;
+    height: 36px;
+  }
+  .tenant-stay-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px 12px;
+  }
+  .tenant-booking-dialog:not(.confirmation-card) > footer > button {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tenant-photo-chevron {
+    transition: none;
+  }
+}
+
+.tenant-payment-deadline{display:block;margin-top:5px;font-size:11px;line-height:1.4;color:#8a591a;white-space:normal}.tenant-payment-deadline strong{font-weight:600}

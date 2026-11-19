@@ -1,4 +1,4 @@
-<dialog #dialog class="browse-message" aria-labelledby="browse-message-title" (cancel)="$event.preventDefault(); requestClose()" (click)="backdrop($event)" (keydown)="keydown($event)">
+<dialog #dialog class="browse-message" aria-labelledby="browse-message-title" (cancel)="$event.preventDefault(); requestClose()" (click)="$event.stopPropagation()" (keydown)="keydown($event)">
   <header class="message-header">
     <div><p class="eyebrow">{{ recipientRole() === 'tenant' ? 'TENANCY MESSAGE' : 'PROPERTY ENQUIRY' }}</p><h2 id="browse-message-title">{{ sent() ? 'Message sent' : recipientRole() === 'tenant' ? 'Message tenant' : 'Message owner' }}</h2></div>
     <button class="dismiss" type="button" aria-label="Close message" [disabled]="busy()||videoBusy()" (click)="requestClose()">×</button>
@@ -13,7 +13,7 @@
   } @else {
     <form (ngSubmit)="send()">
       <div class="message-content">
-        <div class="recipient"><span class="field-label">To</span><strong>{{ recipient()?.full_name || (loading() ? 'Loading recipient…' : recipientRole() === 'tenant' ? 'Tenant' : 'Property owner') }}</strong><span class="recipient-role" [attr.data-role]="recipientRole()">{{ recipientRole() === 'tenant' ? 'Tenant' : 'Owner' }}</span></div>
+        <div class="recipient"><span class="field-label">To</span>@if (loading() && !recipient()) {<app-loading-skeleton variant="text" label="Loading recipient…" [rows]="1" />} @else {<strong>{{ recipient()?.full_name || (recipientRole() === 'tenant' ? 'Tenant' : 'Property owner') }}</strong>}<span class="recipient-role" [attr.data-role]="recipientRole()">{{ recipientRole() === 'tenant' ? 'Tenant' : 'Owner' }}</span></div>
         <div class="context"><span>Regarding</span><strong>{{ context() }}</strong></div>
         <label class="field-label" for="browse-message-body">Your message</label>
 

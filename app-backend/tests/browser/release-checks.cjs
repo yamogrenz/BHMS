@@ -13,10 +13,13 @@ const names = [
   "login",
   "signup",
   "property-create",
+  "owner-property-lifecycle",
   "room-create",
   "bookings",
   "tenant-bookings",
+  "booking-request",
   "reservation-payments",
+  "transient-stays",
   "leases",
   "monthly-invoices",
   "utilities",
@@ -31,6 +34,7 @@ const names = [
   "tenant-payments-layout",
   "owner-payments-layout",
   "support",
+  "support-contact",
   "home",
 ];
 const requested = process.argv
@@ -49,6 +53,8 @@ async function run(name) {
     process.execPath,
     name === "support"
       ? ["tests/browser/support.cjs"]
+      : name === "support-contact"
+        ? ["tests/browser/support.cjs", "--admin-contact-only"]
       : ["tests/browser/responsive-layout.cjs", "--" + name + "-only"],
     { cwd: root, windowsHide: true, stdio: ["ignore", file, file] },
   );

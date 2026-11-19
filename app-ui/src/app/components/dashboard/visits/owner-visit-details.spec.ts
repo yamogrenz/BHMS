@@ -12,7 +12,7 @@ describe('Owner visit request details', () => {
   beforeEach(() => {
     vi.useFakeTimers(); TestBed.configureTestingModule({ imports: [DashboardComponent], providers: [provideHttpClient(),provideHttpClientTesting(),
       { provide: Router, useValue: { navigate: vi.fn() } }, { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({tab:'visits'})) } },
-      { provide: MessagingService, useValue: { unreadCount: signal(0),conversations: signal([]),inboxError: signal('') } },
+      { provide: MessagingService, useValue: { unreadCount: signal(0),conversations: signal([]),loading: signal(false), inboxError: signal('') } },
     ] });
   });
   beforeEach(async () => { await TestBed.compileComponents(); });
@@ -59,7 +59,7 @@ describe('Owner visit request details', () => {
     expect(dialog.querySelector('.visit-detail-heading .badge')?.textContent).toBe('Pending');
     for (const fact of ['Maria Santos','maria.santos@example.com','Cozy House','Bedspace','101','Oct 5, 2026','2:00 PM','Request received','Pending',visit.message]) expect(dialog.textContent).toContain(fact);
     expect(dialog.querySelector('.visit-detail-body')?.getAttribute('role')).toBe('region');
-    expect(dialog.querySelector('.visit-detail-footer')?.textContent).toContain('Message tenant');
+    expect(dialog.querySelector('header .visit-message')?.getAttribute('aria-label')).toBe('Message tenant'); expect(dialog.querySelector('footer .visit-message')).toBeNull();
     expect(dialog.querySelector('.visit-detail-footer')?.textContent).toContain('Approve visit');
     expect(dialog.querySelector('.visit-detail-footer')?.textContent).toContain('Decline visit'); fixture.destroy();
   });
@@ -87,10 +87,10 @@ describe('Owner visit request details', () => {
       dashboard.viewVisitRequest({...visit,status,message:'',preferred_visit_date:undefined,preferred_visit_time:undefined}); fixture.detectChanges();
       await renderDetails(fixture);
       const dialog=(fixture.nativeElement as HTMLElement).querySelector('.owner-visit-details')!;
-      expect(dialog.querySelector('.visit-detail-decision-actions')).toBeNull(); expect(dialog.querySelector('.visit-detail-message-actions')).not.toBeNull();
+      expect(dialog.querySelector('.visit-detail-decision-actions')).toBeNull(); expect(dialog.querySelector('header .visit-message')).not.toBeNull();
       expect(dialog.textContent).toContain('Not specified'); expect(dialog.querySelector('.booking-notes')).toBeNull();
     }
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.visit-details-modal > .modal-close')!.click(); fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.visit-details-modal .modal-close')!.click(); fixture.detectChanges();
     expect(dashboard.selectedVisitRequest()).toBeNull(); fixture.destroy();
   });
   it('retains the existing action handlers and disabled state during approval', async () => {
@@ -98,7 +98,7 @@ describe('Owner visit request details', () => {
     await renderDetails(fixture);
     const approve=vi.spyOn(dashboard,'updateVisitStatus').mockImplementation(()=>{}), message=vi.spyOn(dashboard,'messageTenant').mockImplementation(()=>{});
     const root=fixture.nativeElement as HTMLElement;
-    root.querySelector<HTMLButtonElement>('.visit-detail-message-actions button')!.click(); expect(message).toHaveBeenCalledWith(2, visit);
+    root.querySelector<HTMLButtonElement>('header .visit-message')!.click(); expect(message).toHaveBeenCalledWith(2, visit);
     root.querySelector<HTMLButtonElement>('.visit-detail-decision-actions .approve')!.click(); expect(approve).toHaveBeenCalledWith([1],'approved');
     dashboard.updatingVisits.set(true); fixture.detectChanges(); expect(root.querySelector<HTMLButtonElement>('.visit-detail-decision-actions .approve')!.disabled).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('.visit-detail-decision-actions .reject')!.disabled).toBe(true); fixture.destroy();

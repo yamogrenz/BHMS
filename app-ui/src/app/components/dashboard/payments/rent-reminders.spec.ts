@@ -13,7 +13,7 @@ describe('Tenant monthly rent reminders',() => {
   beforeEach(() => {
     localStorage.removeItem('bhms:tenant:2:activity-v1');
     vi.useFakeTimers(); navigate.mockClear();
-    TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
+    TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('') } }] });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:2,role:'tenant',full_name:'Maria',email:'maria@example.com' }; dashboard.token = 'tenant-token'; http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); vi.useRealTimers(); });

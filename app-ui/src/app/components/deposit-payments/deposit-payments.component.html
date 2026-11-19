@@ -1,3 +1,4 @@
+@if(loading()&&!rows().length){<app-loading-skeleton variant="rows" label="Loading room deposits" [rows]="1" />}
 @if (error()) {
   <p class="deposit-error" role="alert">{{ error() }}</p>
 }

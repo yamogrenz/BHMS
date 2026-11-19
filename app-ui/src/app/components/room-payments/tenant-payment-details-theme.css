@@ -1,0 +1,65 @@
+/* Scope payment-record styling to the tenant; owner review controls keep their layout. */
+.payment-flow-modal.payment-details-card.tenant-payment-details { box-sizing:border-box; padding:0; width:min(840px,calc(100vw - 24px))!important; background:#f6f9f8; border-color:#d2e2d9; border-radius:15px; }
+.tenant-payment-details>.payment-flow-header { padding:14px 72px 14px 16px; background:linear-gradient(115deg,#194747,#17695e); border:0; }
+.tenant-payment-details .tenant-payment-header-line { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.tenant-payment-details .payment-flow-header .eyebrow { color:#c0dbd3; font-size:10px; margin:0; }
+.tenant-payment-details .payment-flow-header h2 { margin:7px 0 0; color:#fff; font-size:20px; }
+.tenant-payment-details .payment-flow-header .payment-modal-close { display:grid; place-items:center; box-sizing:border-box; inset:12px 12px auto auto; width:44px; height:44px; min-height:44px; margin:0; padding:0; color:#fff; background:#ffffff14; border:1px solid #ffffff38; border-radius:10px; }
+.tenant-payment-details .payment-flow-header .payment-modal-close:is(:hover,:active):not(:disabled) { color:#fff; background:#ffffff2e; border-color:#ffffff65; }
+.tenant-payment-details .payment-flow-header .payment-modal-close:focus-visible { outline:2px solid #fff; outline-offset:3px; }
+.tenant-payment-details .badge { border:1px solid transparent; font-size:10px; padding:4px 8px; border-radius:20px; }
+.tenant-payment-details .badge[data-status='paid'] { background:#dff2e8; color:#276b53; border-color:#cde8db; }
+.tenant-payment-details .badge[data-status='pending'] { background:#fff1d9; color:#895a16; border-color:#f1e0c3; }
+.tenant-payment-details .badge[data-status='failed'] { background:#fbecef; color:#a04559; border-color:#f0dce1; }
+.tenant-payment-details .badge[data-status='refunded'] { background:#eef0fc; color:#626e9d; border-color:#dfe2f3; }
+.tenant-payment-details .payment-flow-body { padding:14px 16px; }
+.tenant-payment-details .payment-detail-heading { padding:12px 14px; margin:0 0 10px; border:1px solid #d5e7dd; border-radius:10px; background:linear-gradient(110deg,#edf7f1,#eef5fb); }
+.tenant-payment-details .payment-detail-heading small { color:#70897e; font-size:11px; }
+.tenant-payment-details .payment-detail-heading strong { color:#176e63; font-size:28px; letter-spacing:-.035em; margin-top:4px; }
+.tenant-payment-details .payment-detail-heading[data-status='pending'] { background:#fff7e9; border-color:#eddfc7; }
+.tenant-payment-details .payment-detail-heading[data-status='pending'] strong { color:#8b6529; }
+.tenant-payment-details .payment-detail-heading[data-status='failed'] { background:#fcf0f2; border-color:#ecd6dc; }
+.tenant-payment-details .payment-detail-heading[data-status='failed'] strong { color:#a34359; }
+.tenant-payment-details .payment-detail-heading[data-status='refunded'] { background:#f0f2fc; border-color:#dfe3f2; }
+.tenant-payment-details .payment-detail-heading[data-status='refunded'] strong { color:#626e9d; }
+.tenant-payment-details .payment-detail-context { gap:8px; margin-bottom:12px; color:#6c877c; font-size:12px; }
+.tenant-payment-details .payment-detail-context>strong { color:#235b52; }
+.tenant-payment-details .payment-details-layout { grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:12px; }
+.tenant-payment-details .payment-detail-grid { gap:8px; padding:0; border:0; background:transparent; align-content:start; }
+.tenant-payment-details .payment-detail-grid>div { padding:10px; border:1px solid #dce9e3; border-radius:9px; background:#fff; }
+.tenant-payment-details .payment-detail-grid>div:nth-child(2) { background:#edf4fb; border-color:#dce7f2; }
+.tenant-payment-details .payment-detail-grid dt { color:#758b81; font-size:10px; margin-bottom:4px; }
+.tenant-payment-details .payment-detail-grid dd { color:#315a51; font-size:12px; line-height:1.5; }
+.tenant-payment-details .payment-detail-grid small { color:#789086; font-size:10px; }
+.tenant-payment-details .payment-detail-grid .person-identity { gap:7px; align-items:flex-start; }
+.tenant-payment-details .payment-receipt { padding:11px; border:1px solid #dfe9e3; border-radius:10px; background:#fff; }
+.tenant-payment-details .payment-receipt h3 { color:#2b5755; font-size:12px; margin-bottom:9px; }
+.tenant-payment-details .payment-receipt .receipt-photo-open img { height:225px; }
+.tenant-payment-details :is(.payment-history,.tenant-payment-references) { margin:12px 0 0; padding:0; border:1px solid #dce7ed; border-radius:9px; background:#fff; overflow:hidden; }
+.tenant-payment-details :is(.payment-history,.tenant-payment-references)>summary { box-sizing:border-box; min-height:44px; padding:12px; color:#3c648a; background:#edf3fa; font-size:12px; font-weight:650; cursor:pointer; }
+.tenant-payment-details .payment-history ol { padding:12px; }
+.tenant-payment-details .payment-history li { border-color:#b6d7c8; }
+.tenant-payment-details .payment-history strong { color:#315e53; }
+.tenant-payment-details .payment-history :is(time,small,p) { color:#71877e; }
+.tenant-payment-details .tenant-payment-references dl { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0; padding:12px; }
+.tenant-payment-details .tenant-payment-references dl>div { min-width:0; }
+.tenant-payment-details .tenant-payment-references dt { color:#789086; font-size:10px; }
+.tenant-payment-details .tenant-payment-references dd { margin:5px 0 0; color:#486b61; font-size:11px; overflow-wrap:anywhere; }
+.tenant-payment-details .payment-review-note { padding:11px 12px; margin:0 0 12px; border:1px solid #d7e3f1; border-left:3px solid #8caacc; border-radius:9px; background:#f0f5fc; }
+.tenant-payment-details .payment-review-note h3 { color:#456b92; font-size:12px; }
+.tenant-payment-details .payment-review-note p { color:#637c96; font-size:12px; line-height:1.6; }
+.tenant-payment-details .tenant-payment-awaiting { padding:10px 12px; margin:0 0 12px; border:1px solid #e9dfc9; border-radius:9px; background:#fff8eb; color:#86672e; font-size:12px; line-height:1.6; }
+.tenant-payment-details app-payment-acknowledgment { display:block; padding:8px 10px; margin-top:12px; border:1px solid #d6e7dd; border-radius:9px; background:#edf7f1; }
+@media(max-width:700px) {
+ .tenant-payment-details .payment-flow-header h2 { font-size:18px; }
+ .tenant-payment-details .payment-flow-body { padding:12px; }
+ .tenant-payment-details .payment-details-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
+ .tenant-payment-details .payment-receipt .receipt-photo-open img { height:180px; }
+ .tenant-payment-details .payment-detail-heading strong { font-size:26px; }
+ .tenant-payment-details .tenant-payment-references dl { grid-template-columns:1fr; }
+}
+
+/* Declined receipts need an action tone; other notes are informational. */
+.tenant-payment-details:has(.payment-detail-heading[data-status='failed']) .payment-review-note { border-color:#ead6dc; border-left-color:#cf8b98; background:#fff3f5; }
+.tenant-payment-details:has(.payment-detail-heading[data-status='failed']) .payment-review-note h3 { color:#99475c; }
+.tenant-payment-details:has(.payment-detail-heading[data-status='failed']) .payment-review-note p { color:#8f6370; }

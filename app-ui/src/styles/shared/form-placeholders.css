@@ -1,0 +1,15 @@
+/* Keep empty-field hints distinct from entered values in every feature.
+   These overrides intentionally take precedence over lazy component styles. */
+:root{--form-placeholder-color:#6b7280}
+input::placeholder,textarea::placeholder{
+  color:var(--form-placeholder-color)!important;
+  font-weight:400!important;
+  opacity:1!important;
+}
+/* An empty select option is a prompt; meaningful values such as None or All
+   retain their normal field styling. */
+select:not([multiple]):has(>option:checked[value=""][disabled]){
+  color:var(--form-placeholder-color)!important;
+  font-weight:400;
+}
+select:not([multiple]):has(>option:checked[value=""][disabled])>option:not([value=""]){color:FieldText}

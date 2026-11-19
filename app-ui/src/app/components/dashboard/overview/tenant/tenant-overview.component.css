@@ -17,12 +17,7 @@
   transform: none;
 }
 .tenant-overview-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:0;
 }
 .tenant-overview h2 {
   margin: 0;
@@ -59,27 +54,13 @@
   min-width: 0;
 }
 .tenant-overview-metrics button {
-  display: grid;
-  align-content: start;
-  width: 100%;
-  height: 100%;
-  gap: 5px;
-  padding: 12px 14px;
-  border: 1px solid #dce6e2;
-  border-radius: 11px;
-  background: #fff;
-  color: inherit;
-  text-align: left;
+  position:relative;display:grid;align-content:start;width:100%;height:100%;gap:5px;padding:12px 14px;border:1px solid var(--metric-border,#c5dfd6);border-radius:12px;background:var(--metric-tint,#edf6f2);color:inherit;text-align:left;
 }
 .tenant-overview-metrics small {
-  font-size: 12px;
-  color: #4c6263;
+  padding-right:36px;font-size:12px;color:#4c6263;line-height:1.4;
 }
 .tenant-overview-metrics strong {
-  font-size: clamp(22px, 1.8vw, 27px);
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
+  font-size:clamp(22px,1.8vw,27px);line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:var(--metric-accent,#17695e);
 }
 .tenant-overview-metrics span {
   font-size: 11px;
@@ -87,24 +68,16 @@
   line-height: 1.4;
 }
 .tenant-overview-highlight button {
-  background: #eaf5f0;
-  border-color: #bdded1;
+  background:linear-gradient(115deg,#194747,#17695e);border-color:#17695e;color:#fff;
 }
 .tenant-overview-highlight strong {
-  color: #12675b;
+  color:#fff;
 }
 .tenant-overview-panels {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 12px;
-  align-items: stretch;
+  display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:stretch;
 }
 .tenant-overview-card {
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid #dce6e2;
-  border-radius: 12px;
-  background: #fff;
+  min-width:0;padding:14px;border:1px solid #dce6e2;border-radius:14px;background:#fff;box-shadow:0 2px 6px #173d3804;
 }
 .tenant-panel-heading {
   display: flex;
@@ -116,9 +89,7 @@
   min-height: 28px;
 }
 .tenant-panel-heading h3 {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.3;
+  display:flex;align-items:center;gap:8px;margin:0;font-size:15px;line-height:1.3;color:#244b4d;
 }
 .tenant-panel-heading p {
   margin: 4px 0 0;
@@ -131,18 +102,7 @@
   white-space: nowrap;
 }
 .tenant-current-stay {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  gap: 4px;
-  padding: 0 0 12px;
-  margin: 0 0 10px;
-  border: 0;
-  border-bottom: 1px solid #e2ebe7;
-  background: #fff;
-  color: inherit;
-  text-align: left;
-  border-radius: 0;
+  display:grid;width:100%;min-width:0;gap:4px;padding:12px;margin:0 0 12px;border:1px solid #1d6b60;border-radius:10px;background:linear-gradient(115deg,#194747,#17695e);color:#fff;text-align:left;
 }
 .tenant-stay-heading {
   display: flex;
@@ -163,33 +123,24 @@
   overflow-wrap: anywhere;
 }
 .tenant-stay-property {
-  color: #526668;
-  font-size: 12px;
-  overflow-wrap: anywhere;
+  color:#d3ede6;font-size:12px;overflow-wrap:anywhere;
 }
 .tenant-stay-facts {
-  display: grid;
-  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
-  gap: 10px;
-  padding-top: 10px;
+  display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:10px;padding-top:8px;margin-top:5px;border-top:1px solid #ffffff29;
 }
 .tenant-stay-facts > span {
   display: grid;
   gap: 4px;
 }
 .tenant-stay-facts small {
-  color: #526668;
-  font-size: 11px;
-  font-weight: 400;
+  color:#d3ede6;font-size:11px;font-weight:400;
 }
 .tenant-stay-facts strong {
   font-size: 12px;
   line-height: 1.4;
 }
 .tenant-stay-more {
-  margin-top: 5px;
-  color: #16675e;
-  font-size: 11px;
+  margin-top:5px;color:#d3ede6;font-size:11px;
 }
 .tenant-state {
   display: inline-block;
@@ -241,27 +192,13 @@
   font-weight: 600;
 }
 .tenant-request-explanation {
-  margin: 2px 0;
-  color: #526668;
-  font-size: 11px;
+  margin:2px 0 4px;color:#526668;font-size:11px;
 }
 .tenant-overview-booking {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 9px 0;
-  border: 0;
-  border-bottom: 1px solid #e5ede9;
-  border-radius: 0;
-  background: #fff;
-  color: inherit;
-  text-align: left;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 10px;margin-top:6px;border:1px solid #e4ebe7;border-left:3px solid #dba64c;border-radius:9px;background:#f9fbfa;color:inherit;text-align:left;
 }
 .tenant-overview-booking:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
+  padding-bottom:9px;
 }
 .tenant-booking-copy {
   position: relative;
@@ -289,18 +226,10 @@
   white-space: nowrap;
 }
 .tenant-milestones {
-  border-top: 1px solid #e5ede9;
-  list-style: none;
-  padding: 0;
-  margin: 0;
+  display:grid;gap:8px;border-top:1px solid #e5ede9;list-style:none;padding:10px 0 0;margin:0;
 }
 .tenant-milestone-record {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  align-items: start;
-  gap: 10px;
-  padding: 12px 0;
-  border-bottom: 1px solid #e5ede9;
+  display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;gap:10px;padding:10px;border-bottom:1px solid #e5ede9;
 }
 .tenant-milestone-marker {
   display: grid;
@@ -379,18 +308,7 @@
   gap: 10px;
 }
 .tenant-overview-actions button {
-  position: relative;
-  display: grid;
-  align-content: center;
-  gap: 5px;
-  min-width: 0;
-  min-height: 62px;
-  padding: 10px 26px 10px 12px;
-  border: 1px solid #dce6e2;
-  border-radius: 10px;
-  background: #fff;
-  color: inherit;
-  text-align: left;
+  position:relative;display:grid;align-content:center;gap:4px;min-width:0;min-height:62px;padding:10px 25px 10px 48px;border:1px solid #dce6e2;border-radius:10px;background:#f3f8f5;color:inherit;text-align:left;
 }
 .tenant-shortcut-title {
   display: flex;
@@ -579,3 +497,4 @@
   cursor: default;
   opacity: 1;
 }
+

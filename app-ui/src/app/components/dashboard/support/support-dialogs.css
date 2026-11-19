@@ -28,7 +28,7 @@
 .support-context{flex-wrap:wrap;padding-bottom:15px;border-bottom:1px solid #e1eae7}
 .support-timeline{display:flex;flex-direction:column;gap:12px;padding-top:15px}
 .support-message{padding:12px 14px;border:1px solid #dce6e2;border-radius:10px;background:#f6f9f8;max-width:88%;overflow-wrap:anywhere;align-self:flex-start;min-width:180px;box-sizing:border-box}
-.support-message-admin{align-self:flex-end;background:#e8f4ef;border-color:#c6dfd5}
+.support-message-own{align-self:flex-end;background:#e8f4ef;border-color:#c6dfd5}
 .support-message header{display:flex;justify-content:space-between;align-items:baseline;gap:15px}
 .support-message header strong{font-size:12px}
 .support-message p{white-space:pre-wrap;font-size:13px;line-height:1.6;margin:7px 0 0}
@@ -44,5 +44,8 @@
 .support-check input{accent-color:#14756a;width:16px;height:16px}
 .support-admin-actions{justify-content:flex-end;border-top:1px solid #e1eae7;padding-top:8px}
 .support-resolved{justify-content:space-between;font-size:13px}
-.support-toast{position:fixed;bottom:20px;right:20px;z-index:80;display:flex;align-items:center;gap:12px;max-width:min(420px,calc(100vw - 40px));padding:14px 16px;border:1px solid #bddfd2;border-left:3px solid #13786b;border-radius:10px;background:#e4f4ed;color:#2e6857;box-shadow:0 10px 28px #173d3820;font-size:13px}
+.support-toast{position:fixed;bottom:20px;right:20px;z-index:80;display:flex;align-items:center;gap:12px;max-width:min(420px,calc(100vw - 40px));padding:14px 16px;border:1px solid var(--notification-success-border);border-left:3px solid var(--notification-success-border);border-radius:10px;background:var(--notification-success-background);color:var(--notification-success-text);box-shadow:0 10px 28px #173d3820;font-size:13px}
 .support-toast button{background:none;border:0;color:inherit;font-size:22px;cursor:pointer}
+.support-toast button{color:var(--notification-success-text)}
+.support-toast button:is(:hover,:active){background:var(--notification-success-hover)}
+.support-toast button:focus-visible{outline:2px solid var(--notification-success-focus);outline-offset:-2px}

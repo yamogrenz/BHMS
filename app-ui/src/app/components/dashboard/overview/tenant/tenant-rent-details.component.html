@@ -1,0 +1,29 @@
+<div class="tenant-bill-overlay" (click)="$event.stopPropagation()" [attr.inert]="requested() || receipt() ? '' : null">
+ <section class="tenant-bill-card" role="dialog" aria-modal="true" aria-labelledby="overview-bill-title" aria-describedby="overview-bill-note" [attr.aria-busy]="loading()" tabindex="-1" (keydown)="key($event)">
+  <header><div><p>YOUR RENT</p><h2 id="overview-bill-title">Rent details</h2></div><button type="button" class="tenant-bill-close" aria-label="Close rent details" (click)="close()">&times;</button></header>
+  <div class="tenant-bill-body">
+   <div class="tenant-bill-summary"><div><small>{{status()==='Scheduled'?'Scheduled rent':'Remaining amount'}}</small><strong class="tenant-bill-amount">{{remaining()==null?'Not available':(remaining()|currency:'PHP':'symbol-narrow':'1.2-2')}}</strong></div><span class="tenant-bill-status" [attr.data-status]="status()">{{status()}}</span><p>Due {{bill().date|date:'MMM d, y':'+0800'}}</p></div>
+   <dl class="tenant-bill-identity"><div><dt>Room</dt><dd>{{room()}}</dd></div><div><dt>Property</dt><dd>{{property()}}</dd></div><div><dt>Billing month</dt><dd>{{bill().rentMonth+'-01'|date:'MMMM y':'+0800'}}</dd></div></dl>
+   <dl class="tenant-bill-breakdown" aria-label="Rent breakdown"><div><dt>Amount billed</dt><dd>{{billed()==null?'Not available':(billed()|currency:'PHP':'symbol-narrow':'1.2-2')}}</dd></div><div><dt>Confirmed payments &amp; credits</dt><dd>{{credits()==null?'Not available':(credits()|currency:'PHP':'symbol-narrow':'1.2-2')}}</dd></div><div><dt>Remaining balance</dt><dd>{{remaining()==null?'Not available':(remaining()|currency:'PHP':'symbol-narrow':'1.2-2')}}</dd></div></dl>
+   @if(loading()){<app-loading-skeleton variant="details" label="Checking the latest bill and payment status…" [rows]="3" />}
+   @if(error()){<div class="tenant-bill-error" role="alert"><p>{{error()}}</p><button type="button" (click)="load()">Try again</button></div>}
+   @if(notice()){<p class="tenant-bill-success" role="status">{{notice()}}</p>}
+   <p class="tenant-bill-note" id="overview-bill-note">
+    @if(status()==='Pending verification'){Your proof is awaiting owner verification. Please wait before submitting another payment.}
+    @else if(status()==='Paid'){This rent bill is paid. @if(paidReceipt()){Your payment acknowledgment is available below.}@else{Open payment history to find your receipt or acknowledgment.}}
+    @else if(canSubmit()){Follow your owner's payment instructions, then upload your receipt and optional reference number. The owner must verify your proof before this bill is marked paid.}
+    @else if(!loading()&&!error()&&status()==='Scheduled'&&availableFrom()){Payment submission opens {{availableFrom()|date:'MMM d, y':'+0800'}}. Check back then or contact your owner about an earlier payment.}
+    @else if(!loading()&&!error()){Payment submission is unavailable for this bill. Review your payment history or contact your owner.}
+    @else{Your payment options will appear after the current bill is checked.}
+   </p>
+  </div>
+  <footer><button type="button" class="tenant-bill-history" (click)="historyRequested.emit()">View payment history</button>
+   @if(canSubmit()){<button type="button" class="tenant-bill-submit" (click)="submit()">Submit payment proof</button>}
+   @if(status()==='Pending verification'&&pendingId()&&!error()){<button type="button" class="tenant-bill-proof" (click)="viewProof()">View submitted proof</button>}
+   @if(status()==='Paid'&&paidReceipt()&&!error()){<app-payment-acknowledgment [compact]="true" [paymentId]="paidReceipt()!.id" [token]="token()" />}
+  </footer>
+ </section>
+</div>
+@if(user();as account){
+ <app-room-payments [hideToolbar]="true" [user]="account" [token]="token()" [record]="receipt()" [requestedMonthly]="requested()" (recordClosed)="closeProof()" (paymentRequestClosed)="finishSubmission()" (changed)="paymentSaved()" />
+}

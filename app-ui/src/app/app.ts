@@ -1,5 +1,6 @@
 import { ProtectedImagesDirective } from './services/protected-images.directive';
 import { Component } from '@angular/core';
+import { LegalDocumentPopupComponent } from './components/legal/legal-document-popup.component';
 import { SessionWarningComponent } from './components/session-warning/session-warning.component';
 import { RouterOutlet } from '@angular/router';
 import { MobileSelectComponent } from './components/shared/mobile-select/mobile-select.component';
@@ -7,7 +8,7 @@ import { MobileSelectComponent } from './components/shared/mobile-select/mobile-
 @Component({
   selector: 'app-root',
   hostDirectives: [ProtectedImagesDirective],
-  imports: [RouterOutlet, MobileSelectComponent, SessionWarningComponent],
+  imports: [LegalDocumentPopupComponent, RouterOutlet, MobileSelectComponent, SessionWarningComponent],
   templateUrl: './app.html',
   styleUrl: './app-root.css',
   styles: [

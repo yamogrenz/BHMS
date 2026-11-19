@@ -1,4 +1,6 @@
 export interface VisitRequest {
+  tenant_archived_at?: string | null;
+  tenant_archive_eligible?: boolean;
   public_reference?: string;
   owner_public_id?: string; tenant_public_id?: string;
   tenant_profile_image?: string | null;

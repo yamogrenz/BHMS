@@ -11,7 +11,7 @@ describe('Room and property edit draft decisions', () => {
   const room={id:2,room_number:'101',room_type:'bedspace',description:'Original room',monthly_rate:1500,capacity:5,status:'available',boarding_house_name:'House',image_urls:['/uploads/room.jpg']};
   let dashboard:DashboardComponent,http:HttpTestingController;
   beforeEach(()=>{
-    vi.useFakeTimers();TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),inboxError:signal('')}}]});
+    vi.useFakeTimers();TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate:vi.fn()}},{provide:ActivatedRoute,useValue:{}},{provide:MessagingService,useValue:{unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('')}}]});
     dashboard=TestBed.runInInjectionContext(()=>new DashboardComponent());dashboard.user={id:1,role:'owner',full_name:'Owner',email:'owner@example.com'};dashboard.token='owner-token';http=TestBed.inject(HttpTestingController);
   });
   afterEach(()=>{dashboard.ngOnDestroy();http.verify();vi.useRealTimers();});

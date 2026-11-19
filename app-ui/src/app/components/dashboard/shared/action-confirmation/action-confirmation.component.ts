@@ -6,11 +6,15 @@ import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, outp
   styleUrls: ['../editor-confirmation/editor-confirmation.component.css', './action-confirmation.component.css'],
 })
 export class ActionConfirmationComponent {
+  readonly appearance = input<'standard' | 'section'>('standard');
+  readonly eyebrow = input('');
   readonly title = input.required<string>();
   readonly description = input.required<string>();
   readonly records = input<readonly string[]>([]);
   readonly destructive = input(false);
   readonly confirmLabel = input('Confirm');
+  readonly cancelLabel = input('Cancel');
+  readonly busyLabel = input('Saving…');
   readonly busy = input(false);
   readonly disabled = input(false);
   readonly error = input('');
@@ -26,8 +30,8 @@ export class ActionConfirmationComponent {
   cancel(): void { if(!this.busy())this.cancelled.emit(); }
   confirm(): void { if(!this.busy()&&!this.disabled())this.confirmed.emit(); }
   backdrop(event: MouseEvent): void {
-    const d=this.dialog()?.nativeElement;if(!d||event.target!==d)return;
-    const r=d.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)this.cancel();
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
   private readonly onKey = (event: KeyboardEvent): void => {
     const dialog=this.dialog()?.nativeElement;if(!dialog?.open)return;

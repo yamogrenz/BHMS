@@ -1,0 +1,39 @@
+.tenant-overview-heading{display:flex;align-items:center;gap:10px;min-width:0}
+.tenant-overview-title-icon,.tenant-panel-icon,.tenant-metric-icon,.tenant-shortcut-icon{display:grid;place-items:center;flex-shrink:0;color:#17695e;background:#e4f2ec;border-radius:10px}
+.tenant-overview-title-icon{width:40px;height:40px;border:1px solid #cde5db}
+.tenant-overview-title-icon svg{width:22px;height:22px}
+.tenant-panel-icon{width:28px;height:28px;border-radius:8px}
+.tenant-panel-icon svg,.tenant-shortcut-icon svg{width:16px;height:16px}
+.tenant-panel-icon-blue{color:#3a6495;background:#eaf1fb}
+.tenant-overview-metrics .tenant-metric-icon{position:absolute;right:12px;top:12px;width:30px;height:30px;color:var(--metric-accent,#17695e);background:#ffffffa6;border:1px solid #ffffff99;border-radius:9px}
+.tenant-metric-icon svg{width:17px;height:17px}
+.tenant-metric-visits{--metric-accent:#345f95;--metric-tint:#edf3fc;--metric-border:#d8e4f5}
+.tenant-metric-bookings{--metric-accent:#8c5d18;--metric-tint:#fff6e7;--metric-border:#eddfc3}
+.tenant-metric-maintenance{--metric-accent:#70538e;--metric-tint:#f4eff9;--metric-border:#e5dced}
+.tenant-overview-highlight :is(small,span){color:#d3ede6}
+.tenant-overview-highlight .tenant-metric-icon{background:#ffffff15;border-color:#ffffff26;color:#fff}
+.tenant-current-stay .tenant-state-active{background:#e0f3ea;color:#165c4d}
+.tenant-overview .tenant-overview-metrics button:hover{background:var(--metric-tint,#edf6f2);filter:brightness(.98)}
+.tenant-overview .tenant-overview-highlight button:hover,.tenant-overview .tenant-current-stay:hover{background:linear-gradient(115deg,#1c5350,#1a7869)}
+.tenant-overview-next>.tenant-panel-heading{padding-bottom:2px}
+.tenant-overview .tenant-milestone-record{width:100%;min-height:44px;border:1px solid #e0e9e6;border-radius:9px;background:#f7faf9;text-align:left;color:inherit}
+.tenant-overview .tenant-milestones li:last-child .tenant-milestone-record{border-bottom:1px solid #e0e9e6}
+.tenant-milestones [data-kind=visit] .tenant-milestone-marker{background:#e8effb;color:#3a6495}
+.tenant-milestones [data-kind=request] .tenant-milestone-marker{background:#fff0d9;color:#8c5d18}
+.tenant-overview .tenant-milestone-urgent .tenant-milestone-record{background:#fff7eb;border-color:#ead8b8}
+.tenant-shortcut-icon{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:27px;height:27px;border:1px solid #d5e7dd;border-radius:8px;background:#fff}
+.tenant-overview-actions button:nth-child(2){background:#f6f2fa;border-color:#e5dced}.tenant-overview-actions button:nth-child(2) .tenant-shortcut-icon{color:#70538e;border-color:#e5dced}
+.tenant-overview-actions button:nth-child(3){background:#edf3fb;border-color:#d8e4f5}.tenant-overview-actions button:nth-child(3) .tenant-shortcut-icon{color:#345f95;border-color:#d8e4f5}
+.tenant-overview-actions button:disabled{opacity:.6;cursor:default}
+@media(max-width:850px){.tenant-overview-metrics button{padding:10px}.tenant-overview-metrics small{padding-right:25px}.tenant-metric-icon{width:24px;height:24px;right:8px;top:8px;border-radius:7px}.tenant-metric-icon svg{width:14px;height:14px}.tenant-overview h2{font-size:21px}.tenant-overview-heading{gap:8px}.tenant-overview-title-icon{width:34px;height:34px}.tenant-overview-actions button{padding:10px 20px 10px 42px}.tenant-shortcut-icon{left:9px;width:25px;height:25px}.tenant-current-stay{padding:10px}.tenant-overview-next{grid-row:1}.tenant-overview-panels{align-items:start}}
+@media(min-width:851px) and (max-height:720px){.tenant-current-stay{padding:10px;margin-bottom:8px}.tenant-overview-booking,.tenant-overview-booking:last-child{padding:7px 9px}.tenant-milestones{padding-top:8px;gap:6px}.tenant-overview .tenant-milestone-record{padding:8px}.tenant-overview-actions button{padding-block:8px}}
+
+/* Short laptop screens keep the shortcuts in view without hiding record details. */
+@media(min-width:1200px) and (max-height:720px){
+ .tenant-overview{gap:8px}
+ .tenant-current-stay{padding:8px;margin-bottom:6px}
+ .tenant-stay-facts{margin-top:3px;padding-top:5px}
+ .tenant-overview-booking .tenant-booking-copy{grid-template-columns:auto minmax(0,1fr);column-gap:8px;row-gap:2px;align-items:baseline}
+ .tenant-overview-booking .tenant-booking-copy time{grid-column:1/-1}
+ .tenant-overview-booking,.tenant-overview-booking:last-child{padding:6px 9px}
+}

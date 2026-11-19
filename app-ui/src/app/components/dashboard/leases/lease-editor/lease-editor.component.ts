@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { UpfrontCostsComponent } from '../../../shared/upfront-costs/upfront-costs.component';
 import { depositMonthsFor, depositDescription } from '../../../shared/upfront-costs/deposit-rule';
 import { DatePipe } from '@angular/common';
@@ -12,7 +13,7 @@ import { EditorConfirmationComponent } from '../../shared/editor-confirmation/ed
 interface LeaseEditDraft { rentDueTiming: RentDueTiming; rentDueDate: string; monthlyRate: number | null; depositMonths: number | null; endDate: string; notes: string; }
 @Component({
   selector: 'app-lease-editor',
-  imports: [UpfrontCostsComponent, FormsModule, DatePipe, EditorConfirmationComponent],
+  imports: [LoadingSkeletonComponent, UpfrontCostsComponent, FormsModule, DatePipe, EditorConfirmationComponent],
   templateUrl: './lease-editor.component.html',
   styleUrl: './lease-editor.component.css',
 })

@@ -192,6 +192,21 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
     ),
     'One history receipt includes both allocations',
   );
+  await click(history);
+  await ready('.tenant-payment-details .payment-receipt');
+  await layout('tenant pending payment details', '.tenant-payment-details');
+  const detailLayout=await evaluate(`(()=>{const card=document.querySelector('.tenant-payment-details'),close=card.querySelector('.payment-modal-close').getBoundingClientRect();return {width:card.clientWidth,header:getComputedStyle(card.querySelector('header')).backgroundImage,badges:card.querySelectorAll('.badge').length,awaiting:!!card.querySelector('.tenant-payment-awaiting'),referencesOpen:card.querySelector('.tenant-payment-references').open,historyOpen:card.querySelector('.payment-history').open,closeWidth:close.width,closeHeight:close.height};})()`);
+  if([1920,390,320].includes(width)) await screenshot('tenant-payment-record-'+width);
+  assert(detailLayout.width<=840&&detailLayout.header.includes('gradient')&&detailLayout.badges===1&&detailLayout.awaiting&&!detailLayout.referencesOpen&&!detailLayout.historyOpen&&detailLayout.closeWidth>=44&&detailLayout.closeHeight>=44,'Tenant records must highlight payment status, keep references and history compact, and provide a tappable close action: '+JSON.stringify(detailLayout));
+  if([1920,390,320].includes(width)) await screenshot('tenant-payment-record-'+width);
+  await click('.tenant-payment-references>summary');
+  assert(await evaluate(`document.querySelector('.tenant-payment-references').open&&document.querySelector('.tenant-payment-references').textContent.includes('Booking reference')`),'Full payment and booking references remain available');
+  await click('.payment-history>summary');
+  assert(await evaluate(`document.querySelector('.payment-history').open&&document.querySelector('.payment-history').textContent.includes('Receipt submitted')`),'Payment timeline expands to show the submission history');
+  await evaluate(`document.querySelector('.payment-receipt .receipt-photo-open').click()`);
+  await ready('.room-photo-viewer[open]');
+  await click('.photo-viewer-close');
+  await click('.payment-modal-close');
   await visit('owner');
   await click('.owner-payment-record');
   await ready('.payment-verify-trigger');
@@ -274,6 +289,17 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   assert(await evaluate("document.querySelectorAll('.tenant-payment-record').length===24"));
   const historyScrolls = await evaluate("(()=>{const card=document.querySelector('.tenant-payments-card'),list=document.querySelector('.tenant-payment-records');if(innerWidth>700 && innerHeight>740){list.scrollTop=list.scrollHeight;return list.scrollTop>0 && card.scrollHeight<=card.clientHeight+1;}card.scrollTop=card.scrollHeight;return card.scrollTop>0 && getComputedStyle(list).overflowY==='visible';})()");
   assert(historyScrolls, 'Long histories use the record scroller on desktop and a single content scroller on smaller screens');
+  let declinedNoteColor;
+  for(const status of ['failed','refunded']) {
+    rows=[{...base,id:91,booking_id:11,room_number:'102',amount:'2000.00',payment_for:'rent',payment_status:status,review_note:status==='failed'?'Please provide a clearer receipt.':'Refund documented by the property owner.'}];
+    await visit('tenant');await ready(history);await click(history);await ready('.tenant-payment-details .payment-review-note');
+    await layout('tenant '+status+' payment details','.tenant-payment-details');
+    assert(await evaluate(`(()=>{const card=document.querySelector('.tenant-payment-details'),note=card.querySelector('.payment-review-note');return card.querySelector('.payment-detail-heading').dataset.status===${JSON.stringify(status)}&&note.getBoundingClientRect().top<card.querySelector('.payment-details-layout').getBoundingClientRect().top;})()`),'Review notes must appear before the receipt facts for '+status+' payments');
+    const noteColor=await evaluate(`getComputedStyle(document.querySelector('.tenant-payment-details .payment-review-note')).backgroundColor`);
+    if(status==='failed')declinedNoteColor=noteColor;else assert.notEqual(noteColor,declinedNoteColor,'Refund notes must use a different tone from declined-receipt warnings');
+    if([1920,390].includes(width))await screenshot('tenant-payment-'+status+'-'+width);
+    await click('.payment-modal-close');
+  }
   console.log(
     `PASS ${width}x${height}: itemized monthly bill, one receipt, owner approval, grouped history and separate held deposit`,
   );

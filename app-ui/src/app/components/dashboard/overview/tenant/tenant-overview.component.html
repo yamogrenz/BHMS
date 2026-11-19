@@ -1,3 +1,4 @@
+@if (loading() && !leases().length && !bookings().length) {<app-loading-skeleton variant="dashboard" label="Loading your overview" />} @else {
 <section
   class="tenant-overview"
   aria-label="Your stay overview"
@@ -5,10 +6,10 @@
   [attr.inert]="modalOpen() ? '' : null"
 >
   <header class="tenant-overview-header">
-    <div>
+    <div class="tenant-overview-heading"><span class="tenant-overview-title-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg></span><div>
       <h2>Your overview</h2>
       <p>Your room, upcoming dates and requests.</p>
-    </div>
+    </div></div>
     <span class="tenant-overview-live"><i aria-hidden="true"></i>Live updates</span>
   </header>
 
@@ -20,6 +21,7 @@
         aria-haspopup="dialog"
         (click)="openPayment(nextRent(), $event)"
       >
+        <span class="tenant-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18m-6 5h3M7 3v4"/></svg></span>
         <small>{{
           rentBalance() > 0
             ? 'Outstanding rent'
@@ -51,22 +53,25 @@
         }}</span>
       </button>
     </article>
-    <article>
+    <article class="tenant-metric-visits">
       <button type="button" (click)="navigateRequested.emit('visits')">
+        <span class="tenant-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18m-13 5h3"/></svg></span>
         <small>Upcoming visits</small><strong>{{ upcomingVisits().length }}</strong
         ><span>{{
           approvedVisits() ? approvedVisits() + ' approved' : 'Room viewing requests'
         }}</span>
       </button>
     </article>
-    <article>
+    <article class="tenant-metric-bookings">
       <button type="button" (click)="navigateRequested.emit('bookings')">
+        <span class="tenant-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v4H9zM9 12h6m-6 4h4"/></svg></span>
         <small>Booking requests</small><strong>{{ pending() }}</strong
         ><span>Awaiting owner approval</span>
       </button>
     </article>
-    <article>
+    <article class="tenant-metric-maintenance">
       <button type="button" (click)="navigateRequested.emit('maintenance')">
+        <span class="tenant-metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4-4a6 6 0 0 1-7 8L4 17a2 2 0 0 0 3 3l7-7a6 6 0 0 0 8-7l-4 4-4-4Z"/></svg></span>
         <small>Maintenance</small><strong>{{ openIssues().length }}</strong
         ><span>Pending or in progress</span>
       </button>
@@ -76,7 +81,7 @@
   <div class="tenant-overview-panels">
     <article class="tenant-overview-card tenant-overview-tenancy">
       <header class="tenant-panel-heading">
-        <h3>Your room</h3>
+        <h3><span class="tenant-panel-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg></span>Your room</h3>
         <button type="button" class="text-button" (click)="navigateRequested.emit('leases')">
           My leases <span aria-hidden="true">↗</span>
         </button>
@@ -172,7 +177,7 @@
     <article class="tenant-overview-card tenant-overview-next">
       <header class="tenant-panel-heading">
         <div>
-          <h3>Coming up</h3>
+          <h3><span class="tenant-panel-icon tenant-panel-icon-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18m-13 5h3"/></svg></span>Coming up</h3>
           <p>What needs your attention next</p>
         </div>
         <button
@@ -208,7 +213,7 @@
               }}</span>
               <div class="tenant-milestone-copy">
                 <strong>{{ item.title }}</strong>
-                <p>{{ item.detail }}</p>
+                <p [attr.title]="item.detail">{{ item.detail }}</p>
                 @if (item.date) {
                   <time [attr.datetime]="item.date">{{
                     item.date | date: 'MMM d, y' : '+0800'
@@ -236,6 +241,7 @@
 
   <nav class="tenant-overview-actions" aria-label="Tenant shortcuts">
     <button type="button" (click)="navigateRequested.emit('payments')">
+      <span class="tenant-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18m-6 5h3M7 3v4"/></svg></span>
       <span class="tenant-shortcut-title"
         >Payments
         @if (pendingReceipts()) {
@@ -253,6 +259,7 @@
       ><b aria-hidden="true">↗</b>
     </button>
     <button type="button" (click)="navigateRequested.emit('maintenance')">
+      <span class="tenant-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4-4a6 6 0 0 1-7 8L4 17a2 2 0 0 0 3 3l7-7a6 6 0 0 0 8-7l-4 4-4-4Z"/></svg></span>
       <span class="tenant-shortcut-title"
         >Maintenance
         @if (openIssues().length) {
@@ -270,6 +277,7 @@
       ><b aria-hidden="true">↗</b>
     </button>
     <button type="button" [disabled]="!messageTarget()" [attr.title]="messageTarget() ? null : 'Choose a room to message its owner from Browse rooms.'" (click)="messageOwner()">
+      <span class="tenant-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11a8 8 0 0 1-8 8H7l-5 3V11a9 9 0 0 1 19 0Z"/><path d="M7 10h10m-10 4h6"/></svg></span>
       <span class="tenant-shortcut-title"
         >Message owner
         @if (ownerUnreadCount() > 0) {
@@ -287,6 +295,7 @@
       ><b aria-hidden="true">↗</b>
     </button>
     <button type="button" (click)="navigateRequested.emit('leases')">
+      <span class="tenant-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg></span>
       <span class="tenant-shortcut-title"
         >My leases
         @if (activeLeases()) {
@@ -311,88 +320,8 @@
     (messageRequested)="messageRequested.emit($event)"
   />
 }
-@if (selectedPayment(); as payment) {
-  @if (user(); as account) {
-    <app-room-payments
-      [user]="account"
-      [token]="token()"
-      [hideToolbar]="true"
-      [record]="payment"
-      (recordClosed)="closeRecord()"
-    />
-  }
-}
 @if (selectedBill(); as bill) {
-  <div class="tenant-bill-overlay" (click)="closeRecord()">
-    <section
-      class="tenant-bill-card"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="overview-bill-title"
-      tabindex="-1"
-      (click)="$event.stopPropagation()"
-      (keydown)="billKey($event)"
-    >
-      <header>
-        <div>
-          <p>RENT DETAILS</p>
-          <h2 id="overview-bill-title">{{ bill.title }}</h2>
-        </div>
-        <button
-          type="button"
-          class="tenant-bill-close"
-          aria-label="Close rent details"
-          (click)="closeRecord()"
-        >
-          ×
-        </button>
-      </header>
-      <div class="tenant-bill-body">
-        @if (billAmount() != null) {
-          <strong class="tenant-bill-amount">{{
-            billAmount() | currency: 'PHP' : 'symbol-narrow' : '1.2-2'
-          }}</strong>
-        }
-        <p>{{ bill.detail }}</p>
-        <dl>
-          <div>
-            <dt>Room</dt>
-            <dd>{{ room(billLease()?.room_number || billReminder()?.room_number) }}</dd>
-          </div>
-          <div>
-            <dt>Property</dt>
-            <dd>
-              {{
-                billLease()?.boarding_house_name ||
-                  billReminder()?.boarding_house_name ||
-                  'Not recorded'
-              }}
-            </dd>
-          </div>
-          <div>
-            <dt>Due date</dt>
-            <dd>{{ bill.date | date: 'MMM d, y' : '+0800' }}</dd>
-          </div>
-          <div>
-            <dt>Billing month</dt>
-            <dd>{{ bill.rentMonth + '-01' | date: 'MMMM y' }}</dd>
-          </div>
-        </dl>
-        <p class="tenant-bill-note">
-          {{
-            bill.action === 'View receipt'
-              ? 'Your rent is awaiting owner verification. No matching receipt record is currently available in this overview.'
-              : 'This is a scheduled rent bill. A payment record appears after a receipt is submitted or your owner records a payment.'
-          }}
-        </p>
-      </div>
-      <footer>
-        <button type="button" (click)="closeRecord(); navigateRequested.emit('payments')">
-          View all payments ↗
-        </button>
-      </footer>
-    </section>
-  </div>
+  <app-tenant-rent-details [bill]="bill" [leases]="leases()" [reminders]="reminders()" [payments]="payments()" [user]="user()" [token]="token()" (closed)="closeRecord()" (historyRequested)="closeRecord(); navigateRequested.emit('payments')" (saved)="refreshRequested.emit()" />
 }
 
 @if (selectedLease(); as lease) {
@@ -408,4 +337,6 @@
     (messageRequested)="messageRequested.emit($event)"
     (paymentsRequested)="navigateRequested.emit('payments')"
   />
+}
+
 }

@@ -1,0 +1,33 @@
+:host{display:contents}
+.booking-schedule-dialog{box-sizing:border-box;position:fixed;inset:0;width:min(350px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);margin:auto;padding:0;border:1px solid #d2e1da;border-radius:14px;background:#fff;color:#203f38;overflow:hidden;box-shadow:0 20px 70px #0a2e3866;font:inherit}
+.booking-schedule-dialog[open]{display:flex;flex-direction:column}
+.booking-schedule-dialog::backdrop{background:#102f37a6}
+.booking-schedule-dialog *{box-sizing:border-box}
+.booking-schedule-dialog button{font:inherit;cursor:pointer;touch-action:manipulation}
+.booking-schedule-dialog button:focus-visible{outline:3px solid #78baaa;outline-offset:-3px}
+.schedule-heading{display:flex;justify-content:space-between;align-items:start;gap:10px;flex:none;padding:14px;border-bottom:1px solid #dce7e1;background:#f6faf8}
+.schedule-heading h2{margin:0;color:#203f38;font-size:16px;line-height:1.4}
+.schedule-heading p{margin:4px 0 0;color:#657b73;font-size:11px;line-height:1.4}
+.schedule-close{display:grid;place-items:center;flex:none;width:36px;height:36px;margin:0;padding:0;border:1px solid #d3e1da;border-radius:8px;background:white;color:#48695e;font-size:23px!important}
+.schedule-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px}
+.schedule-month{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px}
+.schedule-month strong{font-size:14px}
+.schedule-month button{width:38px;height:38px;padding:0;border:1px solid #d9e5de;border-radius:8px;background:#fff;color:#235e50;font-size:25px}
+.schedule-weekdays,.schedule-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.schedule-weekdays span{text-align:center;padding:5px 0;color:#6b8076;font-size:11px}
+.schedule-calendar .schedule-day{min-width:0;height:38px;padding:0;border:1px solid transparent;border-radius:7px;background:#fff;color:#28463e;font-size:13px}
+.schedule-calendar .schedule-day:hover{background:#e5f3ed}
+.schedule-calendar .schedule-day[aria-pressed=true]{background:#116f65;color:#fff;font-weight:700}
+.schedule-today{display:block;margin:8px auto 0;padding:5px 12px;min-height:32px;border:0;border-radius:6px;background:#eff6f2;color:#176b5e;font-size:12px}
+.schedule-time-preview{margin:0 0 10px;text-align:center;font-size:23px;line-height:1.4;font-weight:700;color:#185d51}
+.schedule-time-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.schedule-time-columns section{min-width:0}
+.schedule-time-columns h3{margin:0 0 7px;color:#6a8076;font-size:11px;text-align:center;font-weight:600}
+.schedule-time-list{height:176px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid #dce7e1;border-radius:8px;padding:3px}
+.schedule-time-list button{display:block;width:100%;min-height:44px;padding:7px 3px;border:0;border-radius:6px;background:#fff;color:#294c40;font-size:16px}
+.schedule-time-list button[aria-selected=true]{background:#e0f1e9;color:#146958;font-weight:700}
+.schedule-time-list button:hover{background:#eef6f2}
+.schedule-actions{display:flex;gap:8px;flex:none;padding:12px;border-top:1px solid #dce7e1;background:#f8fbf9}
+.schedule-actions button{flex:1;min-height:44px;padding:8px 12px;border:1px solid #cbded4;border-radius:8px;background:#fff;color:#315f4f;font-size:13px;font-weight:700}
+.schedule-actions .schedule-done{background:#116f65;border-color:#116f65;color:white}
+@media(max-height:450px){.schedule-heading{padding:10px 12px}.schedule-body{padding:8px 12px}.schedule-calendar .schedule-day{height:32px}.schedule-actions{padding:8px 12px}.schedule-time-list{height:132px}.schedule-time-preview{font-size:20px;margin-bottom:6px}}

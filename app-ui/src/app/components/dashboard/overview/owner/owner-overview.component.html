@@ -1,3 +1,4 @@
+@if (initialLoading()) {<app-loading-skeleton variant="dashboard" label="Loading your business overview" />} @else {
 <section class="owner-overview" aria-label="Owner business overview" [attr.aria-busy]="refreshing()">
   <div class="overview-heading">
     <div class="overview-title"><h2>Business overview</h2><div class="report-meta" [class.has-errors]="failures().length" [attr.title]="'Updated ' + (updatedAt() | date:'MMM d, h:mm a':'+0800') + ' · Philippine time'"><span class="live-dot" aria-hidden="true"></span>@if (refreshing()) { Updating records… } @else if (failures().length) { Some data unavailable } @else { Live updates }<span class="compact-sr-only">Refreshes every 5 seconds</span></div></div>
@@ -27,12 +28,12 @@
       <div class="panel-heading"><div><div class="summary-heading"><h3>Financial summary</h3><details class="summary-info"><summary aria-label="How financial totals are calculated"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5m0-8v1"/></svg></summary><p>By payment date. Pending, refunded and test records excluded. Deposits are shown separately and are not income.@if(data().testPayments){ {{ data().testPayments }} test records.}</p></details></div><p>{{ monthTitle() }} · {{ ready('payments') ? data().paidCount : '—' }} verified receipts</p></div><button class="text-link" type="button" (click)="navigateRequested.emit('payments')">Payments <span aria-hidden="true">↗</span></button></div>
       @if(ready('payments')){
         <div class="financial-highlight"><strong>{{ data().income | currency:'PHP':'symbol':'1.0-2' }}</strong><span>Income collected <small>· Deposits excluded</small></span></div>
-        <dl class="financial-lines"><div><dt>Rent</dt><dd>{{ data().rent | currency:'PHP' }}</dd></div><div><dt>Utilities &amp; other</dt><dd>{{ data().other | currency:'PHP' }}</dd></div><div class="deposit-line"><dt>Deposits received</dt><dd>{{ data().deposits | currency:'PHP' }}</dd></div><div class="receipts-line"><dt>Total receipts</dt><dd>{{ data().receipts | currency:'PHP' }}</dd></div></dl>
+        <dl class="financial-lines"><div><dt>Rent &amp; stays</dt><dd>{{ data().rent | currency:'PHP' }}</dd></div><div><dt>Utilities &amp; other</dt><dd>{{ data().other | currency:'PHP' }}</dd></div><div class="deposit-line"><dt>Deposits received</dt><dd>{{ data().deposits | currency:'PHP' }}</dd></div><div class="receipts-line"><dt>Total receipts</dt><dd>{{ data().receipts | currency:'PHP' }}</dd></div></dl>
         @if(data().excludedPaid){<p class="report-warning">{{ data().excludedPaid }} receipt(s) excluded. Check dates and amounts in Payments.</p>}
       }@else{<p class="empty-state">Financial totals will appear after payment data loads.</p>}
     </article>
     <article class="report-panel capacity-panel">
-      <div class="panel-heading"><div><h3>Room capacity</h3><p>Current availability</p></div><button class="text-link" type="button" (click)="navigateRequested.emit('rooms')">Rooms <span aria-hidden="true">↗</span></button></div>
+      <div class="panel-heading"><div><h3>Room capacity</h3><p>Current monthly room availability</p></div><button class="text-link" type="button" (click)="navigateRequested.emit('rooms')">Rooms <span aria-hidden="true">↗</span></button></div>
       @if(ready('rooms') && data().capacityComplete){
         <div class="capacity-content">
           <div class="capacity-summary"><strong>{{ data().filled }} <span>/ {{ data().total }}</span><small> slots</small></strong><b>{{ data().occupancy===null?'—':data().occupancy+'%' }}</b></div>
@@ -44,7 +45,7 @@
       }@else{<p class="empty-state">{{ ready('rooms') ? 'Some room capacities are unknown. Review your room inventory.' : 'Room capacity is not available yet.' }}</p>}
     </article>
     <article class="report-panel collection-panel">
-      <div class="panel-heading"><div><h3>Collection trend</h3><p>Six months ending {{ monthTitle() }}</p></div><div class="legend"><span><i></i>Rent</span><span><i class="other-key"></i>Other</span></div></div>
+      <div class="panel-heading"><div><h3>Collection trend</h3><p>Six months ending {{ monthTitle() }}</p></div><div class="legend"><span><i></i>Rent &amp; stays</span><span><i class="other-key"></i>Other</span></div></div>
       @if (ready('payments')) {
         <div class="collection-chart" role="img" aria-label="Six-month verified collections. Exact monthly figures are available in chart data.">
           @for (point of data().trend; track point.month) {
@@ -59,18 +60,18 @@
   </div>
   <div class="report-footer"><p>Deposits shown separately.</p><button class="text-link property-report-trigger" type="button" (click)="openReport('properties', reportDialog)">Property report &amp; definitions <span aria-hidden="true">↗</span></button></div>
 </section>
-<dialog #reportDialog class="report-dialog" aria-labelledby="report-dialog-title" (close)="reportView.set(null)" (click)="$event.target === reportDialog && reportDialog.close()">
+<dialog #reportDialog class="report-dialog" aria-labelledby="report-dialog-title" (close)="reportView.set(null)" (click)="$event.stopPropagation()">
   <section (click)="$event.stopPropagation()">
     <div class="dialog-heading"><div><h3 id="report-dialog-title">{{ reportView() === 'chart' ? 'Monthly collection data' : 'Property performance' }}</h3><p>{{ monthTitle() }} collections · current room availability</p></div><button type="button" class="dialog-close" aria-label="Close report" autofocus (click)="reportDialog.close()">×</button></div>
     @if (reportView() === 'chart') {
-      <div class="chart-data">@if (ready('payments')) {<table><caption>Verified collections in PHP; deposits excluded</caption><thead><tr><th>Month</th><th>Rent</th><th>Other</th></tr></thead><tbody>@for (point of data().trend; track point.month) {<tr><th scope="row">{{ point.label }}</th><td>{{ point.rent | currency:'PHP' }}</td><td>{{ point.other | currency:'PHP' }}</td></tr>}</tbody></table>} @else {<p>Payment data unavailable. Retrying automatically.</p>}</div>
+      <div class="chart-data">@if (ready('payments')) {<table><caption>Verified collections in PHP; deposits excluded</caption><thead><tr><th>Month</th><th>Rent &amp; stays</th><th>Other</th></tr></thead><tbody>@for (point of data().trend; track point.month) {<tr><th scope="row">{{ point.label }}</th><td>{{ point.rent | currency:'PHP' }}</td><td>{{ point.other | currency:'PHP' }}</td></tr>}</tbody></table>} @else {<p>Payment data unavailable. Retrying automatically.</p>}</div>
     } @else {
     <div class="property-panel">
     @if (ready('properties', 'rooms', 'payments', 'leases')) {
       <div class="property-reports" role="list">
-        <div class="property-report table-labels" aria-hidden="true"><span>Property</span><span>Open / total slots</span><span>Rent</span><span>Other</span><span>Deposits</span></div>
+        <div class="property-report table-labels" aria-hidden="true"><span>Property</span><span>Open / total slots</span><span>Rent &amp; stays</span><span>Other</span><span>Deposits</span></div>
         @for (property of data().byProperty; track property.id) {
-          <div class="property-report" role="listitem"><div><strong>{{ property.name }}</strong><small>{{ property.rooms }} rooms</small></div><div><span class="mobile-label">Open / total slots</span><strong>{{ property.available ?? '—' }} / {{ property.total ?? '—' }}</strong></div><div><span class="mobile-label">Rent</span><strong>{{ property.rent | currency:'PHP':'symbol':'1.0-2' }}</strong></div><div><span class="mobile-label">Other</span><strong>{{ property.other | currency:'PHP':'symbol':'1.0-2' }}</strong></div><div><span class="mobile-label">Deposits</span><strong>{{ property.deposits | currency:'PHP':'symbol':'1.0-2' }}</strong></div></div>
+          <div class="property-report" role="listitem"><div><strong>{{ property.name }}</strong><small>{{ property.rooms }} rooms</small></div><div><span class="mobile-label">Open / total slots</span><strong>{{ property.available ?? '—' }} / {{ property.total ?? '—' }}</strong></div><div><span class="mobile-label">Rent &amp; stays</span><strong>{{ property.rent | currency:'PHP':'symbol':'1.0-2' }}</strong></div><div><span class="mobile-label">Other</span><strong>{{ property.other | currency:'PHP':'symbol':'1.0-2' }}</strong></div><div><span class="mobile-label">Deposits</span><strong>{{ property.deposits | currency:'PHP':'symbol':'1.0-2' }}</strong></div></div>
         } @empty {<p class="empty-state">No properties yet. Add a property to start building your report.</p>}
       </div>
       @if (data().unmatched) {<p class="report-warning">{{ data().unmatched }} paid records could not be assigned to a property. They remain in portfolio totals.</p>}
@@ -80,3 +81,5 @@
   <p class="report-footnote">Deposits are not income. Expenses, refunds by settlement date, and net profit are not tracked in this report. Current balances and capacity are live snapshots, not historical month-end figures.@if (data().incompleteBalances) { Some lease balances are unavailable.}</p>
   </section>
 </dialog>
+
+}

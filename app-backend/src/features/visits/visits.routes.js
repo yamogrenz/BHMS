@@ -1,10 +1,12 @@
-const {eligibleSql}=require('../properties/permit-compliance');
+const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, getRoomWithOwner, isAdmin } = require('../../shared/http-helpers');
 const {occupancyJoin,occupancyFields} = require('../rooms/room-occupancy');
 
 const router = express.Router();
+const tenantArchive = require('./tenant-archive');
+router.post('/mine/archive', authenticateToken, tenantArchive.handler(db));
 
 // Tenant actions are separate from owner approval/deletion permissions.
 // Each atomic statement also checks ownership and the current eligible status.
@@ -72,7 +74,7 @@ router.patch('/mine/:id', authenticateToken, async (req, res) => {
 router.get('/', authenticateToken, async (req, res) => {
   try {
     // Keep this calendar date out of JavaScript Date/UTC conversion (including in the edit snapshot).
-    let query = `SELECT vr.*, to_char(vr.preferred_visit_date, 'YYYY-MM-DD') AS preferred_visit_date,
+    let query = `SELECT vr.*,${req.user.role==='tenant'?tenantArchive.eligibleSql()+' AS tenant_archive_eligible,':''} to_char(vr.preferred_visit_date, 'YYYY-MM-DD') AS preferred_visit_date,
       r.room_number, r.room_type, bh.id AS boarding_house_id, bh.name AS boarding_house_name, bh.owner_id,
       ARRAY(SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 5) AS room_image_urls,
       COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name, u.email AS tenant_email,
@@ -165,6 +167,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     return res.status(400).json({ message: 'Choose a preferred visit time.' });
   try {
     const room = await getRoomWithOwner(roomId);
+    if(room?.property_owner_deactivated)return res.status(409).json({message:'This property is deactivated and is not accepting new visit requests.'});
     if(room?.permit_current===false)return res.status(409).json({message:'Visits are paused until the property has a verified current permit.'});
     if (!room || room.boarding_house_status !== 'approved' || room.status !== 'available') {
       return res.status(400).json({ message: 'This room is not available for a visit request.' });

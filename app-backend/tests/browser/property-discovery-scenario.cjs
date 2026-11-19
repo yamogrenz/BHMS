@@ -20,7 +20,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,own
   await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({...owner,role:'tenant'}))});`);
   await send('Page.navigate',{url:origin+'/browse'});await ready('.browse-room-grid .room-card');
   async function checkViewSwitch(heading) {
-    const rects=await evaluate(`(()=>{const heading=document.querySelector(${JSON.stringify(heading)});return {tabs:heading.querySelector('.browse-views').getBoundingClientRect().toJSON(),filter:heading.querySelector('.filter-summary').getBoundingClientRect().toJSON()};})()`);
+    const rects=await evaluate(`(()=>{const heading=document.querySelector(${JSON.stringify(heading)});return {tabs:heading.querySelector(innerWidth<=700?'.browse-mobile-mode':'.browse-views').getBoundingClientRect().toJSON(),filter:heading.querySelector('.filter-summary').getBoundingClientRect().toJSON()};})()`);
     const {tabs,filter}=rects;
     const aligned=Math.abs((tabs.top+tabs.bottom-filter.top-filter.bottom)/2)<4&&filter.left>=tabs.right&&filter.left-tabs.right<25;
     if(!aligned)await screenshot('browse-switch-alignment-debug-'+width);
@@ -30,7 +30,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,own
   const roomHeading=await evaluate(`(()=>{const heading=document.querySelector('.inventory-heading');return {height:heading.getBoundingClientRect().height,filter:heading.querySelector('.filter-summary').getBoundingClientRect().toJSON()};})()`);
   await check(`room browse toolbar ${width}x${height}`);
   if ([1920,390,320].includes(width)) await screenshot('browse-room-toolbar-'+width);
-  await evaluate(`document.querySelectorAll('.browse-views button')[1].click()`);await ready('.property-card');
+  await evaluate(`(()=>{if(innerWidth<=700){const select=document.querySelector('.browse-mode-selector select');select.value='properties';select.dispatchEvent(new Event('change',{bubbles:true}));}else document.querySelectorAll('.browse-views button')[1].click();})()`);await ready('.property-card');
   await checkViewSwitch('.property-list-heading');
   const propertyHeading=await evaluate(`(()=>{const heading=document.querySelector('.property-list-heading');return {height:heading.getBoundingClientRect().height,filter:heading.querySelector('.filter-summary').getBoundingClientRect().toJSON()};})()`);
   assert(propertyHeading.height<=roomHeading.height+2,'Properties should use no more heading space than Rooms: '+JSON.stringify({roomHeading,propertyHeading}));
@@ -43,7 +43,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,own
   await evaluate(`(()=>{const input=document.querySelector('.property-list-heading input[type="search"]');input.value='Town';input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await ready('.property-card:only-child');
   assert.equal(await evaluate(`document.querySelector('.property-card h3').textContent`),'Town House');
-  await evaluate(`document.querySelector('app-property-discovery .clear').click()`);
+  await evaluate(`(()=>{const input=document.querySelector('.property-list-heading input[type="search"]');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await ready('.property-card:nth-child(3)');
   await evaluate(`document.querySelector('.property-card').click()`);
   await ready('.property-detail-heading');

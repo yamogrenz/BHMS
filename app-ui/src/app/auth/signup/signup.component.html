@@ -4,7 +4,7 @@
     <p>{{ registrationMessage }}</p>
   </div>
   <form (ngSubmit)="verifyRegistration()">
-    <label
+    <label class="verification-code-field"
       >Email code<input
         name="code"
         [(ngModel)]="code"

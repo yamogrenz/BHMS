@@ -1,0 +1,5 @@
+<dialog #dialog class="booking-error-dialog" role="alertdialog" aria-labelledby="booking-error-title" aria-describedby="booking-error-message" (cancel)="$event.preventDefault();dismissed.emit()" (click)="$event.stopPropagation()">
+ <header><span class="booking-error-symbol" aria-hidden="true">!</span><button class="booking-error-close" type="button" aria-label="Close booking error" (click)="dismissed.emit()">&times;</button></header>
+ <section><p class="booking-error-eyebrow">BOOKING REQUEST</p><h2 id="booking-error-title">Unable to continue</h2><p id="booking-error-message">{{message()}}</p><small>Your booking details have been kept.</small></section>
+ <footer><button type="button" class="booking-error-return" (click)="dismissed.emit()">Back to booking</button></footer>
+</dialog>

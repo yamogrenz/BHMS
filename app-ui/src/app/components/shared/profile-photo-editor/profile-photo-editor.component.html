@@ -5,7 +5,7 @@
   <input #photoInput class="photo-file" type="file" accept="image/jpeg,image/png,image/webp" [disabled]="(busy() || reading())" (change)="select($event)" aria-label="Choose profile photo" />
   <div class="photo-choose"><button type="button" class="photo-secondary" [disabled]="(busy() || reading())" (click)="photoInput.click()">{{ preview() ? 'Choose a different photo' : 'Choose photo' }}</button>@if (preview()) {<button class="photo-remove" type="button" [disabled]="(busy() || reading())" (click)="clear()">Remove selection</button>}</div>
   @if (savedPhotoFailed()) {<p class="photo-load-error" role="status">Your saved photo could not load. <button class="photo-secondary" type="button" (click)="retryPhoto()">Retry photo</button></p>}
-  <p class="photo-hint">JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></p>
+  <p class="photo-hint">JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></p>
   @if (reading()) {<p class="photo-hint" role="status">Preparing photo...</p>}
   @if (error()) {<p class="photo-error" role="alert">{{ error() }}</p>}
   <footer><button type="button" class="photo-secondary" [disabled]="(busy() || reading())" (click)="cancelled.emit()">{{ optional ? 'Skip for now' : 'Cancel' }}</button><button class="photo-save" type="button" [disabled]="!preview() || (busy() || reading())" (click)="save()">{{ (busy() || reading()) ? 'Uploading…' : optional && !compact ? 'Save photo & continue' : 'Save photo' }}</button></footer>

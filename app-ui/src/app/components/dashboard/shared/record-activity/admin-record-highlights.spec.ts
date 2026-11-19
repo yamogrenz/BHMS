@@ -23,7 +23,7 @@ describe('Admin new-record indicators', () => {
     params = new BehaviorSubject(convertToParamMap({tab: 'users'}));
     TestBed.configureTestingModule({imports: [DashboardComponent], providers: [provideHttpClient(), provideHttpClientTesting(),
       {provide: Router, useValue: {navigate: vi.fn()}}, {provide: ActivatedRoute, useValue: {queryParamMap: params}},
-      {provide: MessagingService, useValue: {unreadCount: signal(0), conversations: signal([]), inboxError: signal('')}}]});
+      {provide: MessagingService, useValue: {unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('')}}]});
     await TestBed.compileComponents();
     fixture = TestBed.createComponent(DashboardComponent); fixture.componentRef.setInput('user', admin); fixture.detectChanges();
     dashboard = fixture.componentInstance; root = fixture.nativeElement;

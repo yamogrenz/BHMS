@@ -1,0 +1,19 @@
+.deposit-card { border-color:#d8e4f0; border-radius:11px; background:#fff; overflow:hidden; }
+.deposit-card summary { padding:13px; background:#edf4fb; gap:10px; }
+.deposit-card summary::after { border-color:#597a9d; }
+.deposit-summary-copy>strong { color:#315c80; font-size:14px; }
+.deposit-summary-copy>small { color:#71889a; font-size:10px; }
+.deposit-summary-state strong { color:#315e82; font-size:20px; letter-spacing:-.025em; }
+.deposit-summary-state small { font-size:10px; }
+.deposit-summary-state .deposit-held-summary { color:#43785e; }
+.deposit-card:has(.deposit-due) summary { background:#fff7e9; }
+.deposit-card:has(.deposit-due) .deposit-summary-state strong { color:#8a652c; }
+.deposit-items { padding:0 13px 3px; }
+.deposit-item { gap:10px; padding-block:10px; border-color:#e2eaf0; }
+.deposit-item>div>strong { color:#315c74; }
+.deposit-item small { color:#72887e; font-size:10px; }
+.deposit-item button { min-height:40px; border-radius:8px; }
+.deposit-status[data-status='paid'] { background:#dff2e8; color:#276b53; }
+.deposit-status[data-status='pending'] { background:#fff1d9; color:#895a16; }
+.deposit-status[data-status='refunded'] { background:#eef0fc; color:#626e9d; }
+@media(max-width:700px) { .deposit-card summary { padding:11px; }.deposit-summary-state strong { font-size:18px; }.deposit-items { padding-inline:11px; } }

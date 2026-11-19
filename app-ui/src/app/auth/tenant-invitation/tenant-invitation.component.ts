@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../components/shared/loading-skeleton/loading-skeleton.component';
 import { legalAcknowledgment } from '../../services/legal-policy';
 import { LegalAcknowledgmentComponent } from '../../components/shared/legal-acknowledgment/legal-acknowledgment.component';
 import { PasswordFeedbackComponent } from '../shared/password-feedback.component';
@@ -47,7 +48,7 @@ interface Invitation {
 }
 @Component({
   selector: 'app-tenant-invitation',
-  imports: [
+  imports: [LoadingSkeletonComponent, 
     PasswordFeedbackComponent,
     PasswordPolicyDirective,
     UpfrontCostsComponent,

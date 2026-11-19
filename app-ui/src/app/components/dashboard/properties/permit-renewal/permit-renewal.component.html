@@ -1,12 +1,21 @@
 <section
   class="permit-renewal"
+  [class.permit-compact]="compact()"
   [attr.data-state]="record()?.status"
   aria-label="Permit compliance and renewal"
 >
+  @if (loading() && !record()) {<app-loading-skeleton variant="details" label="Loading permit status" [rows]="3" />}
   @if (record(); as r) {
     <header>
       <div>
-        <h3>{{ heading() }}</h3>
+        <h3>
+          @if (pending(); as submission) {
+            Mayor&#8217;s permit &middot; {{ submission.permit_year }}
+          } @else {
+            {{ heading() }}
+          }
+        </h3>
+        @if (!pending() && (!compact() || r.expires_on)) {
         <small>
           @if (r.expires_on) {
             Expires {{ r.expires_on + 'T00:00:00Z' | date: 'MMM d, y' : 'UTC' }}
@@ -14,42 +23,37 @@
             No verified permit
           }
         </small>
+        }
       </div>
       <div class="permit-header-actions">
         <span class="permit-state" [attr.data-status]="pending() ? 'under_review' : r.status">{{
           pending() ? 'Under review' : label(r.status)
         }}</span>
-        @if (r.status === 'valid' && !pending()) {
-          <button
-            type="button"
-            class="permit-toggle"
-            [attr.aria-expanded]="showContents()"
-            (click)="expanded.set(!expanded())"
-          >
-            {{ showContents() ? 'Less' : 'Manage' }}
-          </button>
-        }
       </div>
     </header>
-    @if (showContents()) {
-      @if (!r.can_accept_new_requests) {
-        <p class="permit-notice">
-          {{
-            r.status === 'expired' || r.status === 'needs_verification'
-              ? 'Your rooms are hidden until your current permit is verified.'
-              : 'New bookings and visits are paused.'
-          }}<small>Existing tenancies and payment records stay accessible.</small>
-        </p>
+      @if (!r.can_accept_new_requests && !r.owner_deactivated) {
+        <div class="permit-notice-row">
+          <p class="permit-notice">{{ compact() && r.can_review && r.status === 'valid' && r.property_status === 'pending' ? 'Property approval is still required.' : r.status === 'expired' || r.status === 'needs_verification' ? 'Listings hidden until verified.' : 'New bookings and visits paused.' }}</p>
+          <details class="permit-notice-help">
+            <summary aria-label="About permit visibility"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></svg></summary>
+            <div class="permit-notice-help-content">
+              <p>{{ r.status === 'expired' || r.status === 'needs_verification'
+                ? (r.can_review ? 'Rooms at this property are hidden from tenant browsing until the current permit is verified.' : 'Your rooms are hidden from tenant browsing until your current permit is verified.')
+                : 'New booking and visit requests cannot be accepted at this time.' }}</p>
+              <p>Existing tenancies and payment records stay accessible.</p>
+            </div>
+          </details>
+        </div>
       }
       @if (r.property_status === 'suspended') {
         <p class="permit-notice">
-          This property is also inactive. A permit renewal will not reactivate it automatically.
+          Property inactive. Verifying the permit will not reactivate it.
         </p>
       }
       @if (r.status === 'expiring') {
         <p>Renew before December 31 to keep accepting new requests.</p>
       }
-      @if (canSubmit() && !pending() && !editing()) {
+      @if (canSubmit() && !pending() && !editing() && (r.status !== 'valid' || correction())) {
         <button class="permit-primary permit-upload-action" type="button" (click)="open()">
           {{
             correction()
@@ -117,7 +121,7 @@
               multiple
               (change)="choose($event)"
               [disabled]="busy() || reading()" /></label
-          ><small>{{ photos().length }} of 5 photos · Optimized automatically · <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></small>
+          ><small>{{ photos().length }} of 5 photos · Optimized automatically · <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></small>
           @if (photos().length) {
             <app-room-photos
               [photos]="photos()"
@@ -146,39 +150,23 @@
         </div>
       }
       @if (pending(); as s) {
-        <section class="permit-pending">
-          <header>
-            <h4>{{ s.permit_year }} permit</h4>
-            <span class="permit-state">Under review</span>
-          </header>
-          @if (s.permit_details; as permit) {
-            <p>
-              Issued {{ permit.issuedDate + 'T00:00:00Z' | date: 'MMM d, y' : 'UTC' }} · Expires
-              December 31, {{ s.permit_year }}
-            </p>
-            <dl>
-              <div>
-                <dt>Permit number</dt>
-                <dd>{{ permit.permitNumber }}</dd>
-              </div>
-              <div>
-                <dt>Plate number</dt>
-                <dd>{{ permit.plateNumber }}</dd>
-              </div>
-              <div>
-                <dt>Classification</dt>
-                <dd>{{ permit.classification }}</dd>
-              </div>
-            </dl>
-          } @else {
-            <p class="permit-error">Permit details unavailable. Request a correction.</p>
-          }
-          <app-room-photos
-            [photos]="s.permit_images"
-            [allowLocalPreviews]="true"
-            kind="property"
-            label="Submitted permit"
-          />
+        <section class="permit-pending" [attr.aria-label]="'Submitted permit for ' + s.permit_year">
+          <div class="permit-submission-layout">
+            @if (s.permit_details; as permit) {
+              <dl class="permit-submission-facts">
+                <div><dt>Permit no.</dt><dd>{{ permit.permitNumber }}</dd></div>
+                <div><dt>Plate no.</dt><dd>{{ permit.plateNumber }}</dd></div>
+                <div><dt>Classification</dt><dd>{{ permit.classification | titlecase }}</dd></div>
+                <div><dt>Issued</dt><dd>{{ permit.issuedDate + 'T00:00:00Z' | date: 'MMM d, y' : 'UTC' }}</dd></div>
+                <div><dt>Expires</dt><dd>{{ s.permit_year + '-12-31T00:00:00Z' | date: 'MMM d, y' : 'UTC' }}</dd></div>
+              </dl>
+            } @else {
+              <p class="permit-error">Permit details unavailable. Request a correction.</p>
+            }
+            <div class="permit-document-preview">
+              <app-room-photos [photos]="s.permit_images" [allowLocalPreviews]="true" kind="property" label="Submitted permit" />
+            </div>
+          </div>
           @if (r.can_review) {
             <div class="permit-actions">
               <button
@@ -200,52 +188,12 @@
           }
         </section>
       }
-      @if (review(); as decision) {
-        <div class="permit-review">
-          <h4>{{ decision.decision === 'approve' ? 'Verify document' : 'Request correction' }}</h4>
-          @if (decision.decision === 'approve') {
-            <label class="permit-check"
-              ><input
-                type="checkbox"
-                [(ngModel)]="checked"
-                [ngModelOptions]="{ standalone: true }"
-              />I checked the document, property details and permit year.</label
-            >
-          } @else {
-            <label
-              >Reason<textarea
-                [(ngModel)]="note"
-                [ngModelOptions]="{ standalone: true }"
-                rows="2"
-                maxlength="500"
-                placeholder="Tell the owner what to correct"
-              ></textarea>
-            </label>
-          }
-          <div class="permit-actions">
-            <button
-              class="permit-secondary"
-              type="button"
-              [disabled]="busy()"
-              (click)="review.set(null)"
-            >
-              Back</button
-            ><button
-              class="permit-primary"
-              type="button"
-              [disabled]="!validReview() || busy()"
-              (click)="confirming.set(true)"
-            >
-              Continue
-            </button>
-          </div>
-        </div>
-      }
       @if (r.submissions[0]?.status === 'declined') {
         <p class="permit-error">Correction requested: {{ r.submissions[0].review_note }}</p>
       }
       <details class="permit-history">
         <summary tabindex="0">Review history</summary>
+        @if (!r.submissions.length && !r.history.length) { <p>No permit reviews yet.</p> }
         @for (s of r.submissions; track s.id) {
           <details>
             <summary tabindex="0">{{ s.permit_year }} permit · {{ s.status | titlecase }}</summary>
@@ -269,6 +217,9 @@
             }
           </p>
         }
+        @if (r.status === 'valid' && canSubmit() && !pending() && !editing() && !correction()) {
+          <button class="permit-primary permit-upload-action" type="button" (click)="open()">Upload renewal</button>
+        }
       </details>
       @if (historical(); as h) {
         <section class="permit-historical">
@@ -286,29 +237,39 @@
           />
         </section>
       }
-    }
   } @else {
     <button class="permit-secondary" type="button" (click)="load()">Load permit status</button>
   }
-  @if (error() && !confirming()) {
+  @if (error() && !review()) {
     <p class="permit-error" role="alert">{{ error() }}</p>
   }
 </section>
-@if (confirming()) {
+@if (review(); as decision) {
   <app-action-confirmation
-    [title]="review()?.decision === 'approve' ? 'Verify permit?' : 'Request correction?'"
-    [description]="
-      review()?.decision === 'approve'
-        ? 'Accepts the permit through December 31 of its year. Manual suspensions stay in place.'
-        : 'The owner can correct and resubmit the document.'
-    "
-    [records]="[record()?.property_name || 'Property']"
-    [destructive]="review()?.decision === 'decline'"
-    [confirmLabel]="review()?.decision === 'approve' ? 'Verify' : 'Send request'"
+    [title]="decision.decision === 'approve' ? 'Verify permit?' : 'Request correction'"
+    [description]="decision.decision === 'approve'
+      ? 'Confirm that this permit is valid through December 31 of its year. Manual suspensions stay in place.'
+      : 'Tell the owner what needs to change so they can correct and resubmit the permit.'"
+    [records]="[(record()?.property_name || 'Property') + ' · ' + decision.submission.permit_year + ' permit']"
+    [destructive]="decision.decision === 'decline'"
+    [confirmLabel]="decision.decision === 'approve' ? 'Verify permit' : 'Send request'"
     [busy]="busy()"
     [error]="error()"
     [disabled]="!validReview()"
-    (confirmed)="saveReview()"
-    (cancelled)="confirming.set(false)"
-  />
+    (confirmed)="confirmReview()"
+    (cancelled)="cancelReview()"
+  >
+    <div class="permit-review">
+      @if (decision.decision === 'approve') {
+        <label class="permit-review-check">
+          <input type="checkbox" [(ngModel)]="checked" [ngModelOptions]="{ standalone: true }" [disabled]="busy()" />
+          <span>I checked the document, property details and permit year.</span>
+        </label>
+      } @else {
+        <label class="permit-review-reason" for="permit-correction-reason">Reason for correction</label>
+        <textarea id="permit-correction-reason" [(ngModel)]="note" [ngModelOptions]="{ standalone: true }" [disabled]="busy()" rows="4" minlength="5" maxlength="500" aria-describedby="permit-correction-help" placeholder="Tell the owner what to correct" required></textarea>
+        <p class="permit-review-help" id="permit-correction-help">At least 5 characters. <span>{{ note.length }} / 500</span></p>
+      }
+    </div>
+  </app-action-confirmation>
 }

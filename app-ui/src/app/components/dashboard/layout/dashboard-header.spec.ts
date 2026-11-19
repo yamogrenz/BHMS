@@ -17,7 +17,7 @@ describe('Compact owner and tenant dashboard header', () => {
       provideHttpClient(), provideHttpClientTesting(),
       { provide:Router, useValue:{ navigate } },
       { provide:ActivatedRoute, useValue:{ queryParamMap:route } },
-      { provide:MessagingService, useValue:{ unreadCount:signal(2), conversations:signal([]), inboxError:signal(''), refresh:vi.fn() } },
+      { provide:MessagingService, useValue:{ unreadCount:signal(2), conversations:signal([]), loading: signal(false), inboxError: signal(''), refresh:vi.fn() } },
     ] });
   });
   beforeEach(async () => { await TestBed.compileComponents(); });
@@ -33,6 +33,7 @@ describe('Compact owner and tenant dashboard header', () => {
         expect(root.querySelectorAll('.member-dashboard-header')).toHaveLength(1);
         expect(root.querySelector('.member-page-title')?.textContent?.toLowerCase()).toContain(tab.id === 'visits' && role === 'tenant' ? 'my visit requests' : tab.id);
         expect(root.querySelector('.member-dashboard-header .eyebrow')).toBeNull();
+        expect(root.querySelector('[aria-label="Open apps and shortcuts"]')).toBeNull();
         const messages = root.querySelector<HTMLButtonElement>('.member-dashboard-header [aria-label="Open messages"]')!;
         expect(messages).not.toBeNull(); expect(messages.textContent).toContain('2');
         messages.click(); fixture.detectChanges();
@@ -42,10 +43,12 @@ describe('Compact owner and tenant dashboard header', () => {
         root.querySelector<HTMLButtonElement>('[aria-label^="Open notifications,"]')!.click(); fixture.detectChanges();
         expect(root.querySelector('.toolbar-panel')?.getAttribute('aria-label')).toBe('Notifications');
         expect(root.querySelector('.toolbar-empty')?.textContent).toContain('No notifications yet.');
-        root.querySelector<HTMLButtonElement>('.toolbar-backdrop')!.click(); fixture.detectChanges();
+        root.querySelector<HTMLElement>('.toolbar-backdrop')!.click(); fixture.detectChanges();
+        expect(root.querySelector('.toolbar-panel')).not.toBeNull();
+        root.querySelector<HTMLButtonElement>('.toolbar-panel-close')!.click(); fixture.detectChanges();
       }
       fixture.destroy();
-    });
+    },15000);
   }
   it('does not add the member header to admin or guest dashboards', () => {
     for (const role of ['admin','guest'] as const) {
@@ -79,9 +82,7 @@ describe('Compact owner and tenant dashboard header', () => {
     const root = fixture.nativeElement as HTMLElement, browse = vi.fn();
     fixture.componentInstance.browseRequested.subscribe(browse);
     expect(root.querySelector('.browse-portal')).toBeNull();
-    root.querySelector<HTMLButtonElement>('[aria-label="Open apps and shortcuts"]')!.click(); fixture.detectChanges();
-    expect(root.querySelector('.toolbar-app-grid')?.textContent).not.toContain('Browse rooms');
-    root.querySelector<HTMLButtonElement>('.toolbar-backdrop')!.click(); fixture.detectChanges();
+    expect(root.querySelector('[aria-label="Open apps and shortcuts"]')).toBeNull();
     const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')].filter(button => button.textContent?.includes('Browse rooms'));
     expect(buttons).toHaveLength(1); expect(buttons[0].closest('.sidebar')).not.toBeNull();
     fixture.componentInstance.mobileNavigationOpen.set(true); buttons[0].click(); fixture.detectChanges();

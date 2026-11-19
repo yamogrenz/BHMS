@@ -1,0 +1,47 @@
+/* Color and hierarchy for the administrator popup. */
+.admin-property-review .admin-property-details-header{background:linear-gradient(115deg,#164e4a,#18786b);border-color:#216d62;color:#fff;padding:16px 18px}
+.admin-property-review .admin-property-review-eyebrow{margin:0 0 6px;color:#bfe2db;font-size:10px;font-weight:700;letter-spacing:.09em}
+.admin-property-review .admin-property-details-header h2{color:#fff;font-size:22px;letter-spacing:-.02em}
+.admin-property-review .admin-property-review-title-line{gap:9px}
+.admin-property-review .property-detail-location{color:#d2ebe4;font-size:12px}
+.admin-property-review .admin-property-details-header .admin-property-details-close{background:#ffffff12;border:1px solid #ffffff40;color:white;border-radius:10px}
+.admin-property-review .admin-property-details-header .admin-property-details-close:hover{background:#ffffff25}
+.admin-property-review .admin-property-details-header .admin-property-permit-jump{box-shadow:none;line-height:1.35}
+.admin-property-review .admin-property-details-header .badge[data-status='approved']{background:#e1f5eb;color:#11654d}
+.admin-property-review .admin-property-details-header .badge[data-status='pending']{background:#fff1d8;color:#925716}
+.admin-property-review .admin-property-details-body{background:#f4f8f6;padding:12px 16px;gap:10px}
+.admin-property-review .admin-property-statistics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;gap:8px;border:0;background:none;border-radius:0}
+.admin-property-review .admin-property-statistics>span{display:grid;gap:4px;padding:10px 6px;background:#e8f5ef;border:1px solid #cce7db;border-radius:10px;color:#487565;font-size:11px;min-width:0}
+.admin-property-review .admin-property-statistics>span+span{border-left:1px solid #d4e3fa}
+.admin-property-review .admin-property-statistics>span:nth-child(2){background:#edf4ff;border-color:#d4e3fa;color:#4d7199}
+.admin-property-review .admin-property-statistics>span:nth-child(3){background:#fff6e8;border-color:#f2dfbd;color:#966d34}
+.admin-property-review .admin-property-statistics strong{color:#17796b;font-size:23px;font-variant-numeric:tabular-nums;line-height:1.15}
+.admin-property-review .admin-property-statistics>span:nth-child(2) strong{color:#3b6b9e}
+.admin-property-review .admin-property-statistics>span:nth-child(3) strong{color:#a66d20}
+.admin-property-review .admin-property-overview{padding:13px;gap:16px;background:white;border-color:#dbe8e1}
+.admin-property-review .property-detail-information h3{display:flex;align-items:center;gap:7px;color:#285a4e;font-size:13px;margin:0 0 12px}
+.admin-detail-section-icon{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:#eaf5ef;color:#198575;flex-shrink:0}
+.admin-detail-section-icon svg{width:17px;height:17px}
+.admin-property-review .admin-property-information{gap:10px 12px}
+.admin-property-review .admin-property-information dt{font-size:10px;color:#718780;margin-bottom:4px}
+.admin-property-review .admin-property-information dd{color:#2a5148;font-size:12px;line-height:1.5}
+.admin-property-review .admin-property-location{padding:9px 10px;border-radius:8px;background:#f1f8f4;border:1px solid #e1eee6}
+.admin-property-review .admin-property-owner-contact{padding:9px 10px;border-radius:8px;background:#f0f5fc;border:1px solid #e1e9f7}
+.admin-property-review .admin-property-information a{color:#14786b}
+.admin-property-review .admin-property-gallery h3{font-size:13px;color:#285a4e;line-height:27px;margin-bottom:12px}
+.admin-property-review .admin-property-gallery h3 small{padding:0 6px;border-radius:6px;background:#edf5f0;color:#4d7b6b;font-size:10px;line-height:23px}
+.admin-property-review .admin-property-main-photo{height:190px;border-color:#d4e7dd;background:#eaf3ef}
+.admin-property-review .admin-property-no-photo{display:grid;place-items:center;padding:15px;height:190px;background:linear-gradient(135deg,#eff7f2,#e5f0f5);border-style:dashed;color:#6c897f;font-size:12px;text-align:center}
+.admin-property-review .admin-property-photo-controls{gap:8px}
+.admin-property-review .admin-property-photo-controls .mini{background:#edf5f0;border-color:#d7e7de;color:#287c6b;border-radius:8px}
+.admin-property-review .admin-property-text-section{border-color:#d9e9e0;background:white}
+.admin-property-review .admin-property-text-section h3{color:#285a4e;font-size:13px;margin-bottom:6px}
+.admin-property-review .admin-property-text-section p,.admin-property-review .property-detail-disclosure p{font-size:12px;line-height:1.6;color:#5b756b}
+.admin-property-review .property-detail-disclosure{background:#f0f5fc;border-color:#dbe6f5}
+.admin-property-review .property-detail-disclosure summary{color:#456d98;font-size:12px}
+.admin-property-review .admin-property-permit-section{border-top:1px solid #d7e7df;padding-top:10px}
+.admin-property-review .admin-property-details-footer{padding:10px 16px;border-color:#d5e5dc;background:white}
+.admin-property-review .admin-property-details-footer .primary{background:#137a6d;border-color:#137a6d;color:white}
+.admin-property-review .admin-property-details-footer .admin-property-reject{background:#fff5f5;border-color:#efcbd2;color:#ab3548}
+.admin-property-review .admin-property-details-footer .admin-property-more{background:#edf5f0;border-color:#d5e7dc;color:#3b7764}
+@media(max-width:650px){.admin-property-review .admin-property-details-header{padding:12px}.admin-property-review .admin-property-details-header h2{font-size:18px}.admin-property-review .admin-property-review-eyebrow{font-size:9px}.admin-property-review .admin-property-details-body{padding:10px}.admin-property-review .admin-property-overview{padding:10px;gap:12px}.admin-property-review .admin-property-statistics{gap:5px}.admin-property-review .admin-property-statistics>span{padding:9px 4px;font-size:9px;line-height:1.3}.admin-property-review .admin-property-statistics strong{font-size:20px}.admin-property-review .admin-property-details-footer{padding:9px 12px}.admin-property-review .admin-property-main-photo,.admin-property-review .admin-property-no-photo{height:165px}}

@@ -12,7 +12,7 @@ let client, server, url, photo;
 before(async () => {
   client = await pool.connect();
   await client.query('SET search_path=pg_temp,public');
-  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,role TEXT,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,public_id UUID NOT NULL DEFAULT gen_random_uuid());
+  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,email TEXT,role TEXT,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TEMP TABLE boarding_houses(id BIGINT PRIMARY KEY,owner_id BIGINT,name TEXT);
     CREATE TEMP TABLE rooms(id BIGINT PRIMARY KEY,boarding_house_id BIGINT,room_number TEXT);
     CREATE TEMP TABLE bookings(id BIGINT PRIMARY KEY,tenant_id BIGINT,room_id BIGINT,booking_reference TEXT);
@@ -20,6 +20,8 @@ before(async () => {
     CREATE TEMP TABLE leases(id BIGINT PRIMARY KEY,tenant_id BIGINT,room_id BIGINT);
     CREATE TEMP TABLE account_notifications(id BIGSERIAL PRIMARY KEY,recipient_id BIGINT,event_key TEXT,kind TEXT,record_id BIGINT,message TEXT,target JSONB,read_at TIMESTAMPTZ,UNIQUE(recipient_id,event_key));
     INSERT INTO users(id,full_name,role) VALUES(1,'Tenant','tenant'),(2,'Other tenant','tenant'),(3,'Owner','owner'),(4,'Admin','admin'),(5,'Other admin','admin'),(6,'Guest','guest');
+    UPDATE users SET email='person'||id||'@example.test';
+    INSERT INTO users(id,full_name,email,role,is_active) VALUES(7,'Inactive tenant','inactive@example.test','tenant',FALSE);
     INSERT INTO boarding_houses VALUES(1,3,'Garden House'); INSERT INTO rooms VALUES(1,1,'Room 101');
     INSERT INTO bookings VALUES(1,1,1,'BK-TEST'); INSERT INTO payments VALUES(1,1); INSERT INTO leases VALUES(1,1,1);`);
   const sql = fs
@@ -95,6 +97,61 @@ const draft = (extras) => ({
   ...extras,
 });
 const create = (extras, user = 1) => request('', 'POST', draft(extras), user);
+
+test('only admins can search active support recipients by name or email', async () => {
+  for(const user of [1,3,6])assert.equal((await request('/recipients?q=tenant','GET',undefined,user)).status,403);
+  assert.deepEqual(await (await request('/recipients?q=t','GET',undefined,4)).json(),[]);
+  const people=await (await request('/recipients?q=TENANT','GET',undefined,4)).json();
+  assert.deepEqual(people.map(person=>Number(person.id)).sort(),[1,2]);
+  assert(people.every(person=>Object.keys(person).sort().join(',')==='email,full_name,id,public_id,role'));
+  assert.equal(Number((await (await request('/recipients?q=PERSON3@EXAMPLE.TEST','GET',undefined,4)).json())[0].id),3);
+  assert.deepEqual(await (await request('/recipients?q=%25%25','GET',undefined,4)).json(),[]);
+});
+test('an admin can contact a tenant or owner privately and the user sees an unread support conversation', async () => {
+  for(const recipientId of [1,3]) {
+    const response=await request('/contact-user','POST',draft({recipientId,photos:[photo]}),4);
+    assert.equal(response.status,201);const created=await response.json();
+    const detail=await (await request('/'+created.id,'GET',undefined,recipientId)).json();
+    assert.equal(Number(detail.requester_id),recipientId);assert.equal(detail.initiated_by_support,true);
+    assert.equal(detail.messages.length,1);assert.equal(detail.messages[0].sender_role,'admin');assert.equal(Number(detail.messages[0].sender_id),4);assert.equal(detail.messages[0].internal,false);
+    assert.equal(detail.messages[0].photos.length,1);
+    const list=await (await request('','GET',undefined,recipientId)).json();
+    assert.equal(list.length,1);assert.equal(Number(list[0].unread_count),1);assert.equal(list[0].initiated_by_support,true);
+    assert.equal((await request('/'+created.id,'GET',undefined,2)).status,404);
+    assert.equal((await request('/'+created.id+'/messages','POST',{clientRequestId:uid(),message:'Unrelated user reply'},2)).status,404);
+    const notifications=(await client.query('SELECT recipient_id,target FROM account_notifications WHERE record_id=$1',[created.id])).rows;
+    assert.equal(notifications.length,1);assert.equal(Number(notifications[0].recipient_id),recipientId);assert.equal(notifications[0].target.type,'support');
+  }
+  assert.deepEqual(await (await request('','GET',undefined,2)).json(),[]);
+});
+test('admin contact validates recipients and rejects spoofing, internal messages and foreign links without leaving tickets', async () => {
+  for(const user of [1,3,6])assert.equal((await request('/contact-user','POST',draft({recipientId:2}),user)).status,403);
+  assert.equal((await create({recipientId:2})).status,403);
+  for(const recipientId of [4,6,7,999,0])assert.equal((await request('/contact-user','POST',draft({recipientId}),4)).status,400);
+  for(const extra of [{},{recipientId:1,internal:true},{recipientId:1,relatedType:'booking',relatedId:1},{recipientId:1,message:'short'},{recipientId:1,videoId:uid()}]){
+    assert.equal((await request('/contact-user','POST',draft(extra),4)).status,400);
+  }
+  assert.equal(Number((await client.query('SELECT count(*) FROM support_tickets')).rows[0].count),0);
+});
+test('admin contact retries are idempotent and cannot be reused for another recipient or administrator', async () => {
+  const body=draft({recipientId:1});
+  const first=await request('/contact-user','POST',body,4);assert.equal(first.status,201);const saved=await first.json();
+  const retry=await request('/contact-user','POST',body,4);assert.equal(retry.status,200);assert.equal((await retry.json()).id,saved.id);
+  assert.equal((await request('/contact-user','POST',{...body,recipientId:3},4)).status,409);
+  assert.equal((await request('/contact-user','POST',body,5)).status,409);
+  for(const table of ['support_tickets','support_messages','account_notifications'])assert.equal(Number((await client.query('SELECT count(*) FROM '+table)).rows[0].count),1);
+});
+test('a user can reply to an admin-started thread and private admin notes stay hidden', async () => {
+  const response=await request('/contact-user','POST',draft({recipientId:1}),4);assert.equal(response.status,201);const saved=await response.json();
+  assert.equal((await request('/'+saved.id+'/read','POST',{lastMessageId:1},1)).status,200);
+  assert.equal(Number((await (await request('','GET',undefined,1)).json())[0].unread_count),0);
+  assert.equal((await request('/'+saved.id+'/inbox','PATCH',{archived:true,confirmAction:true},4)).status,200);
+  assert.equal((await request('/'+saved.id+'/messages','POST',{clientRequestId:uid(),message:'Thank you, I will upload my permit.'},1)).status,200);
+  assert.equal((await request('/'+saved.id+'/messages','POST',{clientRequestId:uid(),message:'An internal note for administrators.',internal:true},4)).status,200);
+  const visible=await (await request('/'+saved.id,'GET',undefined,1)).json();assert.equal(visible.messages.length,2);assert(visible.messages.every(message=>!message.internal));
+  const inbox=await (await request('','GET',undefined,4)).json();assert.equal(inbox[0].is_archived,false);assert.equal(Number(inbox[0].unread_count),1);
+  assert.deepEqual((await client.query("SELECT recipient_id FROM account_notifications WHERE recipient_id IN (4,5) ORDER BY recipient_id")).rows.map(row=>Number(row.recipient_id)),[4,5]);
+});
 test('support inbox actions require admin permission and explicit confirmation',async()=>{
   await create();
   for(const user of [1,2,3])for(const method of ['PATCH','DELETE'])assert.equal((await request('/1/inbox',method,{archived:true,confirmAction:true,confirmDeletion:true},user)).status,403);

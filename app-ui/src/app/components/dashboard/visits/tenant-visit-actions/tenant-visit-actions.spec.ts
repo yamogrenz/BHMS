@@ -14,7 +14,7 @@ describe('Tenant visit selection and confirmed bulk actions', () => {
     vi.useFakeTimers(); localStorage.removeItem('bhms:tenant:912:activity-v1');
     TestBed.configureTestingModule({ imports: [DashboardComponent], providers: [provideHttpClient(), provideHttpClientTesting(),
       { provide: Router, useValue: { navigate: vi.fn() } }, { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ tab: 'visits' })) } },
-      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal(''), startConversation: vi.fn(() => of(55)) } },
+      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal(''), startConversation: vi.fn(() => of(55)) } },
     ] });
     await TestBed.compileComponents(); fixture = TestBed.createComponent(DashboardComponent);
     fixture.componentRef.setInput('user', { id: 912, role: 'tenant', full_name: 'Maria', email: 'maria@example.com' }); fixture.detectChanges();
@@ -144,4 +144,53 @@ describe('Tenant visit selection and confirmed bulk actions', () => {
     pending.flush([{ id: 1, status: 'cancelled' }]); expect(http.match(() => true)).toHaveLength(0);
     expect(dashboard.visitRequests()).toEqual(rows); expect(dashboard.visitPendingCancelIds()).toEqual([]); expect(dashboard.visitPendingDeleteIds()).toEqual([]);
   });
+  it('archives selected finished visits only after confirmation and restores their persisted history',()=>{
+    const active=rows.map(row=>({...row,tenant_archive_eligible:['declined','cancelled'].includes(row.status),tenant_archived_at:null as string|null}));
+    dashboard['setData']('visits',active);fixture.detectChanges();dashboard.toggleVisitSelection(3);dashboard.toggleVisitSelection(4);
+    expect(dashboard.selectedArchivableVisitIds(true)).toEqual([3,4]);
+    dashboard.requestSelectedVisitsArchive(true);expect(dashboard.visitArchiveConfirmation()?.visits.length).toBe(2);
+    http.expectNone(req=>req.url.endsWith('/mine/archive'));dashboard.confirmVisitArchive();
+    const request=http.expectOne('http://localhost:5000/api/visits/mine/archive');
+    expect(request.request.body).toEqual({confirmAction:true,archived:true,visits:[{id:3,expectedStatus:'declined'},{id:4,expectedStatus:'cancelled'}]});
+    const archived=active.map(row=>row.id>=3?{...row,tenant_archived_at:'2026-11-16T00:00:00Z'}:row);
+    request.flush({archived:true,visits:[{id:3,tenant_archived_at:'2026-11-16T00:00:00Z'},{id:4,tenant_archived_at:'2026-11-16T00:00:00Z'}]});flushPoll(archived);
+    expect(dashboard.visitRequests().length).toBe(4);expect(dashboard.filteredVisitRequests().map(row=>row.id)).toEqual([1,2]);
+    dashboard.setVisitArchiveView('archived');expect(dashboard.filteredVisitRequests().map(row=>row.id)).toEqual([3,4]);
+    dashboard.toggleAllVisitSelections();expect(dashboard.selectedArchivableVisitIds(false)).toEqual([3,4]);
+    dashboard.requestSelectedVisitsArchive(false);dashboard.confirmVisitArchive();
+    http.expectOne('http://localhost:5000/api/visits/mine/archive').flush({archived:false,visits:[{id:3,tenant_archived_at:null},{id:4,tenant_archived_at:null}]});flushPoll(active);
+    expect(dashboard.visitArchiveCount(true)).toBe(0);expect(dashboard.visitRequests()[2].status).toBe('declined');
+  });
+  it('uses server eligibility for approved visits and shows matching row/detail archive controls',async()=>{
+    const visits=[{...rows[1],tenant_archive_eligible:true,preferred_visit_date:'2020-01-01',preferred_visit_time:'12:00'}, {...rows[0],tenant_archive_eligible:false}];
+    dashboard['setData']('visits',visits);fixture.detectChanges();
+    for(const block of await fixture.getDeferBlocks())await block.render(DeferBlockState.Complete);fixture.detectChanges();
+    expect(dashboard.canSelectVisit(visits[0])).toBe(true);
+    const record=fixture.nativeElement.querySelector('.tenant-visits-table tbody tr') as HTMLElement;
+    expect(record.querySelector('.visit-archive-action')).not.toBeNull();expect(record.querySelector('.visit-delete-action')).toBeNull();
+    dashboard.viewVisitRequest(visits[0]);fixture.detectChanges();
+    for(const block of await fixture.getDeferBlocks())await block.render(DeferBlockState.Complete);fixture.detectChanges();
+    const archive=fixture.nativeElement.querySelector('.visit-detail-footer .visit-archive-action') as HTMLButtonElement;
+    expect(archive.textContent).toContain('Archive visit');archive.click();expect(dashboard.visitArchiveConfirmation()?.visits[0].id).toBe(visits[0].id);
+    dashboard.cancelVisitArchive();dashboard.requestSelectedVisitsArchive(true,visits[1]);expect(dashboard.visitArchiveConfirmation()).toBeNull();
+  });
+  it('keeps archive failures visible without hiding records and rejects malformed success responses',()=>{
+    const visits=rows.map(row=>({...row,tenant_archive_eligible:row.status==='declined'}));dashboard['setData']('visits',visits);
+    dashboard.requestSelectedVisitsArchive(true,visits[2]);dashboard.confirmVisitArchive();
+    http.expectOne('http://localhost:5000/api/visits/mine/archive').flush({message:'This visit changed.'},{status:409,statusText:'Conflict'});flushPoll(visits);
+    expect(dashboard.visitArchiveError()).toBe('This visit changed.');expect(dashboard.visitArchiveConfirmation()).not.toBeNull();expect(dashboard.visitArchiveCount(true)).toBe(0);
+    dashboard.cancelVisitArchive();dashboard.requestSelectedVisitsArchive(true,visits[2]);dashboard.confirmVisitArchive();
+    http.expectOne('http://localhost:5000/api/visits/mine/archive').flush({archived:true,visits:[{id:999,tenant_archived_at:'2026-11-16T00:00:00Z'}]});flushPoll(visits);
+    expect(dashboard.visitArchiveError()).toContain('could not be confirmed');expect(dashboard.visitArchiveCount(true)).toBe(0);
+  });
+  it('clears archive selections on view change and ignores responses after an account change',()=>{
+    const visits=rows.map(row=>({...row,tenant_archive_eligible:row.status==='cancelled'}));dashboard['setData']('visits',visits);
+    dashboard.toggleVisitSelection(4);dashboard.setVisitArchiveView('archived');expect(dashboard.selectedVisitIds().size).toBe(0);
+    dashboard.setVisitArchiveView('active');dashboard.requestSelectedVisitsArchive(true,visits[3]);dashboard.confirmVisitArchive();
+    const request=http.expectOne('http://localhost:5000/api/visits/mine/archive');flushPoll(visits);
+    dashboard.user={...dashboard.user,id:913};dashboard.ngOnChanges({user:new SimpleChange(null,dashboard.user,false)});
+    request.flush({archived:true,visits:[{id:4,tenant_archived_at:'2026-11-16T00:00:00Z'}]});
+    expect(dashboard.visitArchiveConfirmation()).toBeNull();expect(dashboard.visitArchiveCount(true)).toBe(0);expect(dashboard.updatingVisits()).toBe(false);
+  });
+
 });

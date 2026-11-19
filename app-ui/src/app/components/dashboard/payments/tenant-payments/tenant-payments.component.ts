@@ -37,7 +37,7 @@ import { RentReminder } from '../rent-reminder';
     RecordActivityDirective,
   ],
   templateUrl: './tenant-payments.component.html',
-  styleUrl: './tenant-payments.component.css',
+  styleUrls: ['./tenant-payments.component.css','./tenant-payments-refresh.css'],
 })
 export class TenantPaymentsComponent implements OnDestroy {
   @ViewChild('paymentSearch') private searchInput?: ElementRef<HTMLInputElement>;

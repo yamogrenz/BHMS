@@ -1,0 +1,45 @@
+/* Allocate the viewport to the cards instead of extending the page. */
+@media(min-width:851px) and (min-height:600px){
+ :host{display:flex;flex:1 1 0;min-height:0;min-width:0}
+ .tenant-overview{flex:1;min-height:0;width:100%;grid-template-rows:auto auto minmax(0,1fr) auto;gap:clamp(6px,1vh,10px)}
+ .tenant-overview-panels{min-height:0;align-items:stretch;gap:10px}
+ .tenant-overview-card{min-height:0;padding:clamp(10px,1.4vh,14px)}
+ .tenant-overview-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+ .tenant-overview-actions button{min-height:54px;padding-block:8px}
+ .tenant-overview-metrics button{padding:10px 12px;gap:4px}
+ .tenant-overview-metrics strong{font-size:25px}
+ .tenant-current-stay{padding:10px;margin-bottom:8px}
+ .tenant-stay-facts{margin-top:3px;padding-top:6px}
+ .tenant-overview-booking .tenant-booking-copy{grid-template-columns:auto minmax(0,1fr);column-gap:8px;align-items:baseline}
+ .tenant-overview-booking .tenant-booking-copy strong{overflow-wrap:anywhere}
+ .tenant-overview-booking .tenant-booking-copy time{grid-column:1/-1}
+ .tenant-overview-booking,.tenant-overview-booking:last-child{padding:7px 9px}
+}
+@media(min-width:851px) and (min-height:600px) and (max-height:760px){
+ .tenant-overview h2{font-size:22px}
+ .tenant-overview-header p{margin-top:3px}
+ .tenant-overview-card{padding:10px}
+ .tenant-panel-heading{margin-bottom:6px}
+ .tenant-request-explanation{display:none}
+ .tenant-current-stay{padding:8px;margin-bottom:6px;gap:3px}
+ .tenant-stay-heading>strong{font-size:20px}
+ .tenant-stay-facts{padding-top:4px;gap:6px}
+ .tenant-overview-booking,.tenant-overview-booking:last-child{padding:6px 8px;margin-top:5px}
+ .tenant-overview .tenant-milestone-record{padding:8px}
+ .tenant-milestones{gap:6px;padding-top:8px}
+}
+
+/* Keep secondary summaries concise on the smallest desktop viewport. */
+@media(min-width:851px) and (max-width:1200px) and (min-height:600px) and (max-height:760px){
+ .tenant-overview-card{padding:8px}
+ .tenant-panel-heading{margin-bottom:4px}
+ .tenant-panel-heading p{margin-top:2px}
+ .tenant-overview .tenant-milestone-record{padding:7px}
+ .tenant-milestone-copy p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+
+@media(min-width:851px) and (max-width:1200px) and (min-height:600px) and (max-height:760px){
+ .tenant-milestone-copy{display:grid;gap:3px;line-height:1.35}
+ .tenant-milestone-copy p{margin:0}
+ .tenant-milestone-copy time{display:block;line-height:1.4}
+}

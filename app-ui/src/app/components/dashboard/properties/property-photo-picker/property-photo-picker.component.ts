@@ -1,3 +1,4 @@
+import { transientMessage } from '../../../../services/transient-message';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../../services/photo-preparation';
 import { Component, DestroyRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
@@ -8,17 +9,18 @@ export class PropertyPhotoPickerComponent {
   readonly photosChange=output<string[]>();
   readonly readingChange=output<boolean>();
   readonly reading=signal(false);
-  readonly error=signal('');
+  readonly error=transientMessage();
   readonly viewer=viewChild<RoomPhotosComponent>('viewer');
   private readonly destroy=inject(DestroyRef);
   async choose(event:Event):Promise<void>{
     const input=event.target as HTMLInputElement, files=Array.from(input.files??[]);input.value='';
     if(!files.length||this.disabled()||this.reading())return;
-    if(files.some(photoSelectionError)){this.error.set(files.map(photoSelectionError).find(Boolean)!);return;}
     this.error.set('');
-    if(this.photos().length+files.length>5||files.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||!f.size)){
-      this.error.set('Choose JPG, PNG or WebP photos.');return;
+    if(this.photos().length+files.length>5){
+      this.error.set('Choose up to 5 photos for this property.');return;
     }
+    const selectionError=files.map(photoSelectionError).find(Boolean);
+    if(selectionError){this.error.set(selectionError);return;}
     this.reading.set(true);this.readingChange.emit(true);
     try{
       const photos=await Promise.all(files.map(file => photoDataUrl(file, 5 * 1024 * 1024))); 

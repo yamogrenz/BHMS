@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import {
   Component,
   DestroyRef,
@@ -17,7 +18,7 @@ interface BillPhotos {
 }
 @Component({
   selector: 'app-utility-bill-receipts',
-  imports: [UtilityBillPhotoComponent],
+  imports: [LoadingSkeletonComponent, UtilityBillPhotoComponent],
   template: `<section class="owner-bill-receipts">
     <button
       class="bill-receipts-toggle"
@@ -29,7 +30,7 @@ interface BillPhotos {
     </button>
     @if (expanded()) {
       @if (loading()) {
-        <p role="status">Loading bill receipts…</p>
+        <app-loading-skeleton variant="media" label="Loading bill receipts…" [rows]="3" />
       }
       @if (error()) {
         <p role="alert">{{ error() }}</p>

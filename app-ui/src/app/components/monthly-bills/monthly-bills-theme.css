@@ -1,0 +1,31 @@
+/* Monthly amounts remain separate from the one-time security deposit. */
+.monthly-balance { border-color:#d4e5dc; border-radius:11px; background:#fff; overflow:hidden; }
+.monthly-heading { padding:12px 14px; background:linear-gradient(110deg,#194747,#17695e); }
+.monthly-heading h3 { color:#fff; font-size:15px; margin:3px 0 0; }
+.invoice-eyebrow { color:#c8e2d7; font-size:9px; }
+.invoice-lines { padding:0 13px; }
+.invoice-line { border-color:#e4ede7; padding:9px 0; }
+.invoice-line-copy>strong { color:#28594f; font-size:12px; }
+.invoice-line-copy>strong span { display:inline-block; color:#4b6f96; background:#edf3fb; padding:2px 5px; border-radius:5px; font-size:10px; }
+.invoice-line small { color:#70877d; font-size:10px; }
+.invoice-line-amount>strong { color:#216c60; font-size:14px; }
+.utility-formula { color:#627f70; font-size:10px; }
+.invoice-pill { border:1px solid transparent; }
+.invoice-pill[data-status='pending'] { background:#fff1d9; color:#895a16; border-color:#f1e0c3; }
+.invoice-pill:is([data-status='overdue'],[data-status='due_today']) { background:#fbecef; color:#a04559; border-color:#f0dce1; }
+.invoice-total { background:#edf7f1; padding:11px 13px; border-color:#d9e9df; }
+.invoice-total strong { color:#176e62; font-size:24px; }
+.invoice-total small { color:#638273; }
+.pay-total-bill { min-height:44px; border-radius:8px; background:#146e63; border-color:#146e63; }
+.monthly-balance.is-settled { background:#f0f8f3; }
+.is-settled .invoice-empty { padding:13px 14px; color:#4c7561; font-size:12px; }
+.is-settled .invoice-check { background:#d8eee0; color:#267155; }
+.breakdown-button { border-color:#d5e3e9; color:#476b8f; background:#eef4fa; }
+@media(max-width:700px) {
+ .monthly-heading { padding:10px 12px; }
+ .monthly-heading h3 { font-size:14px; }
+ .invoice-lines-toggle { color:#4e7569; background:#f1f7f4; }
+ .invoice-lines { padding-inline:11px; }
+ .invoice-total { padding:10px 11px; }
+ .invoice-total strong { font-size:21px; }
+}

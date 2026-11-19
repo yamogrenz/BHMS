@@ -44,19 +44,20 @@
         <article class="home-room-card" tabindex="0" aria-haspopup="dialog" [attr.aria-label]="'View ' + roomTitle(room) + ' at ' + (room.boarding_house_name || 'verified property')" (keydown)="roomKey($event, room)" (click)="openRoomDetails(room)">
           <div class="home-room-photo" [class.is-full]="isFull(room)">
             @if (roomImageSrc(room); as imageSrc) {<img [src]="imageSrc" [alt]="roomTitle(room)" loading="lazy" decoding="async" />} @else {<span class="photo-placeholder" aria-hidden="true">⌂</span><small>Room photo coming soon</small>}
-            <b [class.full-badge]="isFull(room)">{{ isFull(room) ? 'Full' : 'Available' }}</b>
+            <b [class.full-badge]="isFull(room)">{{room.room_type==='transient'?'Check dates':isFull(room)?'Full':'Available'}}</b>
           </div>
           <div class="home-room-body">
             <small class="home-room-property">{{ room.boarding_house_name || 'Verified property' }}</small>
             <h3>{{ roomTitle(room) }} <span>· {{ room.room_type | titlecase }}</span></h3>
             <p class="home-room-location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>{{ propertyLocation(room) }}</span></p>
             <p class="home-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>
-            <div class="home-room-stats"><div><span class="stat-label">Available slots</span><app-room-capacity [room]="room" /></div><div class="home-room-rent"><span class="stat-label">Monthly rent</span><strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>/ month</small></div></div>
+            <div class="home-room-stats"><div>@if(room.room_type==='transient'){<span class="stat-label">Whole room</span><strong>Up to {{room.capacity}} guests</strong>}@else{<span class="stat-label">Available slots</span><app-room-capacity [room]="room" />}</div><div class="home-room-rent"><span class="stat-label">{{room | roomPrice:'label'}}</span><strong>{{ room | roomPrice | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>{{room | roomPrice:'unit'}}</small></div></div>
             <app-upfront-costs [record]="room" [compact]="true" /><div class="home-room-actions"><button type="button" [disabled]="isFull(room)" (click)="$event.stopPropagation(); requestBooking()">Request visit</button><button class="home-book" type="button" [disabled]="isFull(room)" (click)="$event.stopPropagation(); requestBooking()">{{ isFull(room) ? 'Fully booked' : 'Book room' }}</button></div>
           </div>
         </article>
       } @empty {
-        <div class="empty-state" role="status"><strong>{{ loading ? 'Finding rooms for you…' : 'No rooms to show' }}</strong><p>{{ loading ? 'Loading the latest listings.' : errorMessage ? 'Please check back shortly.' : 'Try a different room type or barangay.' }}</p>@if (!loading && (category !== 'all' || area !== 'all')) {<button type="button" (click)="resetFilters()">Clear filters</button>}</div>
+        @if (loading) {<app-loading-skeleton variant="cards" label="Finding rooms for you" [rows]="3" />} @else {<div class="empty-state" role="status"><strong>{{ loading ? 'Finding rooms for you…' : 'No rooms to show' }}</strong><p>{{ loading ? 'Loading the latest listings.' : errorMessage ? 'Please check back shortly.' : 'Try a different room type or barangay.' }}</p>@if (!loading && (category !== 'all' || area !== 'all')) {<button type="button" (click)="resetFilters()">Clear filters</button>}</div>}
+
       }
     </div>
     <div class="home-explore-more">
@@ -64,22 +65,22 @@
       <button class="home-explore-button" type="button" (click)="exploreMore()">Explore more <span aria-hidden="true">→</span></button>
     </div>
   </section>
-  <footer><div class="home-footer-inner"><a class="home-logo" href="/" aria-label="KALIrent home"><app-brand-logo /></a><p>Boarding made simple in Kalibo, Aklan.</p><nav class="home-legal-links" aria-label="Legal information"><a href="/privacy">Privacy Notice</a><a href="/terms">Terms of Use</a></nav><button type="button" (click)="openSignup()">Create your account <span aria-hidden="true">↗</span></button></div></footer>
+  <footer><div class="home-footer-inner"><a class="home-logo" href="/" aria-label="KALIrent home"><app-brand-logo /></a><p>Boarding made simple in Kalibo, Aklan.</p><nav class="home-legal-links" aria-label="Legal information"><a href="/privacy" aria-haspopup="dialog">Privacy Notice</a><a href="/terms" aria-haspopup="dialog">Terms of Use</a></nav><button type="button" (click)="openSignup()">Create your account <span aria-hidden="true">↗</span></button></div></footer>
 </main>
 @if (selectedRoom; as room) {
   <app-room-photos #homePhotoViewer [photos]="roomPhotos(room)" [label]="roomTitle(room)" [recordId]="room.id" [viewerOnly]="true" [allowLocalPreviews]="true" />
-  <dialog #roomDialog class="public-room-modal" (keydown.escape)="$event.preventDefault(); closeRoomDetails()" aria-labelledby="public-room-title" (cancel)="$event.preventDefault(); closeRoomDetails()" (click)="($event.target === $event.currentTarget) && closeRoomDetails()">
+  <dialog #roomDialog class="public-room-modal" (keydown.escape)="$event.preventDefault(); closeRoomDetails()" aria-labelledby="public-room-title" (cancel)="$event.preventDefault(); closeRoomDetails()" (click)="$event.stopPropagation()">
     <header class="public-modal-header"><div><p class="eyebrow">ROOM DETAILS</p><h2 id="public-room-title">{{ roomTitle(room) }} <span>· {{ room.room_type | titlecase }}</span></h2><p>{{ room.boarding_house_name || 'Verified property' }}</p></div><button class="modal-close" type="button" aria-label="Close room details" (click)="closeRoomDetails()" autofocus>×</button></header>
     <div class="public-modal-body">
       @if (roomPhotos(room).length) {<div class="public-gallery"><button class="public-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'View larger photo ' + (roomPhotoIndex + 1) + ' of ' + roomTitle(room)" (click)="homePhotoViewer.openAt(roomPhotoIndex, $event)"><img [src]="roomPhotos(room)[roomPhotoIndex]" [alt]="roomTitle(room) + ', photo ' + (roomPhotoIndex + 1)" /><span class="public-photo-hint">View larger ↗</span></button>@if (roomPhotos(room).length > 1) {<button class="public-gallery-arrow left" type="button" aria-label="Previous room photo" (click)="previousRoomPhoto()">‹</button><button class="public-gallery-arrow right" type="button" aria-label="Next room photo" (click)="nextRoomPhoto()">›</button><span>{{ roomPhotoIndex + 1 }} / {{ roomPhotos(room).length }}</span>}</div>} @else {<div class="public-gallery empty-gallery">No room photos uploaded.</div>}
       <p class="public-room-location">{{ propertyLocation(room) }}</p><p class="public-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>
-      <app-upfront-costs [record]="room" /><div class="public-detail-stats"><div><span class="stat-label">Available slots</span><app-room-capacity [room]="room" /></div><div class="home-room-rent"><span class="stat-label">Monthly rent</span><strong>{{ room.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>/ month</small></div></div>
+      <app-upfront-costs [record]="room" /><div class="public-detail-stats"><div>@if(room.room_type==='transient'){<span class="stat-label">Whole room</span><strong>Up to {{room.capacity}} guests</strong>}@else{<span class="stat-label">Available slots</span><app-room-capacity [room]="room" />}</div><div class="home-room-rent"><span class="stat-label">{{room | roomPrice:'label'}}</span><strong>{{ room | roomPrice | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>{{room | roomPrice:'unit'}}</small></div></div>
     </div>
     <div class="public-modal-actions"><button type="button" [disabled]="isFull(room)" (click)="requestBooking()">Request visit</button><button class="public-book" type="button" [disabled]="isFull(room)" (click)="requestBooking()">{{ isFull(room) ? 'Fully booked' : 'Book room' }}</button></div>
   </dialog>
 }
 @if (bookingPrompt()) {
-  <dialog #signupDialog class="booking-modal" (keydown.escape)="$event.preventDefault(); closeBookingPrompt()" aria-labelledby="signup-prompt-title" aria-describedby="signup-prompt-copy" (cancel)="$event.preventDefault(); closeBookingPrompt()" (click)="($event.target === $event.currentTarget) && closeBookingPrompt()">
+  <dialog #signupDialog class="booking-modal" (keydown.escape)="$event.preventDefault(); closeBookingPrompt()" aria-labelledby="signup-prompt-title" aria-describedby="signup-prompt-copy" (cancel)="$event.preventDefault(); closeBookingPrompt()" (click)="$event.stopPropagation()">
     <button class="modal-close" type="button" aria-label="Close signup prompt" (click)="closeBookingPrompt()">×</button>
     <span class="signup-prompt-icon" aria-hidden="true">⌂</span><p class="eyebrow">YOUR NEXT HOME STARTS HERE</p>
     <h2 id="signup-prompt-title">{{ promptReason() === 'explore' ? 'Sign up to explore more rooms' : 'Create a tenant account' }}</h2>

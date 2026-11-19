@@ -122,11 +122,12 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
       'Page must not overflow horizontally',
     );
     const dialog = await evaluate(
-      `(()=>{const d=document.querySelector('.utility-dialog');if(!d)return true;const r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&d.scrollWidth<=d.clientWidth+1;})()`,
+      `(()=>{const d=document.querySelector('.utility-dialog,.utility-record-card');if(!d)return true;const r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&d.scrollWidth<=d.clientWidth+1;})()`,
     );
     assert(dialog, 'Utility bill modal must fit screen');
   };
   await visit('owner');
+  assert(await evaluate(`document.querySelector('.owner-payment-metrics').getBoundingClientRect().height<=90`),'Compact summary cards leave more room for records');
   await click('.utility-heading .utility-primary');
   await ready('.utility-dialog select option[value="1"]');
   await input('.utility-dialog select', '1', 'change');
@@ -146,6 +147,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await click('.utility-photo-upload .photo-view');await ready('.utility-photo-viewer[open]');
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await ready('body:not(:has(.utility-photo-viewer))');assert(await evaluate(`!!document.querySelector('.utility-dialog')`),'Closing a photo preview must preserve the bill draft');
   await layout('owner entry');
+  if ([1440,390,320].includes(width)) await screenshot('owner-utility-entry-' + width);
   await click('.utility-dialog footer .utility-primary');
   await ready('.utility-issue');
   assert.equal(await evaluate(`document.querySelectorAll('.utility-split-table>div').length`), 4);
@@ -159,10 +161,27 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await click('.utility-issue');
   await ready('.utility-bill');
   assert.deepEqual(writes, ['issued']);
-  await click('.utility-bill summary');
+  if ([1440,390,320].includes(width)) await screenshot('owner-utility-record-list-' + width);
+  await click('.utility-bill-trigger');
+  await ready('.utility-record-card');
+  assert(await evaluate(`document.activeElement.matches('.utility-record-close')`),'Utility details focus the close button when opened');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',modifiers:8,windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',modifiers:8,windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+  assert(await evaluate(`document.querySelector('.utility-record-card').contains(document.activeElement)`),'Keyboard focus stays inside the utility details');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,nativeVirtualKeyCode:9});
+  assert(await evaluate(`document.activeElement.matches('.utility-record-close')`),'Keyboard focus wraps back to the close control');
+  assert(await evaluate(`!document.querySelector('details.utility-bill') && !!document.querySelector('.utility-record-card .utility-person')`),'Utility bill records open in a separate details popup');
+  await click('.utility-record-overlay');
+  assert(await evaluate(`!!document.querySelector('.utility-record-card')`),'Clicking outside utility details must not close the bill');
   await ready('.utility-person');
-  await ready('.utility-bill .photo-view');await click('.utility-bill .photo-view');await ready('.utility-photo-viewer[open]');await ready('.utility-photo-viewer img');assert(await evaluate(`document.querySelector('.utility-photo-viewer img').src.startsWith('blob:')`));await click('[aria-label="Close bill photo"]');await ready('body:not(:has(.utility-photo-viewer))');
+  await ready('.utility-record-card .photo-view');await click('.utility-record-card .photo-view');await ready('.utility-photo-viewer[open]');await ready('.utility-photo-viewer img');assert(await evaluate(`document.querySelector('.utility-photo-viewer img').src.startsWith('blob:')`));await click('[aria-label="Close bill photo"]');await ready('body:not(:has(.utility-photo-viewer))');
   await layout('issued owner bill');
+  if ([1440,390,320].includes(width)) await screenshot('owner-utility-bill-' + width);
+  if ([390,320].includes(width)) {
+    await evaluate(`document.querySelector('.utility-person').scrollIntoView({block:'center'})`);
+    await screenshot('owner-utility-shares-' + width);
+  }
   await visit('tenant');
   await ready('.pay-total-bill');await click('.invoice-lines-toggle');await ready('.invoice-line-copy .breakdown-button');await click('.invoice-line-copy .breakdown-button');await ready('.bill-receipts-toggle');await click('.bill-receipts-toggle');
   await ready('.owner-bill-receipts .photo-view');await click('.owner-bill-receipts .photo-view');await ready('.utility-photo-viewer[open]');await layout('tenant bill photo');if(width===390)await screenshot('utility-bill-photo-tenant-'+width);await click('[aria-label="Close bill photo"]');await ready('body:not(:has(.utility-photo-viewer))');
@@ -180,10 +199,12 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   assert.deepEqual(writes, ['issued', 'receipt']);
   await visit('owner');
   await ready('.utility-bill');
-  await click('.utility-bill summary');
+  await click('.utility-bill-trigger');
+  await ready('.utility-record-card');
   await ready('.utility-person button');
   await click('.utility-person button');
   await ready('.payment-verify-trigger');
+  assert(await evaluate(`document.querySelector('.utility-record-overlay').hasAttribute('inert')`),'The parent utility details must be inactive while reviewing a payment');
   assert(
     await evaluate(
       `document.querySelector('.payment-flow-body').textContent.includes('Electricity & water')`,
@@ -201,9 +222,13 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   );
   await ready('.payment-review-final:not(:disabled)');
   await click('.payment-review-final');
-  await ready('.payment-detail-heading [data-status="paid"]');
+  await ready('.payment-details-card .badge[data-status="paid"]');
   assert.deepEqual(writes, ['issued', 'receipt', 'paid']);
   await click('.payment-modal-close');
+  await ready('.utility-record-card:not([inert]) .utility-status[data-status="paid"]');
+  assert(await evaluate(`!document.querySelector('.utility-record-overlay').hasAttribute('inert')`),'Closing a receipt returns to the same utility bill');
+  await click('.utility-record-close');
+  assert(await evaluate(`!document.querySelector('.utility-record-card') && document.activeElement.matches('.utility-bill-trigger')`),'Closing utility details restores focus to its record');
   await visit('tenant');
   await ready('.payment-status[data-status="paid"]');
   await evaluate(`[...document.querySelectorAll('tr.clickable-row,.tenant-payment-record')].find(el=>el.getClientRects().length).click()`);await ready('.payment-detail-heading');await ready('.bill-receipts-toggle');await click('.bill-receipts-toggle');await ready('.owner-bill-receipts .photo-view');await click('.owner-bill-receipts .photo-view');await ready('.utility-photo-viewer[open]');await click('[aria-label="Close bill photo"]');await ready('body:not(:has(.utility-photo-viewer))');

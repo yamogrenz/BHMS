@@ -1,3 +1,4 @@
+const receiving=require('./receiving-accounts');
 const express = require('express'),
   { randomUUID } = require('node:crypto');
 const { authenticateToken } = require('../../shared/auth');
@@ -98,6 +99,7 @@ router.post('/receipt', async (req, res) => {
           ],
         )
       ).rows[0];
+      await receiving.capture(client,payment);
       first ??= payment;
     }
     const result = await groupedDetails(client, first);

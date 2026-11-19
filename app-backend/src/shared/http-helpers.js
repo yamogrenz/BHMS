@@ -22,7 +22,7 @@ async function isHouseOwner(user, houseId) {
 
 async function getRoomWithOwner(roomId) {
   const result = await db.query(
-    `SELECT r.*, bh.owner_id, bh.status AS boarding_house_status,${eligibleSql()} AS permit_current,
+    `SELECT r.*, bh.owner_id, bh.status AS boarding_house_status,COALESCE((to_jsonb(bh)->>'owner_deactivated')::boolean,FALSE) AS property_owner_deactivated,${eligibleSql()} AS permit_current,
        (SELECT public_id FROM users WHERE id=bh.owner_id) AS owner_public_id
      FROM rooms r JOIN boarding_houses bh ON bh.id = r.boarding_house_id
      WHERE r.id = $1`,

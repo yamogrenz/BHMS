@@ -1,0 +1,3 @@
+import {Pipe,PipeTransform} from '@angular/core';
+@Pipe({name:'roomPrice'})
+export class RoomPricePipe implements PipeTransform {transform(record:{room_type?:string;stay_type?:string;tenant_scheduled?:boolean;nightly_rate_cents?:number;monthly_rate?:number|string},part='amount'):number|string{const daily=record.stay_type?record.tenant_scheduled===true:true;const short=record.stay_type?record.stay_type==='transient':record.room_type==='transient';return part==='label'?(short?(daily?'Daily price / room':'Nightly price / room'):'Monthly rent'):part==='unit'?(short?(daily?'/ day':'/ night'):'/ month'):short?Number(record.nightly_rate_cents||0)/100:Number(record.monthly_rate||0);}}

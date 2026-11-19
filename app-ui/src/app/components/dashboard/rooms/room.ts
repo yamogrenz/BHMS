@@ -1,4 +1,6 @@
 export interface Room {
+  nightly_rate_cents?:number;stay_type?:string;stay_nights?:number;stay_total_cents?:number;check_in_time?:string;check_out_time?:string;
+
   public_reference?: string;
  reservation_fee_cents?:number;reservation_refund_policy?:string;reservation_hold_hours?:number;reservation_policy_note?:string;
   deposit_months?: number | null; security_deposit?: number; deposit_amount?: number;

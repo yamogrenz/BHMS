@@ -44,16 +44,8 @@ export class MaintenanceCancelConfirmationComponent {
     if (!this.busy()) this.cancelled.emit();
   }
   backdrop(event: MouseEvent): void {
-    const dialog = this.dialog()?.nativeElement;
-    if (event.target !== dialog || !dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    if (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    )
-      this.cancel();
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
   private readonly onKey = (event: KeyboardEvent): void => {
     event.stopImmediatePropagation();

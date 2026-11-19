@@ -1,0 +1,80 @@
+/* Owner lease inventory: match the tenant overview while keeping management actions. */
+.owner-lease-heading-copy { display:flex; align-items:center; gap:10px; min-width:0; }
+.owner-lease-heading-copy>div { min-width:0; }
+.owner-lease-heading-icon { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:11px; color:#14796f; background:#e7f4ef; }
+.owner-lease-heading-icon svg { width:21px; height:21px; }
+.owner-leases-card .card-heading h3 { color:#193b45; letter-spacing:-.02em; }
+.owner-leases-card .card-heading p { color:#6c8384; }
+.owner-lease-summary { flex:none; display:grid; grid-template-columns:.7fr 1fr 1fr; gap:8px; margin:2px 0 8px; }
+.owner-lease-summary>div { display:grid; gap:5px; min-width:0; padding:11px 13px; border:1px solid #dde8e3; border-radius:10px; background:#edf4fb; }
+.owner-lease-summary small { color:#617e80; font-size:11px; line-height:1.4; }
+.owner-lease-summary strong { color:#315e7d; font-size:22px; line-height:1.2; letter-spacing:-.035em; overflow-wrap:anywhere; }
+.owner-lease-summary>.owner-lease-summary-active { background:#17665d; border-color:#17665d; }
+.owner-lease-summary-active small { color:#d1e7df; }
+.owner-lease-summary-active strong { color:#fff; }
+.owner-lease-summary>.owner-lease-summary-balance { background:#edf7f1; border-color:#d6e9df; }
+.owner-lease-summary>.owner-lease-summary-balance.has-balance { background:#fff6e7; border-color:#f0e0c5; }
+.owner-lease-summary-balance.has-balance small { color:#927344; }
+.owner-lease-summary-balance.has-balance strong { color:#876121; }
+.owner-leases-card .lease-list-caption { color:#7a8f8a; font-size:10px; }
+.owner-leases-card .owner-leases-table { border-color:#dce7e3; border-radius:10px; background:#fff; }
+.owner-leases-card .owner-lease-desktop-table th { background:#eaf3ef; color:#496c68; font-size:10px; font-weight:700; letter-spacing:.035em; }
+.owner-leases-card .owner-lease-desktop-table td { color:#345156; border-color:#e7eeeb; }
+.owner-leases-card .lease-record { --owner-lease-accent:#c4d3d0; }
+.owner-leases-card .lease-record[data-status='active'] { --owner-lease-accent:#469d84; }
+.owner-leases-card .lease-record[data-status='pending_verification'] { --owner-lease-accent:#779bc5; }
+.owner-leases-card .lease-record:is([data-status='cancelled'],[data-status='terminated']) { --owner-lease-accent:#d18a96; }
+.owner-leases-card .owner-lease-desktop-table .lease-record>td:first-child { box-shadow:inset 3px 0 var(--owner-lease-accent); }
+.owner-leases-card .owner-lease-desktop-table .lease-record:hover td { background:#f3f9f6; }
+.owner-leases-card .tenant-name { color:#203f49; font-size:13px; }
+.owner-lease-room-type { display:inline-flex; width:fit-content; margin-top:3px; padding:2px 6px; border-radius:5px; background:#edf3ef; color:#456d62; font-size:10px; font-weight:600; line-height:1.4; }
+.owner-lease-room-type[data-type='transient'] { background:#eaf0ff; color:#41639e; }
+.owner-leases-card .lease-amount>strong { color:#116e67; font-size:16px; letter-spacing:-.035em; }
+.owner-leases-card .lease-due>strong { color:#426e6b; }
+.owner-leases-card .lease-pill { display:inline-flex; max-width:100%; width:fit-content; padding:4px 8px; border-radius:20px; border:1px solid transparent; font-size:10px; font-weight:650; line-height:1.4; white-space:normal; }
+.owner-leases-card .lease-pill:is([data-state='active'],[data-state='paid']) { background:#dff2e8; color:#276b53; border-color:#cde8db; }
+.owner-leases-card .lease-pill[data-state='unpaid'] { background:#fff1d9; color:#895a16; border-color:#f1e0c3; }
+.owner-leases-card .lease-pill:is([data-state='pending'],[data-state='pending_verification']) { background:#eaf0fc; color:#41639e; border-color:#dae4f5; }
+.owner-leases-card .lease-pill:is([data-state='overdue'],[data-state='terminated']) { background:#fbecef; color:#a04559; border-color:#f0dce1; }
+.owner-leases-card .lease-pill:is([data-state='ended'],[data-state='cancelled'],[data-state='not_due']) { background:#eff2f3; color:#687b80; }
+.owner-leases-card .lease-delete-button { background:#fff3f4; color:#a33e54; border-color:#eacfd5; }
+@media(min-width:851px) {
+ .owner-leases-card .owner-lease-desktop-table td:is(.lease-amount,.lease-due)>strong { font-size:13px; line-height:1.5; }
+ .owner-leases-card .owner-lease-desktop-table td.lease-amount>strong { font-size:15px; line-height:19.5px; }
+}
+@media(max-width:850px) {
+ .owner-lease-heading-icon { display:none; }
+ .owner-lease-summary>div { padding:9px 10px; }
+ .owner-lease-summary strong { font-size:18px; }
+ .owner-leases-card .owner-leases-table { background:#f6f9f7; }
+ .owner-leases-card .owner-lease-mobile-cards { gap:10px; padding:7px; }
+ .owner-leases-card .lease-mobile-card { border:1px solid #dce7e3; border-top:3px solid var(--owner-lease-accent); border-radius:11px; box-shadow:0 2px 6px #234d4210; }
+ .owner-leases-card .lease-mobile-card>header { align-items:flex-start; gap:8px; padding:9px 10px; background:#f3f8f5; border-bottom:1px solid #e3ece6; }
+ .owner-leases-card .lease-mobile-card>header strong { color:#203f49; font-size:13px; }
+ .owner-leases-card .lease-mobile-card>header small { color:#69867e; font-size:11px; }
+ .owner-leases-card .lease-card-tenant { padding:10px; border:0; }
+ .owner-leases-card .lease-card-tenant .person-copy>strong { color:#203f49; font-size:13px; }
+ .owner-leases-card .lease-card-tenant small { color:#758c86; font-size:11px; }
+ .owner-leases-card .lease-card-facts { padding:0 10px 10px; gap:8px; }
+ .owner-leases-card .lease-card-facts>div { padding:8px; background:#f3f8f5; border-radius:8px; }
+ .owner-leases-card .lease-card-facts>div:nth-child(2) { background:#edf4fb; }
+ .owner-leases-card .lease-card-facts dt { color:#758d86; font-size:10px; }
+ .owner-leases-card .lease-card-facts dd { color:#315e57; font-size:12px; }
+ .owner-leases-card .lease-card-facts>.owner-lease-card-rate dd { color:#116e67; font-size:17px; letter-spacing:-.035em; }
+ .owner-leases-card .lease-mobile-card>footer { padding:9px 10px; background:#f9fbfa; border-top:1px solid #e3ece6; }
+ .owner-leases-card .lease-mobile-card>footer small { color:#7a8e88; font-size:10px; }
+ .owner-leases-card .lease-mobile-card[data-payment-status='overdue']>footer { background:#fff6f7; }
+}
+@media(max-width:480px) {
+ .owner-lease-summary { grid-template-columns:.6fr 1fr 1fr; gap:5px; }
+ .owner-lease-summary>div { padding:8px 6px; border-radius:8px; gap:4px; }
+ .owner-lease-summary small { font-size:10px; }
+ .owner-lease-summary strong { font-size:14px; letter-spacing:-.045em; }
+ .owner-leases-card .lease-list-caption>span:last-child { display:none; }
+ .owner-leases-card .owner-lease-mobile-cards { padding:6px; gap:8px; }
+}
+@media(max-height:520px) { .owner-lease-summary { display:none; } }
+
+@media(min-width:851px) and (max-width:1279px) {
+ .owner-leases-card .owner-lease-desktop-table td.lease-amount>strong { font-size:12px; }
+}

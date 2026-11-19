@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../../shared/loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../services/photo-preparation';
 import { sessionInputChanges, sameCredentials } from '../../../services/session-identity';
 import { ProfileAvatarComponent } from '../../shared/profile-avatar/profile-avatar.component';
@@ -81,7 +82,7 @@ interface MaintenanceRoom {
 }
 @Component({
   selector: 'app-maintenance-requests',
-  imports: [ProfileAvatarComponent,
+  imports: [LoadingSkeletonComponent, ProfileAvatarComponent,
     CommonModule,
     FormsModule,
     EditorConfirmationComponent,
@@ -98,6 +99,9 @@ interface MaintenanceRoom {
     './maintenance-records.css','./maintenance-records-section-2.css','./maintenance-records-section-3.css',
     './maintenance-owner-records.css',
     '../shared/mobile-record-cards.css',
+    './maintenance-workspace-refresh.css',
+    './maintenance-request-refresh.css',
+    './maintenance-tenant-refresh.css',
   ],
 })
 export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
@@ -828,16 +832,8 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
     else this.close();
   }
   backdrop(event: MouseEvent): void {
-    const dialog = this.dialog?.nativeElement;
-    if (event.target !== dialog || !dialog) return;
-    const bounds = dialog.getBoundingClientRect();
-    if (
-      event.clientX < bounds.left ||
-      event.clientX > bounds.right ||
-      event.clientY < bounds.top ||
-      event.clientY > bounds.bottom
-    )
-      this.close();
+    // Popup cards are dismissed through their explicit controls.
+    event.stopPropagation();
   }
   @HostListener('window:beforeunload', ['$event']) protectDraft(event: BeforeUnloadEvent): void {
     if (this.hasDraft()) {

@@ -1,0 +1,21 @@
+<dialog #popup class="booking-schedule-dialog" [attr.data-kind]="kind" aria-labelledby="schedule-title" (keydown)="onKey($event)" (cancel)="$event.preventDefault();close()" (click)="$event.stopPropagation()">
+  <header class="schedule-heading"><div><h2 id="schedule-title">Choose {{label()}} {{kind==='date'?'date':'time'}}</h2><p>{{kind==='date'?'Select a day, then tap Done.':'Philippine time (UTC+8)'}}</p></div><button class="schedule-close" type="button" aria-label="Close picker" (click)="close()">&times;</button></header>
+  <div class="schedule-body">
+    @if(kind==='date'){
+      <div class="schedule-month"><button type="button" aria-label="Previous month" (click)="changeMonth(-1)">&#8249;</button><strong aria-live="polite">{{monthLabel}}</strong><button type="button" aria-label="Next month" (click)="changeMonth(1)">&#8250;</button></div>
+      <div class="schedule-weekdays" aria-hidden="true">@for(day of weekdays;track $index){<span>{{day}}</span>}</div>
+      <div class="schedule-calendar" (keydown)="onDateKey($event)">
+        @for(day of days;track $index){@if(day){<button class="schedule-day" type="button" [attr.data-date]="day" [attr.aria-label]="dateLabel(day)" [attr.aria-pressed]="draftDate===day" (click)="draftDate=day">{{+day.slice(8)}}</button>}@else{<span></span>}}
+      </div>
+      <button class="schedule-today" type="button" (click)="selectToday()">Today</button>
+    }@else{
+      <p class="schedule-time-preview" aria-live="polite">{{pad(hour)}}:{{pad(minute)}} {{period}}</p>
+      <div class="schedule-time-columns">
+        <section><h3 id="schedule-hour-title">Hour</h3><div class="schedule-time-list" role="listbox" aria-labelledby="schedule-hour-title" (keydown)="onTimeKey($event,'hour')">@for(value of hours;track value){<button class="schedule-hour" type="button" role="option" [attr.aria-selected]="hour===value" [attr.tabindex]="hour===value?0:-1" (click)="hour=value">{{pad(value)}}</button>}</div></section>
+        <section><h3 id="schedule-minute-title">Minute</h3><div class="schedule-time-list" role="listbox" aria-labelledby="schedule-minute-title" (keydown)="onTimeKey($event,'minute')">@for(value of minutes;track value){<button class="schedule-minute" type="button" role="option" [attr.aria-selected]="minute===value" [attr.tabindex]="minute===value?0:-1" (click)="minute=value">{{pad(value)}}</button>}</div></section>
+        <section><h3 id="schedule-period-title">AM / PM</h3><div class="schedule-time-list" role="listbox" aria-labelledby="schedule-period-title" (keydown)="onTimeKey($event,'period')">@for(value of periods;track value){<button class="schedule-period" type="button" role="option" [attr.aria-selected]="period===value" [attr.tabindex]="period===value?0:-1" (click)="period=value">{{value}}</button>}</div></section>
+      </div>
+    }
+  </div>
+  <footer class="schedule-actions"><button class="schedule-cancel" type="button" (click)="close()">Cancel</button><button class="schedule-done" type="button" (click)="confirm()">Done</button></footer>
+</dialog>

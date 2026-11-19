@@ -1,8 +1,17 @@
-<div class="room-details-overlay browse-details-overlay" (click)="closed.emit()">
+<div class="room-details-overlay browse-details-overlay" (click)="$event.stopPropagation()">
   <section #dialog class="room-details-card browse-room-dialog" role="dialog" aria-modal="true" aria-labelledby="browse-detail-title" tabindex="-1" (click)="$event.stopPropagation()" (keydown)="onKey($event)">
     <header class="browse-detail-heading">
-      <div><p>ROOM DETAILS <span [class.full]="full()">{{ full() ? 'Full' : 'Available' }}</span></p><h2 id="browse-detail-title">{{ name() }} <small>· {{ room().room_type | titlecase }}</small></h2><div class="browse-detail-property">{{ room().boarding_house_name || 'Property' }}</div></div>
+      <div class="browse-detail-heading-copy">
+        <p>ROOM DETAILS <span [class.full]="full()" [class.date-check]="room().room_type==='transient'">{{ room().room_type==='transient'?'Check dates':full()?'Full':'Available' }}</span></p>
+        <div class="browse-detail-title-row"><h2 id="browse-detail-title">{{ name() }}</h2><span class="browse-detail-type" [class.is-transient]="room().room_type==='transient'">{{room().room_type | titlecase}}</span></div>
+        <div class="browse-detail-property">{{ room().boarding_house_name || 'Property' }}</div>
+      </div>
+      <div class="browse-detail-header-actions">
+        @if(canSave()){
+          <button class="detail-save" type="button" [class.is-saved]="saved()" [attr.aria-pressed]="saved()" [attr.aria-busy]="saveBusy() ? 'true' : null" [attr.aria-label]="saveBusy() ? 'Saving room...' : saved() ? 'Remove from saved rooms' : 'Save room for later'" [attr.title]="saved() ? 'Remove from saved rooms' : 'Save room for later'" [disabled]="!saveReady() || saveBusy()" (click)="saveRequested.emit(room())"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4Z" /></svg></button>
+        }
       <button class="modal-close" type="button" aria-label="Close room details" (click)="closed.emit()">×</button>
+      </div>
     </header>
     <div class="browse-detail-body">
       <div class="browse-detail-media">
@@ -10,13 +19,12 @@
         <section class="browse-room-about"><h3>About this room</h3><p [class.description-collapsed]="longDescription() && !expanded()">{{ room().description || 'Contact the owner for more details about this room.' }}</p>@if (longDescription()) { <button type="button" [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">{{ expanded() ? 'See less' : 'See more' }}</button> }</section>
       </div>
       <div class="browse-detail-info">
-        @if (canSave()) { <button class="detail-save" type="button" [attr.aria-pressed]="saved()" [disabled]="!saveReady() || saveBusy()" (click)="saveRequested.emit(room())">{{ saveBusy() ? 'Saving…' : saved() ? 'Remove from saved rooms' : 'Save room for later' }}</button> }
-        <section class="browse-detail-location"><h3>Property location</h3><p>{{ location() }}</p></section>
         <div class="detail-stats">
-          <div class="browse-detail-rent"><span>Monthly rent</span><strong>{{ room().monthly_rate | currency:'PHP':'symbol-narrow':'1.0-2' }}</strong><small>per month</small></div>
-          <div><span>Available slots</span><app-room-capacity [room]="room()" /></div>
+          <div class="browse-detail-rent"><span>{{room() | roomPrice:'label'}}</span><strong>{{ room() | roomPrice | currency:'PHP':'symbol-narrow':'1.0-2' }}</strong><small>{{room() | roomPrice:'unit'}} · {{room().room_type==='transient'?'whole room':'per person'}}</small></div>
+          <div class="browse-detail-capacity">@if(room().room_type==='transient'){<span>Whole room</span><strong>Up to {{room().capacity}} guests</strong>}@else{<span>Available slots</span><app-room-capacity [room]="room()" />}</div>
         </div>
-        <app-upfront-costs [record]="room()" /><p class="browse-availability-note">Availability reflects current lease occupancy. The owner confirms your requested dates.</p>
+        <app-upfront-costs [record]="room()" /><p class="browse-availability-note">{{room().room_type==='transient'?'Choose your move-in date and stay length when booking to check availability.':'Availability reflects current lease occupancy. The owner confirms your requested dates.'}}</p>
+        <section class="browse-detail-location"><h3>Property location</h3><p>{{ location() }}</p></section>
         @if (full()) { <p class="waitlist-consent">Waitlist alerts send one email to your account when a slot opens. They do not reserve the room. You can leave before delivery starts.</p> }
         @if (room().amenities?.length) { <section class="browse-room-amenities"><h3>Amenities</h3><div>@for (amenity of room().amenities; track $index) { <span>{{ amenity }}</span> }</div></section> }
         <details class="browse-property-rules"><summary>Property rules</summary><p>{{ room().property_rules || 'Please ask the owner about property rules before booking.' }}</p></details>
@@ -27,7 +35,7 @@
       <button class="detail-message" type="button" [disabled]="!room().owner_id" (click)="messageRequested.emit(room())">Message owner</button>
       @if (full()) { <button class="detail-waitlist" type="button" [disabled]="!waitlistReady() || waitlistBusy()" [attr.aria-pressed]="waitlisted()" [attr.aria-label]="waitlisted() ? 'Leave waitlist for ' + name() : 'Notify me when ' + name() + ' becomes available'" (click)="waitlistRequested.emit(room())">{{ waitlistBusy() ? 'Saving…' : waitlisted() ? 'Leave waitlist' : 'Notify me' }}</button> }
       @else { <button class="detail-visit" type="button" (click)="visitRequested.emit(room())">Request visit</button> }
-      <button class="book" type="button" [disabled]="full()" (click)="bookRequested.emit(room())">{{ full() ? 'Fully Booked' : 'Book room' }}</button>
+      <button class="book" type="button" [disabled]="full()" (click)="bookRequested.emit(room())">{{ full() ? 'Fully Booked' : 'Request booking' }}</button>
     </footer>
   </section>
 </div>

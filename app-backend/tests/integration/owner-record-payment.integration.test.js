@@ -51,6 +51,7 @@ before(async () => {
     query: (...args) => client.query(...args),
     connect: async () => ({ query: (...args) => client.query(...args), release() {} }),
   };
+  await require('../helpers/receiving-account-fixture')((sql,args)=>client.query(sql,args));
   const filename = require.resolve('../../src/shared/http-helpers');
   require.cache[filename] = {
     id: filename,

@@ -66,7 +66,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   if ([1440,390,320].includes(width)) await screenshot(`owner-payments-records-${width}`);
   await click(record); await ready('.payment-details-card'); await layout('details');
   assert(await evaluate(`document.querySelector('.payment-detail-grid').textContent.includes('REFERENCE')`));
-  if ([390,320].includes(width)) await screenshot(`owner-payments-details-${width}`);
+  if ([1440,390,320].includes(width)) await screenshot(`owner-payments-details-${width}`);
   await click('.payment-verify-trigger'); await ready('.payment-review-dialog[open]'); await layout('confirmation');
   assert(await evaluate(`document.querySelector('.payment-review-final').disabled`)); await click('.payment-confirm-cancel'); await click('.payment-modal-close');
   await evaluate(`document.querySelector('.owner-payment-record:has([data-status="paid"])').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);

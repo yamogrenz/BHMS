@@ -7,7 +7,7 @@ export interface InventoryRoom extends RoomCapacity {
   room_number: string;
   room_type?: string;
   description?: string;
-  monthly_rate: number | string;
+  monthly_rate: number | string; nightly_rate_cents?:number|string|null;
   property_amenities?: string[];
 }
 export interface InventoryProperty { id: number; name: string; }
@@ -51,7 +51,7 @@ export function filterRoomInventory<T extends InventoryRoom>(rooms: readonly T[]
   return visible.sort((a, b) => {
     if (filters.sort === 'name') return nameOrder(a, b);
     const metric = filters.sort.startsWith('price') ? (room: T) => {
-      const price = Number(room.monthly_rate); return Number.isFinite(price) && price >= 0 ? price : null;
+      const price = room.room_type==='transient'?(room.nightly_rate_cents?Number(room.nightly_rate_cents)/100:NaN):Number(room.monthly_rate); return Number.isFinite(price) && price >= 0 ? price : null;
     } : occupancy;
     const left = metric(a), right = metric(b);
     // Unknown values stay last in either direction.

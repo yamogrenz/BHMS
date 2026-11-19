@@ -1,0 +1,34 @@
+.owner-utilities .utility-bill .utility-bill-trigger{width:100%;box-sizing:border-box;margin:0;border:0;text-align:left;cursor:pointer;color:inherit;font-family:inherit;border-radius:inherit}
+.utility-record-overlay{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:16px;background:#102e37a6}
+.utility-record-card{display:flex;flex-direction:column;box-sizing:border-box;min-width:0;min-height:0;width:min(900px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);border:1px solid #cee1d7;border-radius:15px;background:#f6f9f7;box-shadow:0 20px 60px #12303740;overflow:hidden;color:#244d40}
+.utility-record-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex:0 0 auto;padding:16px 18px;background:linear-gradient(115deg,#194c4c,#176b60)}
+.utility-record-header>div{min-width:0}
+.utility-record-header p{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#c7e2d8;font-size:10px;font-weight:650;letter-spacing:.06em;margin:0}
+.utility-record-header .utility-month{letter-spacing:0;background:#e8f3ed;border-color:#d6e8dd;color:#3a7160}
+.utility-record-header h2{margin:7px 0 4px;color:#fff;font-size:21px;line-height:1.3;overflow-wrap:anywhere}
+.utility-record-header small{color:#c7e2d8;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.utility-record-close{display:grid;place-items:center;box-sizing:border-box;flex:0 0 44px;width:44px;height:44px;min-height:44px;margin:0;padding:0;border:1px solid #ffffff35;border-radius:10px;background:#ffffff14;color:#fff;font-size:24px;line-height:1;cursor:pointer}
+.utility-record-close:hover{background:#ffffff28}
+.utility-record-close:focus-visible{outline:2px solid white;outline-offset:3px}
+.utility-record-body{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px}
+.utility-record-body>.utility-bill-body{padding:0;background:transparent}
+.utility-record-total{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px;padding:12px 14px;border:1px solid #d0e5d8;border-radius:10px;background:#eaf5ee}
+.utility-record-total>div{min-width:0}
+.utility-record-total small{font-size:11px;color:#698172}
+.utility-record-total strong{display:block;margin-top:4px;font-size:27px;line-height:1.2;letter-spacing:-.035em;color:#176e5e;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.utility-record-total>span{flex:0 0 auto;padding:4px 7px;border:1px solid #d3e6da;border-radius:6px;background:#f7fbf8;color:#527762;font-size:10px}
+.utility-record-card .utility-person-actions .utility-secondary{min-height:40px}
+.utility-record-card .utility-bill-body .utility-shares-title{margin-top:12px}
+@media(max-width:700px){
+ .utility-record-overlay{padding:8px}
+ .utility-record-card{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);border-radius:12px}
+ .utility-record-header{padding:13px 14px}
+ .utility-record-header h2{font-size:19px}
+ .utility-record-body{padding:12px}
+ .utility-record-total{gap:7px;padding:10px 11px;align-items:flex-start}
+ .utility-record-total strong{font-size:24px}
+ .utility-record-total>span{font-size:9px;margin-top:3px}
+}
+@media(max-width:360px){.utility-record-total{flex-wrap:wrap}.utility-record-total>span{margin-top:0}.utility-record-total strong{font-size:22px}}
+
+.utility-record-body:focus-visible{outline:2px solid #248773;outline-offset:-3px}

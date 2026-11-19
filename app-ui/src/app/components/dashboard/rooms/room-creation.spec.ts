@@ -11,7 +11,7 @@ describe('Owner room creation',() => {
   const property = { id:1,name:'House',barangay:'Estancia',municipality:'Kalibo',province:'Aklan',status:'approved' };
   const room = { id:10,boarding_house_id:1,boarding_house_name:'House',room_number:'101',room_type:'single',monthly_rate:1500,capacity:2,status:'available' };
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),inboxError:signal('') } }] });
+    TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('') } }] });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:7,role:'owner',full_name:'Owner',email:'owner@example.com' }; dashboard.token = 'test-token'; http = TestBed.inject(HttpTestingController);
     dashboard.properties.set([property]); dashboard.rooms.set([room]); dashboard.roomForm = { boardingHouseId:'1',roomNumber:'102',roomType:'single',description:'Room details',monthlyRate:'1500',depositMonths:'0',capacity:'2' }; dashboard.openAddRoom();
   });
@@ -81,10 +81,26 @@ describe('Owner room creation',() => {
     dashboard.roomPhotos=['one','two','three'].map(name=>new File(['image'],name+'.png',{type:'image/png'}));
     dashboard.roomPhotoPreviews=['blob:one','blob:two','blob:three'];dashboard.removeNewRoomPhoto(1,true);
     dashboard.addRoom();http.expectOne('http://localhost:5000/api/rooms').flush({...room,id:11,room_number:'102'});
-    const uploads=http.match(request=>request.url.endsWith('/images')&&request.method==='POST');
-    expect(uploads.map(request=>(request.request.body.get('image') as File).name)).toEqual(['one.png','three.png']);
-    expect(uploads[0].request.body.get('isPrimary')).toBe('true');
-    uploads.forEach(request=>request.flush({}));for(const request of http.match(()=>true))request.flush([]);
+    for(const name of ['one','three']){const upload=http.expectOne('http://localhost:5000/api/images');expect((upload.request.body.get('image') as File).name).toBe(name+'.png');upload.flush({file_url:'/uploads/'+name+'.webp'});}
+    for(const request of http.match(()=>true))request.flush([]);
+  });
+  it('waits for all five uploads and sends only one at a time',()=>{
+    dashboard.roomPhotos=Array.from({length:5},(_,i)=>new File(['image'],'photo-'+i+'.png',{type:'image/png'}));
+    dashboard.addRoom();http.expectOne('http://localhost:5000/api/rooms').flush({...room,id:11,room_number:'102'});
+    for(let i=0;i<5;i++){
+      expect(dashboard.addingRoom()).toBe(true);expect(dashboard.showAddRoomCard()).toBe(true);http.expectNone('http://localhost:5000/api/rooms/mine');
+      const upload=http.expectOne('http://localhost:5000/api/images');expect((upload.request.body.get('image') as File).name).toBe('photo-'+i+'.png');upload.flush({file_url:'/uploads/'+i+'.webp'});
+    }
+    expect(dashboard.addingRoom()).toBe(false);expect(dashboard.showAddRoomCard()).toBe(false);expect(dashboard.rooms()[0].image_urls).toHaveLength(5);
+    for(const request of http.match(()=>true))request.flush([]);
+  });
+  it('keeps failed photos available for retry without creating a second room',()=>{
+    const files=['one','two'].map(name=>new File(['image'],name+'.png',{type:'image/png'}));dashboard.roomPhotos=files;
+    const create=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:retry');
+    dashboard.addRoom();http.expectOne('http://localhost:5000/api/rooms').flush({...room,id:11,room_number:'102'});
+    http.expectOne('http://localhost:5000/api/images').flush({file_url:'/uploads/saved.webp'});http.expectOne('http://localhost:5000/api/images').flush({message:'Try again'},{status:503,statusText:'Unavailable'});
+    expect(dashboard.editingRoom()?.id).toBe(11);expect(dashboard.editRoomPhotos).toEqual([files[1]]);expect(dashboard.editingRoom()?.image_urls).toEqual(['/uploads/saved.webp']);expect(dashboard.roomEditorError()).toContain('1 of 2');
+    for(const request of http.match(()=>true))request.flush([]);create.mockRestore();
   });
   it('shows photo validation in the dialog without discarding the existing selection',()=>{
     const file=new File(['image'],'one.png',{type:'image/png'});
@@ -104,6 +120,18 @@ describe('Owner room creation',() => {
     expect(dashboard.roomPhotoPreviews).toEqual(['blob:replacement']);
     dashboard.roomPhotoError='Old warning';dashboard.closeAddRoom();dashboard.openAddRoom();
     expect(dashboard.roomPhotoError).toBe('');create.mockRestore();revoke.mockRestore();
+  });
+  it('gives each photo warning ten seconds and supports immediate dismissal',()=>{
+    vi.useFakeTimers();
+    try {
+      const file=new File(['image'],'one.png',{type:'image/png'});
+      const warn=()=>dashboard.onRoomPhotosSelected({target:{files:Array(6).fill(file),value:''}} as unknown as Event);
+      warn();vi.advanceTimersByTime(9000);expect(dashboard.roomPhotoError).toContain('up to 5 photos');
+      warn();vi.advanceTimersByTime(1000);expect(dashboard.roomPhotoError).toContain('up to 5 photos');
+      vi.advanceTimersByTime(8999);expect(dashboard.roomPhotoError).toContain('up to 5 photos');
+      vi.advanceTimersByTime(1);expect(dashboard.roomPhotoError).toBe('');
+      warn();dashboard.roomPhotoError='';vi.advanceTimersByTime(10000);expect(dashboard.roomPhotoError).toBe('');
+    } finally { vi.useRealTimers(); }
   });
   it('opens an empty form even with a sole approved property or an active property filter',()=>{
     dashboard.closeAddRoom();dashboard.ownerRoomFilters.update(filters=>({...filters,property:'1'}));
@@ -135,4 +163,31 @@ describe('Owner room creation',() => {
     dashboard.addRoom();expect(dashboard.roomCreationError()).toContain('approved property');expect(http.match(()=>true)).toHaveLength(0);
   });
 
+  it('guides details to pricing to review without creating anything before final submission',()=>{
+    expect(dashboard.roomCreateStep()).toBe(1);dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(2);http.expectNone('http://localhost:5000/api/rooms');dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(3);expect(dashboard.newRoomPropertyName()).toBe('House');http.expectNone('http://localhost:5000/api/rooms');dashboard.submitNewRoomStep();http.expectOne('http://localhost:5000/api/rooms').flush({message:'Try again'},{status:503,statusText:'Unavailable'});expect(dashboard.roomCreateStep()).toBe(3);expect(dashboard.roomCreationError()).toContain('try again');
+  });
+  it('validates just the current step and brings hidden invalid details back into view',()=>{
+    dashboard.roomForm.monthlyRate='';dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(2);dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(2);expect(dashboard.roomCreationError()).toContain('monthly rate');dashboard.roomForm.monthlyRate='1500';dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(3);dashboard.roomForm.roomNumber='';dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomCreationError()).toContain('room number');http.expectNone('http://localhost:5000/api/rooms');
+  });
+  it('preserves the draft, reservation policy and selected photos while going back to edit',()=>{
+    const photo=new File(['image'],'room.png',{type:'image/png'});dashboard.roomPhotos=[photo];dashboard.roomPhotoPreviews=['blob:one'];dashboard.roomReservation={fee:'500',policy:'non_refundable',hours:12,note:'Policy details'};dashboard.submitNewRoomStep();dashboard.submitNewRoomStep();dashboard.backToNewRoomStep(1);expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomForm.description).toBe('Room details');expect(dashboard.roomPhotos).toEqual([photo]);expect(dashboard.roomReservation.note).toBe('Policy details');dashboard.submitNewRoomStep();dashboard.roomForm.monthlyRate='1700';dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(3);expect(dashboard.roomPhotos).toEqual([photo]);http.expectNone('http://localhost:5000/api/rooms');
+  });
+  it('rejects invalid reservation settings and keeps the owner on pricing',()=>{
+    dashboard.submitNewRoomStep();for(const override of [{fee:'-1'},{fee:'2000'},{fee:''},{hours:0},{hours:73},{hours:1.5},{policy:'unknown'},{note:'x'.repeat(501)}]){dashboard.roomReservation={fee:'500',policy:'refundable',hours:24,note:'',...override};dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(2);expect(dashboard.roomCreationError()).not.toBe('');}http.expectNone('http://localhost:5000/api/rooms');
+  });
+  it('prevents skipping ahead and blocks navigation during photo preparation or saving',()=>{
+    dashboard.backToNewRoomStep(3);expect(dashboard.roomCreateStep()).toBe(1);dashboard.submitNewRoomStep();dashboard.readingRoomPhotos.set(true);dashboard.backToNewRoomStep(1);dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(2);dashboard.readingRoomPhotos.set(false);dashboard.submitNewRoomStep();dashboard.addingRoom.set(true);dashboard.backToNewRoomStep(1);dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(3);http.expectNone('http://localhost:5000/api/rooms');dashboard.addingRoom.set(false);
+  });
+  it('routes a duplicate server response back to details while retaining pricing and photos',()=>{
+    dashboard.submitNewRoomStep();dashboard.submitNewRoomStep();dashboard.submitNewRoomStep();http.expectOne('http://localhost:5000/api/rooms').flush({code:'DUPLICATE_ROOM_NUMBER'},{status:409,statusText:'Conflict'});expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomForm.roomNumber).toBe('102');expect(dashboard.roomForm.monthlyRate).toBe('1500');expect(dashboard.roomCreationError()).toContain('Choose another number');
+  });
+  it('rechecks property approval at the final step and resets progress on close',()=>{
+    dashboard.submitNewRoomStep();dashboard.submitNewRoomStep();dashboard.properties.set([{...property,status:'pending'}]);dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomCreationError()).toContain('approved property');http.expectNone('http://localhost:5000/api/rooms');dashboard.closeAddRoom();dashboard.openAddRoom();expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomForm.roomNumber).toBe('');
+  });
+
+
+  it('requires a separate nightly price and submits whole-room transient terms without monthly rent',()=>{
+    dashboard.roomForm.roomType='transient';dashboard.onNewRoomTypeChange();expect(dashboard.roomForm.monthlyRate).toBe('');expect(dashboard.roomReservation.hours).toBe(4);dashboard.roomReservation.hours=6;dashboard.addRoom();http.expectNone('http://localhost:5000/api/rooms');
+    dashboard.roomForm.monthlyRate='1000';dashboard.roomForm.capacity='4';dashboard.addRoom();const r=http.expectOne('http://localhost:5000/api/rooms');expect(r.request.body).toMatchObject({roomType:'transient',monthlyRate:0,nightlyRate:1000,depositMonths:0,capacity:4,reservationHoldHours:6,reservationRefundPolicy:'refundable'});r.flush({message:'Retry later'},{status:503,statusText:'Unavailable'});
+  });
 });

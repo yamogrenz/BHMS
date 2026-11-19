@@ -1,4 +1,4 @@
-const {eligibleSql}=require('./permit-compliance');
+const {listedSql:eligibleSql}=require('./permit-compliance');
 const express = require('express');
 
 // This projection intentionally excludes permits, owner contact details and identity documents.

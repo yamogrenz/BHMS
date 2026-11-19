@@ -1,3 +1,4 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
 import { CommonModule } from '@angular/common';
 import {
@@ -32,9 +33,9 @@ export interface DepositBalance {
 }
 @Component({
   selector: 'app-deposit-payments',
-  imports: [CommonModule, RoomPaymentsComponent],
+  imports: [LoadingSkeletonComponent, CommonModule, RoomPaymentsComponent],
   templateUrl: './deposit-payments.component.html',
-  styleUrl: './deposit-payments.component.css',
+  styleUrls: ['./deposit-payments.component.css','./deposit-payment-theme.css'],
 })
 export class DepositPaymentsComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) user!: User;

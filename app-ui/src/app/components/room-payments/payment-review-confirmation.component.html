@@ -1,4 +1,4 @@
-<dialog #dialog class="editor-confirmation payment-review-dialog confirmation-card" [class.confirmation-positive]="action() === 'paid'" [class.is-discard]="action() === 'failed'" role="alertdialog" aria-labelledby="payment-review-title" aria-describedby="payment-review-description" [attr.aria-busy]="busy()" (cancel)="$event.preventDefault(); cancel()" (click)="backdrop($event)">
+<dialog #dialog class="editor-confirmation payment-review-dialog confirmation-card" [class.confirmation-positive]="action() === 'paid'" [class.is-discard]="action() === 'failed'" role="alertdialog" aria-labelledby="payment-review-title" aria-describedby="payment-review-description" [attr.aria-busy]="busy()" (cancel)="$event.preventDefault(); cancel()" (click)="$event.stopPropagation()">
   <header>
     <span class="editor-decision-icon" aria-hidden="true">{{ action() === 'paid' ? '✓' : '!' }}</span>
     <button class="editor-decision-close" type="button" aria-label="Close payment confirmation" [disabled]="busy()" (click)="cancel()">&times;</button>

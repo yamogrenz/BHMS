@@ -99,7 +99,7 @@ describe('Responsive filters', () => {
     expect(fixture.componentInstance.status).toBe('pending');
   });
 
-  it('resets filters and allows dismissal with Escape or the backdrop', async () => {
+  it('resets filters, ignores backdrop clicks and closes through explicit controls or Escape', async () => {
     const fixture = TestBed.createComponent(FilterHost);
     fixture.componentInstance.status = 'pending';
     fixture.componentInstance.query = 'Maria';
@@ -117,7 +117,10 @@ describe('Responsive filters', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     trigger.click();
     await fixture.whenStable();
-    root.querySelector<HTMLButtonElement>('.filter-panel-backdrop')!.click();
+    root.querySelector<HTMLElement>('.filter-panel-backdrop')!.click();
+    await fixture.whenStable();
+    expect(root.querySelector('[role="dialog"]')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.filter-close')!.click();
     await fixture.whenStable();
     expect(root.querySelector('[role="dialog"]')).toBeNull();
   });

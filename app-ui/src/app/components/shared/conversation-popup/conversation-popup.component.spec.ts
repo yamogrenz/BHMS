@@ -13,7 +13,7 @@ describe('Header conversation popup',()=>{
  beforeEach(()=>{
   Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','');}});
   Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});
-  chat={conversations:signal([{id:18,contact_id:2,contact_name:'Alex Tenant',contact_role:'tenant',unread_count:1,updated_at:message.created_at}]),inboxError:signal(''),refresh:vi.fn(),history:vi.fn(()=>of([message])),markRead:vi.fn(()=>of(undefined)),send:vi.fn(()=>of({...message,id:2,sender_id:1,body:'My reply'}))};
+  chat={conversations:signal([{id:18,contact_id:2,contact_name:'Alex Tenant',contact_role:'tenant',unread_count:1,updated_at:message.created_at}]),loading: signal(false), inboxError: signal(''),refresh:vi.fn(),history:vi.fn(()=>of([message])),markRead:vi.fn(()=>of(undefined)),send:vi.fn(()=>of({...message,id:2,sender_id:1,body:'My reply'}))};
   TestBed.configureTestingModule({imports:[ConversationPopupComponent],providers:[provideRouter([]),{provide:MessagingService,useValue:chat},{provide:AuthSessionService,useValue:{user:signal({id:1,role:'owner'})}}]});
  });
  afterEach(()=>{TestBed.resetTestingModule();if(show)Object.defineProperty(HTMLDialogElement.prototype,'showModal',show);else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');if(close)Object.defineProperty(HTMLDialogElement.prototype,'close',close);else Reflect.deleteProperty(HTMLDialogElement.prototype,'close');});

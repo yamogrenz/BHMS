@@ -3,7 +3,7 @@
   class="property-wizard"
   aria-labelledby="property-create-title"
   (cancel)="close($event)"
-  (click)="backdrop($event)"
+  (click)="$event.stopPropagation()"
 >
   <header class="wizard-header">
     <div>
@@ -39,19 +39,18 @@
       <span>2</span>Mayor’s Permit
     </li>
   </ol>
-  @if(loadingDraft()){<p class="draft-message" role="status">Loading saved draft...</p>}
   @if(draftWarning()){<p class="draft-message draft-warning" role="status">{{draftWarning()}}</p>}
-  @if(draftNotice()){<div class="draft-message" role="status"><span>{{draftNotice()}}</span><button type="button" (click)="discardDraft()" [disabled]="busy()">Discard saved draft</button></div>}
   @if(error()){<p class="wizard-error wizard-global-error" role="alert">{{error()}}</p>}
+  @if (loadingDraft()) {<app-loading-skeleton variant="details" label="Loading saved property draft" />} @else {
   @if (step() === 1) {
-    <form [inert]="loadingDraft() || busy()" #detailsForm="ngForm" (ngSubmit)="next(detailsForm)">
-      <div class="wizard-body property-create-body">
+    <form [inert]="loadingDraft()" #detailsForm="ngForm" (ngSubmit)="next(detailsForm)">
+      <div class="wizard-body property-create-body" [inert]="busy()">
         <section class="wizard-fields" aria-label="Property details">
           <p class="wizard-hint">Fields marked * are required.</p>
           <label
             >Property name *<input
               name="propertyName"
-              [(ngModel)]="property.name"
+              [(ngModel)]="property.name" (ngModelChange)="draftChanged()"
               required
               maxlength="150"
               placeholder="e.g., Estancia Cozy Boarding House"
@@ -63,7 +62,7 @@
               ><input
                 type="email"
                 name="propertyEmail"
-                [(ngModel)]="property.email"
+                [(ngModel)]="property.email" (ngModelChange)="draftChanged()"
                 email
                 maxlength="255"
                 placeholder="owner@example.com"
@@ -73,7 +72,7 @@
               ><input
                 type="tel"
                 name="contact"
-                [(ngModel)]="property.contactNumber"
+                [(ngModel)]="property.contactNumber" (ngModelChange)="draftChanged()"
                 pattern="(09[0-9]{9}|[+]639[0-9]{9}|9[0-9]{9})"
                 placeholder="09XX XXX XXXX"
                 autocomplete="tel"
@@ -83,14 +82,14 @@
           <label
             >Street address / landmark *<input
               name="address"
-              [(ngModel)]="property.addressLine"
+              [(ngModel)]="property.addressLine" (ngModelChange)="draftChanged()"
               required
               maxlength="500"
               placeholder="Street, building number, or nearby landmark"
               autocomplete="street-address"
           /></label>
           <div class="wizard-grid location-grid">
-            <app-kalibo-barangay-select name="barangay" [(ngModel)]="property.barangay" /><label
+            <app-kalibo-barangay-select name="barangay" [(ngModel)]="property.barangay" (ngModelChange)="draftChanged()" /><label
               >Municipality<input
                 name="municipality"
                 value="Kalibo"
@@ -104,18 +103,22 @@
             >Property rules <small>(optional)</small
             ><textarea
               name="propertyRules"
-              [(ngModel)]="property.rules"
+              [(ngModel)]="property.rules" (ngModelChange)="draftChanged()"
               rows="3"
               maxlength="10000"
               placeholder="e.g., No smoking. Quiet hours: 10 PM–6 AM."
             ></textarea>
           </label>
         </section>
-        <app-property-photo-picker #propertyPicker [photos]="propertyPhotos()" (photosChange)="propertyPhotos.set($event)" (readingChange)="readingProperty.set($event)" [disabled]="busy() || loadingDraft()"/>
+        <app-property-photo-picker #propertyPicker [photos]="propertyPhotos()" (photosChange)="changePropertyPhotos($event)" (readingChange)="readingProperty.set($event)" [disabled]="busy() || loadingDraft()"/>
       </div>
       <footer class="wizard-footer">
-        <button class="secondary draft-save" type="button" [disabled]="busy() || loadingDraft() || readingProperty()" (click)="saveDraft()">Save draft</button><small>Step 1 of 2</small
-        ><button class="primary" type="submit" [disabled]="detailsForm.invalid || !detailsValid() || !propertyPhotos().length || readingProperty() || loadingDraft()">
+        <button class="secondary draft-save" [class.draft-discard]="canDiscardDraft()" type="button" [disabled]="busy() || loadingDraft() || readingProperty()" (click)="draftFooterAction()">{{ canDiscardDraft() ? 'Discard draft' : 'Save draft' }}</button>
+        <span class="draft-footer-status" role="status" aria-live="polite" aria-atomic="true"
+          [class.saved]="hasSavedDraft() && !draftDirty() && !draftAction()"
+          [title]="hasSavedDraft() && !draftDirty() ? 'Saved privately. Continue later from Add property.' : ''">{{ draftStatus() }}</span>
+        <small>Step 1 of 2</small
+        ><button class="primary" type="submit" [disabled]="busy() || detailsForm.invalid || !detailsValid() || !propertyPhotos().length || readingProperty() || loadingDraft()">
           Next: Mayor’s Permit <span aria-hidden="true">→</span>
         </button>
       </footer>
@@ -213,7 +216,7 @@
                 </button>
               }
             </div>
-            <small class="permit-file-hint">JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" target="_blank" rel="noopener">Privacy Notice</a></small>
+            <small class="permit-file-hint">JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></small>
           </section>
           <section class="wizard-fields permit-fields" aria-label="Mayor’s Permit information">
             <h3>Permit information</h3>
@@ -223,14 +226,14 @@
                 >Date issued *<input
                   type="date"
                   name="issuedDate"
-                  [(ngModel)]="permit.issuedDate"
+                  [(ngModel)]="permit.issuedDate" (ngModelChange)="draftChanged()"
                   required
                   [disabled]="busy()" /></label
               ><label
                 >Permit expiry · December 31<input
                   type="date"
                   name="expiryDate"
-                  [(ngModel)]="permit.expiryDate" readonly aria-label="Permit expiry: December 31 of the permit year"
+                  [(ngModel)]="permit.expiryDate" (ngModelChange)="draftChanged()" readonly aria-label="Permit expiry: December 31 of the permit year"
                   [min]="permit.issuedDate"
                   required
                   [disabled]="busy()"
@@ -244,7 +247,7 @@
             <label
               >Mayor’s Permit number *<input
                 name="permitNumber"
-                [(ngModel)]="permit.permitNumber"
+                [(ngModel)]="permit.permitNumber" (ngModelChange)="draftChanged()"
                 required
                 maxlength="100"
                 placeholder="As printed on your permit"
@@ -254,7 +257,7 @@
               <label
                 >Plate number *<input
                   name="plateNumber"
-                  [(ngModel)]="permit.plateNumber"
+                  [(ngModel)]="permit.plateNumber" (ngModelChange)="draftChanged()"
                   required
                   maxlength="50"
                   placeholder="Plate number"
@@ -263,7 +266,7 @@
                 >Permit year *<input
                   type="number"
                   name="permitYear"
-                  [(ngModel)]="permit.permitYear" (ngModelChange)="annualExpiry()"
+                  [(ngModel)]="permit.permitYear" (ngModelChange)="annualExpiry(); draftChanged()"
                   required
                   min="1900"
                   max="2100"
@@ -275,7 +278,7 @@
             <label
               >Classification *<input
                 name="classification"
-                [(ngModel)]="permit.classification"
+                [(ngModel)]="permit.classification" (ngModelChange)="draftChanged()"
                 required
                 maxlength="100"
                 placeholder="e.g., NEW or RENEWAL"
@@ -289,21 +292,40 @@
         </div>
 
       </div>
-      <footer class="wizard-footer">
+      <footer class="wizard-footer permit-footer">
         <button type="button" class="secondary" (click)="back()" [disabled]="busy() || reading()">
           ← Back</button
-        ><button class="secondary draft-save" type="button" [disabled]="busy() || reading() || loadingDraft()" (click)="saveDraft()">Save draft</button><small>Step 2 of 2</small
+        ><button class="secondary draft-save" [class.draft-discard]="canDiscardDraft()" type="button" [disabled]="busy() || reading() || loadingDraft()" (click)="draftFooterAction()">{{ canDiscardDraft() ? 'Discard draft' : 'Save draft' }}</button>
+        <span class="draft-footer-status" role="status" aria-live="polite" aria-atomic="true"
+          [class.saved]="hasSavedDraft() && !draftDirty() && !draftAction()"
+          [title]="hasSavedDraft() && !draftDirty() ? 'Saved privately. Continue later from Add property.' : ''">{{ draftStatus() }}</span>
+        <small>Step 2 of 2</small
         ><button
           class="primary"
           type="submit"
           [disabled]="permitForm.invalid || dateError() || !photos().length || !propertyPhotos().length || busy() || reading()"
         >
-          {{ busy() ? 'Submitting…' : 'Submit for approval' }}
+          {{ busy() && !draftAction() ? 'Submitting…' : 'Submit for approval' }}
         </button>
       </footer>
     </form>
   }
+}
 </dialog>
+@if (discardConfirmation()) {
+  <app-action-confirmation
+    title="Discard this draft?"
+    description="This removes the saved property draft and clears this form, including its photos and permit details. This cannot be undone."
+    [records]="property.name.trim() ? [property.name.trim()] : []"
+    [destructive]="true"
+    confirmLabel="Discard draft"
+    busyLabel="Discarding…"
+    [busy]="busy()"
+    [error]="discardError()"
+    (confirmed)="discardDraft()"
+    (cancelled)="cancelDiscardDraft()"
+  />
+}
 <app-room-photos
   #viewer
   [photos]="photos()"

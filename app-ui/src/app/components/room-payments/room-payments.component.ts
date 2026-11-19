@@ -1,3 +1,6 @@
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
+import {ReceivingDetails, ReceivingMethod, receivingMethods, preferredReceivingMethod, receivingMethodLabel} from '../../services/receiving-accounts';
+import {ReceivingInstructionsComponent} from '../shared/receiving-instructions/receiving-instructions.component';
 import { UtilityBillReceiptsComponent } from '../utility-bills/utility-bill-receipts.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../services/photo-preparation';
 import { PaymentRefundFormComponent } from './payment-refund-form.component';
@@ -16,8 +19,8 @@ import { RoomPhotosComponent } from '../dashboard/shared/room-photos/room-photos
 import { User } from '../../models';
 import { EditorConfirmationComponent } from '../dashboard/shared/editor-confirmation/editor-confirmation.component';
 
-import {MonthlyPaymentRequest,MonthlyInvoice} from '../monthly-bills/monthly-bill';
-export interface PaymentRecord {
+import {MonthlyPaymentRequest,MonthlyInvoice,requestedInvoice} from '../monthly-bills/monthly-bill';
+export interface PaymentRecord extends ReceivingDetails {
   public_reference?: string;
   receipt_group_id?:string|null; allocations?:PaymentRecord[];
   tenant_profile_image?: string | null;
@@ -29,7 +32,7 @@ export interface PaymentRecord {
   paid_at?: string; rent_month?: string | null; reference_number?: string;
   room_number?: string; boarding_house_name?: string; booking_reference?: string;
   tenant_name?: string; tenant_email?: string; submitted_by_role?: string | null;
-  proof_image?: string; gcash_account_name?: string; gcash_number?: string;
+  proof_image?: string; 
   review_note?: string; reviewed_at?: string;
   payment_provider?: string; provider_session_id?: string; provider_payment_id?: string;
   gateway_livemode?: boolean | null; gateway_attempt_id?: string;
@@ -39,16 +42,16 @@ export interface PaymentRecord {
 export interface DepositPaymentRequest {requestId:number;bookingId:number;}
 export interface UtilityPaymentRequest { requestId:number; utilityChargeId:number; }
 export interface RentPaymentRequest { requestId: number; bookingId: number; rentMonth: string; }
-interface PaymentOption {
+interface PaymentOption extends ReceivingDetails {
  reservation_credit_cents?:number;reservation_credit_month?:string;
   booking_id: number; booking_reference: string; room_number: string; boarding_house_name: string;
-  monthly_rate: number | string; gcash_account_name?: string; gcash_number?: string;
+  monthly_rate: number | string; 
   start_month: string; end_month?: string;
 }
-interface ReceivingAccount { id: number; name: string; gcash_account_name?: string; gcash_number?: string; }
+interface ReceivingAccount extends ReceivingDetails { id: number; name: string;  }
 @Component({
-  selector: 'app-room-payments', imports: [UtilityBillReceiptsComponent,PaymentRefundFormComponent,ActionConfirmationComponent,PaymentAcknowledgmentComponent,ReservationPaymentComponent,OwnerRecordPaymentComponent, ProfileAvatarComponent,CommonModule, FormsModule, EditorConfirmationComponent, RoomPhotosComponent, PaymentReviewConfirmationComponent],
-  templateUrl: './room-payments.component.html', styleUrls: ['./payment-details.css', './payment-history.css','./room-payments.component.css'],
+  selector: 'app-room-payments', imports: [LoadingSkeletonComponent, ReceivingInstructionsComponent,UtilityBillReceiptsComponent,PaymentRefundFormComponent,ActionConfirmationComponent,PaymentAcknowledgmentComponent,ReservationPaymentComponent,OwnerRecordPaymentComponent, ProfileAvatarComponent,CommonModule, FormsModule, EditorConfirmationComponent, RoomPhotosComponent, PaymentReviewConfirmationComponent],
+  templateUrl: './room-payments.component.html', styleUrls: ['./receiving-accounts.css','./payment-details.css', './payment-history.css','./room-payments.component.css','./tenant-payment-details-theme.css','./owner-payment-details-theme.css'],
 })
 export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) user!: User;
@@ -90,6 +93,11 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   receiptReceivedConfirmed = false;
   bookingId = ''; rentMonth = ''; referenceNumber = '';
   propertyId = ''; accountName = ''; accountNumber = ''; reviewNote = '';
+  bankName='';bankAccountName='';bankAccountNumber='';cashEnabled=true;preferredMethod:ReceivingMethod='cash';
+  readonly methodLabel=receivingMethodLabel;
+  availableMethods():ReceivingMethod[]{return receivingMethods(this.option());}
+  settingsMethods():ReceivingMethod[]{return receivingMethods({gcash_account_name:this.accountName.trim(),gcash_number:/^09\d{9}$/.test(this.mobileNumber(this.accountNumber))?this.accountNumber:undefined,bank_name:this.bankName.trim(),bank_account_name:this.bankAccountName.trim(),bank_account_number:/^\d{6,34}$/.test(this.bankAccountNumber.replace(/[\s-]/g,''))?this.bankAccountNumber:undefined,cash_enabled:this.cashEnabled});}
+
   private version = 0;
   private readerVersion = 0;
   private focusTimer?: ReturnType<typeof setTimeout>;
@@ -152,6 +160,7 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
     return [
       ['Account name',this.accountName.trim(),(account.gcash_account_name || '').trim()],
       ['Mobile number',this.mobileNumber(this.accountNumber),this.mobileNumber(account.gcash_number || '')],
+      ['Bank name',this.bankName.trim(),account.bank_name||''],['Bank account name',this.bankAccountName.trim(),account.bank_account_name||''],['Bank account number',this.bankAccountNumber.replace(/[\s-]/g,''),account.bank_account_number||''],['Cash payments',String(this.cashEnabled),String(account.cash_enabled!==false)],['Preferred method',this.preferredMethod,preferredReceivingMethod(account)],
     ].filter(([,value,original]) => value !== original).map(([label]) => label);
   }
   keepEditing(): void { this.discarding.set(false); this.nextPropertyId = null; this.focus('.payment-modal-close'); }
@@ -168,9 +177,10 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   }
   @HostListener('window:beforeunload', ['$event'])
   protectEditDraft(event: BeforeUnloadEvent): void { if (this.editChanges().length) { event.preventDefault(); event.returnValue = ''; } }
+  rentOnlyInvoice():boolean{return !!this.requestedMonthly?.itemIds?.length && this.monthlyInvoice()?.items.length===1 && this.monthlyInvoice()?.items[0]?.type==='rent';}
   openMonthly(request:MonthlyPaymentRequest):void {
     if(this.user.role!=='tenant'||this.busy())return;const version=this.start('pay');this.options.set([]);this.proof.set('');this.proofName.set('');this.referenceNumber='';
-    this.http.get<MonthlyInvoice[]>(this.api+'/monthly-bills',{headers:this.headers()}).subscribe({next:groups=>{if(version!==this.version)return;this.loading.set(false);const invoice=groups.find(g=>g.key===request.invoice.key);if(!invoice||Number(invoice.total)<=0){this.error.set('No payable bills remain. Close this card and check your payment history.');return;}this.monthlyInvoice.set(invoice);const first=invoice.items.find(i=>i.can_pay)!;this.bookingId=String(first.booking_id);this.rentMonth='';this.options.set([{booking_id:first.booking_id,booking_reference:'',room_number:first.room_number,boarding_house_name:first.boarding_house_name,monthly_rate:invoice.total,start_month:'',gcash_account_name:invoice.gcash_account_name,gcash_number:invoice.gcash_number}]);},error:error=>{if(version===this.version){this.loading.set(false);this.error.set(error.error?.message||'Could not load the current bill.');}}});
+    this.http.get<MonthlyInvoice[]>(this.api+'/monthly-bills',{headers:this.headers()}).subscribe({next:groups=>{if(version!==this.version)return;this.loading.set(false);const invoice=requestedInvoice(groups,request);if(!invoice||Number(invoice.total)<=0){this.error.set('No payable bills remain. Close this card and check your payment history.');return;}this.monthlyInvoice.set(invoice);this.paymentMethod=preferredReceivingMethod(invoice);const first=invoice.items.find(i=>i.can_pay)!;this.bookingId=String(first.booking_id);this.rentMonth='';this.options.set([{booking_id:first.booking_id,booking_reference:'',room_number:first.room_number,boarding_house_name:first.boarding_house_name,monthly_rate:invoice.total,start_month:'',...invoice}]);},error:error=>{if(version===this.version){this.loading.set(false);this.error.set(error.error?.message||'Could not load the current bill.');}}});
   }
   openDeposit(request:DepositPaymentRequest):void {
     if(this.user.role!=='tenant'||this.busy())return;
@@ -221,7 +231,7 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   }
   onRoomChange(): void {
     const option = this.option();
-    this.paymentMethod = 'gcash';
+    this.paymentMethod = preferredReceivingMethod(option);
     const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()).slice(0, 7);
     this.rentMonth = option ? month < option.start_month ? option.start_month : option.end_month && month > option.end_month ? option.end_month : month : '';
     this.readerVersion++; this.reading.set(false); this.proof.set(''); this.proofName.set('');
@@ -246,7 +256,7 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
     if (this.mode() !== 'pay' || this.user.role !== 'tenant' || this.loading() || this.busy() || this.reading()) return;
     const option = this.option(); this.error.set('');
     if (!option) { this.error.set('Select your leased room.'); return; }
-    if (!['gcash','bank_transfer','cash'].includes(this.paymentMethod)) { this.error.set('Choose how you paid.'); return; }
+    if (!this.availableMethods().includes(this.paymentMethod)) { this.error.set('Choose how you paid.'); return; }
     if (!this.monthlyInvoice() && !this.depositBooking() && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(this.rentMonth) || this.rentMonth < option.start_month || (option.end_month && this.rentMonth > option.end_month))) { this.error.set('Choose a rent month within your lease dates.'); return; }
     if (this.referenceNumber.trim() && !/^[A-Z0-9]{6,100}$/i.test(this.referenceNumber.replace(/[\s-]/g, ''))) { this.error.set('Use 6–100 letters or digits for the optional reference number.'); return; }
     if (!this.proof()) { this.error.set('Upload your payment receipt before submitting.'); return; }
@@ -268,19 +278,24 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
   }
   onPropertyChange(): void {
     const account = this.accounts().find(account => String(account.id) === this.propertyId);
-    this.accountName = account?.gcash_account_name ?? ''; this.accountNumber = account?.gcash_number ?? ''; this.confirming.set(false);
+    this.accountName = account?.gcash_account_name ?? ''; this.accountNumber = account?.gcash_number ?? ''; this.bankName=account?.bank_name||'';this.bankAccountName=account?.bank_account_name||'';this.bankAccountNumber=account?.bank_account_number||'';this.cashEnabled=account?.cash_enabled!==false;this.preferredMethod=preferredReceivingMethod(account);this.confirming.set(false);
   }
   requestSettingsSave(): void {
     if (this.busy() || !this.editChanges().length || this.mode() !== 'settings') return;
     const number = this.mobileNumber(this.accountNumber);
-    if (!this.propertyId || this.accountName.trim().length < 2 || this.accountName.trim().length > 120 || !/^09\d{9}$/.test(number)) { this.error.set('Enter the registered GCash account name and a valid Philippine mobile number.'); return; }
+    const bankNumber=this.bankAccountNumber.replace(/[\s-]/g,'');
+    if(!this.propertyId)return;
+    if((this.accountName.trim()||number)&&!(this.accountName.trim().length>=2&&this.accountName.trim().length<=120&&/^09\d{9}$/.test(number))){this.error.set('Complete the GCash account name and valid mobile number, or clear both fields.');return;}
+    if((this.bankName.trim()||this.bankAccountName.trim()||bankNumber)&&!(this.bankName.trim().length>=2&&this.bankAccountName.trim().length>=2&&/^\d{6,34}$/.test(bankNumber))){this.error.set('Complete the bank name, account name and account number (6–34 digits), or clear all bank fields.');return;}
+    if(!this.settingsMethods().includes(this.preferredMethod)){this.error.set('Choose a preferred method with complete receiving details, or allow cash with receipt.');return;}
+    this.bankAccountNumber=bankNumber;
     this.error.set(''); this.accountNumber = number; this.confirming.set(true); this.focus('.payment-confirm-cancel');
   }
   saveSettings(): void {
     if (this.busy() || !this.confirming() || !this.editChanges().length || this.mode() !== 'settings') return;
     const version = this.version; this.busy.set(true); this.error.set('');
-    this.http.put<ReceivingAccount>(`${this.api}/settings/${this.propertyId}`, { accountName: this.accountName.trim(), accountNumber: this.accountNumber }, { headers: this.headers() }).subscribe({
-      next: account => { if (version === this.version) { this.busy.set(false); this.close(true); this.changed.emit(`GCash receiving account saved for ${account.name}.`); } },
+    this.http.put<ReceivingAccount>(`${this.api}/settings/${this.propertyId}`, { accountName: this.accountName.trim(), accountNumber: this.accountNumber,bankName:this.bankName.trim(),bankAccountName:this.bankAccountName.trim(),bankAccountNumber:this.bankAccountNumber,cashEnabled:this.cashEnabled,preferredMethod:this.preferredMethod }, { headers: this.headers() }).subscribe({
+      next: account => { if (version === this.version) { this.busy.set(false); this.close(true); this.changed.emit(`Receiving accounts saved for ${account.name}.`); } },
       error: error => { if (version === this.version) { this.busy.set(false); this.error.set(error.error?.message ?? 'Could not save the receiving account.'); } },
     });
   }
@@ -312,7 +327,7 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
       error: error => { if (version === this.version) { this.busy.set(false); this.error.set(error.error?.message ?? 'Could not review the payment.'); } },
     });
   }
-  canRefund():boolean{const payment=this.details();return !!payment&&payment.payment_for!=='reservation'&&payment.payment_status==='paid'&&!payment.payment_provider&&['owner','admin'].includes(this.user.role);}
+  canRefund():boolean{const payment=this.details();return !!payment&&!['reservation','transient_balance'].includes(payment.payment_for)&&payment.payment_status==='paid'&&!payment.payment_provider&&['owner','admin'].includes(this.user.role);}
   openRefund():void {
     if(!this.canRefund()||this.busy())return;
     this.error.set('');this.refundReason='';this.refundConfirmed=false;this.refundConfirmation.set(false);this.refunding.set(true);
@@ -342,7 +357,7 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
     if (event.key === 'Escape') { event.preventDefault(); if (this.confirming() || this.reviewAction()) this.cancelConfirmation(); else this.close(); return; }
     if (event.key !== 'Tab') return;
     const modal = document.querySelector<HTMLElement>('.payment-flow-modal');
-    const controls = [...(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled)') ?? [])].filter(control => control.getClientRects().length);
+    const controls = [...(modal?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),summary,a[href]') ?? [])].filter(control => control.getClientRects().length);
     const first = controls[0], last = controls.at(-1);
     if (!first || !last) { event.preventDefault(); modal?.focus(); }
     else if (!modal?.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first.focus(); }

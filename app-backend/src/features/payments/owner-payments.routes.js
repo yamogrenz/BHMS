@@ -1,3 +1,4 @@
+const receiving=require('./receiving-accounts');
 const {creditSelect,creditForMonth}=require('../bookings/reservation-rules');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
@@ -190,6 +191,7 @@ router.post('/record', async (req, res) => {
         ],
       )
     ).rows[0];
+    await receiving.capture(client,payment);
     await client.query('COMMIT');
     res.status(201).json(payment);
   } catch (error) {

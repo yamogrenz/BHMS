@@ -16,6 +16,12 @@ describe('Room photo previews and galleries', () => {
   async function create(preview = false) {
     const fixture = TestBed.createComponent(RoomPhotosComponent); fixture.componentRef.setInput('photos',photos); fixture.componentRef.setInput('preview',preview); fixture.componentRef.setInput('recordId',7); fixture.componentRef.setInput('label','Room 101'); await fixture.whenStable(); return fixture;
   }
+  it('keeps the selected enlarged photo when clicking outside and closes only through its controls',async()=>{
+    const f=await create();f.componentInstance.openAt(1,new Event('click'));await f.whenStable();
+    f.nativeElement.querySelector('.room-photo-viewer').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:-1,clientY:-1}));
+    expect(f.componentInstance.enlarged()).toBe(true);expect(f.componentInstance.currentIndex()).toBe(1);
+    f.nativeElement.querySelector('.photo-viewer-close').click();await f.whenStable();expect(f.componentInstance.enlarged()).toBe(false);f.destroy();
+  });
   it('uses local upload URLs in development and same-origin uploads when deployed', () => {
     const local = {hostname:'localhost',origin:'http://localhost:4200'} as Location, deployed = {hostname:'bhms.example',origin:'https://bhms.example'} as Location;
     expect(roomPhotoUrl('/uploads/room.jpg',local)).toBe('http://localhost:5000/uploads/room.jpg');

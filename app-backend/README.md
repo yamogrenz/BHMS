@@ -53,6 +53,8 @@ The properties feature still serves `/api/boarding-houses`; moving files does no
 
 Install dependencies with `npm ci`, keep local configuration in the root `.env`, then run `npm start`. The entry point is `src/server.js`; `src/app.js` exports the Express application without starting a listener or email worker. Importing application routes still initializes the database pool unless it is mocked in tests.
 
+Reservation payment requests also use the existing email worker. See [booking acceptance email behavior and configuration](docs/booking-reservation-emails.md).
+
 `src/config/paths.js` anchors the local payment key, environment configuration and SQL files to this backend folder. Uploads default to `uploads`; set an absolute `UPLOAD_DIRECTORY` for persistent deployment storage. Production environment variables take precedence over `.env`.
 
 Payments use uploaded receipts and owner verification. PayMongo processing has been removed; historical provider fields/tables remain for compatibility. Do not configure gateway credentials for current rent payments.
@@ -103,6 +105,7 @@ Database scripts change the configured database. The retry job can send real ema
 ## Feature documentation
 
 - [Bookings and cancellation](docs/BOOKING-CANCELLATIONS.md)
+- [Owner property deletion and deactivation](docs/OWNER-PROPERTY-LIFECYCLE.md)
 - [Dashboard notifications](docs/DASHBOARD-NOTIFICATIONS.md)
 - [Receipt-based rent payments](docs/RENT-RECEIPTS.md)
 - [Equal-split electricity and water bills](docs/ROOM-UTILITY-BILLING.md)

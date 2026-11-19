@@ -1,6 +1,7 @@
 export interface Property {
   public_reference?: string;
- permit_workflow_enabled?:boolean;permit_verified_year?:number|null;permit_previous_verified_year?:number|null;permit_status?:string;permit_renewal_pending?:boolean;
+  owner_deactivated?:boolean;owner_deactivated_at?:string|null;
+ permit_workflow_enabled?:boolean;permit_verified_year?:number|null;permit_previous_verified_year?:number|null;permit_status?:string;permit_renewal_pending?:boolean;permit_correction_needed?:boolean;permit_can_accept_new_requests?:boolean;
   id: number;
   name: string;
   description?: string;

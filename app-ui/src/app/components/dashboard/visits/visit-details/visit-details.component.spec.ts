@@ -15,6 +15,13 @@ describe('Compact tenant visit details', () => {
   });
   beforeEach(async () => { await TestBed.configureTestingModule({ deferBlockBehavior:DeferBlockBehavior.Playthrough, imports: [VisitDetailsComponent], providers: [provideHttpClient(), provideHttpClientTesting()] }).compileComponents(); });
   const visit = { id: 1, room_number: 'Room 101', room_type: 'double', boarding_house_name: 'Main property', owner_id: 44, owner_name: 'Alex Owner', owner_email: 'alex@example.com', status: 'pending', preferred_visit_date: '2026-10-30', preferred_visit_time: '17:52:00', created_at: '2026-10-25T08:00:00Z', message: 'Please share viewing instructions.\nThank you.' };
+  it('keeps visit details open after an outside click for both owners and tenants',async()=>{
+    const fixture=TestBed.createComponent(VisitDetailsComponent);fixture.componentRef.setInput('visit',visit);await fixture.whenStable();
+    const closed=vi.fn();fixture.componentInstance.closed.subscribe(closed);
+    fixture.nativeElement.querySelector('.visit-details-overlay').click();expect(closed).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('owner',true);await fixture.whenStable();fixture.nativeElement.querySelector('.visit-details-overlay').click();expect(closed).not.toHaveBeenCalled();
+    fixture.nativeElement.querySelector('.modal-close').click();expect(closed).toHaveBeenCalledOnce();
+  });
   it('shows the requested room photos for both tenant and owner details', async () => {
     const fixture = TestBed.createComponent(VisitDetailsComponent); fixture.componentRef.setInput('visit',{...visit,room_image_urls:['https://images.example.test/room.jpg']}); await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('.room-photo-stage img').getAttribute('src')).toContain('/room.jpg');
@@ -29,7 +36,7 @@ describe('Compact tenant visit details', () => {
     expect(dialog.querySelector('.visit-edit-action') !== null).toBe(status === 'pending');
     expect(dialog.querySelector('.visit-delete-action') !== null).toBe(['declined', 'cancelled'].includes(status));
     expect(dialog.querySelector('.visit-detail-decision-actions')).toBeNull(); expect(dialog.querySelector('.visit-detail-close')).toBeNull();
-    expect(dialog.querySelector('.visit-detail-footer')?.lastElementChild?.classList.contains('visit-message-owner')).toBe(true); expect(dialog.querySelectorAll('.modal-close')).toHaveLength(1);
+    expect(dialog.querySelector('header .visit-message-owner')?.getAttribute('aria-label')).toBe('Message owner'); expect(dialog.querySelector('footer .visit-message-owner')).toBeNull(); expect(dialog.querySelectorAll('.modal-close')).toHaveLength(1);
     fixture.componentRef.setInput('busy', true); fixture.detectChanges();
     expect([...root.querySelectorAll<HTMLButtonElement>('.visit-cancel-action,.visit-delete-action')].every(button => button.disabled)).toBe(true);
   });

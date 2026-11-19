@@ -125,7 +125,7 @@
           }
         </div>
       } @empty {
-        <div class="chat-empty-small">
+        @if (chat.loading() && !chat.conversations().length) {<app-loading-skeleton variant="rows" label="Loading conversations" [rows]="3" />} @else {<div class="chat-empty-small">
           {{
             query
               ? 'No matching conversations.'
@@ -135,14 +135,15 @@
           }}<button class="chat-start-link" type="button" (click)="newMessage()">
             New message
           </button>
-        </div>
+        </div>}
+
       }
       @if (query.trim()) {
         <section class="directory-results" aria-label="People search results">
           <h3>People</h3>
           <p class="recipient-help">Active tenants and property owners</p>
           @if (directoryLoading()) {
-            <p class="recipient-help" role="status">Searching people...</p>
+            <app-loading-skeleton variant="rows" label="Searching people..." [rows]="3" />
           }
           @if (directoryError()) {
             <p class="chat-error" role="alert">{{ directoryError() }}</p>
@@ -243,7 +244,7 @@
                       <button type="button" (click)="loadContacts()">Retry</button>
                     </p>
                   } @else if (contactsLoading()) {
-                    <p class="recipient-help" role="status">Loading recipients...</p>
+                    <app-loading-skeleton variant="rows" label="Loading recipients..." [rows]="3" />
                   } @else if (contacts().length) {
                     <ul class="recipient-options" aria-label="Available recipients">
                       @for (contact of contacts(); track contact.id) {
@@ -381,7 +382,7 @@
           </button>
         }
         @if (initialLoading()) {
-          <p class="chat-empty-small">Loading conversation...</p>
+          <app-loading-skeleton variant="conversation" label="Loading conversation..." [rows]="3" />
         }
         @for (message of messages(); track message.id; let index = $index; let last = $last) {
           @if (dayBreak(index)) {
@@ -472,7 +473,7 @@
   aria-labelledby="delete-chat-title"
   aria-describedby="delete-chat-description"
   (cancel)="$event.preventDefault(); cancelDelete()"
-  (click)="deleteBackdrop($event)"
+  (click)="$event.stopPropagation()"
 >
   <header>
     <span class="delete-chat-symbol" aria-hidden="true">!</span

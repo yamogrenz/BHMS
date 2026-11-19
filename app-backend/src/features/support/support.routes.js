@@ -73,11 +73,29 @@ router.get('/related-records', async (req, res, next) => {
     next(error);
   }
 });
+router.get('/recipients', rateLimit(60, 60 * 1000), async (req, res, next) => {
+  try {
+    if (req.user.role !== 'admin') throw fail('Only administrators can search support recipients.', 403);
+    if (req.query.q !== undefined && typeof req.query.q !== 'string') throw fail('Enter a name or email.');
+    const query = (req.query.q || '').trim();
+    if (query.length > 100) throw fail('Keep the recipient search within 100 characters.');
+    if (query.length < 2) return res.json([]);
+    const result = await db.query(
+      `SELECT id,public_id,full_name,email,role FROM users
+       WHERE is_active=TRUE AND role IN ('tenant','owner')
+       AND (strpos(lower(COALESCE(full_name,'')),lower($1))>0 OR strpos(lower(COALESCE(email,'')),lower($1))>0)
+       ORDER BY lower(full_name),id LIMIT 25`,
+      [query],
+    );
+    res.json(result.rows);
+  } catch (error) { next(error); }
+});
 router.get('/', async (req, res, next) => {
   try {
     const result = await db.query(
       `SELECT t.*,u.full_name AS requester_name,u.role AS requester_role,u.profile_image AS requester_photo,
       (s.archived_at IS NOT NULL) AS is_archived,
+      COALESCE((SELECT sender_role='admin' FROM support_messages WHERE ticket_id=t.id ORDER BY id LIMIT 1),FALSE) AS initiated_by_support,
       COALESCE((SELECT count(*)::int FROM support_messages m WHERE m.ticket_id=t.id AND m.sender_id<>$1
       AND NOT m.internal AND m.id>COALESCE(s.last_message_id,0)),0) AS unread_count,
       (SELECT body FROM support_messages m WHERE m.ticket_id=t.id AND NOT m.internal ORDER BY m.id DESC LIMIT 1) AS last_message
@@ -102,7 +120,7 @@ router.get('/:id', async (req, res, next) => {
         [row.id, req.user.role === 'admin'],
       )
     ).rows;
-    res.json({ ...row, reference: reference(row), messages: await withVideos(db,messages,'support') });
+    res.json({ ...row, reference: reference(row), initiated_by_support: messages[0]?.sender_role === 'admin', messages: await withVideos(db,messages,'support') });
   } catch (error) {
     next(error);
   }
@@ -110,11 +128,11 @@ router.get('/:id', async (req, res, next) => {
 async function photos(value = []) {
   return messagePhotos(value);
 }
-async function notify(client, row, event, actor) {
+async function notify(client, row, event, actor, initialContact = false) {
   if (event.internal) return;
   const text =
     actor.role === 'admin'
-      ? `${reference(row)}: ${event.to_status ? 'Support status: ' + event.to_status.replaceAll('_', ' ') : 'New reply from KALIrent Support'} · ${row.subject}`
+      ? `${reference(row)}: ${event.to_status ? 'Support status: ' + event.to_status.replaceAll('_', ' ') : initialContact ? 'New message from KALIrent Support' : 'New reply from KALIrent Support'} · ${row.subject}`
       : `${reference(row)}: ${event.from_status === 'resolved' ? 'Request reopened' : 'New support message'} · ${row.subject}`;
   await client.query(
     `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target)
@@ -132,7 +150,7 @@ async function notify(client, row, event, actor) {
     ],
   );
 }
-async function event(client, row, actor, body, imageList, from = null, to = null) {
+async function event(client, row, actor, body, imageList, from = null, to = null, initialContact = false) {
   const result = await client.query(
     `INSERT INTO support_messages(ticket_id,sender_id,sender_role,client_request_id,body,photos,internal,from_status,to_status)
     VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9) RETURNING *`,
@@ -152,7 +170,7 @@ async function event(client, row, actor, body, imageList, from = null, to = null
   if (body.internal !== true) await client.query(
     'UPDATE support_reads SET archived_at=NULL,deleted_at=NULL WHERE ticket_id=$1', [row.id],
   );
-  await notify(client, row, result.rows[0], actor);
+  await notify(client, row, result.rows[0], actor, initialContact);
   return result.rows[0];
 }
 async function transaction(work, res, next) {
@@ -175,6 +193,8 @@ router.post('/', rateLimit(20, 60 * 60 * 1000), async (req, res, next) => {
     const b = req.body || {};
     if (req.user.role === 'admin')
       throw fail('Administrators reply through the support inbox.', 403);
+    if (b.recipientId !== undefined)
+      throw fail('Only administrators can select a support recipient.', 403);
     if (
       !uuid(b.clientRequestId) ||
       typeof b.subject !== 'string' ||
@@ -238,6 +258,46 @@ router.post('/', rateLimit(20, 60 * 60 * 1000), async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+router.post('/contact-user', rateLimit(20, 60 * 60 * 1000), async (req, res, next) => {
+  try {
+    if (req.user.role !== 'admin') throw fail('Only administrators can start a support conversation with a user.', 403);
+    const b = req.body || {};
+    if (!id(b.recipientId) || !uuid(b.clientRequestId) || typeof b.subject !== 'string' ||
+        b.subject.trim().length < 3 || b.subject.length > 120 || !categories.has(b.category) ||
+        typeof b.message !== 'string' || b.message.trim().length < 10 || b.message.length > 4000 ||
+        b.internal || b.relatedType != null || b.relatedId != null)
+      throw fail('Choose a user, subject (3–120 characters), category and message (10–4,000 characters).');
+    const imageList = await photos(b.photos);
+    await transaction(async client => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [req.user.sub + ':' + b.clientRequestId]);
+      const old = (await client.query(
+        `SELECT t.* FROM support_tickets t JOIN support_messages m ON m.ticket_id=t.id
+         AND m.client_request_id=t.client_request_id WHERE m.sender_id=$1 AND t.client_request_id=$2
+         AND m.id=(SELECT min(id) FROM support_messages WHERE ticket_id=t.id)
+         ORDER BY t.id LIMIT 1`, [req.user.sub, b.clientRequestId],
+      )).rows[0];
+      if (old) {
+        if (Number(old.requester_id) !== Number(b.recipientId))
+          throw fail('This message was already sent to a different user. Start a new message.', 409);
+        const existing = (await client.query('SELECT id FROM support_messages WHERE ticket_id=$1 AND sender_id=$2 AND client_request_id=$3', [old.id, req.user.sub, b.clientRequestId])).rows[0];
+        if (existing) await attachVideo(client, b.videoId, req.user.sub, 'support', existing.id, false);
+        return { body: { id: Number(old.id), public_reference: old.public_reference, reference: reference(old) } };
+      }
+      const recipient = await client.query(
+        "SELECT id FROM users WHERE id=$1 AND is_active=TRUE AND role IN ('tenant','owner') FOR SHARE", [b.recipientId],
+      );
+      if (!recipient.rowCount) throw fail('Choose an active tenant or owner.', 400);
+      const row = (await client.query(
+        `INSERT INTO support_tickets(requester_id,client_request_id,subject,category)
+         VALUES($1,$2,$3,$4) ON CONFLICT(requester_id,client_request_id) DO NOTHING RETURNING *`,
+        [recipient.rows[0].id, b.clientRequestId, b.subject.trim(), b.category],
+      )).rows[0];
+      if (!row) throw fail('This request identifier is already in use. Start a new message.', 409);
+      await event(client, row, req.user, b, imageList, null, null, true);
+      return { code: 201, body: { id: Number(row.id), public_reference: row.public_reference, reference: reference(row) } };
+    }, res, next);
+  } catch (error) { next(error); }
 });
 router.post('/:id/messages', rateLimit(120, 60 * 60 * 1000), async (req, res, next) => {
   try {

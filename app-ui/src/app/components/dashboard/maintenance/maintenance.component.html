@@ -6,8 +6,9 @@
   aria-labelledby="maintenance-heading"
 >
   <header class="dashboard-record-heading maintenance-heading">
-    <div>
-      <h2 id="maintenance-heading">
+    <div class="maintenance-heading-copy">
+      <span class="maintenance-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 6.3 3.2 3.2M5 21l6.3-6.3a6 6 0 0 0 7.5-7.5l-3.4 3.4-2.5-2.5 3.4-3.4a6 6 0 0 0-7.5 7.5L2.5 18.5Z"/></svg></span>
+      <div class="maintenance-heading-text"><h2 id="maintenance-heading">
         @if (user.role === 'tenant') {
           <span class="maintenance-title-wide">My maintenance requests</span
           ><span class="maintenance-title-compact">Maintenance</span>
@@ -23,6 +24,7 @@
             : 'Review tenant issues and track repairs.'
         }}
       </p>
+      </div>
     </div>
     <div class="maintenance-tools">
       @if (checkedRecords().length) {
@@ -119,7 +121,7 @@
       ><span>Actions</span><small class="maintenance-selection-count">{{ checkedRecords().length ? checkedRecords().length + ' selected' : filtered().length + (filtered().length === 1 ? ' request' : ' requests') }}</small>
     </div>
     @if (loading() && !requests().length) {
-      <p class="maintenance-empty" role="status">Loading maintenance requests…</p>
+      <app-loading-skeleton variant="rows" label="Loading maintenance requests…" [rows]="3" />
     } @else {
       <div role="list">
         @for (request of filtered(); track request.id) {
@@ -161,7 +163,7 @@
                   <span class="record-new-badge">New</span>
                 }</strong
               ><small
-                ><span class="maintenance-record-id">{{ request.public_reference || 'Request' }} · </span>{{ label(request.category) }}
+                ><span class="maintenance-record-id" [attr.title]="request.public_reference">{{ request.public_reference || 'Request' }} · </span>{{ label(request.category) }}
                 @if (request.photo_count) {
                   · {{ request.photo_count }} {{ request.photo_count === 1 ? 'photo' : 'photos' }}
                 }</small
@@ -264,17 +266,17 @@
     [attr.aria-busy]="busy() || modalLoading()"
     aria-labelledby="maintenance-dialog-title"
     (cancel)="onDialogCancel($event)"
-    (click)="backdrop($event)"
+    (click)="$event.stopPropagation()"
   >
     <header class="maintenance-dialog-header">
       <div>
-        <small>{{
+        <div class="maintenance-header-meta"><small>{{
           mode() === 'create'
             ? 'ROOM CARE'
             : reviewing()
               ? 'UPDATE REQUEST'
-              : selected()?.public_reference || 'REQUEST DETAILS'
-        }}</small>
+              : 'REQUEST DETAILS'
+        }}</small>@if(selected(); as request) {<span class="maintenance-status" [attr.data-status]="request.status">{{label(request.status)}}</span>}</div>
         <h2 id="maintenance-dialog-title">
           {{
             mode() === 'create'
@@ -304,7 +306,7 @@
         [label]="selected()?.title || title || 'Maintenance issue'"
       />
       @if (modalLoading()) {
-        <p role="status">Loading request information…</p>
+        <app-loading-skeleton variant="details" label="Loading request information…" [rows]="3" />
       }
       @if (mode() === 'create' && !modalLoading()) {
         @if (rooms().length) {
@@ -439,10 +441,8 @@
           <h3 class="maintenance-review-title">{{ request.title }}</h3>
         }
         <div class="maintenance-detail-tags">
-          <span class="maintenance-status" [attr.data-status]="request.status">{{
-            label(request.status)
-          }}</span
-          ><span class="maintenance-priority" [attr.data-priority]="request.priority"
+
+          <span class="maintenance-priority" [attr.data-priority]="request.priority"
             >{{ label(request.priority) }} priority</span
           ><span>{{ label(request.category) }}</span>
         </div>
@@ -484,6 +484,31 @@
             <p>{{ request.description }}</p>
           </details>
         }
+        @if(user.role === 'owner' && !reviewing() && canUpdate()) {<p class="maintenance-owner-next"><strong>Next step:</strong> {{request.status === 'pending' ? 'Review the issue and share a repair plan with the tenant.' : 'Update the repair progress or mark this request as resolved.'}}</p>}
+        <ng-template #requestUpdates>@if (
+              user.role === 'tenant' && !request.owner_response && request.status === 'pending'
+            ) {
+              <section class="maintenance-awaiting">
+                <span class="maintenance-awaiting-icon" aria-hidden="true">◷</span>
+                <div>
+                  <h3>Awaiting owner response</h3>
+                  <p>Your request has been sent. You can follow its progress here.</p>
+                </div>
+              </section>
+            }
+            @if (request.owner_response) {
+              <section class="maintenance-owner-response">
+                <h3>Latest owner response</h3>
+                <p>{{ request.owner_response }}</p>
+              </section>
+            }
+            @if(user.role === 'tenant' && !request.owner_response && request.status === 'in_progress') {<section class="maintenance-awaiting is-progress"><div><h3>Repair in progress</h3><p>Your owner is working on this request. Check here for the next update.</p></div></section>}@if (request.scheduled_at) {
+              <p class="maintenance-schedule">
+                <strong>Repair scheduled</strong> ·
+                {{ request.scheduled_at | date: 'MMM d, y · h:mm a' }}
+              </p>
+            }</ng-template>
+        @if(user.role === 'tenant') {<div class="maintenance-tenant-updates"><ng-container [ngTemplateOutlet]="requestUpdates" /></div>}
         <div class="maintenance-detail-layout">
           <div class="maintenance-detail-content">
             <section class="maintenance-description-block">
@@ -516,23 +541,7 @@
             }
           </div>
           <div class="maintenance-detail-activity">
-            @if (
-              user.role === 'tenant' && !request.owner_response && request.status === 'pending'
-            ) {
-              <section class="maintenance-awaiting">
-                <span class="maintenance-awaiting-icon" aria-hidden="true">◷</span>
-                <div>
-                  <h3>Awaiting owner response</h3>
-                  <p>Your request has been sent. You can follow its progress here.</p>
-                </div>
-              </section>
-            }
-            @if (request.owner_response) {
-              <section class="maintenance-owner-response">
-                <h3>Latest owner response</h3>
-                <p>{{ request.owner_response }}</p>
-              </section>
-            }
+            @if(user.role === 'owner') {<ng-container [ngTemplateOutlet]="requestUpdates" />}
             @if (changedElsewhere()) {
               <div class="maintenance-stale" role="status">
                 This request has a newer update.<button
@@ -576,15 +585,8 @@
                 >
               </fieldset>
             }
-            @if (request.scheduled_at) {
-              <p class="maintenance-schedule">
-                <strong>Repair scheduled</strong> ·
-                {{ request.scheduled_at | date: 'MMM d, y · h:mm a' }}
-              </p>
-            }
-            <section class="maintenance-history">
-              <h3>Update history</h3>
-              <ol>
+
+            <ng-template #historyItems><ol>
                 @for (event of request.events || []; track event.id) {
                   <li>
                     <span class="maintenance-history-dot" aria-hidden="true"></span>
@@ -609,8 +611,9 @@
                     </div>
                   </li>
                 }
-              </ol>
-            </section>
+              </ol></ng-template>
+            <details class="maintenance-history"><summary>Update history <small>{{request.events?.length || 0}}</small></summary><ng-container [ngTemplateOutlet]="historyItems" /></details>
+            @if(!reviewing()) {<details class="maintenance-reference"><summary>Request reference</summary><p>{{request.public_reference || 'Not recorded'}}</p></details>}
           </div>
         </div>
       }

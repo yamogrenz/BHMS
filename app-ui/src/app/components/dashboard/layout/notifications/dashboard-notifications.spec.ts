@@ -46,7 +46,7 @@ describe('Dashboard request notifications', () => {
         provideHttpClient(), provideHttpClientTesting(),
         { provide: Router, useValue: { navigate } },
         { provide: ActivatedRoute, useValue: {} },
-        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('') } },
       ],
     });
     await TestBed.compileComponents();
@@ -567,7 +567,7 @@ class TenantVisitsTestPage {
 describe('Tenant visit request dashboard', () => {
   it('routes to My visit requests, fetches requests, and shows read-only details and owner responses', async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'dashboard', component: TenantVisitsTestPage }]), provideHttpClient(), provideHttpClientTesting(),
-      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } }], });
+      { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('') } }], });
     const harness = await RouterTestingHarness.create('/dashboard?tab=visits');
     const dashboard = harness.routeDebugElement!.query(By.directive(DashboardComponent)).componentInstance as DashboardComponent;
     const http = TestBed.inject(HttpTestingController);
@@ -606,7 +606,7 @@ describe('Tenant visit request dashboard', () => {
     dashboard.closeVisitRequestDetails();
     dashboard.visitStatusFilter = 'pending';
     harness.detectChanges();
-    expect(root.querySelector('.tenant-visits-table')!.textContent).toContain('No visit requests match these filters.');
+    expect(root.querySelector('.tenant-visits-table')!.textContent).toContain('No active visits match these filters. Check Archived or change the filters.');
     dashboard.resetFilters('visits');
     dashboard.visitSearchQuery = 'Alex Owner';
     expect(dashboard.filteredVisitRequests()).toHaveLength(1);
@@ -622,7 +622,7 @@ describe('Notification navigation through Angular Router', () => {
   it('uses the remaining-height layout only on the four owner record tabs, including empty states', async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([{ path: 'dashboard', component: NotificationTestPage }]), provideHttpClient(), provideHttpClientTesting(),
-        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } }],
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('') } }],
     });
     const harness = await RouterTestingHarness.create('/dashboard?tab=properties');
     const http = TestBed.inject(HttpTestingController);
@@ -645,7 +645,7 @@ describe('Notification navigation through Angular Router', () => {
   it('keeps mobile booking cards clickable, selectable, and deletion behind confirmation', async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([{ path: 'dashboard', component: NotificationTestPage }]), provideHttpClient(), provideHttpClientTesting(),
-        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } }],
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('') } }],
     });
     const harness = await RouterTestingHarness.create('/dashboard?tab=bookings');
     const dashboard = harness.routeDebugElement!.query(By.directive(DashboardComponent)).componentInstance as DashboardComponent;
@@ -685,9 +685,9 @@ describe('Notification navigation through Angular Router', () => {
     expect(dashboard.areAllVisibleBookingsSelected()).toBe(true);
     expect(dashboard.areSomeVisibleBookingsSelected()).toBe(false);
     expect(dashboard.selectedBooking()).toBeNull();
-    cards[0].querySelector<HTMLButtonElement>('.booking-menu-toggle')!.click();
-    harness.detectChanges();
-    expect(cards[0].querySelector('.booking-confirm-action')).not.toBeNull();
+    expect(cards[0].querySelector('.booking-menu-toggle')).toBeNull();
+    expect(cards[0].querySelector('.booking-confirm-action')?.textContent?.trim()).toBe('Approve');
+    expect(cards[0].querySelector('.booking-decline-action')?.textContent?.trim()).toBe('Decline');
     expect(dashboard.selectedBooking()).toBeNull();
     expect(cards[0].querySelector('.booking-delete-action')).toBeNull();
     expect(TestBed.inject(HttpTestingController).match(() => true)).toHaveLength(0);
@@ -709,7 +709,7 @@ describe('Notification navigation through Angular Router', () => {
       providers: [
         provideRouter([{ path: 'dashboard', component: NotificationTestPage }]),
         provideHttpClient(), provideHttpClientTesting(),
-        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('') } },
       ],
     });
     const harness = await RouterTestingHarness.create('/dashboard?tab=properties');
@@ -742,7 +742,7 @@ describe('Notification navigation through Angular Router', () => {
       providers: [
         provideRouter([{ path: 'dashboard', component: NotificationTestPage }]),
         provideHttpClient(), provideHttpClientTesting(),
-        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), inboxError: signal('') } },
+        { provide: MessagingService, useValue: { unreadCount: signal(0), conversations: signal([]), loading: signal(false), inboxError: signal('') } },
       ],
     });
     const harness = await RouterTestingHarness.create('/dashboard?tab=properties');
