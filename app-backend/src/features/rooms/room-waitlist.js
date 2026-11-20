@@ -1,3 +1,4 @@
+const {publicRoomSql}=require('./room-visibility');
 const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const {occupancyJoin,occupancyFields} = require('./room-occupancy');
 const {mailConfigured,publicOrigin,validEmail} = require('../invitations/invitation-mail');
@@ -49,7 +50,7 @@ async function processWaitlist(db,{send=deliverAvailability,limit=20,retryNow=fa
         FROM room_availability_waitlist w JOIN users u ON u.id=w.tenant_id
         JOIN rooms r ON r.id=w.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id ${occupancyJoin}
         WHERE w.status='waiting' AND (w.next_attempt_at<=NOW() OR $1::boolean) AND NOT(w.id=ANY($2::bigint[])) AND u.is_active=TRUE AND u.role='tenant'
-          AND bh.status='approved' AND ${eligibleSql()} AND r.status='available' AND r.capacity>COALESCE(occupancy.leased_occupants,0)+COALESCE(occupancy.held_occupants,0)
+          AND bh.status='approved' AND ${eligibleSql()} AND ${publicRoomSql()} AND r.status='available' AND r.capacity>COALESCE(occupancy.leased_occupants,0)+COALESCE(occupancy.held_occupants,0)
         ORDER BY w.created_at,w.id LIMIT 1 FOR UPDATE OF w SKIP LOCKED`,[retryNow===true,processed])).rows[0];
       if(!row) { await client.query('COMMIT');break; }
       processed.push(row.id);

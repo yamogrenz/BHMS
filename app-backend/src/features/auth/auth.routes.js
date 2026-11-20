@@ -16,6 +16,7 @@ router.use((_req, res, next) => {
 });
 router.use(require('./registration.routes'));
 router.use(require('./session.routes').router);
+router.use(require('./security-verification.routes'));
 router.use(require('./password-change.routes'));
 router.use(require('./password-recovery.routes'));
 router.use(require('./registration-photo.routes'));
@@ -50,6 +51,7 @@ router.post('/login', require('./sessions').browserSession, loginThrottle, async
         null,
         normalizedEmail,
       );
+      await require('./login-protection').failed(db, normalizedEmail);
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
     if (verification.needsRehash) {
@@ -65,11 +67,16 @@ router.post('/login', require('./sessions').browserSession, loginThrottle, async
     }
 
     if (user.role === 'admin' || user.mfa_secret)
-      return res.json(await require('./session.routes').beginMfa(user));
+      return res.json(await require('./session.routes').beginMfa(user,db,req));
+    if (await require('./login-protection').risky(db, normalizedEmail)) {
+      const check = await require('./login-protection').beginEmail(db,req,user,'login-email');
+      return res.json({...check,emailRequired:true,message:'For your security, enter the code sent to your email.'});
+    }
     return res.json(await require('./sessions').issue(db, req, res, user));
   } catch (error) {
     console.error('Login error:', error.message);
-    return res.status(500).json({ message: 'Unable to log in.' });
+    if(error.retryAfter)res.set('Retry-After',String(error.retryAfter));
+    return res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to log in.',...(error.retryAfter ? {retryAfter:error.retryAfter}: {}) });
   }
 });
 

@@ -4,7 +4,6 @@ const { authenticateToken } = require('../../shared/auth');
 const { randomBytes } = require('node:crypto');
 const { digest, seal, open } = require('../../shared/secret-box');
 const { limit, audit } = require('../../shared/persistent-rate-limit');
-const { verifyPassword } = require('../../shared/passwords');
 const sessions = require('./sessions');
 const totp = require('./totp');
 const { activeSessionSql } = require('../../shared/session-policy');
@@ -109,27 +108,29 @@ router.delete('/sessions/:id', authenticateToken, async (req, res, next) => {
     next(error);
   }
 });
-async function challenge(client, user, purpose, secret = null) {
+async function challenge(client, user, purpose, secret = null, req = null) {
   const token = randomBytes(32).toString('base64url');
   await client.query(
-    `INSERT INTO auth_challenges(token_hash,user_id,version,purpose,secret,expires_at)
-    VALUES($1,$2,$3,$4,$5,NOW()+INTERVAL '5 minutes')`,
+    `INSERT INTO auth_challenges(token_hash,user_id,version,purpose,secret,origin,session_id,expires_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,NOW()+INTERVAL '5 minutes')`,
     [
       digest(token),
       user.id,
       user.session_version,
       purpose,
       secret ? seal(Buffer.from(secret), 'mfa:' + user.id) : null,
+      req?.sessionOrigin || null,
+      purpose==='enroll' ? req?.user?.sid || null : null,
     ],
   );
   return token;
 }
-async function beginMfa(user) {
-  if (user.mfa_secret) return { mfaRequired: true, challenge: await challenge(db, user, 'login') };
+async function beginMfa(user, client = db, req = null) {
+  if (user.mfa_secret) return { mfaRequired: true, challenge: await challenge(client, user, 'login', null, req) };
   const secret = totp.newSecret();
   return {
     mfaRequired: true,
-    challenge: await challenge(db, user, 'enroll', secret),
+    challenge: await challenge(client, user, 'enroll', secret, req),
     setup: {
       secret,
       uri: `otpauth://totp/${encodeURIComponent('KALIrent:' + user.email)}?secret=${secret}&issuer=KALIrent&algorithm=SHA1&digits=6&period=30`,
@@ -138,16 +139,20 @@ async function beginMfa(user) {
 }
 router.post(
   '/mfa/setup',
+  sessions.browserSession,
   authenticateToken,
   limit('mfa-setup', 5, 15 * 60000),
   async (req, res, next) => {
     try {
-      const user = (await db.query('SELECT * FROM users WHERE id=$1', [req.user.sub])).rows[0];
-      if (!(await verifyPassword(req.body?.currentPassword, user.password_hash)).matches)
-        return res.status(403).json({ code: 'CURRENT_PASSWORD_INVALID', message: 'Current password is incorrect. Try again.' });
-      if (user.mfa_secret)
-        return res.status(409).json({ message: 'An authenticator is already enabled.' });
-      res.json(await beginMfa(user));
+      const client = await db.connect();
+      try {
+        await client.query('BEGIN');
+        const user = await require('./security-proofs').grant(client,req,'authenticator-setup',req.body?.grant);
+        if(user.mfa_secret)throw Object.assign(new Error('An authenticator is already enabled.'),{status:409});
+        const result = await beginMfa(user,client,req);
+        await client.query('COMMIT');
+        res.json(result);
+      } catch(error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
     } catch (error) {
       next(error);
     }
@@ -177,6 +182,7 @@ router.post(
       ).rows[0];
       if (
         !row ||
+        (row.origin && row.origin!==req.sessionOrigin) ||
         !row.is_active ||
         row.account_status !== 'active' ||
         row.version !== row.session_version ||
@@ -184,6 +190,10 @@ router.post(
       ) {
         await client.query('ROLLBACK');
         return res.status(400).json({ message: 'This verification has expired. Sign in again.' });
+      }
+      if (row.session_id) {
+        const active=(await client.query(`SELECT s.id FROM auth_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.origin=$3 AND ${activeSessionSql}`,[row.session_id,row.user_id,req.sessionOrigin])).rowCount;
+        if(!active){await client.query('ROLLBACK');return res.status(400).json({message:'Your setup session has expired. Start again.'});}
       }
       const secret = open(
         row.purpose === 'enroll' ? row.secret : row.mfa_secret,

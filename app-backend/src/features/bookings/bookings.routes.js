@@ -98,6 +98,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
   try {
     const room = await getRoomWithOwner(roomId);
     if(room?.property_owner_deactivated)return res.status(409).json({message:'This property is deactivated and is not accepting new bookings.'});
+    if(room?.is_public===false)return res.status(409).json({message:'This room is hidden and is not accepting new booking requests.'});
     if(room?.room_type==='transient')return require('./transient-stays').create(req,res,db);
     if(Number(numberOfOccupants)!==1||!['number','string'].includes(typeof numberOfOccupants))return res.status(400).json({message:'Each monthly booking is for one tenant only.'});
     if(room?.permit_current===false)return res.status(409).json({message:'This property needs a verified current permit before new bookings can be accepted.'});
@@ -126,7 +127,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     const lockedRoom = (await client.query(`SELECT r.*,bh.status AS boarding_house_status,${eligibleSql()} AS permit_current FROM rooms r
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 FOR UPDATE OF r,bh`, [Number(roomId)])).rows[0];
     if(lockedRoom?.permit_current===false)return await reject(409,'This property is not accepting new bookings. Check its availability and current permit.');
-    if (!lockedRoom || lockedRoom.boarding_house_status !== 'approved' || lockedRoom.status !== 'available')
+    if (!lockedRoom || lockedRoom.is_public===false || lockedRoom.boarding_house_status !== 'approved' || lockedRoom.status !== 'available')
       return await reject(409, 'Room is not available for booking.');
     if(!require('./reservation-rules').accepted(req.body,lockedRoom))return await reject(409,'Reservation payment terms changed. Reopen the room and accept its current amount and cancellation policy.');
     const inventory = (await client.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [Number(roomId)])).rows[0];

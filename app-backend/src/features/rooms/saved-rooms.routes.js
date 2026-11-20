@@ -1,3 +1,4 @@
+const {publicRoomSql}=require('./room-visibility');
 const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
@@ -28,7 +29,7 @@ module.exports = (db) => {
       // Never accept a tenant ID supplied by the browser or expose private listings.
       const result = await db.query(`WITH listed AS (
         SELECT r.id FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id
-        WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()} AND r.status IN ('available','occupied')
+        WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()} AND ${publicRoomSql()} AND r.status IN ('available','occupied')
       ), inserted AS (
         INSERT INTO tenant_saved_rooms(tenant_id,room_id)
         SELECT $2,id FROM listed ON CONFLICT DO NOTHING RETURNING room_id

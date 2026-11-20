@@ -18,6 +18,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http
 import { timeout } from 'rxjs';
 import { AuthSessionService } from '../../../services/auth-session.service';
 import { passwordProblem } from '../../../auth/shared/password-policy';
+import { StepUpComponent } from '../step-up/step-up.component';
 import { User } from '../../../models';
 
 export type SecurityAction = 'password' | 'authenticator' | 'devices';
@@ -38,7 +39,7 @@ interface Device {
 @Component({
   selector: 'app-account-security',
   standalone: true,
-  imports: [LoadingSkeletonComponent, FormsModule, ActionConfirmationComponent],
+  imports: [StepUpComponent, LoadingSkeletonComponent, FormsModule, ActionConfirmationComponent],
   templateUrl: './account-security.component.html',
   styleUrl: './account-security.component.css',
 })
@@ -101,6 +102,30 @@ export class AccountSecurityComponent {
   private readonly authenticatorAction =
     viewChild<ElementRef<HTMLButtonElement>>('authenticatorAction');
   private restoreAction: SecurityAction | null = null;
+  readonly verifyingSetup = signal(false);
+  readonly verifyingDisable = signal(false);
+  canDisableAuthenticator(): boolean {
+    return ['owner', 'tenant'].includes(this.session.user()?.role || '') && this.authenticatorEnabled();
+  }
+  requestDisableAuthenticator(): void {
+    if (!this.busy() && this.canDisableAuthenticator()) this.verifyingDisable.set(true);
+  }
+  verifiedDisable(grant: string): void {
+    if (!this.verifyingDisable() || !this.canDisableAuthenticator() || this.busy()) return;
+    this.verifyingDisable.set(false);
+    this.action<{ user: User; accessToken: string; message: string }>('mfa/disable', { grant }, r => {
+      this.session.startSession(r.user, r.accessToken);
+      this.clearEditor();
+      this.codes = [];
+      this.mode.set(this.focusedAction ? 'authenticator' : null);
+      this.notice.set(r.message);
+      this.load();
+    });
+  }
+  verifiedSetup(grant: string) {
+    this.verifyingSetup.set(false);
+    this.action<{setup:{secret:string};challenge:string}>('mfa/setup',{grant},r=>{this.secret=r.setup.secret;this.challenge=r.challenge;this.currentPassword='';});
+  }
   currentPassword = '';
   password = '';
   code = '';
@@ -186,6 +211,8 @@ export class AccountSecurityComponent {
     }
   }
   private clearEditor() {
+    this.verifyingSetup.set(false);
+    this.verifyingDisable.set(false);
     this.keyCopyStatus.set('');
     this.passwordChange.set(null);
     this.emailCode = '';
@@ -300,19 +327,7 @@ export class AccountSecurityComponent {
         error: (e) => this.failure(e, 'Could not complete this action. Try again.'),
       });
   }
-  setup() {
-    if (this.mode() !== 'authenticator' || !this.currentPassword || this.secret || this.busy())
-      return;
-    this.action<{ setup: { secret: string }; challenge: string }>(
-      'mfa/setup',
-      { currentPassword: this.currentPassword },
-      (r) => {
-        this.secret = r.setup.secret;
-        this.challenge = r.challenge;
-        this.currentPassword = '';
-      },
-    );
-  }
+  setup() { if(this.mode()==='authenticator' && !this.busy() && !this.secret) this.verifyingSetup.set(true); }
   verify() {
     if (
       this.mode() !== 'authenticator' ||

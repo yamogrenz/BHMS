@@ -1,8 +1,10 @@
+const {publicRoomSql,validVisibility}=require('./room-visibility');
 const { roomSettings, fail } = require('../bookings/transient-stays');
 const {listedSql:eligibleSql} = require('../properties/permit-compliance');
 async function save(req, res, db, existing = null) {
   let client;
   try {
+    if(!validVisibility(req.body))throw fail('Choose Public or Hidden for room visibility.');
     const b = req.body,
       s = roomSettings(b, existing || {}),
       houseId = existing?.boarding_house_id ?? b.boardingHouseId,
@@ -62,7 +64,7 @@ async function save(req, res, db, existing = null) {
       }
       result = (
         await client.query(
-          `UPDATE rooms SET room_number=$2,room_type='transient',description=$3,monthly_rate=0,security_deposit=0,deposit_months=0,capacity=$4,status=$5,nightly_rate_cents=$6,check_in_time=$7,check_out_time=$8,reservation_fee_cents=$6,reservation_refund_policy=$9,reservation_policy_note=$10,reservation_hold_hours=$11 WHERE id=$1 RETURNING *`,
+          `UPDATE rooms SET room_number=$2,room_type='transient',description=$3,monthly_rate=0,security_deposit=0,deposit_months=0,capacity=$4,status=$5,nightly_rate_cents=$6,check_in_time=$7,check_out_time=$8,reservation_fee_cents=$6,reservation_refund_policy=$9,reservation_policy_note=$10,reservation_hold_hours=$11${b.isPublic!==undefined?',is_public=$12':''} WHERE id=$1 RETURNING *`,
           [
             existing.id,
             number,
@@ -75,13 +77,14 @@ async function save(req, res, db, existing = null) {
             s.policy,
             s.note,
             s.hours,
+            ...(b.isPublic!==undefined?[b.isPublic]:[]),
           ],
         )
       ).rows[0];
     } else
       result = (
         await client.query(
-          `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,deposit_months,capacity,status,nightly_rate_cents,check_in_time,check_out_time,reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours) VALUES($1,$2,'transient',$3,0,0,0,$4,'available',$5,$6,$7,$5,$8,$9,$10) RETURNING *`,
+          `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,deposit_months,capacity,status,nightly_rate_cents,check_in_time,check_out_time,reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours${b.isPublic!==undefined?',is_public':''}) VALUES($1,$2,'transient',$3,0,0,0,$4,'available',$5,$6,$7,$5,$8,$9,$10${b.isPublic!==undefined?',$11':''}) RETURNING *`,
           [
             houseId,
             number,
@@ -93,6 +96,7 @@ async function save(req, res, db, existing = null) {
             s.policy,
             s.note,
             s.hours,
+            ...(b.isPublic!==undefined?[b.isPublic]:[]),
           ],
         )
       ).rows[0];
@@ -124,7 +128,7 @@ function availability(db) {
         count = stay.days;
       const room = (
         await db.query(
-          `SELECT r.* FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND r.room_type='transient' AND r.status='available' AND bh.status='approved' AND ${eligibleSql()}`,
+          `SELECT r.* FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND r.room_type='transient' AND r.status='available' AND bh.status='approved' AND ${eligibleSql()} AND ${publicRoomSql()}`,
           [req.params.id],
         )
       ).rows[0];

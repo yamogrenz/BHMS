@@ -52,6 +52,8 @@ before(async () => {
   );
   await query('ALTER TABLE payments ADD COLUMN utility_charge_id BIGINT; CREATE TABLE room_utility_charges(id BIGINT PRIMARY KEY,electricity_cents BIGINT,water_cents BIGINT);');
   for(const name of ['20261113-payment-acknowledgments.sql','20261115-transient-stays.sql','20261115-transient-tenant-schedule.sql','20261115-owner-property-deactivation.sql','20261116-transient-payment-windows.sql','20261116-tenant-booking-archive.sql','20261118-booking-decline-reason.sql'])await query(fs.readFileSync(path.join(__dirname,'../../database/migrations',name),'utf8'));
+  await query("ALTER TABLE users ADD COLUMN session_version INTEGER DEFAULT 0, ADD COLUMN account_status TEXT DEFAULT 'active';");
+  for(const name of ['20261109-auth-security.sql','20261120-login-passkeys.sql'])await query(fs.readFileSync(path.join(__dirname,'../../database/migrations',name),'utf8'));
   await require('../helpers/receiving-account-fixture')(query);
   require.cache[require.resolve('../../src/config/database')].exports = { query, connect };
   process.env.JWT_SECRET = 'reservation-integration-only';
@@ -93,11 +95,18 @@ after(async () => {
   else process.env.AUTH_DATA_KEY = previousMailKey;
 });
 async function request(method, url, body, sub = 7, role = 'owner') {
+  const sid=require('../helpers/auth-fixture').sid || ('00000000-0000-4000-8000-'+String(sub).padStart(12,'0'));
+  if(url.startsWith('/payments/settings/')&&method==='PUT'){
+    await query("INSERT INTO auth_sessions(id,user_id,refresh_hash,version,origin,expires_at) VALUES($1,$2,$3,0,'http://localhost:4200',NOW()+INTERVAL '8 hours') ON CONFLICT DO NOTHING",[sid,sub,'fixture-'+sub]);
+    const user=(await query('SELECT * FROM users WHERE id=$1',[sub])).rows[0];
+    const grant=await require('../../src/features/auth/security-proofs').create({query},{sessionOrigin:'http://localhost:4200'},'grant',{},user,'receiving:'+url.split('/').at(-1),sid);
+    body={...body,grant};
+  }
   const response = await fetch(origin + url, {
     method,
     headers: {
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + jwt.sign({ sub, role }, process.env.JWT_SECRET),
+      'Content-Type': 'application/json',Origin:'http://localhost:4200','X-KALIrent-Session':'1',
+      Authorization: 'Bearer ' + jwt.sign({ sub, role, sid, ver:0 }, process.env.JWT_SECRET),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });

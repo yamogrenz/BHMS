@@ -34,10 +34,10 @@ describe('Homepage room preview', () => {
   const root=()=>fixture.nativeElement as HTMLElement;
   function load() { http.expectOne('http://localhost:5000/api/rooms').flush(rooms); fixture.changeDetectorRef.markForCheck(); fixture.detectChanges(); }
 
-  it('renders at most eight rooms and keeps the full matching count', () => {
+  it('renders at most eight rooms without a preview count label', () => {
     load();
     expect(root().querySelectorAll('.home-room-card')).toHaveLength(8);
-    expect(root().querySelector('.room-preview-count')?.textContent).toContain('Showing 8 of 12 rooms');
+    expect(root().querySelector('.room-preview-count')).toBeNull();
     expect(root().querySelector('.home-room-card h3')?.textContent).toContain('room 101');
     expect(root().querySelector('.home-room-card h3')?.textContent).not.toContain('Room room');
   });

@@ -19,11 +19,12 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
 @Component({
   imports: [LoadingSkeletonComponent],
   selector: 'app-owner-document',
-  template: `<article>
+  template: `<article [class.compact]="compact()">
       <header>
         <strong>{{ label() }}</strong
         ><small>{{ optional() ? 'If applicable' : 'Required' }}</small>
       </header>
+      @if (description()) {<p class="document-guidance">{{ description() }}</p>}
       @if (preview()) {
         <button
           type="button"
@@ -34,7 +35,7 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
           <img [src]="preview()" [alt]="label()" /><span>View larger ↗</span>
         </button>
       } @else {
-        @if (loading()) {<app-loading-skeleton variant="media" label="Loading document" [rows]="3" />} @else {<div class="empty">No document uploaded</div>}
+        @if (loading()) {<app-loading-skeleton variant="media" label="Loading document" [rows]="3" />} @else {<div class="empty">@if(compact()){<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M5 16c0-3 6-3 6 0m3-7h4m-4 4h4"/></svg>}<span>No document uploaded</span></div>}
       }
       @if (error()) {
         <p role="alert">{{ error() }}</p>
@@ -47,7 +48,7 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
             accept="image/jpeg,image/png,image/webp"
             [disabled]="reading()" (change)="select($event)"
           /><button type="button" class="upload" [disabled]="reading()" (click)="fileInput.click()">
-            {{ reading() ? 'Preparing photo...' : preview() ? 'Replace' : 'Upload' }}
+            {{ reading() ? 'Preparing photo...' : preview() ? 'Replace photo' : 'Upload photo' }}
           </button>
           @if (preview()) {
             <button type="button" (click)="removed.emit()">Remove</button>
@@ -57,7 +58,7 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
       <small class="private">Private · JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></small>
     </article>
     @if (enlarged()) {
-      <dialog #viewer (cancel)="close()" (click)="backdrop($event)">
+      <dialog #viewer [attr.aria-label]="label() + ' preview'" (cancel)="close()" (click)="backdrop($event)">
         <button type="button" class="x" aria-label="Close document preview" (click)="close()">
           ×</button
         ><img [src]="preview()" [alt]="label()" />
@@ -170,13 +171,30 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
         padding: 0 10px;
         font-size: 0.75rem;
       }
+      .document-guidance { margin:0; padding:8px 10px; color:#5c747e; background:#f7fafc; font-size:11px; line-height:1.45; overflow-wrap:anywhere; }
+      .compact { height:auto; border-color:#cddfdb; }
+      .compact header { background:#eef6fc; padding:10px 12px; min-height:42px; }
+      .compact header strong { color:#285b7e; font-size:13px; }
+      .compact header small { background:#fff; border:1px solid #d4e3ee; border-radius:5px; padding:2px 6px; color:#466c85; font-size:10px; }
+      .compact .empty { height:100px; align-content:center; gap:6px; background:#f7fbfc; }
+      .compact .empty svg { width:28px; height:28px; color:#6f9dba; }
+      .compact .preview { height:120px; }
+      .compact footer { justify-content:flex-start; padding:8px 10px; min-height:0; flex-wrap:wrap; }
+      .compact footer button { min-height:40px; font-weight:600; }
+      .compact footer .upload { background:#e6f3ed; border-color:#bad8cc; }
+      .compact .private { margin:0; padding:0 10px 9px; font-size:10px; line-height:1.5; }
+      @media(max-width:600px){.compact footer button{min-height:44px}.compact .preview{height:150px}}
       dialog {
         box-sizing: border-box;
         border: 0;
         border-radius: 12px;
-        padding: 40px 12px 12px;
-        max-width: 96vw;
-        max-height: 94dvh;
+        padding: 56px 16px 16px;
+        width: min(1000px, calc(100vw - 24px));
+        height: min(860px, calc(100dvh - 32px));
+        max-width: none;
+        max-height: none;
+        margin: auto;
+        overflow: hidden;
         background: #142b2d;
       }
       dialog::backdrop {
@@ -184,16 +202,20 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
       }
       dialog > img {
         display: block;
-        max-width: 88vw;
-        max-height: 80dvh;
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
+        max-height: 100%;
         object-fit: contain;
       }
       .x {
         position: absolute;
         right: 8px;
         top: 5px;
-        width: 32px;
-        height: 32px;
+        width: 44px;
+        height: 44px;
+        min-height: 44px;
+        padding: 0;
         background: #fff;
         color: #183c38;
         border: 0;
@@ -214,6 +236,8 @@ export class OwnerDocumentComponent {
   readonly local = input<string | null | undefined>();
   readonly editable = input(false);
   readonly optional = input(false);
+  readonly description = input('');
+  readonly compact = input(false);
   readonly selected = output<string>();
   readonly readingChanged=output<boolean>();
   readonly reading=signal(false);

@@ -20,6 +20,7 @@ async function install(client) {
       )
       .replaceAll('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE IF NOT EXISTS'),
   );
+  await client.query(fs.readFileSync(require('node:path').join(__dirname, '../../database/migrations/20261120-login-passkeys.sql'),'utf8').replaceAll('CREATE TABLE IF NOT EXISTS','CREATE TEMP TABLE IF NOT EXISTS'));
   await require('./legal-fixture').install(client);
   process.env.AUTH_DATA_KEY = '77'.repeat(32);
 }

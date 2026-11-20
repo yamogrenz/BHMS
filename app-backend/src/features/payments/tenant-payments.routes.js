@@ -31,17 +31,22 @@ router.get('/settings', authenticateToken, async (req, res) => {
     res.json(rows.map(({owner_id,...property})=>property));
   } catch { res.status(500).json({ message: 'Could not load receiving accounts.' }); }
 });
-router.put('/settings/:id', authenticateToken, async (req, res) => {
+router.put('/settings/:id', require('../auth/sessions').browserSession, authenticateToken, async (req, res) => {
   if (!ownerRole(req.user)) return res.status(403).json({ message: 'Only owners can manage receiving accounts.' });
   if (!positiveId(req.params.id)) return res.status(400).json({ message: 'Invalid property id.' });
   const checked=receiving.validate(req.body);
   if(checked.error)return res.status(400).json({message:checked.error});
   const values=receiving.fields.map(field=>checked.value[field]);
+  let client;
   try {
-    const result = await db.query(`UPDATE boarding_houses SET ${receiving.fields.map((field,index)=>field+'=$'+(index+1)).join(',')} WHERE id=$8 ${isAdmin(req.user)?'':'AND owner_id=$9'} RETURNING id,name,${receiving.select('boarding_houses')}`, [...values,Number(req.params.id),...(isAdmin(req.user)?[]:[req.user.sub])]);
-    if (!result.rowCount) return res.status(404).json({ message: 'Property not found or not owned by you.' });
-    res.json(result.rows[0]);
-  } catch { res.status(500).json({ message: 'Could not save the receiving accounts.' }); }
+    client=await db.connect(); await client.query('BEGIN');
+    const user=await require('../auth/security-proofs').grant(client,req,'receiving:'+Number(req.params.id),req.body?.grant);
+    const result = await client.query(`UPDATE boarding_houses SET ${receiving.fields.map((field,index)=>field+'=$'+(index+1)).join(',')} WHERE id=$8 ${isAdmin(req.user)?'':'AND owner_id=$9'} RETURNING id,name,${receiving.select('boarding_houses')}`, [...values,Number(req.params.id),...(isAdmin(req.user)?[]:[req.user.sub])]);
+    if (!result.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ message: 'Property not found or not owned by you.' }); }
+    await require('../../shared/persistent-rate-limit').audit(client,req,'receiving_accounts_changed',user.id);
+    await require('../auth/auth-mail').enqueue(client,'notice',{email:user.email,subject:'KALIrent receiving accounts updated',text:'Your payment receiving details were changed. If this was not you, contact KALIrent Support immediately.'});
+    await client.query('COMMIT'); res.json(result.rows[0]);
+  } catch(error) { if(client)await client.query('ROLLBACK'); res.status(error.status || 500).json({ message: error.status ? error.message : 'Could not save the receiving accounts.' }); } finally { client?.release(); }
 });
 
 router.post('/', authenticateToken, async (req, res, next) => {

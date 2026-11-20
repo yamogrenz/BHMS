@@ -33,10 +33,25 @@ import { OwnerDocumentComponent } from './owner-document.component';
         </dd>
       </div>
     </dl>
+    <details class="review-checklist">
+      <summary>Verification checklist</summary>
+      <ul>
+        <li>Check that the actual government-issued ID is readable and matches the applicant’s name and photo. A portrait alone is not an ID.</li>
+        @if (account().onboarding_profile?.applicantType === 'manager') {
+          <li>The ID must belong to the manager registering this account.</li>
+          <li>Check the signed authorization for the owner’s and manager’s names, property address, permission to manage through KALIrent, date, and owner’s signature.</li>
+          <li>Independently confirm the owner’s authorization when needed.</li>
+        }
+      </ul>
+      <p>An ID alone does not establish ownership of a property. Property documents are reviewed separately.</p>
+      @if (account().onboarding_profile?.applicantType === 'manager') {
+        <p>Request the owner’s ID only when necessary for additional verification. Contact the owner directly through Support, explain the purpose and privacy notice, and obtain appropriate permission before collection. The manager’s consent does not cover the owner’s ID.</p>
+      }
+    </details>
     <div class="docs">
       @for (d of account().application_documents || []; track d.id) {
         <app-owner-document
-          [label]="d.kind === 'government_id' ? 'Government-issued ID' : 'Owner authorization'"
+          [label]="d.kind === 'government_id' ? (account().onboarding_profile?.applicantType === 'manager' ? 'Manager’s government-issued ID' : 'Property owner’s government-issued ID') : 'Signed authorization from the property owner'"
           [source]="d.url"
         />
       } @empty {
@@ -127,6 +142,10 @@ import { OwnerDocumentComponent } from './owner-document.component';
         font-size: 0.72rem;
         color: #155e54;
       }
+      .review-checklist { margin:12px 0; padding:10px 12px; border:1px solid #d7e5ee; border-radius:8px; background:#f0f6fc; color:#355e7d; }
+      .review-checklist summary { cursor:pointer; font-weight:650; }
+      .review-checklist ul { padding-left:18px; font-size:12px; line-height:1.5; }
+      .review-checklist li+li { margin-top:5px; }
       .docs {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));

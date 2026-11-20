@@ -97,6 +97,7 @@ async function create(req, res, db) {
     ).rows[0];
     if (
       !room ||
+      room.is_public === false ||
       room.room_type !== 'transient' ||
       room.status !== 'available' ||
       room.property_status !== 'approved' ||

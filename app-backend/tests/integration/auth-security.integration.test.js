@@ -35,6 +35,7 @@ before(async () => {
     )
     .replaceAll('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE IF NOT EXISTS');
   await client.query(migration);
+  await client.query(fs.readFileSync(require('node:path').join(__dirname, '../../database/migrations/20261120-login-passkeys.sql'),'utf8').replaceAll('CREATE TABLE IF NOT EXISTS','CREATE TEMP TABLE IF NOT EXISTS'));
   await require('../helpers/legal-fixture').install(client);
   // This fixture shares connection-local temporary tables. Serialize requests
   // explicitly instead of relying on pg's deprecated concurrent Client.query queue.
@@ -325,7 +326,7 @@ for (const role of ['tenant', 'owner', 'admin']) {
       const change = await request('users/' + id, { currentPassword, password: 'glacier coffee velvet anchors 1138' }, { method: 'PUT', headers });
       assert.equal(change.status, 403);
       assert.equal(change.body.code, 'CURRENT_PASSWORD_INVALID');
-      const setup = await request('auth/mfa/setup', { currentPassword }, { headers });
+      const setup = await request('auth/step-up/request', { currentPassword,action:'authenticator-setup' }, { headers });
       assert.equal(setup.status, 403);
       assert.equal(setup.body.code, 'CURRENT_PASSWORD_INVALID');
       assert(!setup.body.setup && !setup.body.challenge);
@@ -333,7 +334,8 @@ for (const role of ['tenant', 'owner', 'admin']) {
     assert.equal(await count('auth_challenges'), challengesBefore);
     assert.deepEqual((await client.query('SELECT password_hash,mfa_secret FROM users WHERE id=$1', [id])).rows[0], before);
     assert.equal((await request('auth/me', {}, { method: 'GET', headers })).status, 200);
-    const allowed = await request('auth/mfa/setup', { currentPassword: password }, { headers });
+    const grant = await identityGrant(signed, 'authenticator-setup');
+    const allowed = await request('auth/mfa/setup', { grant }, { headers });
     assert.equal(allowed.status, role === 'admin' ? 409 : 200);
     if (role !== 'admin') { assert(allowed.body.setup.secret); assert(allowed.body.challenge); }
   });
@@ -576,4 +578,232 @@ test('anonymous JSON bodies are bounded before password hashing or image process
   });
   assert.equal(r.status, 413);
   assert.match(r.body.message, /too large/);
+});
+
+async function identityGrant(signed,action){
+ const headers=bearer(signed.body.accessToken);
+ const pending=await request('auth/step-up/request',{currentPassword:password,action},{headers});
+ assert.equal(pending.status,200,JSON.stringify(pending.body));
+ let code;
+ if(pending.body.method==='email'){
+  const job=(await client.query("SELECT * FROM auth_mail_outbox WHERE kind='security-code' ORDER BY created_at DESC LIMIT 1")).rows[0];
+  code=JSON.parse(open(job.payload,'auth-mail:'+job.id).toString()).code;
+ }else{
+  const claims=jwt.decode(signed.body.accessToken);await client.query('UPDATE users SET mfa_last_counter=-1 WHERE id=$1',[claims.sub]);
+  const user=(await client.query('SELECT mfa_secret FROM users WHERE id=$1',[claims.sub])).rows[0];
+  code=require('../../src/features/auth/totp').code(open(user.mfa_secret,'mfa:'+claims.sub).toString(),Math.floor(Date.now()/30000));
+ }
+ const verified=await request('auth/step-up/verify',{challenge:pending.body.challenge,code},{headers});
+ assert.equal(verified.status,200,JSON.stringify(verified.body));return verified.body.grant;
+}
+
+test('distributed password failures require a short-lived email proof after the correct password, without locking other accounts',async()=>{
+ for(let i=0;i<6;i++)assert.equal((await request('auth/login',{email:'tenant@example.test',password:'incorrect'})).status,401);
+ const signed=await login();assert.equal(signed.status,200);assert.equal(signed.body.emailRequired,true);assert(!signed.body.accessToken);assert(!signed.headers.get('set-cookie'));
+ const job=(await client.query("SELECT * FROM auth_mail_outbox WHERE kind='security-code' LIMIT 1")).rows[0],payload=JSON.parse(open(job.payload,'auth-mail:'+job.id));
+ const wrong=payload.code==='000000'?'999999':'000000';
+ assert.equal((await request('auth/login-email/verify',{challenge:signed.body.challenge,code:wrong})).status,400);
+ const verified=await request('auth/login-email/verify',{challenge:signed.body.challenge,code:payload.code});assert.equal(verified.status,200);assert(verified.body.accessToken);
+ assert.equal((await request('auth/login-email/verify',{challenge:signed.body.challenge,code:payload.code})).status,400);
+ const other=await login('owner@example.test');assert(other.body.accessToken);assert(!other.body.emailRequired);
+});
+test('fresh identity proofs are session, action and origin bound, expire, and cannot be replayed',async()=>{
+ const signed=await login(),headers=bearer(signed.body.accessToken),grant=await identityGrant(signed,'authenticator-setup');
+ const wrongAction=await request('auth/mfa/setup',{grant},{headers});assert.equal(wrongAction.status,200);
+ assert.equal((await request('auth/mfa/setup',{grant},{headers})).status,403);
+ const grant2=await identityGrant(signed,'receiving:1');assert.equal((await request('auth/mfa/setup',{grant:grant2},{headers})).status,403);
+ const grant3=await identityGrant(signed,'authenticator-setup'),other=await login();
+ assert.equal((await request('auth/mfa/setup',{grant:grant3},{headers:bearer(other.body.accessToken)})).status,403);
+ const grant4=await identityGrant(other,'authenticator-setup');
+ assert.equal((await request('auth/mfa/setup',{grant:grant4},{headers:{...bearer(other.body.accessToken),Origin:'http://localhost:4300'}})).status,401);
+ await client.query("UPDATE auth_proofs SET expires_at=NOW()-INTERVAL '1 second' WHERE token_hash=$1",[digest(grant4)]);
+ await client.query("DELETE FROM auth_rate_limits WHERE key LIKE 'mfa-setup:%'");
+ assert.equal((await request('auth/mfa/setup',{grant:grant4},{headers:bearer(other.body.accessToken)})).status,403);
+});
+test('email identity challenges persist failed attempts and stop after five guesses',async()=>{
+ const signed=await login(),headers=bearer(signed.body.accessToken);
+ const pending=await request('auth/step-up/request',{currentPassword:password,action:'authenticator-setup'},{headers});
+ const job=(await client.query("SELECT * FROM auth_mail_outbox WHERE kind='security-code' LIMIT 1")).rows[0],payload=JSON.parse(open(job.payload,'auth-mail:'+job.id));
+ for(let i=0;i<5;i++)assert.equal((await request('auth/step-up/verify',{challenge:pending.body.challenge,code:payload.code==='000000'?'999999':'000000'},{headers})).status,400);
+ assert.equal((await request('auth/step-up/verify',{challenge:pending.body.challenge,code:payload.code},{headers})).status,400);
+ assert.equal((await client.query('SELECT attempts FROM auth_proofs WHERE token_hash=$1',[digest(pending.body.challenge)])).rows[0].attempts,5);
+});
+test('removed passkey endpoints cannot register credentials or issue a session', async () => {
+  const signed = await login(), headers = bearer(signed.body.accessToken);
+  for (const [endpoint, method, authenticated] of [
+    ['auth/passkeys', 'GET', true],
+    ['auth/passkeys/register/options', 'POST', true],
+    ['auth/passkeys/register/verify', 'POST', true],
+    ['auth/passkeys/old-credential', 'DELETE', true],
+    ['auth/passkeys/login/options', 'POST', false],
+    ['auth/passkeys/login/verify', 'POST', false],
+  ]) {
+    const result = await actualFetch(base + '/api/' + endpoint, {
+      method,
+      headers: { Origin: browserOrigin, 'X-KALIrent-Session': '1',
+        'Content-Type': 'application/json', ...(authenticated ? headers : {}) },
+      ...(method !== 'GET' ? { body: '{}' } : {}),
+    });
+    assert.equal(result.status, 404, endpoint);
+    assert.equal(result.headers.get('set-cookie'), null);
+  }
+  for (const action of ['passkey-add', 'passkey-remove:old-credential']) {
+    assert.equal((await request('auth/step-up/request', { currentPassword: password, action }, { headers })).status, 400);
+  }
+  assert.equal(await count('auth_proofs'), 0);
+  assert((await login()).body.accessToken);
+});
+
+test('authenticator recovery codes can verify a sensitive action once and are consumed atomically',async()=>{
+ const signed=await signedIn('admin'),headers=bearer(signed.body.accessToken),code=signed.body.recoveryCodes[0];
+ const pending=await request('auth/step-up/request',{currentPassword:password,action:'authenticator-setup'},{headers});
+ assert.equal(pending.body.method,'authenticator');
+ const verified=await request('auth/step-up/verify',{challenge:pending.body.challenge,code},{headers});assert.equal(verified.status,200);assert(verified.body.grant);
+ const again=await request('auth/step-up/request',{currentPassword:password,action:'authenticator-setup'},{headers});
+ assert.equal((await request('auth/step-up/verify',{challenge:again.body.challenge,code},{headers})).status,400);
+});
+test('enrollment proof cannot complete after the initiating settings session is revoked',async()=>{
+ const signed=await login(),headers=bearer(signed.body.accessToken),grant=await identityGrant(signed,'authenticator-setup');
+ const setup=await request('auth/mfa/setup',{grant},{headers});assert.equal(setup.status,200);
+ await client.query('UPDATE auth_sessions SET revoked_at=NOW() WHERE id=$1',[jwt.decode(signed.body.accessToken).sid]);
+ const code=require('../../src/features/auth/totp').code(setup.body.setup.secret,Math.floor(Date.now()/30000));
+ assert.equal((await request('auth/mfa/verify',{challenge:setup.body.challenge,code})).status,400);
+ assert.equal((await client.query('SELECT mfa_secret FROM users WHERE id=1')).rows[0].mfa_secret,null);
+});
+test('security mail worker sends current codes and skips consumed challenges without sending real email',async()=>{
+ const signed=await login(),headers=bearer(signed.body.accessToken);
+ const pending=await request('auth/step-up/request',{currentPassword:password,action:'authenticator-setup'},{headers});
+ const worker=require('../../src/features/auth/auth-mail');await worker.deliver(require('../../src/config/database'));
+ assert.equal(mail.length,1);assert.match(mail[0].text,/code is [0-9]{6}/);
+ const next=await request('auth/step-up/request',{currentPassword:password,action:'authenticator-setup'},{headers});
+ await client.query('UPDATE auth_proofs SET used_at=NOW() WHERE token_hash=$1',[digest(next.body.challenge)]);
+ await worker.deliver(require('../../src/config/database'));assert.equal(mail.length,1);
+});
+
+test('an owner completing onboarding can secure the account without gaining rental-management access',async()=>{
+ await client.query("UPDATE users SET owner_onboarding_required=TRUE WHERE id=3");
+ const signed=await login('owner@example.test'),headers=bearer(signed.body.accessToken),grant=await identityGrant(signed,'authenticator-setup');
+ const setup=await request('auth/mfa/setup',{grant},{headers});assert.equal(setup.status,200);
+ const code=require('../../src/features/auth/totp').code(setup.body.setup.secret,Math.floor(Date.now()/30000));
+ const verified=await request('auth/mfa/verify',{challenge:setup.body.challenge,code},{headers});assert.equal(verified.status,200);assert.equal(verified.body.user.mfa_enabled,true);assert.deepEqual(verified.body.permissions,[]);
+});
+
+async function enabledAuthenticator(role = 'tenant') {
+  const signed = await signedIn(role), headers = bearer(signed.body.accessToken);
+  const grant = await identityGrant(signed, 'authenticator-setup');
+  const setup = await request('auth/mfa/setup', { grant }, { headers });
+  assert.equal(setup.status, 200);
+  const secret = setup.body.setup.secret;
+  const enabled = await request('auth/mfa/verify', {
+    challenge: setup.body.challenge,
+    code: require('../../src/features/auth/totp').code(secret, Math.floor(Date.now() / 30000)),
+  });
+  assert.equal(enabled.status, 200);
+  return { signed: enabled, secret };
+}
+
+for (const role of ['owner', 'tenant']) {
+  test(`${role}: turning off MFA clears its credentials, rotates sessions and queues a security notice`, async () => {
+    const { signed } = await enabledAuthenticator(role), headers = bearer(signed.body.accessToken);
+    const claims = jwt.decode(signed.body.accessToken);
+    const pendingLogin = await login(role === 'owner' ? 'owner@example.test' : 'tenant@example.test');
+    assert.equal(pendingLogin.body.mfaRequired, true);
+    const unrelated = await login(role === 'owner' ? 'tenant@example.test' : 'owner@example.test');
+    const grant = await identityGrant(signed, 'authenticator-disable');
+    const disabled = await request('auth/mfa/disable', { grant, userId: 999 }, { headers });
+    assert.equal(disabled.status, 200, JSON.stringify(disabled.body));
+    assert.equal(disabled.body.user.mfa_enabled, false);
+    assert(disabled.headers.get('set-cookie'));
+    const current = jwt.decode(disabled.body.accessToken);
+    assert.notEqual(current.sid, claims.sid);
+    assert.equal(current.ver, claims.ver + 1);
+    const stored = (await client.query('SELECT * FROM users WHERE id=$1', [claims.sub])).rows[0];
+    assert.equal(stored.mfa_secret, null);
+    assert.equal(Number(stored.mfa_last_counter), -1);
+    assert.deepEqual(stored.mfa_recovery_codes, []);
+    assert.equal((await request('auth/me', null, { method: 'GET', headers })).status, 401);
+    assert.equal((await request('auth/session', {}, { headers: { Cookie: cookie(signed) } })).status, 401);
+    assert.equal((await request('auth/me', null, { method: 'GET', headers: bearer(disabled.body.accessToken) })).status, 200);
+    assert.equal((await request('auth/me', null, { method: 'GET', headers: bearer(unrelated.body.accessToken) })).status, 200);
+    const sessions = (await client.query('SELECT * FROM auth_sessions WHERE user_id=$1 AND revoked_at IS NULL', [claims.sub])).rows;
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].id, current.sid);
+    assert.equal((await request('auth/mfa/verify', { challenge: pendingLogin.body.challenge, code: signed.body.recoveryCodes[0] })).status, 400);
+    assert.equal((await request('auth/mfa/disable', { grant }, { headers: bearer(disabled.body.accessToken) })).status, 409);
+    const notice = (await client.query("SELECT * FROM auth_mail_outbox WHERE kind='notice'")).rows;
+    assert.equal(notice.length, 1);
+    assert.match(JSON.parse(open(notice[0].payload, 'auth-mail:' + notice[0].id)).subject, /authenticator was turned off/);
+    assert.equal((await client.query("SELECT COUNT(*)::int AS n FROM auth_events WHERE event='mfa_disabled'")).rows[0].n, 1);
+    const nextLogin = await login(role === 'owner' ? 'owner@example.test' : 'tenant@example.test');
+    assert(nextLogin.body.accessToken);
+    assert(!nextLogin.body.mfaRequired);
+  });
+}
+
+test('MFA removal requires a password and a current authenticator or unused recovery code', async () => {
+  const { signed } = await enabledAuthenticator(), headers = bearer(signed.body.accessToken);
+  assert.equal((await request('auth/step-up/request', { action: 'authenticator-disable', currentPassword: 'wrong' }, { headers })).status, 403);
+  assert.equal((await request('auth/mfa/disable', { currentPassword: password, code: signed.body.recoveryCodes[0] }, { headers })).status, 403);
+  const challenge = await request('auth/step-up/request', { action: 'authenticator-disable', currentPassword: password }, { headers });
+  assert.equal(challenge.body.method, 'authenticator');
+  const totp = require('../../src/features/auth/totp');
+  const stored = (await client.query('SELECT mfa_secret FROM users WHERE id=1')).rows[0];
+  const secret = open(stored.mfa_secret, 'mfa:1').toString();
+  let wrong = '000000';
+  while (totp.verify(secret, wrong, -1) !== null) wrong = String(Number(wrong) + 1).padStart(6, '0');
+  for (let i = 0; i < 5; i++) assert.equal((await request('auth/step-up/verify', { challenge: challenge.body.challenge, code: wrong }, { headers })).status, 400);
+  assert.equal((await request('auth/step-up/verify', { challenge: challenge.body.challenge, code: signed.body.recoveryCodes[0] }, { headers })).status, 400);
+  assert((await client.query('SELECT mfa_secret FROM users WHERE id=1')).rows[0].mfa_secret);
+});
+
+test('an unused recovery code permits MFA removal and the account can enroll a fresh authenticator later', async () => {
+  const { signed, secret: oldSecret } = await enabledAuthenticator(), headers = bearer(signed.body.accessToken);
+  const pending = await request('auth/step-up/request', { action: 'authenticator-disable', currentPassword: password }, { headers });
+  const verified = await request('auth/step-up/verify', { challenge: pending.body.challenge, code: signed.body.recoveryCodes[0] }, { headers });
+  assert.equal(verified.status, 200);
+  assert.equal((await request('auth/step-up/verify', { challenge: pending.body.challenge, code: signed.body.recoveryCodes[0] }, { headers })).status, 400);
+  const disabled = await request('auth/mfa/disable', { grant: verified.body.grant }, { headers });
+  assert.equal(disabled.status, 200);
+  const nextGrant = await identityGrant(disabled, 'authenticator-setup');
+  const next = await request('auth/mfa/setup', { grant: nextGrant }, { headers: bearer(disabled.body.accessToken) });
+  assert.equal(next.status, 200);
+  assert.notEqual(next.body.setup.secret, oldSecret);
+});
+
+test('MFA removal proofs reject different actions, users, sessions, origins and expired grants', async () => {
+  const { signed } = await enabledAuthenticator(), headers = bearer(signed.body.accessToken);
+  const wrongAction = await identityGrant(signed, 'receiving:1');
+  assert.equal((await request('auth/mfa/disable', { grant: wrongAction }, { headers })).status, 403);
+  const grant = await identityGrant(signed, 'authenticator-disable');
+  const claims = jwt.decode(signed.body.accessToken);
+  const alternateToken = await require('../helpers/auth-fixture').session(client, (await client.query('SELECT * FROM users WHERE id=1')).rows[0]);
+  assert.equal((await request('auth/mfa/disable', { grant }, { headers: bearer(alternateToken) })).status, 403);
+  const owner = await enabledAuthenticator('owner');
+  assert.equal((await request('auth/mfa/disable', { grant }, { headers: bearer(owner.signed.body.accessToken) })).status, 403);
+  assert.equal((await request('auth/mfa/disable', { grant }, { headers: { ...headers, Origin: 'http://localhost:4300' } })).status, 401);
+  await client.query("UPDATE auth_proofs SET expires_at=NOW()-INTERVAL '1 second' WHERE token_hash=$1", [digest(grant)]);
+  assert.equal((await request('auth/mfa/disable', { grant }, { headers })).status, 403);
+  assert((await client.query('SELECT mfa_secret FROM users WHERE id=$1', [claims.sub])).rows[0].mfa_secret);
+  assert.equal((await client.query('SELECT used_at FROM auth_proofs WHERE token_hash=$1', [digest(wrongAction)])).rows[0].used_at, null);
+});
+
+test('admins cannot turn off MFA even with a valid removal grant', async () => {
+  const signed = await signedIn('admin'), headers = bearer(signed.body.accessToken), claims = jwt.decode(signed.body.accessToken);
+  assert.equal((await request('auth/step-up/request', { action: 'authenticator-disable', currentPassword: password }, { headers })).status, 403);
+  const user = (await client.query('SELECT * FROM users WHERE id=$1', [claims.sub])).rows[0];
+  const grant = await require('../../src/features/auth/security-proofs').create(client, { sessionOrigin: browserOrigin }, 'grant', {}, user, 'authenticator-disable', claims.sid);
+  assert.equal((await request('auth/mfa/disable', { grant }, { headers })).status, 403);
+  assert((await client.query('SELECT mfa_secret FROM users WHERE id=$1', [claims.sub])).rows[0].mfa_secret);
+  assert.equal((await request('auth/me', null, { method: 'GET', headers })).status, 200);
+});
+
+test('owners completing onboarding may turn off MFA without gaining management access', async () => {
+  await client.query('UPDATE users SET owner_onboarding_required=TRUE WHERE id=3');
+  const { signed } = await enabledAuthenticator('owner');
+  const grant = await identityGrant(signed, 'authenticator-disable');
+  const result = await request('auth/mfa/disable', { grant }, { headers: bearer(signed.body.accessToken) });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.user.mfa_enabled, false);
+  assert.deepEqual(result.body.permissions, []);
+  assert.equal(result.body.next, '/owner-onboarding');
 });

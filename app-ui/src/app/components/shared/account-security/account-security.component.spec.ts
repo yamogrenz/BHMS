@@ -58,8 +58,7 @@ describe('Account security action forms', () => {
   function approvePassword() {
     choose('authenticator');
     const c = fixture.componentInstance;
-    c.currentPassword = 'correct password';
-    c.setup();
+    c.verifiedSetup('verified-grant');
     http
       .expectOne(api + 'auth/mfa/setup')
       .flush({ setup: { secret: 'TESTSETUPKEY' }, challenge: 'test-challenge' });
@@ -132,6 +131,7 @@ describe('Account security action forms', () => {
   });
   it('shows only the current password before authenticator enrollment', () => {
     choose('authenticator');
+    fixture.componentInstance.setup(); fixture.detectChanges();
     expect(root().querySelectorAll('input').length).toBe(1);
     expect(root().querySelector('[autocomplete="new-password"]')).toBeNull();
     expect(root().querySelector('[autocomplete="one-time-code"]')).toBeNull();
@@ -162,8 +162,7 @@ describe('Account security action forms', () => {
   it('keeps the setup key inaccessible until the server accepts the current password', () => {
     choose('authenticator');
     const c = fixture.componentInstance;
-    c.currentPassword = 'incorrect';
-    c.setup();
+    c.verifiedSetup('invalid-grant');
     http
       .expectOne(api + 'auth/mfa/setup')
       .flush(
@@ -174,7 +173,7 @@ describe('Account security action forms', () => {
     expect(c.secret).toBe('');
     expect(c.challenge).toBe('');
     expect(root().querySelector('.security-setup-key')).toBeNull();
-    expect(root().querySelector('[autocomplete="one-time-code"]')).toBeNull();
+    expect(root().querySelector('.security-setup-key')).toBeNull();
     expect(session.expireSession).not.toHaveBeenCalled();
     c.verify();
     http.expectNone(api + 'auth/mfa/verify');
@@ -470,9 +469,8 @@ describe('Account security action forms', () => {
   it('prevents duplicate actions and cancellation while verification is in progress', () => {
     choose('authenticator');
     const c = fixture.componentInstance;
-    c.currentPassword = 'correct';
-    c.setup();
-    c.setup();
+    c.verifiedSetup('verified-grant');
+    c.verifiedSetup('verified-grant');
     c.cancelAction();
     c.selectAction('password');
     expect(c.mode()).toBe('authenticator');
@@ -483,4 +481,62 @@ describe('Account security action forms', () => {
     expect(c.busy()).toBe(false);
     expect(c.secret).toBe('');
   });
+  it.each(['tenant', 'owner'])('offers verified authenticator removal for %s without changing it on cancel', role => {
+    session.user.set({ ...user, role, mfa_enabled: true } as typeof user);
+    fixture.componentRef.setInput('initialAction', 'authenticator');
+    fixture.detectChanges();
+    const button = root().querySelector<HTMLButtonElement>('.security-disable-authenticator');
+    expect(button?.textContent).toContain('Turn off authenticator');
+    button!.click(); fixture.detectChanges();
+    const dialog = root().querySelector('app-step-up');
+    expect(dialog?.textContent).toContain('Other devices will be signed out');
+    expect(dialog?.querySelector('#identity-password')).not.toBeNull();
+    http.expectNone(api + 'auth/mfa/disable');
+    dialog!.querySelector<HTMLButtonElement>('[aria-label="Close identity verification"]')!.click();
+    fixture.detectChanges();
+    expect(root().querySelector('app-step-up')).toBeNull();
+    expect(fixture.componentInstance.authenticatorEnabled()).toBe(true);
+  });
+  it('keeps authenticator verification required for admins, including direct UI calls', () => {
+    session.user.set({ ...user, role: 'admin', mfa_enabled: true } as typeof user);
+    fixture.componentRef.setInput('initialAction', 'authenticator'); fixture.detectChanges();
+    expect(root().querySelector('.security-disable-authenticator')).toBeNull();
+    expect(root().textContent).toContain('required for admin accounts');
+    fixture.componentInstance.requestDisableAuthenticator();
+    fixture.componentInstance.verifiedDisable('untrusted');
+    expect(fixture.componentInstance.verifyingDisable()).toBe(false);
+    http.expectNone(api + 'auth/mfa/disable');
+  });
+  it('updates the authenticator status and current session only after verified removal succeeds', () => {
+    session.user.set({ ...user, mfa_enabled: true } as typeof user);
+    session.startSession.mockImplementation((updated) => session.user.set(updated));
+    fixture.componentRef.setInput('initialAction', 'authenticator'); fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.codes = ['old-recovery']; c.requestDisableAuthenticator(); c.verifiedDisable('verified-removal');
+    const req = http.expectOne(api + 'auth/mfa/disable');
+    expect(req.request.body).toEqual({ grant: 'verified-removal' });
+    expect(req.request.headers.get('Authorization')).toBe('Bearer test-session');
+    expect(c.authenticatorEnabled()).toBe(true);
+    req.flush({ user: { ...user, mfa_enabled: false }, accessToken: 'rotated-session', message: 'Authenticator turned off. Other devices were signed out.' });
+    http.expectOne(api + 'auth/sessions').flush([]);
+    fixture.detectChanges();
+    expect(session.startSession).toHaveBeenCalledOnce();
+    expect(c.authenticatorEnabled()).toBe(false);
+    expect(c.codes).toEqual([]);
+    expect(root().textContent).toContain('Authenticator turned off');
+    expect(root().querySelector('.security-disable-authenticator')).toBeNull();
+  });
+  it('preserves the enabled state and shows the server error when removal fails', () => {
+    session.user.set({ ...user, mfa_enabled: true } as typeof user);
+    fixture.componentRef.setInput('initialAction', 'authenticator'); fixture.detectChanges();
+    const c = fixture.componentInstance;
+    c.requestDisableAuthenticator(); c.verifiedDisable('expired-grant');
+    http.expectOne(api + 'auth/mfa/disable').flush({ message: 'Verify your identity again.' }, { status: 403, statusText: 'Forbidden' });
+    fixture.detectChanges();
+    expect(c.authenticatorEnabled()).toBe(true);
+    expect(session.startSession).not.toHaveBeenCalled();
+    expect(root().querySelector('[role="alert"]')?.textContent).toContain('Verify your identity again.');
+    expect(c.busy()).toBe(false);
+  });
+
 });

@@ -135,7 +135,7 @@ describe('Owner room creation',() => {
   });
   it('opens an empty form even with a sole approved property or an active property filter',()=>{
     dashboard.closeAddRoom();dashboard.ownerRoomFilters.update(filters=>({...filters,property:'1'}));
-    dashboard.openAddRoom();expect(Object.entries(dashboard.roomForm).every(([key,value])=>value===(key==='depositMonths'?'0':''))).toBe(true);
+    dashboard.openAddRoom();expect(Object.entries(dashboard.roomForm).every(([key,value])=>value===(key==='depositMonths'?'0':key==='isPublic'?true:''))).toBe(true);
     dashboard['setData']('properties',[property]);expect(dashboard.roomForm.boardingHouseId).toBe('');
     expect(dashboard.roomForm.roomType).toBe('');expect(dashboard.roomCapacityLocked()).toBe(false);
   });
@@ -154,7 +154,7 @@ describe('Owner room creation',() => {
     expect(dashboard.showAddRoomCard()).toBe(false);expect(revoke).toHaveBeenCalledWith('blob:draft');
     expect(dashboard.roomPhotos).toEqual([]);expect(dashboard.roomPhotoPreviews).toEqual([]);
     expect(dashboard.roomPhotoError).toBe('');expect(dashboard.roomCreationError()).toBe('');
-    dashboard.openAddRoom();expect(Object.entries(dashboard.roomForm).every(([key,value])=>value===(key==='depositMonths'?'0':''))).toBe(true);
+    dashboard.openAddRoom();expect(Object.entries(dashboard.roomForm).every(([key,value])=>value===(key==='depositMonths'?'0':key==='isPublic'?true:''))).toBe(true);
     expect(http.match(()=>true)).toHaveLength(0);revoke.mockRestore();
   });
   it('keeps pending properties unavailable for room creation',()=>{
@@ -189,5 +189,11 @@ describe('Owner room creation',() => {
   it('requires a separate nightly price and submits whole-room transient terms without monthly rent',()=>{
     dashboard.roomForm.roomType='transient';dashboard.onNewRoomTypeChange();expect(dashboard.roomForm.monthlyRate).toBe('');expect(dashboard.roomReservation.hours).toBe(4);dashboard.roomReservation.hours=6;dashboard.addRoom();http.expectNone('http://localhost:5000/api/rooms');
     dashboard.roomForm.monthlyRate='1000';dashboard.roomForm.capacity='4';dashboard.addRoom();const r=http.expectOne('http://localhost:5000/api/rooms');expect(r.request.body).toMatchObject({roomType:'transient',monthlyRate:0,nightlyRate:1000,depositMonths:0,capacity:4,reservationHoldHours:6,reservationRefundPolicy:'refundable'});r.flush({message:'Retry later'},{status:503,statusText:'Unavailable'});
+  });
+
+  it('sends the owner visibility choice when creating a hidden room',()=>{
+    dashboard.roomForm.isPublic=false;dashboard.addRoom();const req=http.expectOne('http://localhost:5000/api/rooms');
+    expect(req.request.body.isPublic).toBe(false);req.flush({...room,id:11,is_public:false});for(const pending of http.match(()=>true))pending.flush([]);
+    expect(dashboard.roomForm.isPublic).toBe(true);
   });
 });

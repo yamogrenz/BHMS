@@ -95,6 +95,16 @@ async function deliver(db) {
           `Your password change code is ${payload.code}. It expires five minutes after your request and works once. Your password stays unchanged until you confirm this code. Never share it. If you did not request this, do not approve it and contact KALIrent Support.`,
           'auth-' + job.id,
         );
+    } else if (job.kind === 'security-code') {
+      const pending = (await client.query(`SELECT p.secret FROM auth_proofs p JOIN users u ON u.id=p.user_id
+        LEFT JOIN auth_sessions s ON s.id=p.session_id AND s.user_id=u.id
+        WHERE p.token_hash=$1 AND p.kind=$2 AND p.used_at IS NULL AND p.attempts<5 AND p.expires_at>NOW()
+        AND u.id=$3 AND u.email=$4 AND u.is_active=TRUE AND u.account_status='active' AND p.version=u.session_version
+        AND (p.session_id IS NULL OR (${require('../../shared/session-policy').activeSessionSql}))`,
+        [payload.challengeHash,payload.kind,payload.userId,payload.email])).rows[0];
+      const current = pending && JSON.parse(open(pending.secret,'auth-proof:'+payload.challengeHash).toString());
+      if(current?.codeHash===payload.codeHash)sent=await sendMail(payload.email,'Verify your KALIrent identity',
+        `Your verification code is ${payload.code}. It expires five minutes after your request and works once. Never share this code. If you did not request it, do not approve it and contact KALIrent Support.`, 'auth-'+job.id);
     } else if (job.kind === 'booking-payment')
       sent = await require('../bookings/reservation-mail').deliverAcceptance(
         client,
@@ -129,6 +139,7 @@ function start(db) {
       await db.query('DELETE FROM auth_mail_outbox WHERE expires_at<NOW()');
       await db.query('DELETE FROM auth_registrations WHERE expires_at<NOW()');
       await db.query('DELETE FROM auth_challenges WHERE expires_at<NOW()');
+      await db.query('DELETE FROM auth_proofs WHERE expires_at<NOW()');
       await db.query("DELETE FROM auth_events WHERE created_at<NOW()-INTERVAL '90 days'");
       await db.query("DELETE FROM auth_sessions WHERE expires_at<NOW()-INTERVAL '30 days'");
     } catch {

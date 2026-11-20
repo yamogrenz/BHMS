@@ -42,6 +42,7 @@ before(async () => {
     profile_image TEXT,owner_onboarding_required BOOLEAN DEFAULT FALSE,owner_application_status TEXT,email_verified_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW());
     CREATE TABLE password_resets(id BIGSERIAL PRIMARY KEY,user_id BIGINT REFERENCES users(id),token_hash TEXT UNIQUE,otp_hash TEXT,attempts INTEGER DEFAULT 0,expires_at TIMESTAMPTZ,verified_at TIMESTAMPTZ,used_at TIMESTAMPTZ);`);
   await query(fs.readFileSync('database/migrations/20261109-auth-security.sql', 'utf8'));
+  await query(fs.readFileSync('database/migrations/20261120-login-passkeys.sql','utf8'));
   require.cache[require.resolve('../../src/config/database')].exports = db;
   const provider = require.resolve('../../src/features/invitations/invitation-mail');
   require(provider);

@@ -96,4 +96,23 @@ describe('Second-factor sign-in', () => {
     expect(start).toHaveBeenCalledOnce();
     f.destroy();
   });
+  it('keeps the email and blocks retries until the server cooldown ends',()=>{
+    vi.useFakeTimers({toFake:['Date','setInterval','clearInterval']});
+    const f=TestBed.createComponent(LoginComponent),c=f.componentInstance,http=TestBed.inject(HttpTestingController);
+    try {c.form={email:'tenant@example.test',password:'correct password'};c.submit();
+      http.expectOne('http://localhost:5000/api/auth/login').flush({retryAfter:10},{status:429,statusText:'Too Many Requests'});
+      expect(c.form.email).toBe('tenant@example.test');expect(c.cooldown).toBe(10);expect(c.loading).toBe(false);
+      c.submit();http.expectNone('http://localhost:5000/api/auth/login');
+      vi.advanceTimersByTime(10000);expect(c.cooldown).toBe(0);c.submit();http.expectOne('http://localhost:5000/api/auth/login').flush({message:'Try again'},{status:503,statusText:'Unavailable'});
+    }finally{f.destroy();vi.useRealTimers();}
+  });
+  it('uses the email challenge for risky sign-in and never starts a session before verification',()=>{
+    const f=TestBed.createComponent(LoginComponent),c=f.componentInstance,http=TestBed.inject(HttpTestingController);
+    c.form={email:'tenant@example.test',password:'correct password'};c.submit();
+    http.expectOne('http://localhost:5000/api/auth/login').flush({emailRequired:true,challenge:'email-challenge',maskedEmail:'t***@example.test'});
+    expect(start).not.toHaveBeenCalled();expect(c.form.password).toBe('');c.code='123456';c.submit();
+    http.expectOne('http://localhost:5000/api/auth/login-email/verify').flush({user:{id:1,role:'tenant'},accessToken:'token'});
+    expect(start).toHaveBeenCalledOnce();f.destroy();
+  });
+
 });

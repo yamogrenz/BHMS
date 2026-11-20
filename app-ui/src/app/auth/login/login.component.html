@@ -21,7 +21,7 @@
       {{
         setup
           ? 'Add KALIrent in your authenticator app using this setup key, then enter its six-digit code.'
-          : 'Enter the current code from your authenticator, or a recovery code.'
+          : emailRequired ? 'Repeated sign-in attempts were detected. Enter the code sent to ' + maskedEmail + '. It expires in five minutes.' : 'Enter the current code from your authenticator, or a recovery code.'
       }}
     </p>
   </div>
@@ -44,7 +44,7 @@
     @if (errorMessage) {
       <p class="form-message" role="alert">{{ errorMessage }}</p>
     }
-    <button class="primary wide" [disabled]="loading || !code">
+    <button class="primary wide" [disabled]="loading || cooldown > 0 || !code">
       {{ loading ? 'Verifying…' : 'Verify & sign in' }}
     </button>
     <button
@@ -111,7 +111,7 @@
     @if (errorMessage) {
       <p class="form-message" role="alert">{{ errorMessage }}</p>
     }
-    <button class="primary wide" [disabled]="ngForm.invalid || loading">
+    <button class="primary wide" [disabled]="ngForm.invalid || loading || cooldown > 0">
       {{ loading ? 'Signing in…' : 'Sign in' }}
     </button>
   </form>
@@ -122,3 +122,6 @@
     </button>
   </p>
 }
+
+@if(cooldown > 0) {<p class="login-cooldown" role="status">Try again in {{cooldown}} seconds.</p>}
+@if(loading){<p class="login-progress" role="status"><span aria-hidden="true"></span>{{challenge ? 'Checking your code…' : 'Signing you in…'}}</p>}

@@ -77,11 +77,19 @@ describe('Owner application flow', () => {
     const f = TestBed.createComponent(OwnerOnboardingComponent),
       c = f.componentInstance;
     requests.expectOne(api).flush(state('draft', true));
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('app-owner-document header strong').textContent).toContain('Your government-issued ID');
+    expect(f.nativeElement.textContent).toContain('A profile photo is not an ID.');
     expect(c.dirty()).toBe(false);
     c.save();
     expect(requests.match(api)).toHaveLength(0);
     c.applicantType.set('manager');
     c.identityConsent.set(true);
+    await f.whenStable();
+    expect(f.nativeElement.querySelectorAll('app-owner-document')).toHaveLength(2);
+    expect(f.nativeElement.querySelector('app-owner-document header strong').textContent).toContain('Manager’s government-issued ID');
+    expect(f.nativeElement.textContent).toContain('Signed authorization from the property owner');
+    expect(f.nativeElement.textContent).toContain('The property owner’s ID is not required');
     c.document('government_id', 'data:image/png;base64,abc');
     c.accepted = true;
     c.requestSubmit();

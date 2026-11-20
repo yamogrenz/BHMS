@@ -115,3 +115,5 @@
     (confirmed)="refund()"
   />
 }
+
+@if(verifyingReceiving()){<app-step-up [action]="'receiving:'+propertyId" description="Verify your identity before saving payment receiving details. This protects where tenants send payments." (cancelled)="verifyingReceiving.set(false)" (verified)="verifiedReceiving($event)"/>}

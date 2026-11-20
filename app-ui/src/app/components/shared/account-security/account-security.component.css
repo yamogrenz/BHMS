@@ -336,4 +336,6 @@ code {
   color: #31594d;
 }
 
-.security-heading{display:flex;align-items:center;gap:10px;min-width:0}.security-heading h2{font-size:17px}.security-back{display:grid;place-items:center;width:34px;min-height:34px;padding:0;border:0;background:transparent}.security-back svg{width:20px;height:20px}.security-enabled{padding:14px;border:1px solid #cee5d9;border-radius:10px;background:#f0f8f3}.security-enabled p{margin:0}.security-devices:first-child{border-top:0;padding-top:0}
+.security-heading{display:flex;align-items:center;gap:10px;min-width:0}.security-heading h2{font-size:17px}.security-back{display:grid;place-items:center;width:34px;min-height:34px;padding:0;border:0;background:transparent}.security-back svg{width:20px;height:20px}.security-enabled{padding:14px;border:1px solid #cee5d9;border-radius:10px;background:#f0f8f3}.security-enabled p{margin:0}
+.security-enabled .security-disable-authenticator{margin-top:12px;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid #e9b7bf;background:#fff4f5;color:#a82f43;font-weight:700;white-space:normal}
+.security-enabled .security-mfa-required{margin-top:10px;font-size:12px;color:#536c65}.security-devices:first-child{border-top:0;padding-top:0}

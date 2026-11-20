@@ -49,6 +49,8 @@ Keep related routes, validation and business rules within their feature. Extract
 
 The properties feature still serves `/api/boarding-houses`; moving files does not change the API or database table names. Room image metadata belongs to `rooms`; upload storage belongs to `images`.
 
+Owners choose **Public** or **Hidden** under Listing visibility in Add room and Edit room. Hidden rooms stay in owner inventory and retain existing bookings, leases and payments. They are excluded from public room discovery, new booking/visit requests and availability emails. Public rooms still require property approval and a current verified permit. Existing rooms remain public after `20261120-room-visibility.sql`; apply upgrades with `npm run db:migrate`.
+
 ## Run
 
 Install dependencies with `npm ci`, keep local configuration in the root `.env`, then run `npm start`. The entry point is `src/server.js`; `src/app.js` exports the Express application without starting a listener or email worker. Importing application routes still initializes the database pool unless it is mocked in tests.
@@ -115,3 +117,5 @@ Database scripts change the configured database. The retry job can send real ema
 - [Room availability waitlist](docs/ROOM-WAITLIST.md)
 - [Tenant lease invitations](docs/TENANT-LEASE-INVITATIONS.md)
 - [Tenant visit actions](docs/TENANT-VISIT-ACTIONS.md)
+
+Login and account security: [setup, limits, verification and deployment](docs/login-security.md).

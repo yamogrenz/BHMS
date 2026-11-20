@@ -30,7 +30,6 @@
   <section class="section rooms-section" id="rooms" aria-labelledby="rooms-heading">
     <div class="section-heading">
       <div><p class="eyebrow">FIND YOUR FIT</p><h2 id="rooms-heading">Explore rooms</h2><p class="room-heading-copy">A preview of rooms in verified Kalibo properties.</p></div>
-      <span class="room-preview-count" aria-live="polite">Showing {{ previewRooms().length }} of {{ filteredRooms().length }} rooms</span>
     </div>
     <app-responsive-filters title="Room filters" [summary]="(category === 'all' ? 'All room types' : (category | titlecase)) + ' · ' + (area === 'all' ? 'All barangays' : area)" (resetRequested)="resetFilters()">
       <div class="room-filters">

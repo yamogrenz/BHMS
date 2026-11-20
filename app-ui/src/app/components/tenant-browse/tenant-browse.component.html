@@ -29,7 +29,7 @@
     <div class="dashboard-record-heading inventory-heading" [class.compact-browse-heading]="!savedOnly">
       <div class="browse-heading-copy">
         <h2>
-          {{ savedOnly ? 'Saved rooms' : 'Explore rooms' }} <span class="browse-result-count">{{ filtered().length }}</span>
+          {{ savedOnly ? 'Saved rooms' : 'Explore rooms' }} @if (savedOnly) { <span class="browse-result-count">{{ filtered().length }}</span> }
         </h2>
         <p>
           {{

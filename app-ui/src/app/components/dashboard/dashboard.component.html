@@ -35,6 +35,7 @@
               </div>
             </fieldset>
 
+              <label class="room-visibility-choice"><span>Listing visibility</span><select name="newRoomVisibility" [(ngModel)]="roomForm.isPublic" aria-describedby="newRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="newRoomVisibility-hint">{{roomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':'Shown when property approval and permit requirements are met.'}}</small></label>
               <label class="room-create-description">Description <span class="room-field-optional">Optional</span><textarea name="roomDescription" [(ngModel)]="roomForm.description" rows="2" placeholder="Features, furnishings, and useful details..."></textarea></label>
 
             } @else if(roomCreateStep()===2){
@@ -57,7 +58,7 @@
                   </header>
                   <div class="room-review-identity">
                     <span>{{newRoomPropertyName()}}</span>
-                    <div class="room-review-tags"><span>{{roomForm.roomType | titlecase}}</span><span>{{roomForm.capacity}} {{roomForm.roomType==='transient'?(+roomForm.capacity===1?'guest':'guests'):(+roomForm.capacity===1?'slot':'slots')}}</span></div>
+                    <div class="room-review-tags"><span>{{roomForm.isPublic===false?'Hidden listing':'Public listing'}}</span><span>{{roomForm.roomType | titlecase}}</span><span>{{roomForm.capacity}} {{roomForm.roomType==='transient'?(+roomForm.capacity===1?'guest':'guests'):(+roomForm.capacity===1?'slot':'slots')}}</span></div>
                   </div>
                   <section class="room-review-pricing" aria-label="Pricing and payment summary">
                     <header class="room-review-section-heading"><h4>Pricing &amp; payment</h4><button class="room-review-edit-link" type="button" (click)="backToNewRoomStep(2)" [disabled]="addingRoom() || readingRoomPhotos()">Edit pricing</button></header>
@@ -269,6 +270,7 @@
                   <label>Room type<select name="editRoomType" [(ngModel)]="editRoomForm.roomType" (ngModelChange)="onEditRoomTypeChange()" [disabled]="editingRoom()?.room_type==='transient'" required><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option></select></label>
                   <label>{{editRoomForm.roomType==='transient'?'Maximum guests':'Capacity (slots)'}}<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="editRoomForm.capacity" required /></label>
                   <label>Status<select name="editRoomStatus" [(ngModel)]="editRoomForm.status" required><option value="available">Available</option><option value="occupied">Occupied</option><option value="maintenance">Maintenance</option><option value="unavailable">Unavailable</option></select></label>
+                  <label class="room-visibility-choice"><span>Listing visibility</span><select name="editRoomVisibility" [(ngModel)]="editRoomForm.isPublic" aria-describedby="editRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="editRoomVisibility-hint">{{editRoomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':'Shown when property approval and permit requirements are met.'}}</small></label>
                   <label class="room-editor-description">Description <span class="room-field-optional">Optional</span><textarea name="editRoomDescription" [(ngModel)]="editRoomForm.description" rows="2" placeholder="Room features and amenities"></textarea></label>
                 </div>
               </fieldset>
@@ -466,6 +468,7 @@
         <div class="room-detail-heading">
           <p class="eyebrow">ROOM DETAILS</p>
           <h2 id="room-details-title">{{ room.room_number }} · {{ roomTypeLabel(room) }}</h2>
+          <span class="room-visibility-badge" [class.is-hidden]="room.is_public===false">{{room.is_public===false?'Hidden from browsing':'Public listing'}}</span>
           <p class="room-detail-property"><strong>Property:</strong> {{ room.boarding_house_name || 'Owned property' }}</p>
         </div>
         <div class="room-detail-content" role="region" aria-label="Room information and photos" tabindex="0">
@@ -795,6 +798,7 @@
                 </div>
                 <div class="owner-room-body">
                   <p class="room-property">{{ room.boarding_house_name || 'Owned property' }}</p>
+                  <span class="room-visibility-badge" [class.is-hidden]="room.is_public===false">{{room.is_public===false?'Hidden':'Public'}}</span>
                   <h4>{{ room.room_number }} · {{ roomTypeLabel(room) }}</h4>
                   <p class="room-description">{{ room.description || 'No room description added yet.' }}</p>
                   <div class="room-stat-row">

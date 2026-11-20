@@ -1,3 +1,4 @@
+const {publicRoomSql}=require('../rooms/room-visibility');
 const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
@@ -169,7 +170,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     const room = await getRoomWithOwner(roomId);
     if(room?.property_owner_deactivated)return res.status(409).json({message:'This property is deactivated and is not accepting new visit requests.'});
     if(room?.permit_current===false)return res.status(409).json({message:'Visits are paused until the property has a verified current permit.'});
-    if (!room || room.boarding_house_status !== 'approved' || room.status !== 'available') {
+    if (!room || room.is_public===false || room.boarding_house_status !== 'approved' || room.status !== 'available') {
       return res.status(400).json({ message: 'This room is not available for a visit request.' });
     }
     const capacity=(await db.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`,[roomId])).rows[0];
@@ -177,7 +178,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     const result = await db.query(
       `INSERT INTO visit_requests(room_id, tenant_id, preferred_visit_date, preferred_visit_time, message)
        SELECT $1, $2, $3, $4, $5
-       WHERE EXISTS(SELECT 1 FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()}) AND NOT EXISTS (
+       WHERE EXISTS(SELECT 1 FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()} AND ${publicRoomSql()}) AND NOT EXISTS (
          SELECT 1 FROM visit_requests WHERE room_id=$1 AND tenant_id=$2 AND status='pending'
        )
        RETURNING *`,

@@ -13,6 +13,7 @@ export interface Room {
   available_slots?: number;
   leased_occupants?: number;
   status: string;
+  is_public?: boolean;
   description?: string;
   room_type?: string;
   image_urls?: string[];

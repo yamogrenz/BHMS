@@ -77,7 +77,16 @@
               Your account uses an authenticator code when you sign in. Keep your authenticator and
               recovery codes private.
             </p>
+            @if (canDisableAuthenticator()) {
+              <button type="button" class="security-disable-authenticator" [disabled]="busy()"
+                (click)="requestDisableAuthenticator()">Turn off authenticator</button>
+            } @else {
+              <p class="security-mfa-required">Authenticator verification is required for admin accounts.</p>
+            }
           </section>
+        } @else if (mode() === 'authenticator' && !secret) {
+          <p>Protect your account with codes from an authenticator app. Verify your identity first, then add the setup key in your app.</p>
+          <button type="button" class="security-choice" (click)="verifyingSetup.set(true)">Set up authenticator</button>
         } @else {
           @if (!focusedAction || passwordChange()) {
             <h3>
@@ -364,3 +373,12 @@
     (confirmed)="confirmSignOut()"
   />
 }
+
+@if (verifyingDisable()) {
+  <app-step-up action="authenticator-disable"
+    description="Turning this off removes authenticator verification at sign-in. Confirm your password and an authenticator or recovery code. Other devices will be signed out."
+    confirmLabel="Turn off authenticator" [destructive]="true"
+    (cancelled)="verifyingDisable.set(false)" (verified)="verifiedDisable($event)" />
+}
+
+@if(verifyingSetup()){<app-step-up action="authenticator-setup" description="Confirm your identity before setting up your authenticator." (cancelled)="verifyingSetup.set(false)" (verified)="verifiedSetup($event)"/>}

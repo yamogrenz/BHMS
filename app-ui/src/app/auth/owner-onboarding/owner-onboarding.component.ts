@@ -29,7 +29,7 @@ import { OwnerDocumentComponent } from './owner-document.component';
     EditorConfirmationComponent,
   ],
   templateUrl: './owner-onboarding.component.html',
-  styleUrl: './owner-onboarding.component.css',
+  styleUrls: ['./owner-onboarding.component.css','./owner-onboarding-state.css'],
 })
 export class OwnerOnboardingComponent {
   readonly service = inject(OwnerOnboardingService);

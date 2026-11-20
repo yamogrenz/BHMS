@@ -47,6 +47,7 @@ function sessionValidation(db) {
       if (require('../features/auth/owner-onboarding').restricted(user)) {
         const pathname = (req.originalUrl || req.url || '/').split('?')[0];
         const allowed =
+          /^\/api\/auth\/step-up(?:\/|$)/.test(pathname) ||
           /^\/api\/auth\/owner-onboarding(?:\/|$)/.test(pathname) ||
           /^\/api\/auth\/sessions\/[a-f0-9-]{36}$/i.test(pathname) ||
           /^\/api\/auth\/password-change\/(request|resend|confirm|cancel)$/.test(pathname) ||
@@ -56,6 +57,8 @@ function sessionValidation(db) {
             '/api/auth/logout-all',
             '/api/auth/sessions',
             '/api/auth/mfa/setup',
+            '/api/auth/mfa/disable',
+            '/api/auth/mfa/verify',
             '/api/legal/acknowledgments',
           ].includes(pathname) ||
           /^\/api\/support(?:\/|$)/.test(pathname) ||

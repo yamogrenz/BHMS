@@ -1,3 +1,4 @@
+import { StepUpComponent } from '../shared/step-up/step-up.component';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import {ReceivingDetails, ReceivingMethod, receivingMethods, preferredReceivingMethod, receivingMethodLabel} from '../../services/receiving-accounts';
 import {ReceivingInstructionsComponent} from '../shared/receiving-instructions/receiving-instructions.component';
@@ -50,7 +51,7 @@ interface PaymentOption extends ReceivingDetails {
 }
 interface ReceivingAccount extends ReceivingDetails { id: number; name: string;  }
 @Component({
-  selector: 'app-room-payments', imports: [LoadingSkeletonComponent, ReceivingInstructionsComponent,UtilityBillReceiptsComponent,PaymentRefundFormComponent,ActionConfirmationComponent,PaymentAcknowledgmentComponent,ReservationPaymentComponent,OwnerRecordPaymentComponent, ProfileAvatarComponent,CommonModule, FormsModule, EditorConfirmationComponent, RoomPhotosComponent, PaymentReviewConfirmationComponent],
+  selector: 'app-room-payments', imports: [StepUpComponent, LoadingSkeletonComponent, ReceivingInstructionsComponent,UtilityBillReceiptsComponent,PaymentRefundFormComponent,ActionConfirmationComponent,PaymentAcknowledgmentComponent,ReservationPaymentComponent,OwnerRecordPaymentComponent, ProfileAvatarComponent,CommonModule, FormsModule, EditorConfirmationComponent, RoomPhotosComponent, PaymentReviewConfirmationComponent],
   templateUrl: './room-payments.component.html', styleUrls: ['./receiving-accounts.css','./payment-details.css', './payment-history.css','./room-payments.component.css','./tenant-payment-details-theme.css','./owner-payment-details-theme.css'],
 })
 export class RoomPaymentsComponent implements OnChanges, OnDestroy {
@@ -291,10 +292,15 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
     this.bankAccountNumber=bankNumber;
     this.error.set(''); this.accountNumber = number; this.confirming.set(true); this.focus('.payment-confirm-cancel');
   }
+  readonly verifyingReceiving = signal(false);
   saveSettings(): void {
+    if(!this.busy() && this.confirming() && this.editChanges().length && this.mode()==='settings')this.verifyingReceiving.set(true);
+  }
+  verifiedReceiving(grant: string): void {
+    this.verifyingReceiving.set(false);
     if (this.busy() || !this.confirming() || !this.editChanges().length || this.mode() !== 'settings') return;
     const version = this.version; this.busy.set(true); this.error.set('');
-    this.http.put<ReceivingAccount>(`${this.api}/settings/${this.propertyId}`, { accountName: this.accountName.trim(), accountNumber: this.accountNumber,bankName:this.bankName.trim(),bankAccountName:this.bankAccountName.trim(),bankAccountNumber:this.bankAccountNumber,cashEnabled:this.cashEnabled,preferredMethod:this.preferredMethod }, { headers: this.headers() }).subscribe({
+    this.http.put<ReceivingAccount>(`${this.api}/settings/${this.propertyId}`, { grant, accountName: this.accountName.trim(), accountNumber: this.accountNumber,bankName:this.bankName.trim(),bankAccountName:this.bankAccountName.trim(),bankAccountNumber:this.bankAccountNumber,cashEnabled:this.cashEnabled,preferredMethod:this.preferredMethod }, { headers: this.headers() }).subscribe({
       next: account => { if (version === this.version) { this.busy.set(false); this.close(true); this.changed.emit(`Receiving accounts saved for ${account.name}.`); } },
       error: error => { if (version === this.version) { this.busy.set(false); this.error.set(error.error?.message ?? 'Could not save the receiving account.'); } },
     });

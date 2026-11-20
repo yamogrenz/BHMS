@@ -108,7 +108,8 @@ import type { RentReminder } from './payments/rent-reminder';
   selector: 'app-dashboard',
   imports: [LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,PermitRenewalComponent,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PermitDetailsComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
   templateUrl: './dashboard.component.html',
-  styleUrls: ['./shared/dialog-actions.css', '../../app.css','../../app-section-2.css','../../app-section-3.css', './visits/visit-requests.css', './layout/dashboard-header.css', './rooms/styles/room-deletion.css', './payments/tenant-payments/tenant-payments-layout.css', './payments/owner-payments.css', './payments/owner-payment-columns.css','./payments/owner-payments-refresh.css','./payments/owner-payment-metrics-compact.css', './overview/owner/owner-overview-layout.css', './overview/tenant/tenant-overview-layout.css', './layout/dashboard-docked-header.css', './visits/styles/tenant-visit-list.css','./visits/styles/tenant-visit-archive.css', './shared/owner-records-refresh.css','./leases/styles/owner-lease-details-refresh.css','./properties/styles/admin-properties-refresh.css','./properties/styles/admin-property-review-refresh.css','./users/styles/admin-users-refresh.css','./users/styles/account-details-refresh.css'],
+  styleUrls: [
+    './rooms/room-visibility.css','./shared/dialog-actions.css', '../../app.css','../../app-section-2.css','../../app-section-3.css', './visits/visit-requests.css', './layout/dashboard-header.css', './rooms/styles/room-deletion.css', './payments/tenant-payments/tenant-payments-layout.css', './payments/owner-payments.css', './payments/owner-payment-columns.css','./payments/owner-payments-refresh.css','./payments/owner-payment-metrics-compact.css', './overview/owner/owner-overview-layout.css', './overview/tenant/tenant-overview-layout.css', './layout/dashboard-docked-header.css', './visits/styles/tenant-visit-list.css','./visits/styles/tenant-visit-archive.css', './shared/owner-records-refresh.css','./leases/styles/owner-lease-details-refresh.css','./properties/styles/admin-properties-refresh.css','./properties/styles/admin-property-review-refresh.css','./users/styles/admin-users-refresh.css','./users/styles/account-details-refresh.css'],
   styles: [
     `
       .main-content:has(> app-tenant-bookings, > app-tenant-leases, > app-maintenance-requests, > app-customer-support) { display:flex; flex-direction:column; overflow:hidden; }
@@ -459,7 +460,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     return {...this.editPropertyForm, name:this.editPropertyForm.name.trim(), addressLine:this.editPropertyForm.addressLine.trim(), barangay:this.editPropertyForm.barangay.trim()};
   }
   private roomDraftValues(): Record<string, string | number> {
-    return {...this.editRoomForm,reservationFee:Number(this.editReservation.fee),reservationRefundPolicy:this.editReservation.policy,reservationHoldHours:this.editReservation.hours,reservationPolicyNote:this.editReservation.note, roomNumber:this.editRoomForm.roomNumber.trim(), monthlyRate:Number(this.editRoomForm.monthlyRate), capacity:Number(this.editRoomForm.capacity)};
+    return {...this.editRoomForm,isPublic:Number(this.editRoomForm.isPublic),reservationFee:Number(this.editReservation.fee),reservationRefundPolicy:this.editReservation.policy,reservationHoldHours:this.editReservation.hours,reservationPolicyNote:this.editReservation.note, roomNumber:this.editRoomForm.roomNumber.trim(), monthlyRate:Number(this.editRoomForm.monthlyRate), capacity:Number(this.editRoomForm.capacity)};
   }
   editorChanges(editor: 'property' | 'room'): string[] {
     const initial = editor === 'property' ? this.propertyEditInitial : this.roomEditInitial;
@@ -467,7 +468,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const current = editor === 'property' ? this.propertyDraftValues() : this.roomDraftValues();
     const labels: Record<string,string> = editor === 'property'
       ? {name:'Property name',description:'Description',addressLine:'Address',barangay:'Barangay',contactNumber:'Contact number',email:'Email',rules:'House rules'}
-      : {roomNumber:'Room number',roomType:'Room type',description:'Description',monthlyRate:'Monthly rate',depositMonths:'Required deposit (months)',capacity:'Capacity',status:'Status',reservationFee:'Reservation amount',reservationRefundPolicy:'Cancellation policy',reservationHoldHours:'Payment window',reservationPolicyNote:'Reservation policy details'};
+      : {isPublic:'Listing visibility',roomNumber:'Room number',roomType:'Room type',description:'Description',monthlyRate:'Monthly rate',depositMonths:'Required deposit (months)',capacity:'Capacity',status:'Status',reservationFee:'Reservation amount',reservationRefundPolicy:'Cancellation policy',reservationHoldHours:'Payment window',reservationPolicyNote:'Reservation policy details'};
     const changes = Object.keys(labels).filter(key => current[key] !== initial[key]).map(key => labels[key]);
     if (editor === 'property' ? this.propertyPhotosChanged() || this.readingPropertyPhotos() : this.removedRoomPhotoUrls.length || this.editRoomPhotos.length || this.editRoomPhotoPreviews.length) changes.push('Photos');
     return changes;
@@ -565,6 +566,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private roomCreationVersion = 0;
   roomForm = this.emptyNewRoomForm();
   editRoomForm = {
+    isPublic:true,
     depositMonths: '0',
     roomNumber: '',
     roomType: 'single',
@@ -1837,8 +1839,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   onNewRoomTypeChange(): void {this.setRoomCapacity();this.roomForm.monthlyRate='';this.roomForm.depositMonths='0';this.roomReservation.fee='0';this.roomReservation.hours=this.roomForm.roomType==='transient'?4:24;}
   roomReservation={fee:'0',policy:'refundable',hours:24,note:''};editReservation={fee:'0',policy:'refundable',hours:24,note:''};
   private reservationPayload(edit=false):Record<string,string|number>{if((edit?this.editRoomForm.roomType:this.roomForm.roomType)==='transient'){const policy=edit?this.editReservation:this.roomReservation;return {nightlyRate:Number(edit?this.editRoomForm.monthlyRate:this.roomForm.monthlyRate),reservationRefundPolicy:policy.policy,reservationHoldHours:Number(policy.hours),reservationPolicyNote:policy.note};}const r=edit?this.editReservation:this.roomReservation;if(Number(r.fee)===0&&r.policy==='refundable'&&r.hours===24&&!r.note&&(!edit||!Number(this.editingRoom()?.reservation_fee_cents)))return {};return {reservationFee:r.fee,reservationRefundPolicy:r.policy,reservationHoldHours:r.hours,reservationPolicyNote:r.note};}
-  private emptyNewRoomForm() {
-    return { boardingHouseId: '', roomNumber: '', roomType: '', description: '', monthlyRate: '', depositMonths: '0', capacity: '' };
+  private emptyNewRoomForm(): {boardingHouseId:string;roomNumber:string;roomType:string;description:string;monthlyRate:string;depositMonths:string;capacity:string;isPublic?:boolean} {
+    return { isPublic:true, boardingHouseId: '', roomNumber: '', roomType: '', description: '', monthlyRate: '', depositMonths: '0', capacity: '' };
   }
   private resetNewRoomDraft(): void {
     this.roomCreateStep.set(1);
@@ -1930,6 +1932,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       description: this.roomForm.description,
       ...this.reservationPayload(),monthlyRate:this.roomForm.roomType==='transient'?0:+this.roomForm.monthlyRate,depositMonths:this.roomForm.roomType==='transient'?0:Number(this.roomForm.depositMonths),
       capacity: +this.roomForm.capacity,
+      isPublic:this.roomForm.isPublic!==false,
     };
     this.http.post(`${this.api}/rooms`, body, { headers: this.headers() }).subscribe({
       next: (room: unknown) => {
@@ -2547,6 +2550,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       monthlyRate:room.room_type==='transient'?(room.nightly_rate_cents?String(room.nightly_rate_cents/100):''):String(room.monthly_rate), depositMonths: depositMonthsFor(room) === null ? '' : String(depositMonthsFor(room)),
       capacity: String(room.capacity),
       status: room.status || 'available',
+      isPublic:room.is_public!==false,
     };
     this.editRoomPhotos = [];
     this.editRoomPhotoPreviews = [];
@@ -2598,6 +2602,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         ...this.reservationPayload(true),monthlyRate:this.editRoomForm.roomType==='transient'?0:+this.editRoomForm.monthlyRate, ...(this.editRoomForm.depositMonths === '' ? {} : {depositMonths: Number(this.editRoomForm.depositMonths)}),
         capacity: +this.editRoomForm.capacity,
         status: this.editRoomForm.status,
+        isPublic:this.editRoomForm.isPublic,
       },
       { headers: this.headers() },
     ).subscribe({
