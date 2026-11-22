@@ -147,4 +147,46 @@ describe('Tenant monthly invoice', () => {
     expect(page.error()).toBe('Bills unavailable');
     fixture.destroy();
   });
+
+  it('keeps an empty successful result visible throughout automatic polling', () => {
+    vi.useFakeTimers();
+    const { fixture, http, page } = setup();
+    try {
+      expect(page.loading()).toBe(true);
+      http.expectOne(req => req.url.endsWith('/monthly-bills')).flush([]);
+      fixture.detectChanges();
+      const empty = fixture.nativeElement.querySelector('.invoice-empty');
+      vi.advanceTimersByTime(5000); fixture.detectChanges();
+      expect(page.loading()).toBe(false);
+      expect(fixture.nativeElement.querySelector('.invoice-empty')).toBe(empty);
+      expect(fixture.nativeElement.querySelector('app-loading-skeleton')).toBeNull();
+      http.expectOne(req => req.url.endsWith('/monthly-bills')).flush([]);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.invoice-empty')).toBe(empty);
+    } finally { fixture.destroy(); vi.useRealTimers(); }
+  });
+  it('preserves the focused payment control and expanded details while receiving changed bills', () => {
+    const { fixture, http, page } = setup();
+    http.expectOne(req => req.url.endsWith('/monthly-bills')).flush([invoice]);
+    fixture.detectChanges();
+    const original = page.invoices();
+    const pay = fixture.nativeElement.querySelector('.pay-total-bill') as HTMLButtonElement;
+    page.toggleInvoice(page.invoices()[0]); pay.focus();
+    page.load(); fixture.detectChanges();
+    expect(pay.disabled).toBe(false);
+    http.expectOne(req => req.url.endsWith('/monthly-bills')).flush(JSON.parse(JSON.stringify([invoice])));
+    fixture.detectChanges();
+    expect(page.invoices()).toBe(original);
+    expect(fixture.nativeElement.querySelector('.pay-total-bill')).toBe(pay);
+    expect(document.activeElement).toBe(pay);
+    expect(page.expandedInvoice()).toBe(invoice.key);
+    page.load();
+    http.expectOne(req => req.url.endsWith('/monthly-bills')).flush([{ ...invoice, total: '2100.00' }]);
+    fixture.detectChanges();
+    expect(page.invoices()[0].total).toBe('2100.00');
+    expect(fixture.nativeElement.querySelector('.pay-total-bill')).toBe(pay);
+    expect(document.activeElement).toBe(pay);
+    fixture.destroy();
+  });
+
 });

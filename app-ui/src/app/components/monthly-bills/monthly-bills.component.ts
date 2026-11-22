@@ -1,3 +1,4 @@
+import { reconcileRecords } from '../../services/live-records';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { UtilityBillReceiptsComponent } from '../utility-bills/utility-bill-receipts.component';
 import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
@@ -40,6 +41,7 @@ export class MonthlyBillsComponent implements OnChanges, OnDestroy {
   private stop?: () => void;
   private version = 0;
   private fetching = false;
+  private initialLoadComplete = false;
   private requestId = 0;
   ngOnChanges(changes?: import('@angular/core').SimpleChanges): void {
     changes = sessionInputChanges(changes, this.token, this.user);
@@ -47,6 +49,9 @@ export class MonthlyBillsComponent implements OnChanges, OnDestroy {
     this.stop?.();
     this.version++;
     this.fetching = false;
+    this.initialLoadComplete = false;
+    this.loading.set(false);
+    this.error.set('');
     this.invoices.set([]);
     this.expandedInvoice.set(null);
     this.breakdown.set(null);
@@ -64,7 +69,7 @@ export class MonthlyBillsComponent implements OnChanges, OnDestroy {
   load(): void {
     if (this.fetching) return;
     this.fetching = true;
-    this.loading.set(true);
+    this.loading.set(!this.initialLoadComplete);
     const version = this.version;
     this.http
       .get<MonthlyInvoice[]>('http://localhost:5000/api/payments/monthly-bills', {
@@ -74,13 +79,15 @@ export class MonthlyBillsComponent implements OnChanges, OnDestroy {
       .subscribe({
         next: (rows) => {
           if (version !== this.version) return;
-          this.invoices.set(rows);
+          this.initialLoadComplete = true;
+          this.invoices.update(previous => reconcileRecords(previous, rows, row => row.key));
           this.loading.set(false);
           this.fetching = false;
           this.error.set('');
         },
         error: (error) => {
           if (version !== this.version) return;
+          this.initialLoadComplete = true;
           this.loading.set(false);
           this.fetching = false;
           this.error.set(

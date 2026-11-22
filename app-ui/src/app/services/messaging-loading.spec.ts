@@ -27,7 +27,7 @@ describe('Messaging loading lifecycle', () => {
     http.expectOne('http://localhost:5000/api/messages/conversations').flush([]);
     expect(service.loading()).toBe(false);
     service.refresh();
-    expect(service.loading()).toBe(true);
+    expect(service.loading()).toBe(false);
     http
       .expectOne('http://localhost:5000/api/messages/conversations')
       .flush({ message: 'Try again' }, { status: 503, statusText: 'Unavailable' });
@@ -46,10 +46,12 @@ describe('Messaging loading lifecycle', () => {
       updated_at: '2026-11-19T00:00:00Z',
     };
     http.expectOne('http://localhost:5000/api/messages/conversations').flush([row]);
+    const snapshot = service.conversations();
     service.refresh();
-    expect(service.loading()).toBe(true);
-    expect(service.conversations()[0].id).toBe(2);
+    expect(service.loading()).toBe(false);
+    expect(service.conversations()).toBe(snapshot);
     http.expectOne('http://localhost:5000/api/messages/conversations').flush([row]);
+    expect(service.conversations()).toBe(snapshot);
     expect(service.loading()).toBe(false);
   });
   it('ignores stale replies when a different account starts loading', () => {
@@ -62,4 +64,13 @@ describe('Messaging loading lifecycle', () => {
     current.flush([]);
     expect(service.loading()).toBe(false);
   });
+
+  it('preserves conversations when the current account profile is refreshed', () => {
+    http.expectOne('http://localhost:5000/api/messages/conversations').flush([]);
+    const snapshot = service.conversations();
+    user.set({ ...user() }); TestBed.tick();
+    http.expectNone('http://localhost:5000/api/messages/conversations');
+    expect(service.conversations()).toBe(snapshot); expect(service.loading()).toBe(false);
+  });
+
 });

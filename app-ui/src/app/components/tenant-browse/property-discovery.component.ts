@@ -1,3 +1,4 @@
+import { reconcileRecords } from '../../services/live-records';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import {RoomPricePipe} from '../../services/room-price.pipe';
 import { CommonModule } from '@angular/common';
@@ -49,21 +50,24 @@ export class PropertyDiscoveryComponent {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private opener?: HTMLElement;
+  private fetching = false;
   constructor() {
     this.load();
     this.destroyRef.onDestroy(automaticRefresh(() => this.load()));
   }
   load(): void {
-    if (this.loading()) return;
-    this.loading.set(true);
+    if (this.fetching) return;
+    this.fetching = true;
+    this.loading.set(!this.loaded());
     this.http.get<BrowseProperty[]>('http://localhost:5000/api/boarding-houses/discover')
       .pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)).subscribe({
         next: rows => {
-          this.properties.set(rows.map(p => ({...p, id: Number(p.id)})).filter(p => Number.isSafeInteger(p.id) && p.id > 0));
+          this.fetching = false;
+          this.properties.update(previous => reconcileRecords(previous, rows.map(p => ({...p, id: Number(p.id)})).filter(p => Number.isSafeInteger(p.id) && p.id > 0), p => p.id));
           this.loaded.set(true); this.loading.set(false); this.error.set('');
           if (this.selectedId() && !this.selected()) { this.back(); this.error.set('This property is no longer publicly listed.'); }
         },
-        error: () => { this.loading.set(false); this.loaded.set(true); this.error.set('Could not load properties. Retrying automatically.'); },
+        error: () => { this.fetching = false; this.loading.set(false); this.loaded.set(true); this.error.set('Could not load properties. Retrying automatically.'); },
       });
   }
   propertyRooms(property: BrowseProperty): BrowseRoom[] {

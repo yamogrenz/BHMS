@@ -1,3 +1,4 @@
+import { reconcileRecords } from '../../services/live-records';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { BookingErrorDialogComponent } from './booking-error-dialog.component';
 import { BookingSchedulePickerComponent, type ScheduleChoice } from '../shared/booking-schedule-picker/booking-schedule-picker.component';
@@ -94,6 +95,7 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
   private stopAutoRefresh?: () => void;
   private readonly destroyRef = inject(DestroyRef);
   private hasRoomSnapshot = false;
+  private fetchingRooms = false;
   private roomSnapshot = new Set<number>();
   constructor() {
     this.load();
@@ -104,13 +106,15 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
     this.stopAutoRefresh?.();
   }
   load() {
-    if (this.loading()) return;
-    this.loading.set(true);
+    if (this.fetchingRooms) return;
+    this.fetchingRooms = true;
+    this.loading.set(!this.loaded());
     this.http
       .get<Room[]>(this.api + '/rooms')
       .pipe(timeout(15_000), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => {
+          this.fetchingRooms = false;
           this.loading.set(false);
           this.loaded.set(true);
           // PostgreSQL BIGSERIAL IDs arrive as strings. Keep UI selection,
@@ -128,18 +132,18 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
           }
           this.hasRoomSnapshot = true;
           this.roomSnapshot = nextSnapshot;
-          this.rooms.set(availableRooms);
+          this.rooms.update(previous => reconcileRecords(previous, availableRooms, room => room.id));
           this.waitlist.refresh();
           this.savedRooms.refresh();
           const selected = this.selected();
           if (selected) {
-            const updated = availableRooms.find((room) => room.id === selected.id);
+            const updated = this.rooms().find((room) => room.id === selected.id);
             if (updated) {
               this.selected.set(updated);
             } else this.closeRoom();
           }
         },
-        error: () => { this.loading.set(false); this.loaded.set(true); this.notice.set('Could not load rooms. Retrying automatically.'); },
+        error: () => { this.fetchingRooms = false; this.loading.set(false); this.loaded.set(true); this.notice.set('Could not load rooms. Retrying automatically.'); },
       });
   }
   filtered() {

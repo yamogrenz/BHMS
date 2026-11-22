@@ -41,4 +41,16 @@ describe('Property discovery',()=>{
  it('retains the last successful property list during a recoverable error',()=>{
   const {fixture,http,component,root}=setup();component.load();http.expectOne(api).flush({},{status:503,statusText:'Unavailable'});fixture.detectChanges();expect(root.querySelectorAll('.property-card')).toHaveLength(3);expect(root.textContent).toContain('Retrying automatically');fixture.destroy();
  });
+
+ it('keeps open property details and the chosen photo stable while automatically refreshing',()=>{
+  const {fixture,http,component,root}=setup();
+  root.querySelector<HTMLButtonElement>('.property-card')!.click();fixture.detectChanges();
+  const selected=component.selected(),photo=root.querySelector('app-room-photos img');
+  component.load();expect(component.loading()).toBe(false);
+  http.expectOne(api).flush(JSON.parse(JSON.stringify(properties)));fixture.detectChanges();
+  expect(component.selected()).toBe(selected);expect(root.querySelector('app-room-photos img')).toBe(photo);
+  expect(root.querySelector('.property-detail-heading h2')?.textContent).toBe('Garden House');
+  fixture.destroy();
+ });
+
 });

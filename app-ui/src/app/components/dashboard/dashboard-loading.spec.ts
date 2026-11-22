@@ -83,4 +83,23 @@ describe('Dashboard initial skeleton lifecycle', () => {
     dashboard.page.set('overview');
     expect(dashboard.initialPageLoading()).toBe(false);
   });
+
+  it('updates changed booking rows without resetting the selected record or unchanged photos', () => {
+    const initial = [{ id: 1, room_number: '101', status: 'pending', image_urls: ['first.webp'] }, { id: 2, room_number: '102', status: 'pending' }];
+    dashboard.load(new Set(['bookings']));
+    http.expectOne(req => req.url.endsWith('/bookings')).flush(initial);
+    const snapshot = dashboard.bookings();
+    dashboard.selectedBooking.set(snapshot[0]);
+    dashboard.load(new Set(['bookings']));
+    http.expectOne(req => req.url.endsWith('/bookings')).flush(JSON.parse(JSON.stringify(initial)));
+    expect(dashboard.bookings()).toBe(snapshot);
+    expect(dashboard.selectedBooking()).toBe(snapshot[0]);
+    dashboard.load(new Set(['bookings']));
+    http.expectOne(req => req.url.endsWith('/bookings')).flush([initial[0], { ...initial[1], status: 'confirmed' }]);
+    expect(dashboard.bookings()[0]).toBe(snapshot[0]);
+    expect(dashboard.bookings()[1].status).toBe('confirmed');
+    expect(dashboard.selectedBooking()).toBe(snapshot[0]);
+    for (const request of http.match(req => req.url.endsWith('/leases') || req.url.endsWith('/rooms/mine'))) request.flush([]);
+  });
+
 });

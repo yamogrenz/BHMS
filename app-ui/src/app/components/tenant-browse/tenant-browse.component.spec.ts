@@ -288,7 +288,7 @@ describe('Tenant room browsing', () => {
   });
   it('does not overlap refresh requests or hide the existing cards while updating', () => {
     const {fixture,http,component,root}=setup(); component.load(); component.load(); fixture.detectChanges();
-    expect(root.querySelectorAll('.room-card')).toHaveLength(3); expect(root.querySelector('.room-grid')?.getAttribute('aria-busy')).toBe('true');
+    expect(root.querySelectorAll('.room-card')).toHaveLength(3); expect(root.querySelector('.room-grid')?.getAttribute('aria-busy')).toBe('false');
     http.expectOne(api+'/rooms').flush(rooms);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); expect(component.loading()).toBe(false); fixture.destroy();
   });
   it('shows a retryable loading error and distinct filtered empty state', () => {

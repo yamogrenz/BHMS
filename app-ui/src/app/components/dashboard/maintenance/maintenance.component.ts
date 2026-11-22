@@ -1,3 +1,4 @@
+import { reconcileRecords } from '../../../services/live-records';
 import { LoadingSkeletonComponent } from '../../shared/loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../services/photo-preparation';
 import { sessionInputChanges, sameCredentials } from '../../../services/session-identity';
@@ -405,7 +406,7 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
       .subscribe({
         next: (rows) => {
           if (session === this.session && version === this.listVersion) {
-            this.requests.set(rows.map((row) => this.normalize(row)));
+            this.requests.update(previous => reconcileRecords(previous, rows.map((row) => this.normalize(row)), row => row.id));
             this.recordsChanged.emit(this.requests());
             this.loading.set(false);
             this.listError.set('');

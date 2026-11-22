@@ -1,3 +1,4 @@
+import { reconcileRecords } from '../../services/live-records';
 import { SystemLogsComponent } from './system-logs/system-logs.component';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import {bookingStatusLabel, nextBookingAction} from './bookings/booking-guidance';
@@ -2773,28 +2774,28 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private setData(key: string, data: unknown[]): void {
     if (key === 'rentReminders' && this.user.role === 'tenant') {
       const reminders = (data as RentReminder[]).map(record => ({ ...record,booking_id:Number(record.booking_id),payment_id:record.payment_id ? Number(record.payment_id) : null }));
-      this.rentReminderError.set(''); this.rentReminders.set(reminders);
+      this.rentReminderError.set(''); this.rentReminders.update(previous => reconcileRecords(previous, reminders, record => record.id));
       this.notifyRentReminders(reminders);
     }
     if (key === 'maintenance' && ['owner','tenant'].includes(this.user.role)) {
-      const records = (data as MaintenanceRequest[]).map(record => ({...record,id:Number(record.id)}));
+      const records = reconcileRecords(this.maintenanceRequests(), (data as MaintenanceRequest[]).map(record => ({...record,id:Number(record.id)})), record => record.id);
       if (this.user.role === 'owner') if (this.user.role === 'owner') this.activity.observe('maintenance',records); this.maintenanceRequests.set(records);
       if (this.page() === 'maintenance') this.markSidebarSeen('maintenance');
     }
     if (key === 'bookings') {
-      const bookings = (data as Booking[]).map((booking) => ({ ...booking, id: Number(booking.id) }));
+      const bookings = reconcileRecords(this.bookings(), (data as Booking[]).map((booking) => ({ ...booking, id: Number(booking.id) })), record => record.id);
       this.activity.observe('booking', bookings);
       this.bookings.set(bookings);
       this.selectedBooking.update(record=>record?bookings.find(updated=>updated.id===record.id)??null:null);
       const eligible=new Set(bookings.filter(this.canSelectBooking).map(record=>record.id));this.selectedBookingIds.update(ids=>new Set([...ids].filter(id=>eligible.has(id))));
     }
     if (key === 'payments') {
-      const payments = (data as Payment[]).map((payment) => ({ ...payment, id: Number(payment.id) }));
+      const payments = reconcileRecords(this.payments(), (data as Payment[]).map((payment) => ({ ...payment, id: Number(payment.id) })), record => record.id);
       if (this.user.role !== 'admin') this.activity.observe('payment', groupReceipts(payments));
       this.payments.set(payments);
     }
     if (key === 'visits') {
-      const visits = (data as VisitRequest[]).map((visit) => ({ ...visit, id: Number(visit.id), status: visit.status === 'pending' && this.cancelledVisitIds.has(Number(visit.id)) ? 'cancelled' : visit.status })).filter((visit) => !this.deletedVisitIds.has(visit.id));
+      const visits = reconcileRecords(this.visitRequests(), (data as VisitRequest[]).map((visit) => ({ ...visit, id: Number(visit.id), status: visit.status === 'pending' && this.cancelledVisitIds.has(Number(visit.id)) ? 'cancelled' : visit.status })).filter((visit) => !this.deletedVisitIds.has(visit.id)), record => record.id);
       if (this.user.role !== 'admin') this.activity.observe('visit', visits);
       this.visitRequests.set(visits);
       const available = new Set(visits.filter(visit => this.canSelectVisit(visit)).map((visit) => visit.id));
@@ -2803,7 +2804,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     if(key===this.page() && ['bookings','visits','payments','maintenance'].includes(key))this.markSidebarSeen(key);
     if (key === 'leases') {
-      const leases = (data as Lease[]).map(lease => ({ ...lease, id: Number(lease.id) }));
+      const leases = reconcileRecords(this.leases(), (data as Lease[]).map(lease => ({ ...lease, id: Number(lease.id) })), record => record.id);
       if (this.user.role === 'tenant') this.activity.observe('lease', leases);
       this.leases.set(leases);
       this.selectedLease.update(selected => selected ? leases.find(lease => lease.id === selected.id) ?? null : null);
@@ -2813,11 +2814,11 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     }
     if (key === 'properties') {
       if (this.user.role === 'admin') this.activity.observe('property', data as Property[]);
-      this.properties.set(data as Property[]);
+      this.properties.update(previous => reconcileRecords(previous, data as Property[], record => record.id));
       if (this.user.role === 'admin' && this.selectedProperty()) { const latest = this.properties().find(property => String(property.id) === String(this.selectedProperty()!.id)); if (latest) { this.selectedProperty.set(latest); if (this.propertyPhotoIndex() >= this.propertyImageUrls(latest).length) this.propertyPhotoIndex.set(0); } else this.closeDetails(); }
     }
     if (key === 'rooms') {
-      const rooms = data as Room[];
+      const rooms = reconcileRecords(this.rooms(), data as Room[], record => record.id);
       this.rooms.set(rooms);
       const selected = this.selectedRoom();
       if (selected) {
@@ -2831,7 +2832,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (key === 'users') {
       if (this.user.role === 'admin') this.activity.observe('user', (data as User[]).filter(account => String(account.id) !== String(this.user.id)));
       this.restoreUserNotifications();
-      this.users.set(data as User[]);
+      this.users.update(previous => reconcileRecords(previous, data as User[], record => record.id));
       const selected = this.selectedAccount();
       if (selected) { const latest = this.users().find(account => String(account.id) === String(selected.id)); if (latest) this.selectedAccount.set({...selected,...latest}); else this.closeAccountDetails(); }
       this.hasUserDirectorySnapshot = true;

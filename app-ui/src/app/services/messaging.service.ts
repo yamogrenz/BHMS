@@ -1,3 +1,4 @@
+import { reconcileRecords } from './live-records';
 import { MessageVideo } from './message-media.service';
 import { credentialIdentity, sameCredentials } from './session-identity';
 import { automaticRefresh } from './automatic-refresh';
@@ -52,16 +53,20 @@ export class MessagingService {
       .reduce((total, chat) => total + chat.unread_count, 0),
   );
   private busy = false;
+  private initialLoadComplete = false;
   private epoch = 0;
 
   private readonly credential = computed(() => credentialIdentity(this.session.token()));
+  private readonly account = computed(() => JSON.stringify([this.session.user()?.id, this.session.user()?.role]));
   constructor() {
     effect((onCleanup) => {
       this.credential();
+      this.account();
       const token = untracked(() => this.session.token());
-      const role = this.session.user()?.role;
+      const role = untracked(() => this.session.user()?.role);
       this.epoch++;
       this.busy = false;
+      this.initialLoadComplete = false;
       this.conversations.set([]);
       this.inboxError.set('');
       this.loading.set(false);
@@ -78,7 +83,7 @@ export class MessagingService {
     const epoch = this.epoch;
     const token = this.session.token();
     this.busy = true;
-    this.loading.set(true);
+    this.loading.set(!this.initialLoadComplete);
     this.http
       .get<Conversation[]>(`${this.api}/conversations`, { headers: this.headers() })
       .pipe(timeout(15_000))
@@ -88,7 +93,8 @@ export class MessagingService {
           this.busy = false;
           this.loading.set(false);
           this.inboxError.set('');
-          this.conversations.set(
+          this.initialLoadComplete = true;
+          this.conversations.update(previous => reconcileRecords(previous,
             chats.map((chat) => ({
               ...chat,
               id: Number(chat.id),
@@ -96,11 +102,12 @@ export class MessagingService {
               last_sender_id: Number(chat.last_sender_id),
               unread_count: Number(chat.unread_count),
               recipient_last_read_id: Number(chat.recipient_last_read_id),
-            })),
+            })), chat => chat.id),
           );
         },
         error: (error) => {
           if (epoch !== this.epoch || !sameCredentials(token, this.session.token())) return;
+          this.initialLoadComplete = true;
           this.busy = false;
           this.loading.set(false);
           this.inboxError.set(error.error?.message ?? 'Could not load conversations. Try again.');

@@ -96,8 +96,16 @@ Choose exactly one start command for the job:
 
 | Database state | Start command |
 | --- | --- |
-| Fresh and empty | `npm run db:setup` |
-| Existing schema, including a restored KALIrent database | `npm run db:migrate` |
+| Fresh and empty | `/usr/local/bin/kalirent-entrypoint npm run db:setup` |
+| Existing schema, including a restored KALIrent database | `/usr/local/bin/kalirent-entrypoint npm run db:migrate` |
+
+Railway's custom Docker start command replaces the image ENTRYPOINT, so include
+the wrapper explicitly. A bare npm command bypasses certificate preparation and
+privilege dropping. DB_SSL_CA_PEM alone is not read by the database pool: the
+wrapper must write it to DB_SSL_CA_FILE before Node starts. Keep DB_SSL=true and
+certificate verification enabled. If connection logs report a self-signed
+certificate chain, confirm the wrapper is used and the CA matches the current
+Postgres service. See [Railway start commands](https://docs.railway.com/deployments/start-command).
 
 Confirm the command exits successfully. Do not run fresh setup against an existing
 schema. Do not set db:setup as the Backend's normal start or recurring pre-deploy
@@ -176,7 +184,7 @@ KALIRENT_DATABASE_ADMIN=1 to Backend.
 
 For a fresh installation with no administrator, run a SEPARATE one-shot job with
 migration credentials, a privately configured ADMIN_PASSWORD and start command
-`npm run db:seed-admin`. The existing script creates corelink.bhms@gmail.com and
+`/usr/local/bin/kalirent-entrypoint npm run db:seed-admin`. The existing script creates corelink.bhms@gmail.com and
 RESETS that account's password if it already exists. Do not run it on each deploy
 or against an existing admin casually. Remove ADMIN_PASSWORD and the one-shot job
 after completion. Finish administrator authenticator setup at first login.

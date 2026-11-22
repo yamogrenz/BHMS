@@ -66,4 +66,22 @@ describe('One-time deposit balances', () => {
     panel.ngOnDestroy();
     api.verify();
   });
+
+  it('silently refreshes settled empty results and updates real deposit changes', () => {
+    const { panel, api } = setup();
+    expect(panel.loading()).toBe(true);
+    api.expectOne(req => req.url.endsWith('/deposits')).flush([]);
+    panel.load(); expect(panel.loading()).toBe(false);
+    api.expectOne(req => req.url.endsWith('/deposits')).flush([row]);
+    const snapshot = panel.rows();
+    panel.load(); panel.load();
+    expect(panel.loading()).toBe(false);
+    api.expectOne(req => req.url.endsWith('/deposits')).flush(JSON.parse(JSON.stringify([row])));
+    expect(panel.rows()).toBe(snapshot);
+    panel.load();
+    api.expectOne(req => req.url.endsWith('/deposits')).flush([{ ...row, amount: '2500.00' }]);
+    expect(panel.rows()[0].amount).toBe('2500.00');
+    panel.ngOnDestroy(); api.verify();
+  });
+
 });

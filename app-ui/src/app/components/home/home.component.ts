@@ -1,3 +1,4 @@
+import { reconcileRecords } from '../../services/live-records';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import {RoomPricePipe} from '../../services/room-price.pipe';
 import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
@@ -87,7 +88,7 @@ export class HomeComponent {
     const complete = () => { if (--pending === 0) this.refreshing = false; };
     this.http.get<Property[]>(`${this.api}/boarding-houses`).pipe(timeout(15_000), finalize(complete), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: data => {
-        this.properties = data;
+        this.properties = reconcileRecords(this.properties, data, property => property.id);
         this.changeDetector.markForCheck();
         this.cache('bhms_properties_cache', data.slice(0, 100).map(({ id, name, address_line, barangay, municipality, province }) => ({ id, name, address_line, barangay, municipality, province })));
       },
@@ -95,12 +96,12 @@ export class HomeComponent {
     });
     this.http.get<Room[]>(`${this.api}/rooms`).pipe(timeout(15_000), finalize(complete), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: data => {
-        this.rooms = data;
+        this.rooms = reconcileRecords(this.rooms, data, room => room.id);
         this.changeDetector.markForCheck();
         this.loading = false;
         this.errorMessage = '';
         if (this.selectedRoom) {
-          this.selectedRoom = data.find(room => room.id === this.selectedRoom!.id) ?? null;
+          this.selectedRoom = this.rooms.find(room => room.id === this.selectedRoom!.id) ?? null;
           this.roomPhotoIndex = Math.min(this.roomPhotoIndex, Math.max((this.selectedRoom ? this.roomPhotos(this.selectedRoom).length : 0) - 1, 0));
         }
         // Cache only a small preview. Uploaded photo data can exceed browser storage limits.

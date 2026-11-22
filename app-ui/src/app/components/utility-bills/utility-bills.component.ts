@@ -1,3 +1,4 @@
+import { reconcileRecords } from '../../services/live-records';
 import { timeout } from 'rxjs';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { UtilityBillPhotoComponent } from './utility-bill-photo.component';
@@ -155,6 +156,7 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
   private stop?: () => void;
   private version = 0;
   private fetching = false;
+  private initialLoadComplete = false;
   readonly recordsLoading = signal(false);
   private trigger?: HTMLElement;
   ngOnChanges(changes?: SimpleChanges): void {
@@ -169,6 +171,7 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
     this.stop?.();
     this.version++;
     this.fetching = false;
+    this.initialLoadComplete = false;
     this.recordsLoading.set(false);
     this.busy.set(false);
     this.reviewing.set(false);
@@ -190,20 +193,22 @@ export class UtilityBillsComponent implements OnChanges, OnDestroy {
   refresh(): void {
     if (this.fetching || !this.token) return;
     this.fetching = true;
-    this.recordsLoading.set(true);
+    this.recordsLoading.set(!this.initialLoadComplete);
     const version = this.version;
     this.http.get<Charge[]>(this.api, { headers: this.headers() }).pipe(timeout(15000)).subscribe({
       next: (charges) => {
         if (version !== this.version) return;
         this.fetching = false;
         this.recordsLoading.set(false);
-        this.charges.set(charges);
+        this.initialLoadComplete = true;
+        this.charges.update(previous => reconcileRecords(previous, charges, charge => charge.id));
         if(this.selectedBillId() !== null && !charges.some(charge => Number(charge.bill_id) === this.selectedBillId())) this.selectedBillId.set(null);
         this.focusCharge();
         this.error.set('');
       },
       error: (error) => {
         if (version === this.version) {
+          this.initialLoadComplete = true;
           this.fetching = false;
           this.recordsLoading.set(false);
           this.error.set(error.error?.message || 'Could not load utility bills.');

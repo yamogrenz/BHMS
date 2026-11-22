@@ -1,3 +1,4 @@
+import { reconcileRecords } from '../../services/live-records';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
 import { CommonModule } from '@angular/common';
@@ -50,6 +51,7 @@ export class DepositPaymentsComponent implements OnChanges, OnDestroy {
   private stop?: () => void;
   private version = 0;
   private fetching = false;
+  private initialLoadComplete = false;
   private requestId = 0;
   ngOnChanges(changes?: import('@angular/core').SimpleChanges): void {
     changes = sessionInputChanges(changes, this.token, this.user);
@@ -57,8 +59,10 @@ export class DepositPaymentsComponent implements OnChanges, OnDestroy {
     this.stop?.();
     this.version++;
     this.fetching = false;
-    this.rows.set([]);
+    this.initialLoadComplete = false;
+    this.loading.set(false);
     this.error.set('');
+    this.rows.set([]);
     this.requested.set(null);
     this.selected.set(null);
     if (this.token && this.user?.role === 'tenant') {
@@ -93,7 +97,7 @@ export class DepositPaymentsComponent implements OnChanges, OnDestroy {
   load(): void {
     if (this.fetching) return;
     this.fetching = true;
-    this.loading.set(true);
+    this.loading.set(!this.initialLoadComplete);
     const version = this.version;
     this.http
       .get<DepositBalance[]>('http://localhost:5000/api/payments/deposits', {
@@ -103,13 +107,15 @@ export class DepositPaymentsComponent implements OnChanges, OnDestroy {
       .subscribe({
         next: (rows) => {
           if (version !== this.version) return;
-          this.rows.set(rows);
+          this.initialLoadComplete = true;
+          this.rows.update(previous => reconcileRecords(previous, rows, row => row.booking_id));
           this.fetching = false;
           this.loading.set(false);
           this.error.set('');
         },
         error: (error) => {
           if (version !== this.version) return;
+          this.initialLoadComplete = true;
           this.fetching = false;
           this.loading.set(false);
           this.error.set(error.error?.message || 'Could not load deposit balances.');

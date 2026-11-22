@@ -1,3 +1,4 @@
+import { reconcileRecords } from './live-records';
 import { MessageVideo } from './message-media.service';
 import { credentialIdentity, sameCredentials } from './session-identity';
 import { HttpClient } from '@angular/common/http';
@@ -23,12 +24,13 @@ export class SupportService {
   readonly error=signal('');readonly loading=signal(false);
   readonly unread=computed(()=>this.tickets().filter(t=>!t.is_archived&&Number(t.unread_count)>0).length);
   readonly api='http://localhost:5000/api/support';
-  private generation=0;private busy=false;
+  private generation=0;private busy=false;private initialLoadComplete=false;
   private readonly credential = computed(() => credentialIdentity(this.session.token()));
+  private readonly account = computed(() => JSON.stringify([this.session.user()?.id, this.session.user()?.role]));
   constructor(){effect(onCleanup=>{
-    this.credential();
-    const token=untracked(()=>this.session.token()), user=this.session.user();const generation=++this.generation;
-    this.busy=false;untracked(()=>{this.tickets.set([]);this.error.set('');this.loading.set(false);});
+    this.credential();this.account();
+    const token=untracked(()=>this.session.token()), user=untracked(()=>this.session.user());const generation=++this.generation;
+    this.busy=false;this.initialLoadComplete=false;untracked(()=>{this.tickets.set([]);this.error.set('');this.loading.set(false);});
     if(!token||!user||!['tenant','owner','admin'].includes(user.role))return;
     untracked(()=>this.refresh());const stop=automaticRefresh(()=>this.refresh());
     onCleanup(()=>{stop();if(this.generation===generation){this.generation++;this.busy=false;}});
@@ -36,10 +38,10 @@ export class SupportService {
   options(){return {headers:{Authorization:'Bearer '+this.session.token()}};}
   refresh():void{
     if(this.busy||!this.session.token())return;
-    const generation=this.generation;this.busy=true;this.loading.set(true);
+    const generation=this.generation;this.busy=true;this.loading.set(!this.initialLoadComplete);
     this.http.get<SupportTicket[]>(this.api,this.options()).pipe(timeout(12000)).subscribe({
-      next:rows=>{if(generation!==this.generation)return;this.tickets.set(rows);this.error.set('');this.busy=false;this.loading.set(false);},
-      error:()=>{if(generation!==this.generation)return;this.busy=false;this.loading.set(false);this.error.set('Support requests could not be loaded. Retrying automatically.');},
+      next:rows=>{if(generation!==this.generation)return;this.initialLoadComplete=true;this.tickets.update(previous=>reconcileRecords(previous,rows,row=>row.id));this.error.set('');this.busy=false;this.loading.set(false);},
+      error:()=>{if(generation!==this.generation)return;this.initialLoadComplete=true;this.busy=false;this.loading.set(false);this.error.set('Support requests could not be loaded. Retrying automatically.');},
     });
   }
   private inboxChanged(id:number,archived:boolean,deleted=false):void{

@@ -36,4 +36,25 @@ describe('Support account isolation',()=>{
   service.contactUser(body).subscribe();const send=http.expectOne(service.api+'/contact-user');expect(send.request.method).toBe('POST');expect(send.request.body).toEqual(body);send.flush({id:4,reference:'SUP-PUBLIC'});
  });
 
+
+ it('keeps empty and populated inboxes stable during background refreshes',()=>{
+  expect(service.loading()).toBe(true);
+  http.expectOne(service.api).flush([]);
+  service.refresh();expect(service.loading()).toBe(false);
+  http.expectOne(service.api).flush([{id:1,unread_count:1},{id:2,unread_count:0}]);
+  const snapshot=service.tickets();
+  service.refresh();service.refresh();expect(service.loading()).toBe(false);
+  http.expectOne(service.api).flush([{id:1,unread_count:1},{id:2,unread_count:0}]);
+  expect(service.tickets()).toBe(snapshot);
+  service.refresh();http.expectOne(service.api).flush([{id:1,unread_count:2},{id:2,unread_count:0}]);
+  expect(service.tickets()[0].unread_count).toBe(2);expect(service.tickets()[1]).toBe(snapshot[1]);
+ });
+
+
+ it('preserves the inbox when only profile fields change',()=>{
+  http.expectOne(service.api).flush([{id:1,unread_count:1}]);const snapshot=service.tickets();
+  session.user.set({...session.user(),full_name:'Updated name'});TestBed.tick();
+  http.expectNone(service.api);expect(service.tickets()).toBe(snapshot);expect(service.loading()).toBe(false);
+ });
+
 });
