@@ -282,6 +282,7 @@ export class RecordActivityService {
           property: 'properties',
           maintenance: 'maintenance',
           support: 'support',
+          property_team: 'properties',
         }[target.type]
       : tab;
     if (
@@ -387,7 +388,7 @@ export class RecordActivityService {
       return false;
     return (
       !alert.target ||
-      ([...kinds, 'rent_due'].includes(alert.target.type) &&
+      ([...kinds, 'rent_due', 'property_team'].includes(alert.target.type) &&
         Number.isSafeInteger(alert.target.recordId) &&
         alert.target.recordId > 0 &&
         (alert.target.type !== 'rent_due' || /^\d{4}-\d{2}$/.test(alert.target.rentMonth)))

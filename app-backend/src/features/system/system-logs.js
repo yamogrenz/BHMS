@@ -2,7 +2,7 @@ const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
 
 const categories = {
-  activity: ['payments','reservations','permits','owner_verification','maintenance','leases'],
+  activity: ['payments','reservations','permits','owner_verification','maintenance','leases','property_management'],
   security: ['authentication','log_access'],
   errors: ['system'],
 };
@@ -62,7 +62,7 @@ module.exports = function systemLogs(db) {
     } catch(error) { next(error); }
   });
   router.get('/:source/:id',async(req,res,next) => {
-    if (!['payment','reservation','permit','owner','maintenance','lease','lease_change','auth','access','error'].includes(req.params.source) || !/^[0-9]{1,20}$/.test(req.params.id)) return res.status(400).json({message:'Invalid log reference.'});
+    if (!['payment','reservation','permit','owner','maintenance','lease','lease_change','auth','access','error','property_team'].includes(req.params.source) || !/^[0-9]{1,20}$/.test(req.params.id)) return res.status(400).json({message:'Invalid log reference.'});
     try {
       const entry = (await db.query(`${selection} WHERE e.source=$1 AND e.event_id=$2`,[req.params.source,req.params.id])).rows[0];
       if (!entry) return res.status(404).json({message:'Log entry not found.'});

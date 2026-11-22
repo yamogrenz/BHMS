@@ -69,7 +69,10 @@ async function main() {
     result.exitCode = await new Promise((resolve, reject) => {
       const child = spawn(
         process.execPath,
-        ["--test", "--test-timeout=120000", "tests/integration/*.test.js"],
+        ["--test", "--test-timeout=120000", ...(process.argv.length>2 ? process.argv.slice(2).map(file => {
+          if(!/^tests\/integration\/[a-z0-9-]+(?:\.integration)?\.test\.js$/.test(file)) throw Error('Invalid integration test path.');
+          return file;
+        }) : ["tests/integration/*.test.js"])],
         {
           cwd: root,
           windowsHide: true,

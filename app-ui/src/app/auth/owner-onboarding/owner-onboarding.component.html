@@ -161,7 +161,7 @@
                 }
               </div>
               @if (applicantType() === 'manager') {
-                <p class="document-permission-hint">The property owner’s ID is not required for this application. If additional verification is needed, KALIrent will coordinate directly with the owner before requesting their ID and permission.</p>
+                <p class="document-permission-hint">After verification, accept the property owner’s email invitation in <a routerLink="/property-team">Property team &amp; access</a>. Only assigned properties and permissions become available. The property owner’s ID is not required for this application. If additional verification is needed, KALIrent will coordinate directly with the owner before requesting their ID and permission.</p>
               }
 
             </div>
@@ -226,7 +226,7 @@
               }
             </dl>
             <p>
-              After approval, add your property and its permit. Need help? Open KALIrent Support above.
+              @if(applicantType()==='manager'){After approval, open <a routerLink="/property-team">Property team &amp; access</a> and accept the owner’s invitation. The owner adds the property and permit.} @else {After approval, add your property and its permit.} Need help? Open KALIrent Support above.
             </p>
           </section>
           <section class="panel photo" aria-label="Optional profile photo">

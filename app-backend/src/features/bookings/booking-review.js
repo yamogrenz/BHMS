@@ -16,13 +16,23 @@ module.exports = db => async (req, res) => {
   try {
     client=await db.connect();await client.query('BEGIN');
     const reject=async(code,message)=>{await client.query('ROLLBACK');return res.status(code).json({message});};
-    const values=[Number(req.params.id),req.user.sub,req.user.role==='admin'];
+    const workspace=req.propertyGrant;
+    const values=workspace?[Number(req.params.id),req.user.sub,workspace.propertyId]:[Number(req.params.id),req.user.sub,req.user.role==='admin'];
+    const permitted=workspace?`bh.id=$3 AND (bh.owner_id=$2 OR EXISTS(SELECT 1 FROM property_memberships m
+      WHERE m.property_id=bh.id AND m.owner_id=bh.owner_id AND m.manager_id=$2 AND m.revoked_at IS NULL
+      AND (m.expires_at IS NULL OR m.expires_at>NOW()) AND 'review_bookings'=ANY(m.permissions)))`:'($3::boolean OR bh.owner_id=$2)';
+    // Keep the existing room/property inventory lock order for every reviewer.
     const room=(await client.query(`SELECT r.id,${eligibleSql()} AS permit_current FROM rooms r JOIN bookings b ON b.room_id=r.id
-      JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ($3::boolean OR bh.owner_id=$2)
+      JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ${permitted}
       FOR UPDATE OF r,bh`,values)).rows[0];
     if(!room)return await reject(404,'Booking not found in your permitted properties.');
+    if(workspace)await require('../property-team/access').access(client,workspace.propertyId,req.user,'review_bookings',true);
+    const commit=async()=>{
+      if(workspace)await require('../property-team/access').event(client,workspace.propertyId,req.user.sub,status==='confirmed'?'booking_accepted':'booking_declined',null,'Booking '+req.params.id);
+      await client.query('COMMIT');
+    };
     const booking=(await client.query(`SELECT b.* FROM bookings b JOIN rooms r ON r.id=b.room_id
-      JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ($3::boolean OR bh.owner_id=$2)
+      JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ${permitted}
       FOR UPDATE OF b`,values)).rows[0];
     if(!booking || Number(booking.room_id)!==Number(room.id) || booking.status!=='pending')return await reject(409,'This booking changed before the action was saved. Refresh the record before continuing.');
     if(status==='confirmed'&&room.permit_current===false)return await reject(409,'This property is not accepting new bookings. Check its availability and current permit.');
@@ -30,7 +40,7 @@ module.exports = db => async (req, res) => {
       let row;
       if(status==='confirmed')row=await require('./transient-stays').accept(client,booking,req.user);
       else{row=(await client.query("UPDATE bookings SET status='rejected',reservation_state='cancelled',decline_reason=$2,updated_at=NOW() WHERE id=$1 RETURNING *",[booking.id,reason])).rows[0];await require('./reservation-payments').audit(client,booking.id,req.user.sub,'request_declined',reason);}
-      await client.query('COMMIT');return res.json({...row,autoDeclinedIds:[]});
+      await commit();return res.json({...row,autoDeclinedIds:[]});
     }
     if(status==='confirmed') {
       // Add lease may consume a slot while this request stays pending. Recheck
@@ -47,7 +57,7 @@ module.exports = db => async (req, res) => {
     if(status==='confirmed'&&Number(booking.reservation_fee_cents)>0){
       const account=(await client.query('SELECT owner_id,status AS property_status,gcash_account_name,gcash_number FROM boarding_houses WHERE id=(SELECT boarding_house_id FROM rooms WHERE id=$1)',[room.id])).rows[0]||{};
       const row=await require('./reservation-payments').acceptLocked(client,{...booking,...account},req.user.sub);
-      await client.query('COMMIT');return res.json({...row,autoDeclinedIds:[]});
+      await commit();return res.json({...row,autoDeclinedIds:[]});
     }
     const updated=await client.query("UPDATE bookings SET status=$2,notes=COALESCE($3,notes),decline_reason=$4,updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING *",[booking.id,status,notes??null,reason]);
     if(updated.rowCount!==1)throw Error('Review count mismatch');
@@ -58,6 +68,6 @@ module.exports = db => async (req, res) => {
       WHERE b.id=$1 AND b.status='confirmed' ON CONFLICT(booking_id) DO NOTHING`,[booking.id]);
     // Only the reviewed request changes. Other applicants keep their place pending
     // an explicit review or tenant cancellation, even when the room becomes full.
-    await client.query('COMMIT');res.json({...updated.rows[0],autoDeclinedIds:[]});
+    await commit();res.json({...updated.rows[0],autoDeclinedIds:[]});
   }catch(error){if(client)await client.query('ROLLBACK');res.status(error.status||500).json({message:error.status?error.message:'Could not review this booking. No changes were saved.'});}finally{client?.release();}
 };

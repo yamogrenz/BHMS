@@ -21,6 +21,7 @@ const tenantGuard: CanActivateFn = () => {
 };
 
 export const routes: Routes = [
+  { path: 'property-team', loadComponent: () => import('./components/property-team/property-team.component').then(m => m.PropertyTeamComponent), title: 'Property team | KALIrent' },
   {path:'privacy',loadComponent:()=>import('./components/legal/legal-document.component').then(m=>m.LegalDocumentComponent),data:{document:'privacy'},title:'Privacy Notice | KALIrent'},
   {path:'terms',loadComponent:()=>import('./components/legal/legal-document.component').then(m=>m.LegalDocumentComponent),data:{document:'terms'},title:'Terms of Use | KALIrent'},
   {

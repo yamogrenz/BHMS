@@ -63,13 +63,16 @@ router.get('/deletion-check', authenticateToken, authorize('users:manage'), user
       return res
         .status(404)
         .json({ message: 'An account no longer exists. Refresh the accounts list.' });
-    const accounts = result.rows.map(({ linked_record_counts, ...account }) => ({
+    const teamLinks = await require('../property-team/linked-records').userCounts(db,ids);
+    const accounts = result.rows.map(({ linked_record_counts: originalCounts, ...account }) => {
+      const linked_record_counts = {...originalCounts,...teamLinks.get(Number(account.id))};
+      return ({
       ...account,
       linkedRecordCounts: linked_record_counts,
       linkedRecords: Object.keys(linked_record_counts).filter(
         (key) => Number(linked_record_counts[key]) > 0,
       ),
-    }));
+    }); });
     res
       .set('Cache-Control', 'no-store')
       .json({ accounts, canDelete: accounts.every((account) => !account.linkedRecords.length) });
@@ -119,6 +122,8 @@ async function removeUsers(req, res, ids) {
       [ids],
     );
     const dependencies = (await client.query(dependencyQuery, [ids])).rows;
+    const teamLinks = await require('../property-team/linked-records').userCounts(client,ids);
+    for (const row of dependencies) row.linked_records.push(...Object.entries(teamLinks.get(Number(row.id)) || {}).filter(([,count])=>count>0).map(([key])=>key));
     const blocked = dependencies
       .filter((row) => row.linked_records.length)
       .map((row) => ({

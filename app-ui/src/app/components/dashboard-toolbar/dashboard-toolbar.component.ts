@@ -52,7 +52,8 @@ export interface DashboardAlert {
           | 'property'
           | 'maintenance'
           | 'utility_bill'
-          | 'support';
+          | 'support'
+          | 'property_team';
         recordId: number;
       }
     | { type: 'rent_due'; recordId: number; rentMonth: string };
@@ -309,9 +310,11 @@ export class DashboardToolbarComponent implements OnChanges {
     this.close();
     this.tabRequested.emit(id);
   }
+  openPropertyTeam(): void { this.close(); void this.router.navigate(['/property-team']); }
   openAlert(alert: DashboardAlert): void {
     this.markRead([alert.id]);
     this.close();
+    if (alert.target?.type === 'property_team') { void this.router.navigate(['/property-team'], {queryParams: {property: alert.target.recordId}}); return; }
     this.alertRequested.emit(alert);
   }
   inboxChats() {

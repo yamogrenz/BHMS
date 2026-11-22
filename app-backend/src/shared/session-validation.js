@@ -20,7 +20,7 @@ function sessionValidation(db) {
     try {
       const user = (
         await db.query(
-          'SELECT id,role,is_active,account_status,owner_verification_status,session_version,owner_onboarding_required,email_verified_at FROM users WHERE id=$1',
+          "SELECT id,role,is_active,account_status,owner_verification_status,session_version,owner_onboarding_required,email_verified_at,to_jsonb(users)->'onboarding_profile' AS onboarding_profile FROM users WHERE id=$1",
           [claims.sub],
         )
       ).rows[0];
@@ -60,6 +60,8 @@ function sessionValidation(db) {
             '/api/auth/mfa/disable',
             '/api/auth/mfa/verify',
             '/api/legal/acknowledgments',
+            '/api/property-team/invitations/pending',
+            '/api/property-team/capabilities',
           ].includes(pathname) ||
           /^\/api\/support(?:\/|$)/.test(pathname) ||
           (pathname === '/api/message-media/support' && req.method === 'POST') ||

@@ -1,0 +1,254 @@
+import { CommonModule } from '@angular/common';
+import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { AuthSessionService } from '../../services/auth-session.service';
+import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
+
+interface Property { id: number; name: string; owner_name: string; relationship: string; permissions: string[]; expires_at?: string; }
+interface RecordRow { [key: string]: any; id: number; }
+interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordRow[]; }
+@Component({
+  selector: 'app-property-team', standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
+  templateUrl: './property-team.component.html', styleUrl: './property-team.component.css',
+})
+export class PropertyTeamComponent implements OnInit, OnDestroy {
+  readonly session = inject(AuthSessionService);
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  private readonly cdr = inject(ChangeDetectorRef);
+  @ViewChild('dialog') dialog?: ElementRef<HTMLDialogElement>;
+  readonly loading = signal(false);
+  readonly busy = signal(false);
+  readonly notice = signal('');
+  readonly noticeError = signal(false);
+  readonly polling = signal(false);
+  properties: Property[] = [];
+  invitations: RecordRow[] = [];
+  capabilities: Record<string, string> = {};
+  propertyId = 0;
+  section = 'team';
+  team: Team = { members: [], invitations: [], events: [] };
+  records: RecordRow[] = [];
+  page = 1;
+  hasMore = false;
+  threads: RecordRow[] = [];
+  contacts: RecordRow[] = [];
+  threadId = 0;
+  contactId = 0;
+  messages: RecordRow[] = [];
+  older = false;
+  message = '';
+  mode = '';
+  selected: RecordRow | null = null;
+  email = '';
+  expiresAt = '';
+  selectedPermissions: string[] = [];
+  authorized = false;
+  description = '';
+  isPublic = true;
+  reason = '';
+  decision = '';
+  maintenanceStatus = 'in_progress';
+  photos: RecordRow[] = [];
+  private timer?: ReturnType<typeof setInterval>;
+  private noticeTimer?: ReturnType<typeof setTimeout>;
+  private generation = 0;
+  private destroyed = false;
+  private invitationToken = '';
+  private readonly dependencies: Record<string, string> = { edit_rooms: 'rooms', review_bookings: 'bookings', manage_visits: 'visits', manage_maintenance: 'maintenance' };
+
+  get property() { return this.properties.find(p => Number(p.id) === Number(this.propertyId)); }
+  get owner() { return this.property?.relationship === 'owner'; }
+  get sections() { return [...(this.owner ? ['team'] : []), ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages'].filter(s => this.can(s))]; }
+  get permissionKeys() { return Object.keys(this.capabilities); }
+  get tenant() { return this.session.user()?.role === 'tenant'; }
+  can(permission: string) { return !!this.property?.permissions.includes(permission); }
+  label(value: string) { return value.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()); }
+  reference(row: RecordRow) { return row['public_reference'] || row['booking_reference'] || 'Room ' + row['room_number']; }
+  money(value: unknown) { return Number(value || 0).toLocaleString('en-PH', { style: 'currency', currency: 'PHP' }); }
+  date(value: unknown) { return value ? new Date(String(value)).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : 'No expiry'; }
+  private request<T>(method: string, path: string, body?: unknown) {
+    return firstValueFrom(this.http.request<T>(method, 'http://localhost:5000/api/property-team' + path, {
+      headers: new HttpHeaders({ Authorization: 'Bearer ' + this.session.token() }), body,
+    }));
+  }
+  async ngOnInit() {
+    const match = /^#invitation=([A-Za-z0-9_-]{43})$/.exec(location.hash);
+    try {
+      if (match) { sessionStorage.setItem('kalirent_manager_invitation', match[1]); history.replaceState(null, '', location.pathname + location.search); }
+      this.invitationToken = sessionStorage.getItem('kalirent_manager_invitation') || '';
+    } catch { this.invitationToken = match?.[1] || ''; }
+    if (this.session.isAuthenticated()) await this.initialize();
+    this.timer = setInterval(() => {
+      if (this.session.isAuthenticated() && !document.hidden && !this.busy() && !this.loading() && !this.polling() && !this.mode) void this.poll();
+    }, 15000);
+  }
+  ngOnDestroy() { this.destroyed = true; this.generation++; clearInterval(this.timer); clearTimeout(this.noticeTimer); this.dialog?.nativeElement.close(); }
+  async initialize() {
+    this.loading.set(true);
+    try {
+      [this.capabilities, this.invitations] = await Promise.all([
+        this.request<Record<string, string>>('GET', '/capabilities'), this.request<RecordRow[]>('GET', '/invitations/pending'),
+      ]);
+      if (!this.session.ownerOnboarding()) {
+        this.properties = await this.request<Property[]>('GET', '/properties');
+        const desired = Number(this.route.snapshot.queryParamMap.get('property'));
+        this.propertyId = this.properties.find(p => Number(p.id) === desired)?.id || this.properties[0]?.id || 0;
+        this.section = this.sections[0] || 'rooms';
+        await this.refresh();
+      }
+    } catch (error) { this.fail(error); }
+    finally { this.loading.set(false); }
+  }
+  async chooseProperty() {
+    this.generation++; this.page = 1; this.threadId = 0; this.messages = []; this.records = [];
+    this.section = this.sections[0] || 'rooms'; await this.load();
+  }
+  async poll() {
+    this.polling.set(true);
+    const version = this.generation;
+    try {
+      const invitations = await this.request<RecordRow[]>('GET', '/invitations/pending');
+      const properties = this.session.ownerOnboarding() ? [] : await this.request<Property[]>('GET', '/properties');
+      if (this.destroyed || version !== this.generation || this.mode || this.busy()) return;
+      this.invitations = invitations; this.properties = properties;
+      if (!this.property) {
+        this.records = []; this.messages = []; this.threads = []; this.team = { members: [], invitations: [], events: [] };
+        this.propertyId = properties[0]?.id || 0;
+      }
+      if (!this.sections.includes(this.section)) this.section = this.sections[0] || 'rooms';
+      await this.refresh();
+    } catch (error) { if (!this.destroyed) this.fail(error); }
+    finally { this.polling.set(false); this.cdr.markForCheck(); }
+  }
+  async chooseSection(section: string) {
+    this.generation++; this.section = section; this.page = 1; this.threadId = 0; this.messages = []; this.records = []; await this.load();
+  }
+  async load() { this.loading.set(true); try { await this.refresh(); } finally { this.loading.set(false); } }
+  async refresh() {
+    if (!this.propertyId || !this.property) return;
+    const version = ++this.generation, pid = this.propertyId, section = this.section;
+    try {
+      if (section === 'team') {
+        const data = await this.request<Team>('GET', `/${pid}/team`); if (version === this.generation && !this.destroyed) this.team = data;
+      } else if (section === 'messages') {
+        const data = await this.request<RecordRow[]>('GET', `/${pid}/threads`);
+        if (version !== this.generation || this.destroyed) return;
+        this.threads = data;
+        if (this.threadId) await this.readMessages(false, version);
+      } else {
+        const data = await this.request<{ records: RecordRow[]; hasMore: boolean }>('GET', `/${pid}/records/${section}?page=${this.page}`);
+        if (version === this.generation && !this.destroyed) { this.records = data.records; this.hasMore = data.hasMore; }
+      }
+    } catch (error) {
+      if (version !== this.generation || this.destroyed) return;
+      // A revoked grant must also remove cached property data from the screen.
+      if ((error as any)?.status === 403 || (error as any)?.status === 404) {
+        this.records = []; this.messages = []; this.threads = []; this.team = { members: [], invitations: [], events: [] };
+        this.propertyId = 0; this.properties = await this.request<Property[]>('GET', '/properties').catch(() => []);
+      }
+      this.fail(error);
+    } finally { if (!this.destroyed) this.cdr.markForCheck(); }
+  }
+  async changePage(delta: number) { this.page += delta; await this.load(); }
+  flash(message: string, error = false) {
+    if (this.destroyed) return;
+    this.noticeError.set(error); this.notice.set(message); clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.notice.set(''), 10000);
+  }
+  fail(error: unknown) { this.flash((error as any)?.error?.message || 'Could not complete this action. Please try again.', true); }
+  open(mode: string, row: RecordRow | null = null) {
+    this.notice.set(''); this.mode = mode; this.selected = row; this.reason = ''; this.authorized = false; this.decision = ''; this.photos = [];
+    this.email = row?.['email'] || ''; this.selectedPermissions = [...(row?.['permissions'] || ['rooms', 'bookings', 'visits', 'maintenance', 'messages'])];
+    this.expiresAt = row?.['expires_at'] ? new Date(row['expires_at']).toISOString().slice(0, 10) : '';
+    this.description = row?.['description'] || ''; this.isPublic = row?.['is_public'] !== false;
+    this.maintenanceStatus = row?.['status'] === 'in_progress' ? 'resolved' : 'in_progress';
+    setTimeout(() => { if (!this.destroyed && this.mode) this.dialog?.nativeElement.showModal(); });
+  }
+  close() { if (this.busy()) return; this.dialog?.nativeElement.close(); this.mode = ''; this.selected = null; }
+  toggle(permission: string, checked: boolean) {
+    const chosen = new Set(this.selectedPermissions);
+    if (checked) { chosen.add(permission); if (this.dependencies[permission]) chosen.add(this.dependencies[permission]); }
+    else { chosen.delete(permission); for (const [write, read] of Object.entries(this.dependencies)) if (read === permission) chosen.delete(write); }
+    this.selectedPermissions = [...chosen];
+  }
+  async mutate(method: string, path: string, body?: unknown) {
+    if (this.busy()) return false;
+    this.busy.set(true);
+    try {
+      const result = await this.request<{ message?: string }>(method, path, body);
+      this.busy.set(false); this.close(); this.flash(result.message || 'Changes saved.'); await this.refresh(); return true;
+    } catch (error) { this.fail(error); return false; }
+    finally { this.busy.set(false); }
+  }
+  async saveAccess() {
+    if (!this.authorized || !this.selectedPermissions.length) return;
+    const payload = { email: this.email, permissions: this.selectedPermissions, expiresAt: this.expiresAt ? this.expiresAt + 'T23:59:59+08:00' : null, revoke: false };
+    await this.mutate(this.mode === 'invite' ? 'POST' : 'PATCH', `/${this.propertyId}/${this.mode === 'invite' ? 'invitations' : 'members/' + this.selected?.id}`, payload);
+  }
+  async acceptInvitation(row: RecordRow) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      const result = await this.request<{ propertyId: number }>('POST', '/invitations/accept', { invitationId: row.id });
+      this.invitationToken = ''; try { sessionStorage.removeItem('kalirent_manager_invitation'); } catch { /* Storage is optional. */ }
+      this.busy.set(false); this.close(); await this.initialize();
+      this.propertyId = result.propertyId; await this.chooseProperty(); this.flash('Manager access accepted. Your assigned property is ready.');
+    } catch (error) { this.fail(error); } finally { this.busy.set(false); }
+  }
+  async saveRecord() {
+    const row = this.selected; if (!row) return;
+    if (this.section === 'rooms') await this.mutate('PATCH', `/${this.propertyId}/rooms/${row.id}`, { description: this.description, isPublic: this.isPublic });
+    if (this.section === 'maintenance') await this.mutate('PATCH', `/${this.propertyId}/maintenance/${row.id}`, { status: this.maintenanceStatus, note: this.reason, expectedVersion: row['version'] });
+  }
+  async review() {
+    const row = this.selected; if (!row || !this.decision) return;
+    if (this.decision === 'rejected' && this.reason.trim().length < 5) return;
+    await this.mutate(this.section === 'bookings' ? 'POST' : 'PATCH', `/${this.propertyId}/${this.section}/${row.id}${this.section === 'bookings' ? '/review' : ''}`, { status: this.decision, declineReason: this.reason });
+  }
+  async showPhotos() {
+    if (!this.selected) return;
+    try { const data = await this.request<{ photos: string[] }>('GET', `/${this.propertyId}/maintenance/${this.selected.id}/photos`); if (this.mode) this.photos = data.photos.map((url, index) => ({ id: index, data_url: url })); }
+    catch (error) { this.fail(error); }
+  }
+  async startThread() {
+    if (this.tenant) {
+      this.busy.set(true);
+      try { const row = await this.request<{ id: number }>('POST', `/${this.propertyId}/threads`, {}); this.threadId = row.id; await this.refresh(); }
+      catch (error) { this.fail(error); } finally { this.busy.set(false); }
+    } else {
+      try { this.contacts = await this.request<RecordRow[]>('GET', `/${this.propertyId}/contacts`); this.contactId = this.contacts[0]?.id || 0; this.open('conversation'); }
+      catch (error) { this.fail(error); }
+    }
+  }
+  async createThread() {
+    this.busy.set(true);
+    try {
+      const row = await this.request<{ id: number }>('POST', `/${this.propertyId}/threads`, { tenantId: Number(this.contactId) });
+      this.threadId = row.id; this.messages = []; this.busy.set(false); this.close(); await this.refresh();
+    } catch (error) { this.fail(error); } finally { this.busy.set(false); }
+  }
+  async selectThread(id: number) { this.threadId = id; this.messages = []; await this.load(); }
+  async readMessages(earlier = false, version = this.generation) {
+    const tid = this.threadId, pid = this.propertyId;
+    const result = await this.request<{ messages: RecordRow[]; hasMore: boolean }>('GET', `/${pid}/threads/${tid}${earlier && this.messages.length ? '?before=' + this.messages[0].id : ''}`);
+    if (version !== this.generation || this.destroyed || this.threadId !== tid || this.propertyId !== pid) return;
+    if (earlier) this.messages = [...result.messages, ...this.messages];
+    else {
+      const first = this.messages[0]?.id;
+      this.messages = first && Number(first) < Number(result.messages[0]?.id) ? [...this.messages.filter(m => !result.messages.some(n => n.id === m.id)), ...result.messages] : result.messages;
+    }
+    if (earlier || this.messages.length <= 50) this.older = result.hasMore;
+  }
+  async loadOlder() { try { await this.readMessages(true); } catch (error) { this.fail(error); } }
+  async send() {
+    if (this.busy() || !this.message.trim()) return;
+    this.busy.set(true);
+    try { await this.request('POST', `/${this.propertyId}/threads/${this.threadId}/messages`, { body: this.message }); this.message = ''; await this.refresh(); }
+    catch (error) { this.fail(error); } finally { this.busy.set(false); }
+  }
+}

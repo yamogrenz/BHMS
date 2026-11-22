@@ -107,6 +107,7 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/message-media', require('./features/messages/message-media.routes'));
 app.use('/api/maintenance', require('./features/maintenance/maintenance.routes'));
 app.use('/api/support', require('./features/support/support.routes'));
+app.use('/api/property-team', require('./features/property-team/property-team.routes')(require('./config/database')));
 app.use((error, req, res, next) => {
   logError(error);
   if (res.headersSent) return next(error);

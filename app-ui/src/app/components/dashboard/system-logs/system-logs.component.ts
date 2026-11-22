@@ -35,7 +35,7 @@ export class SystemLogsComponent implements OnChanges, OnDestroy {
   readonly selected = signal<SystemLogEntry | null>(null);
   readonly detailLoading = signal(false);
   readonly detailError = signal('');
-  readonly categories: Record<LogTab,string[]> = {activity:['payments','reservations','permits','owner_verification','maintenance','leases'],security:['authentication','log_access'],errors:['system']};
+  readonly categories: Record<LogTab,string[]> = {activity:['payments','reservations','permits','owner_verification','maintenance','leases','property_management'],security:['authentication','log_access'],errors:['system']};
   q = ''; category = 'all'; result = 'all'; from = ''; to = '';
   private applied = {q:'',category:'all',result:'all',from:'',to:''};
   private cursors: (string | null)[] = [null];

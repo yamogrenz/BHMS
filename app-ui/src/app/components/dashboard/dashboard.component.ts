@@ -1373,7 +1373,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   openDashboardAlert(alert: DashboardAlert): void {
     if(this.user.role==='owner'&&alert.target?.type==='user'&&Number(alert.target.recordId)===Number(this.user.id)){this.activity.read([alert.id]);void this.router.navigateByUrl('/owner-onboarding');return;}
-    const tab = alert.target ? ({ booking: 'bookings', visit: 'visits', payment: 'payments',lease:'leases',rent_due:'payments',utility_bill:'payments',user:'users',property:'properties',maintenance:'maintenance',support:'support' }[alert.target.type]) : alert.tab;
+    const tab = alert.target ? ({ booking: 'bookings', visit: 'visits', payment: 'payments',lease:'leases',rent_due:'payments',utility_bill:'payments',user:'users',property:'properties',maintenance:'maintenance',support:'support',property_team:'properties' }[alert.target.type]) : alert.tab;
     if (!tab || !this.nav().some((item) => item.id === tab)) return;
     this.activity.read([alert.id]);
     this.selectedBooking.set(null);

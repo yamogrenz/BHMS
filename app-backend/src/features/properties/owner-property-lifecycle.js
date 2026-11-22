@@ -16,7 +16,7 @@ async function linkedCounts(db, id) {
       (SELECT COUNT(*) FROM property_permit_submissions WHERE property_id=$1) AS permit_history,
     (SELECT COUNT(*) FROM maintenance_requests m JOIN rooms r ON r.id=m.room_id WHERE r.boarding_house_id=$1) AS maintenance,
     (SELECT COUNT(*) FROM room_utility_bills u JOIN rooms r ON r.id=u.room_id WHERE r.boarding_house_id=$1) AS utility_bills`, [id])).rows[0];
-  return {...counts,'permit review history':Number(extra.permit_history),'maintenance records':Number(extra.maintenance),'utility bills':Number(extra.utility_bills)};
+  return {...counts,...await require('../property-team/linked-records').propertyCounts(db,id),'permit review history':Number(extra.permit_history),'maintenance records':Number(extra.maintenance),'utility bills':Number(extra.utility_bills)};
 }
 const hasLinks = counts => Object.values(counts).some(count => Number(count) > 0);
 const conflict = (res, property) => res.status(409).json({code:'PROPERTY_CHANGED',message:'This property changed. Close this card and try again.',property:publicProperty(property)});

@@ -1,3 +1,4 @@
+import {Router} from '@angular/router';
 import {CommonModule} from '@angular/common';
 import {Component, DestroyRef, ElementRef, HostListener, Injector, ViewChild, afterNextRender, computed, inject, input, output, signal} from '@angular/core';
 import {Property} from '../property';
@@ -10,6 +11,7 @@ export type OwnerPropertyDestination = {property:Property;event?:Event;uploadPer
   styleUrl:'./owner-property-card.component.css',
 })
 export class OwnerPropertyCardComponent {
+  private readonly router=inject(Router);
   readonly property=input.required<Property>();
   readonly view=input<'grid'|'list'>('list');
   readonly photo=input<string|null>(null);
@@ -63,8 +65,9 @@ export class OwnerPropertyCardComponent {
     dialog.style.top=Math.max(8,Math.min(r.bottom+box.height+6<=window.innerHeight-8?r.bottom+6:r.top-box.height-6,window.innerHeight-box.height-8))+'px';
   }
   closeMenu():void{if(this.actions.nativeElement.open)this.actions.nativeElement.close();this.menuOpen.set(false);if(this.trigger?.isConnected)this.trigger.focus({preventScroll:true});}
-  choose(action:'details'|'edit'|'rooms'|'delete'|'availability',event:Event):void{
+  choose(action:'details'|'edit'|'rooms'|'delete'|'availability'|'team',event:Event):void{
     event.stopPropagation();this.closeMenu();
+    if(action==='team'){void this.router.navigate(['/property-team'],{queryParams:{property:this.property().id}});return;}
     if(action==='availability'){this.availabilityRequested.emit(this.property());return;}if(action==='edit')this.editRequested.emit(this.property());else if(action==='rooms')this.roomsRequested.emit(this.property());else if(action==='delete')this.deleteRequested.emit(this.property());else this.opened.emit({property:this.property(),uploadPermit:false});
   }
   backdrop(event:MouseEvent):void{event.stopPropagation();const d=this.actions.nativeElement,r=d.getBoundingClientRect();if(event.target===d&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))this.closeMenu();}

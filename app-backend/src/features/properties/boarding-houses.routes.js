@@ -93,6 +93,8 @@ router.get('/:id', async (req, res) => {
 });
 
 router.post('/', authenticateToken, authorize('boarding_houses:create'), async (req, res) => {
+  if (req.sessionUser?.onboarding_profile?.applicantType === 'manager')
+    return res.status(403).json({message:'An authorized manager joins properties by owner invitation. Ask the legal owner to add the property and invite your account through Property team.'});
   const {
     name,
     description,

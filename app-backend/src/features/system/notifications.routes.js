@@ -54,6 +54,7 @@ function incoming(role, row, old, initialized) {
   );
 }
 const tabs = {
+  property_team: 'properties',
   support: 'support',
   booking: 'bookings',
   visit: 'visits',

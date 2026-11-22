@@ -60,7 +60,7 @@ export class LoginComponent {
     this.pending = null;
     void this.router.navigateByUrl(
       this.session.returnAfterLogin?.(
-        this.session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard',
+        this.session.ownerOnboarding() ? '/owner-onboarding' : ((() => { try { return !!sessionStorage.getItem('kalirent_manager_invitation'); } catch { return false; } })() ? '/property-team' : '/dashboard'),
       ) ?? (this.session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard'),
     );
   }

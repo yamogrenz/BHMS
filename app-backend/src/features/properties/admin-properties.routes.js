@@ -24,7 +24,7 @@ const linkedCounts = async (connection, id,property) => {
     const result=(await connection.query('SELECT (SELECT COUNT(*) FROM property_permit_events WHERE property_id=$1)+(SELECT COUNT(*) FROM property_permit_submissions WHERE property_id=$1) AS count',[id])).rows[0];
     if(Number(result?.count)>0)counts['permit review history']=Number(result.count);
   }
-  return counts;
+  return {...counts,...await require('../property-team/linked-records').propertyCounts(connection,id)};
 };
 const hasLinks = (counts) => Object.values(counts).some((count) => Number(count) > 0);
 
