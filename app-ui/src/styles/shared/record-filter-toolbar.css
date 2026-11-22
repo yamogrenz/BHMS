@@ -294,3 +294,15 @@ html:has(.tenant-browse) {
 .app-shell .inbox-heading > .chat-search-tools { align-self:auto; flex:0 0 auto; margin:0; max-width:calc(100% - 50px); }
 .app-shell .inbox-heading > .chat-search-tools.inline-search-open { flex:1; width:0; min-width:0; }
 .app-shell .inbox-heading:has(.inline-search-open) > h2 { display:none; }
+
+/* System logs keeps its toolbar anchors while search opens below the header. */
+app-system-logs .logs-header .filter-inline-input {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(100%, 420px);
+  height: 44px;
+}
+@media (max-width: 900px) {
+  app-system-logs .logs-header .filter-inline-input { width: 100%; }
+}
