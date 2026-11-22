@@ -1,0 +1,254 @@
+KALIrent security audit — 22 November 2026 (Philippine time)
+==========================================================
+
+VERDICT
+
+The application is a candidate for controlled staging deployment. Public
+production deployment is NOT yet cleared by this audit. The exercised local
+security checks passed, but hosting configuration and operational safeguards
+still need verification. Do not deploy the current local environment unchanged.
+
+This was source review, dependency checking, automated regression testing,
+read-only local database/configuration inspection, and deployment preflight.
+It was not an independent penetration test or an inspection of live Railway
+settings. Passing tests or reporting zero known dependency vulnerabilities does
+not establish that an application has no vulnerabilities.
+
+No application behavior, account records, credentials, or deployment settings
+were changed. Integration tests used a disposable database and removed it after
+completion. No production email was sent. Configuration evidence contains
+booleans and aggregate counts; secret values are excluded.
+
+VERIFICATION RESULTS
+
+  Backend unit tests:                812 passed; 0 failed; 0 skipped
+  Backend integration tests:         413 passed; 0 failed; 0 skipped
+  Selected frontend security tests:  113 passed across 13 files
+  Production CSP tooling check:        1 passed (source/build check)
+  Backend npm audit:                   0 known vulnerabilities reported
+  Frontend npm audit:                  0 known vulnerabilities reported
+  Local preflight:                     8 checks passed
+
+Both npm audits included development dependencies. Results are point-in-time
+registry findings, not a guarantee covering application logic or native/system
+packages. The frontend run selected authentication/session/security-dialog
+specifications; it was not the full frontend suite or a new browser penetration
+test. Installed Node version: v24.6.0.
+
+Local preflight verified migration checksums, restricted database permissions,
+dashboard revision permissions, filesystem access, pg_dump, pg_restore and
+ffprobe availability. Its production=false result must not be interpreted as
+production configuration approval. Its upload-directory check proves local
+access, not that a Railway volume is attached or survives redeployment.
+
+Evidence: ../artifacts/security-audit-2026-11-22/
+  backend-unit-tests.log
+  backend-integration-tests.log
+  frontend-security-tests.log
+  production-csp-test.log
+  backend-npm-audit.json
+  frontend-npm-audit.json
+  local-preflight.log
+  configuration-summary.json
+
+EXISTING SECURITY CONTROLS VERIFIED IN CODE AND TESTS
+
+Authentication and sessions
+  - Argon2id password hashing, with migration from legacy bcrypt after login.
+    Password policy checks length and weak/context-derived/breached passwords.
+  - Persistent login throttling: 60 attempts/IP/15 minutes and
+    10 attempts/account-and-IP/15 minutes. Account-wide repeated failures
+    trigger additional email verification after a correct password unless MFA
+    supplies the required additional verification.
+  - Administrator MFA enforcement; owner/tenant MFA is optional by design.
+    TOTP replay prevention, limited challenge attempts and one-use recovery
+    codes are implemented. Disabling owner/tenant MFA requires verification.
+  - Password changes require current-password verification plus email OTP.
+    OTPs expire, have attempt limits and cannot be reused after consumption.
+  - Short-lived JWTs plus database-validated sessions. Disabled accounts,
+    revoked sessions and changed session versions are checked server-side.
+  - Administrator session limits: 15-minute inactivity and 4-hour absolute
+    lifetime. Owner/tenant limits: 30-minute inactivity and 8-hour absolute
+    lifetime. Background polling does not keep an unattended session alive.
+  - Production refresh cookies are Secure and HttpOnly with SameSite=Lax.
+    Refresh credentials are hashed in storage; access tokens stay in browser
+    memory. Cookie-based browser endpoints check origin and a custom header.
+
+Authorization and financial records
+  - Role and ownership checks protect bookings, leases, payments, support,
+    owner verification and private media. Restricted onboarding accounts have
+    limited access. Integration tests exercise cross-account denials.
+  - Payment receiving-account changes require action-bound security proof,
+    produce audit events and queue an account-change notice.
+  - Payment/booking validation uses server-side amounts and transaction checks;
+    linked financial records have protections against destructive operations.
+
+Files and data
+  - Photos are decoded and re-encoded with Sharp, with supported-format and
+    pixel limits, metadata removal, resizing and upload admission controls.
+  - Videos have type/content checks, ffprobe validation, a 20 MB size limit,
+    a 30-second duration limit, bounded processing and participant access checks.
+  - Private-file routes enforce access checks and path containment. Public
+    listing photos and private verification documents have different access.
+  - MFA/outbox secrets and backup payloads have encryption mechanisms. The
+    local runtime database role has no superuser, role-creation, database-
+    creation or row-security-bypass privilege. Migration checksums match.
+
+Headers and auditability
+  - API security headers and generic server-error responses are implemented.
+    Production proxy/CSP configuration is supplied as a template.
+  - Administrator-only system logs and protected audit history are implemented.
+    Logging access itself is audited. Current tracked-file checks found no
+    tracked actual environment files or backup payloads. Git history was not
+    comprehensively scanned for secrets.
+
+FINDINGS AND REQUIRED FOLLOW-UP
+
+SA-01 — HIGH launch gate: local configuration is not production configuration
+Evidence: configuration-summary.json; src/config/security-environment.js.
+  The inspected environment is not production and uses a local HTTP public
+  URL. Forcing production validation rejects it with:
+  "APP_PUBLIC_URL must be the HTTPS frontend origin."
+  This is normal for local development, but unsuitable if copied unchanged to
+  hosting. Remote database TLS and hosted headers were not tested.
+Action:
+  Set NODE_ENV=production and the exact real HTTPS APP_PUBLIC_URL. Configure
+  exact allowed origins and verified TLS for remote PostgreSQL. Use a restricted
+  runtime database user; keep migration credentials out of the running API.
+  Run production preflight on the actual deployed configuration, without the
+  local-mode flag. Verify HTTPS redirect, HSTS, CSP and cookie attributes through
+  the real frontend and API ingress.
+
+SA-02 — HIGH launch gate: verify rotation of previously exposed credentials
+Evidence: earlier environment screenshots in this conversation contained secrets.
+  This audit did not establish whether those values were subsequently rotated.
+  Current key-format/independence checks pass; that does not prove secrecy.
+Action:
+  Revoke/replace exposed email-provider and database credentials and rotate JWT
+  signing credentials, invalidating affected sessions. Verify repository history
+  and deployment variables for leaked values. Handle AUTH_DATA_KEY and backup
+  encryption keys through a deliberate key migration/re-encryption process:
+  simply overwriting them can make existing MFA data or backups unreadable.
+  Retain required decryption capability securely until migration is verified.
+
+SA-03 — HIGH conditional deployment gate: proxy and client-IP behavior
+Evidence: src/app.js:23; frontend services/backend-origin.interceptor.ts;
+  docs/examples/nginx-security.conf.
+  The frontend expects /api and /uploads on its HTTPS origin in production.
+  The backend trusts loopback proxies. That fits the supplied same-machine
+  nginx example, but direct Railway ingress may have a different network path.
+Risk:
+  Incorrect routing breaks authentication/media. Incorrect proxy trust can
+  cause all users to share a proxy IP for throttling, or allow spoofed client
+  IPs if made overly permissive. Neither hosted failure was demonstrated here.
+Action:
+  Verify same-origin reverse proxying and the actual forwarded-header chain.
+  Confirm two real clients are distinguished and supplied spoofed forwarded
+  headers cannot bypass rate limits. Trust only the actual controlled proxy
+  path. Do not blindly enable trust proxy=true. See reference [1].
+
+SA-04 — HIGH operational launch gate: persistence and recoverability unverified
+Evidence: src/config/paths.js; src/config/security-environment.js;
+  src/server.js; scripts/operations/backup.js; local-preflight.log.
+  With UPLOAD_DIRECTORY unset, files default to the application's uploads
+  directory. Production validation checks an explicit path is absolute but
+  does not require the variable or prove a persistent mount exists.
+  The backup command is a one-shot operation; no recurring backup worker was
+  found in API startup. An external/Railway schedule may exist, but was not
+  inspected. This audit did not run a new backup restoration drill.
+Action:
+  Mount persistent storage and point UPLOAD_DIRECTORY to its absolute path.
+  Verify videos/private files remain accessible after a redeployment. Enable
+  scheduled database and upload backups, preserve encryption keys separately,
+  maintain a protected off-service copy and test restoration into an isolated
+  environment. Add backup-failure and storage-capacity alerts.
+  Railway volume backups support configured schedules; do not assume they are
+  enabled merely because a volume exists. See reference [2].
+
+SA-05 — MEDIUM conditional data gate: legacy email verification gaps
+Evidence: aggregate local users inspection in configuration-summary.json.
+  Of 19 active local accounts, 16 have no email_verified_at timestamp:
+  1 administrator, 5 owners and 10 tenants. New registration uses email OTP;
+  login does not globally require a populated verification timestamp for all
+  legacy accounts. This is a data/legacy-path issue, not proof anyone's email
+  was taken over. The active administrator has MFA configured.
+Action:
+  If this database will be imported, separate test accounts from real accounts
+  and verify ownership of legacy email addresses before granting public access
+  or relying on recovery delivery. Review the administrator email/recovery
+  process explicitly. Do not lock everyone out without a migration plan.
+  Test actual OTP delivery, resend limits and administrator MFA recovery using
+  the hosted sender/domain. No live mail delivery was exercised in this audit.
+
+SA-06 — MEDIUM improvement: private documents lack application-level encryption
+Evidence: src/features/auth/owner-onboarding.js and owner-onboarding.routes.js.
+  Identity documents are normalized WebP bytes stored in image_data and served
+  through authenticated owner/admin routes. They are not individually encrypted
+  by the application's authentication-data key. Some legacy private images are
+  filesystem-backed. Authorization is present; these findings do not mean the
+  documents are publicly readable. Database counts: 3 owner document rows and
+  19 legacy private image rows; not every legacy row is necessarily an ID.
+Action:
+  Verify hosted disk/database/backup encryption and restrict operator access.
+  Define document retention and removal behavior. Consider dedicated envelope
+  encryption for identity documents with managed, recoverable keys. Do not
+  describe backup encryption as encryption of every live document. See [3].
+
+SA-07 — MEDIUM improvement: public reads need abuse/resource protection
+Evidence: src/app.js; src/features/system/system.routes.js;
+  src/shared/schema-readiness.js; supplied nginx template.
+  Authentication, messaging and uploads have limits. No general public-read
+  rate limiter was found in the app or proxy example. /api/system/test-db is
+  public and queries the database. Production /api/system/ready reads/hashes
+  migration files and checks database state on each request. Public listing
+  reads also need bounded/paginated work as records grow.
+Action:
+  Apply measured edge/read rate limits, restrict or remove test-db in production,
+  keep liveness lightweight, and cache/bound readiness work. Verify database
+  pool, request and upstream timeouts. Run authorized staging load/abuse tests
+  and monitor resource usage. No denial-of-service testing was run against a
+  deployed service; provider-level protections were not inspected.
+
+ADDITIONAL HARDENING
+
+  - Automate dependency and secret scanning in CI; keep native tools and the
+    runtime patched. Current npm audit results do not cover ffmpeg/ffprobe or
+    operating-system vulnerabilities. Recheck before each release.
+  - Consider rotating refresh credentials on renewal with reuse detection;
+    current sessions already expire and support server-side revocation.
+  - Standardize remaining raw console error-message logging through the
+    sanitized logger. Restrict log access and retention and configure alerts
+    for repeated authentication failures, privilege changes and server errors.
+  - Strengthen production preflight to require explicit persistent storage
+    configuration and detect migration credentials in runtime variables.
+
+RELEASE DECISION / ACCEPTANCE EVIDENCE
+
+Controlled staging: proceed after configuring staging secrets and storage.
+Public production: hold until SA-01 through SA-04 are closed with hosted
+evidence, SA-05 is resolved for any imported accounts, and the document-storage
+and public-endpoint risks have documented mitigations appropriate to real use.
+
+Before public launch, retain evidence of:
+  1. Production preflight passing on the deployed release and database.
+  2. HTTPS, same-origin API/media routes, secure cookies and correct proxy IPs.
+  3. Credential rotation and safe encrypted-data/key migration where needed.
+  4. Real OTP delivery and a successful administrator MFA recovery exercise.
+  5. Upload persistence across redeployment and an isolated backup restore.
+  6. Cross-account access denials through the hosted ingress and monitored,
+     bounded behavior under representative staging traffic.
+
+REFERENCES (primary guidance; application findings come from local evidence)
+
+[1] Express: behind proxies
+    https://expressjs.com/en/guide/behind-proxies/
+[2] Railway: volume backups
+    https://docs.railway.com/volumes/backups
+[3] OWASP: cryptographic storage
+    https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+[4] OWASP: authentication
+    https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+[5] OWASP: session management
+    https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+[6] OWASP: logging
+    https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
