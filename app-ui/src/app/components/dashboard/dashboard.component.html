@@ -110,7 +110,7 @@
 
 @if (selectedLease(); as lease) {
   <div class="details-overlay lease-details-overlay" (click)="$event.stopPropagation()">
-    <section class="details-modal lease-details-modal" role="dialog" aria-modal="true" aria-labelledby="lease-details-title" tabindex="-1" [attr.inert]="editingLease() ? '' : null" [attr.aria-hidden]="editingLease() ? 'true' : null" [attr.aria-busy]="leaseBusy()" (click)="$event.stopPropagation()">
+    <section class="details-modal lease-details-modal" role="dialog" aria-modal="true" aria-labelledby="lease-details-title" tabindex="-1" [attr.inert]="editingLease() || confirmingLeaseArchive() ? '' : null" [attr.aria-hidden]="editingLease() || confirmingLeaseArchive() ? 'true' : null" [attr.aria-busy]="leaseBusy()" (click)="$event.stopPropagation()">
       <header class="lease-details-header" [class.has-lease-header-message]="!!lease.tenant_id">
         <div class="owner-lease-header-actions">@if(lease.tenant_id){<button class="lease-message-icon" type="button" aria-label="Message tenant" title="Message tenant" [disabled]="leaseBusy() || lease.status === 'pending_verification'" (click)="messageTenant(lease.tenant_id, lease)"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><path d="M8 11h8m-8 4h5"/></svg></button>}<button class="modal-close lease-details-close" type="button" aria-label="Close lease details" [disabled]="leaseBusy()" (click)="closeLeaseDetails()">&times;</button></div>
         <div class="lease-heading-meta"><p class="eyebrow">LEASE DETAILS</p><span class="badge" [attr.data-status]="lease.status">{{ lease.status.replaceAll('_',' ') | titlecase }}</span></div>
@@ -118,6 +118,7 @@
         <p class="lease-tenant-email">{{ lease.tenant_email || 'Email not provided' }}</p></div></div>
       </header>
       <div class="lease-details-body">
+        @if (lease.owner_archived_at) { <p class="lease-hint">Archived in your view on {{ lease.owner_archived_at | date:'medium' }}. The tenant still has access. Restore to return this record to your list.</p> }
         @if (lease.status === 'pending_verification') { <p class="lease-invitation-pending" role="status">Awaiting tenant registration. Room slots are reserved, but this lease is not active and rent payments are unavailable until the tenant claims their invitation. Use Resend invitation in the Leases list if needed.</p> }
         <section class="owner-lease-current-rent" [attr.data-status]="lease.current_payment_status" aria-label="Current rent status"><div><small>{{lease.billing_month ? ((lease.billing_month + '-01') | date:'MMMM y') : 'Current rent status'}}</small><strong>{{leaseRentStatus(lease)}}</strong>@if(lease.current_due_date){<small>Due {{lease.current_due_date | date:'mediumDate'}}</small>}</div><div><small>Remaining this month</small><strong>{{lease.current_remaining_amount || 0 | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></section>
         <section class="lease-location-summary" aria-label="Room and property">
@@ -156,20 +157,23 @@
           <div><span>Received <strong>{{ leasePaymentTotal(lease, 'paid') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></span><span>Pending <strong>{{ leasePaymentTotal(lease, 'pending') | currency:'PHP':'symbol-narrow':'1.2-2' }}</strong></span></div>
         </section>
         <div class="lease-info-columns lease-written-details"><details class="lease-notes"><summary>Tenant notes / special requests</summary><p>{{ lease.notes || 'No additional requests.' }}</p></details><details class="lease-notes"><summary>Current property rules</summary><p>{{ lease.property_rules || 'No property rules have been provided.' }}</p></details></div>
+        @if (lease.owner_lifecycle_history?.length) {
+          <details class="owner-lease-references"><summary>Record history · latest 30 actions</summary>
+            @for (entry of lease.owner_lifecycle_history; track entry.id) {
+              <p><strong>{{ entry.action | titlecase }}</strong> by {{ entry.actor_name || 'Account ' + entry.actor_id }} · {{ entry.created_at | date:'medium' }}</p>
+            }
+          </details>
+        }
         @if (lease.status === 'active' && !canEndLease(lease)) { <p class="lease-hint">This lease starts in the future. It can be ended after its start date.</p> }
-        @if (leaseActionError() && !confirmingLeaseEnd() && !confirmingLeaseDelete() && !confirmingLeaseReactivate()) { <p class="lease-action-error" role="alert">{{ leaseActionError() }}</p> }
+        @if (leaseActionError() && !confirmingLeaseEnd() && !confirmingLeaseArchive() && !confirmingLeaseReactivate()) { <p class="lease-action-error" role="alert">{{ leaseActionError() }}</p> }
       </div>
       <footer class="lease-details-footer">
         @if (confirmingLeaseReactivate()) {
           @defer (on immediate) {
             <app-lease-reactivate [lease]="lease" [token]="token" [today]="leaseToday()" (busyChange)="onLeaseReactivateBusy($event)" (restored)="onLeaseReactivated($event)" (cancelled)="cancelLeaseReactivate()" />
           } @placeholder { <app-loading-skeleton variant="details" label="Loading reactivation confirmation..." [rows]="3" /> }
-        } @else if (confirmingLeaseDelete()) {
-          <section class="lease-delete-confirmation confirmation-card confirmation-inline" aria-labelledby="lease-delete-title">
-            <h3 id="lease-delete-title">Delete ended lease?</h3><p><strong>{{ lease.tenant_name || 'Tenant' }}</strong> · {{ lease.public_reference || 'Lease record' }}</p><p>Booking and payments stay saved. This can’t be undone.</p>
-            @if (leaseActionError()) { <p class="lease-action-error" role="alert">{{ leaseActionError() }}</p> }
-            <div class="lease-detail-actions"><button class="mini lease-delete-cancel" type="button" [disabled]="leaseBusy()" (click)="cancelLeaseDelete()">Cancel</button><button class="mini lease-delete-confirm" type="button" [disabled]="leaseBusy()" (click)="confirmLeaseDelete()">{{ deletingLease() ? 'Deleting...' : 'Delete' }}</button></div>
-          </section>
+        } @else if (confirmingLeaseArchive()) {
+          <p class="lease-hint">Review the {{ lease.owner_archived_at ? 'restore' : 'archive' }} confirmation.</p>
         } @else if (confirmingLeaseEnd()) {
           <section class="lease-end-confirmation confirmation-card confirmation-inline confirmation-cancel" aria-label="End lease confirmation">
             <h3>End this lease?</h3><p><strong>{{ lease.tenant_name || 'Tenant' }}</strong> · {{ lease.room_number }}</p><p>Releases occupied slots. Booking and payment history will be kept.</p>
@@ -183,7 +187,7 @@
             @if (canEditLease(lease)) { <button class="mini lease-edit-trigger" type="button" (click)="requestLeaseEdit()">Edit lease</button> }
             @if (canEndLease(lease)) { <button class="mini reject lease-end-trigger" type="button" (click)="requestLeaseEnd()">End lease</button> }
             @if (canReactivateLease(lease)) { <button class="mini approve lease-reactivate-trigger" type="button" (click)="requestLeaseReactivate()">Reactivate lease</button> }
-            @if (canDeleteLease(lease)) { <button class="mini lease-delete-trigger" type="button" (click)="requestLeaseDelete()">Delete lease</button> }
+            @if (canArchiveLease(lease)) { <button class="mini lease-archive-trigger" type="button" (click)="requestLeaseArchive()">{{ lease.owner_archived_at ? 'Restore lease' : 'Archive lease' }}</button> }
           </div>
         }
       </footer>
@@ -193,6 +197,15 @@
     @defer (on immediate) {
       <app-lease-editor [lease]="lease" [token]="token" [today]="leaseToday()" (busyChange)="onLeaseEditBusy($event)" (saved)="onLeaseEdited($event)" (cancelled)="cancelLeaseEdit()" />
     } @placeholder { <app-loading-skeleton variant="details" label="Loading lease editor..." [rows]="3" /> }
+  }
+  @if (confirmingLeaseArchive()) {
+    <app-action-confirmation
+      [title]="leaseArchiveIntent() === 'restore' ? 'Restore this lease?' : 'Archive this ended lease?'"
+      [description]="leaseArchiveIntent() === 'restore' ? 'This returns the record to your list. Its status stays Ended. To resume the tenancy, use Reactivate lease after restoring.' : 'This moves the record to Archived. Its details and payment history remain available, and you can restore it later. Only your view changes; the tenant keeps access.'"
+      [records]="[(lease.tenant_name || 'Tenant') + ' · ' + (lease.public_reference || lease.room_number)]"
+      [confirmLabel]="leaseArchiveIntent() === 'restore' ? 'Restore lease' : 'Archive lease'"
+      [busy]="archivingLease()" busyLabel="Saving…" [error]="leaseActionError()"
+      (confirmed)="confirmLeaseArchive()" (cancelled)="cancelLeaseArchive()" />
   }
 }
 
@@ -832,7 +845,7 @@
       @if (user.role === 'owner') {
       <section class="content-card owner-bookings-card">
         <div class="dashboard-record-heading card-heading" [class.has-booking-selection]="selectedBookingIds().size > 0"><div class="owner-record-heading-copy"><span class="owner-record-heading-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m2 0h3"/></svg></span><div><h3>Bookings</h3><p>Review and manage requests for your properties.</p></div></div><div class="booking-bulk-actions">
-          @defer (on immediate) { <app-owner-booking-actions [records]="selectedBookingRecords()" [removal]="bookingRemoval()" [token]="token" [blocked]="endingLease() || deletingLease() || savingLease() || reactivatingLease()" (busyChanged)="onBookingRecordBusy($event)" (dismissed)="bookingRemoval.set(null)" (changed)="onBookingRecordsChanged($event)" /> }
+          @defer (on immediate) { <app-owner-booking-actions [records]="selectedBookingRecords()" [removal]="bookingRemoval()" [token]="token" [blocked]="endingLease() || archivingLease() || savingLease() || reactivatingLease()" (busyChanged)="onBookingRecordBusy($event)" (dismissed)="bookingRemoval.set(null)" (changed)="onBookingRecordsChanged($event)" /> }
         </div><app-responsive-filters [hasActiveFilters]="bookingStatusFilter !== 'all' || bookingPropertyFilter !== 'all' || bookingDateFilter !== 'all'" [iconOnly]="true" [inlineSearch]="true" [searchQuery]="bookingSearchQuery" (searchQueryChange)="bookingSearchQuery=$event" searchPlaceholder="Search tenant, room, reference, name, or phone..." title="Booking filters" [summary]="filterSummary('bookings')" [searchable]="true" (resetRequested)="resetFilters('bookings')">
         <div class="booking-filter-bar">
 
@@ -1013,6 +1026,10 @@
     @if (page() === 'saved' && user.role === 'tenant') {
       @defer (on immediate) { <app-tenant-browse [token]="token" [savedOnly]="true" /> }
     }
+    @if (page() === 'system-logs' && user.role === 'admin') {
+      @defer (on immediate) { <app-system-logs [token]="token" [user]="user" /> }
+      @placeholder { <app-loading-skeleton variant="rows" label="Loading system logs…" [rows]="5" /> }
+    }
     @if (page() === 'support') {
       @defer (on immediate) { <app-customer-support [requestedRecord]="requestedSupportRecord()" /> }
       @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading support…" [rows]="3" /></section> }
@@ -1024,7 +1041,7 @@
     @if (page() === 'leases') {
       @if (user.role === 'owner') {
         @defer (on immediate) {
-          <app-owner-leases [leases]="leases()" [rooms]="rooms()" [properties]="properties()" [token]="token" (recordSelected)="viewLease($event.lease, $event.event)" (deleteRequested)="requestLeaseDelete($event.lease, $event.event)" (created)="load()" />
+          <app-owner-leases [leases]="leases()" [rooms]="rooms()" [properties]="properties()" [token]="token" (recordSelected)="viewLease($event.lease, $event.event)" (archiveRequested)="requestLeaseArchive($event.lease, $event.event)" (created)="load()" />
         } @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading leases…" [rows]="3" /></section> }
       } @else {
         @defer (on immediate) {

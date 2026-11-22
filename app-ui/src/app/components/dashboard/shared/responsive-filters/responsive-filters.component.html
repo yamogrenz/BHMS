@@ -110,6 +110,6 @@
       </button>
     </div>
     <div class="filter-panel-content"><ng-content /></div>
-    <button class="filter-show-results" type="button" (click)="close()">Show results</button>
+    <button class="filter-show-results" type="button" (click)="resultsRequested.emit(); close()">Show results</button>
   </section>
 </div>

@@ -41,6 +41,7 @@ export class ResponsiveFiltersComponent implements OnDestroy {
   @ViewChild('inlineInput') private inlineInput?: ElementRef<HTMLInputElement>;
   readonly searchExpanded = signal(false);
   @Output() readonly resetRequested = new EventEmitter<void>();
+  @Output() readonly resultsRequested = new EventEmitter<void>();
   @ViewChild('trigger') private trigger?: ElementRef<HTMLButtonElement>;
   @ViewChild('searchTrigger') private searchTrigger?: ElementRef<HTMLButtonElement>;
   private returnFocus?: HTMLButtonElement;

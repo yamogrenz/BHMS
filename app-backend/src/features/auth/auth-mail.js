@@ -119,6 +119,7 @@ async function deliver(db) {
       [job.id, sent],
     );
     await client.query('COMMIT');
+    if (!sent) void require('../../shared/system-logger').error('auth_mail_failed');
     return true;
   } catch (error) {
     await client.query('ROLLBACK');
@@ -128,6 +129,7 @@ async function deliver(db) {
   }
 }
 function start(db) {
+  let nextLogCleanup = 0;
   let busy = false,
     stopped = false;
   const tick = async () => {
@@ -141,9 +143,13 @@ function start(db) {
       await db.query('DELETE FROM auth_challenges WHERE expires_at<NOW()');
       await db.query('DELETE FROM auth_proofs WHERE expires_at<NOW()');
       await db.query("DELETE FROM auth_events WHERE created_at<NOW()-INTERVAL '90 days'");
+      if (Date.now() >= nextLogCleanup) {
+        await require('../../shared/system-logger').cleanup(db);
+        nextLogCleanup = Date.now() + 86400000;
+      }
       await db.query("DELETE FROM auth_sessions WHERE expires_at<NOW()-INTERVAL '30 days'");
     } catch {
-      console.error('Authentication mail worker temporarily unavailable.');
+      void require('../../shared/system-logger').error('auth_mail_failed');
     } finally {
       busy = false;
     }

@@ -47,10 +47,10 @@ describe('Owner lease records and actions', () => {
     dashboard.requestLeaseEdit(); dashboard.onLeaseEditBusy(true); dashboard.token = 'new-token'; dashboard.ngOnChanges({ token: new SimpleChange('owner-token', 'new-token', false) });
     expect(dashboard.editingLease()).toBe(false); expect(dashboard.savingLease()).toBe(false); expect(dashboard.selectedLease()).toBeNull(); flushRefresh();
   });
-  it('offers deletion only for ended leases owned by an owner role', () => {
-    expect(dashboard.canDeleteLease(lease)).toBe(false); expect(dashboard.canDeleteLease({ ...lease, status: 'cancelled' })).toBe(false);
-    expect(dashboard.canDeleteLease({ ...lease, status: 'ended' })).toBe(true);
-    dashboard.user = { ...dashboard.user, role: 'tenant' }; expect(dashboard.canDeleteLease({ ...lease, status: 'ended' })).toBe(false);
+  it('offers archiving only for ended leases in the owner view', () => {
+    expect(dashboard.canArchiveLease(lease)).toBe(false); expect(dashboard.canArchiveLease({ ...lease, status: 'cancelled' })).toBe(false);
+    expect(dashboard.canArchiveLease({ ...lease, status: 'ended' })).toBe(true);
+    dashboard.user = { ...dashboard.user, role: 'tenant' }; expect(dashboard.canArchiveLease({ ...lease, status: 'ended' })).toBe(false);
   });
   it('offers reactivation only for ended owner leases and lets Escape cancel safely', () => {
     expect(dashboard.canReactivateLease(lease)).toBe(false); expect(dashboard.canReactivateLease({ ...lease, status: 'cancelled' })).toBe(false);
@@ -76,44 +76,60 @@ describe('Owner lease records and actions', () => {
     for (const request of http.match(req => req.method === 'GET')) request.flush(request.request.url.endsWith('/leases') ? [lease] : []);
     expect(dashboard.confirmingLeaseReactivate()).toBe(false);
   });
-  it('requires deletion confirmation and lets Escape cancel without closing details', () => {
+  it('requires archive confirmation and lets Escape cancel without closing details', () => {
     const ended = { ...lease, status: 'ended', booking_status: 'completed' }; dashboard.viewLease(ended);
-    dashboard.confirmLeaseDelete(); expect(http.match(() => true)).toHaveLength(0);
-    dashboard.requestLeaseDelete(); expect(dashboard.confirmingLeaseDelete()).toBe(true);
-    dashboard.onNavigationEscape(); expect(dashboard.confirmingLeaseDelete()).toBe(false); expect(dashboard.selectedLease()).toEqual(ended);
+    dashboard.confirmLeaseArchive(); expect(http.match(() => true)).toHaveLength(0);
+    dashboard.requestLeaseArchive(); expect(dashboard.confirmingLeaseArchive()).toBe(true);
+    dashboard.onNavigationEscape(); expect(dashboard.confirmingLeaseArchive()).toBe(false); expect(dashboard.selectedLease()).toEqual(ended);
     expect(http.match(() => true)).toHaveLength(0);
   });
-  it('deletes once, retains booking and payment history, and creates no owner notification', () => {
+  it('archives once while retaining the lease, booking and payment history', () => {
     const ended = { ...lease, status: 'ended', booking_status: 'completed' }; dashboard.leases.set([ended]);
-    const paymentHistory = dashboard.payments(); dashboard.viewLease(ended); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete(); dashboard.confirmLeaseDelete(); dashboard.closeLeaseDetails();
-    expect(dashboard.deletingLease()).toBe(true); expect(dashboard.selectedLease()).not.toBeNull();
-    const request = http.expectOne(req => req.method === 'DELETE'); expect(request.request.url).toContain('/leases/1');
-    expect(request.request.body).toEqual({ confirmDeletion: true }); expect(request.request.headers.get('Authorization')).toBe('Bearer owner-token');
-    request.flush({ deletedId: 1 }); expect(dashboard.leases()).toEqual([]); expect(dashboard.selectedLease()).toBeNull();
-    expect(dashboard.payments()).toEqual(paymentHistory); expect(dashboard.deletingLease()).toBe(false); expect(dashboard.dashboardAlerts()).toEqual([]); flushRefresh();
+    const paymentHistory = dashboard.payments(); dashboard.viewLease(ended); dashboard.requestLeaseArchive(); dashboard.confirmLeaseArchive(); dashboard.confirmLeaseArchive(); dashboard.closeLeaseDetails();
+    expect(dashboard.archivingLease()).toBe(true); expect(dashboard.selectedLease()).not.toBeNull();
+    const request = http.expectOne(req => req.method === 'POST'); expect(request.request.url).toContain('/leases/1/archive');
+    expect(request.request.body).toEqual({ confirmed: true }); expect(request.request.headers.get('Authorization')).toBe('Bearer owner-token');
+    request.flush({ id: 1, owner_archived_at: '2026-11-22T01:00:00Z' }); expect(dashboard.leases()).toEqual([{...ended, owner_archived_at:'2026-11-22T01:00:00Z'}]); expect(dashboard.selectedLease()).toBeNull();
+    expect(dashboard.payments()).toEqual(paymentHistory); expect(dashboard.archivingLease()).toBe(false); expect(dashboard.dashboardAlerts()).toEqual([]); flushRefresh();
   });
-  it('keeps deletion errors in the confirmation card for correction and retry', () => {
-    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete();
-    http.expectOne(req => req.method === 'DELETE').flush({ message: 'Could not save deletion.' }, { status: 500, statusText: 'Error' });
-    expect(dashboard.confirmingLeaseDelete()).toBe(true); expect(dashboard.deletingLease()).toBe(false); expect(dashboard.leaseActionError()).toContain('Could not save');
-    dashboard.confirmLeaseDelete(); http.expectOne(req => req.method === 'DELETE').flush({ deletedId: 1 }); flushRefresh();
+  it('keeps archive errors in the confirmation card for retry', () => {
+    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseArchive(); dashboard.confirmLeaseArchive();
+    http.expectOne(req => req.method === 'POST').flush({ message: 'Could not save archive.' }, { status: 500, statusText: 'Error' });
+    expect(dashboard.confirmingLeaseArchive()).toBe(true); expect(dashboard.archivingLease()).toBe(false); expect(dashboard.leaseActionError()).toContain('Could not save');
+    dashboard.confirmLeaseArchive(); http.expectOne(req => req.method === 'POST').flush({ id: 1, owner_archived_at:'2026-11-22T01:00:00Z' }); flushRefresh();
   });
-  it('does not resurrect a deleted lease from stale polling data', () => {
+  it('does not undo archiving from stale polling data', () => {
     const ended = { ...lease, status: 'ended' }; dashboard.leases.set([ended]); dashboard.load(); const stale = http.match(req => req.method === 'GET');
-    dashboard.viewLease(ended); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete(); http.expectOne(req => req.method === 'DELETE').flush({ deletedId: 1 });
+    dashboard.viewLease(ended); dashboard.requestLeaseArchive(); dashboard.confirmLeaseArchive(); http.expectOne(req => req.method === 'POST').flush({ id: 1, owner_archived_at:'2026-11-22T01:00:00Z' });
     for (const request of stale) request.flush(request.request.url.endsWith('/leases') ? [ended] : []);
-    expect(dashboard.leases()).toEqual([]); flushRefresh();
+    expect(dashboard.leases()[0].owner_archived_at).toBe('2026-11-22T01:00:00Z'); flushRefresh();
   });
-  it('refreshes a lease that changed to active and removes the stale delete confirmation', () => {
-    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete();
-    http.expectOne(req => req.method === 'DELETE').flush({ message: 'Only ended leases can be deleted.' }, { status: 409, statusText: 'Conflict' });
+  it('refreshes a lease that changed to active and removes the stale archive confirmation', () => {
+    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseArchive(); dashboard.confirmLeaseArchive();
+    http.expectOne(req => req.method === 'POST').flush({ message: 'Only ended leases can be archived.' }, { status: 409, statusText: 'Conflict' });
     for (const request of http.match(req => req.method === 'GET')) request.flush(request.request.url.endsWith('/leases') ? [lease] : []);
-    expect(dashboard.confirmingLeaseDelete()).toBe(false); expect(dashboard.selectedLease()?.status).toBe('active'); expect(dashboard.leaseActionError()).toContain('Only ended');
+    expect(dashboard.confirmingLeaseArchive()).toBe(false); expect(dashboard.selectedLease()?.status).toBe('active'); expect(dashboard.leaseActionError()).toContain('Only ended');
   });
-  it('ignores a late delete response after an authenticated session change', () => {
-    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseDelete(); dashboard.confirmLeaseDelete(); const request = http.expectOne(req => req.method === 'DELETE');
-    dashboard.token = 'new-token'; dashboard.ngOnChanges({ token: new SimpleChange('owner-token', 'new-token', false) }); request.flush({ deletedId: 1 });
-    expect(dashboard.deletingLease()).toBe(false); expect(dashboard.selectedLease()).toBeNull(); expect(dashboard.leases()).toHaveLength(1); flushRefresh();
+  it('ignores a late archive response after an authenticated session change', () => {
+    dashboard.viewLease({ ...lease, status: 'ended' }); dashboard.requestLeaseArchive(); dashboard.confirmLeaseArchive(); const request = http.expectOne(req => req.method === 'POST');
+    dashboard.token = 'new-token'; dashboard.ngOnChanges({ token: new SimpleChange('owner-token', 'new-token', false) }); request.flush({ id: 1, owner_archived_at:'2026-11-22T01:00:00Z' });
+    expect(dashboard.archivingLease()).toBe(false); expect(dashboard.selectedLease()).toBeNull(); expect(dashboard.leases()).toHaveLength(1); flushRefresh();
+  });
+  it('restores an archived record without reactivation or payment changes', () => {
+    const archived = {...lease,status:'ended',booking_status:'completed',owner_archived_at:'2026-11-22T01:00:00Z'};
+    dashboard.leases.set([archived]); const history=dashboard.payments();
+    expect(dashboard.canReactivateLease(archived)).toBe(false);expect(dashboard.canEditLease(archived)).toBe(false);
+    dashboard.viewLease(archived);dashboard.requestLeaseArchive();dashboard.confirmLeaseArchive();
+    const request=http.expectOne(req=>req.url.endsWith('/leases/1/restore'));expect(request.request.method).toBe('POST');
+    request.flush({id:1,owner_archived_at:null});
+    expect(dashboard.leases()[0].status).toBe('ended');expect(dashboard.leases()[0].owner_archived_at).toBeNull();
+    expect(dashboard.payments()).toEqual(history);expect(dashboard.canReactivateLease(dashboard.leases()[0])).toBe(true);flushRefresh();
+  });
+  it('does not reverse a pending archive intent when polling finds a newer archive', () => {
+    const ended={...lease,status:'ended',booking_status:'completed'};
+    dashboard.viewLease(ended);dashboard.requestLeaseArchive();
+    dashboard.selectedLease.set({...ended,owner_archived_at:'2026-11-22T01:00:00Z'});dashboard.confirmLeaseArchive();
+    expect(dashboard.leaseArchiveIntent()).toBe('archive');expect(dashboard.leaseActionError()).toContain('another session');expect(http.match(req=>req.method==='POST')).toHaveLength(0);
   });
   it('searches actual tenant email, phone and booking reference', () => {
     for (const query of ['MARIA@EXAMPLE.COM', '0917123', 'BK-11']) { dashboard.leaseSearchQuery = query; expect(dashboard.filteredOwnerLeases()).toEqual([lease]); }

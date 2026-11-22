@@ -62,9 +62,14 @@
 
   <div class="owner-lease-summary" aria-label="Active lease summary across all properties"><div class="owner-lease-summary-active"><small>Active leases</small><strong>{{activeLeases().length}}</strong></div><div><small>Monthly rent</small><strong>{{activeMonthlyRent() | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div><div class="owner-lease-summary-balance" [class.has-balance]="currentRemaining() > 0"><small>Remaining this month</small><strong>{{currentRemaining() | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></div>
   <div class="lease-list-caption">
-    <span>{{ filtered().length }} of {{ leases().length }} leases</span
+    <span>{{ filtered().length }} of {{ archiveView() ? archivedCount() : listedCount() }} leases</span
     ><span>Payment status · current month (Philippines)</span>
   </div>
+  <nav class="lease-archive-tabs" aria-label="Lease list">
+    <button type="button" [class.selected]="!archiveView()" [attr.aria-pressed]="!archiveView()" (click)="archiveView.set(false)">Current <span>{{ listedCount() }}</span></button>
+    <button type="button" [class.selected]="archiveView()" [attr.aria-pressed]="archiveView()" (click)="archiveView.set(true)">Archived <span>{{ archivedCount() }}</span></button>
+    @if (archiveView()) { <small>Archived only in your view. Restore keeps the lease ended.</small> }
+  </nav>
   <div class="table-wrap owner-leases-table">
     <table class="owner-lease-desktop-table">
       <colgroup>
@@ -193,15 +198,15 @@
                     Cancel invitation
                   </button>
                 }
-                @if (lease.status === 'ended') {
+                @if (lease.status === 'ended' || lease.owner_archived_at) {
                   <button
-                    class="mini lease-delete-button"
+                    class="mini lease-archive-button"
                     type="button"
-                    title="Delete ended lease"
-                    [attr.aria-label]="'Delete ended lease ' + lease.id"
-                    (click)="requestDelete(lease, $event)"
+                    [title]="lease.owner_archived_at ? 'Restore to your list' : 'Archive ended lease'"
+                    [attr.aria-label]="(lease.owner_archived_at ? 'Restore lease ' : 'Archive ended lease ') + (lease.public_reference || lease.id)"
+                    (click)="requestArchive(lease, $event)"
                   >
-                    Delete
+                    {{ lease.owner_archived_at ? 'Restore' : 'Archive' }}
                   </button>
                 }
               </div>
@@ -311,14 +316,14 @@
                   Cancel invitation
                 </button>
               }
-              @if (lease.status === 'ended') {
+              @if (lease.status === 'ended' || lease.owner_archived_at) {
                 <button
-                  class="mini lease-delete-button"
+                  class="mini lease-archive-button"
                   type="button"
-                  [attr.aria-label]="'Delete ended lease ' + lease.id"
-                  (click)="requestDelete(lease, $event)"
+                  [attr.aria-label]="(lease.owner_archived_at ? 'Restore lease ' : 'Archive ended lease ') + (lease.public_reference || lease.id)"
+                  (click)="requestArchive(lease, $event)"
                 >
-                  Delete
+                  {{ lease.owner_archived_at ? 'Restore' : 'Archive' }}
                 </button>
               }
             </div>

@@ -26,6 +26,7 @@ function startApi() {
       return;
     }
     console.log(`Server running on port ${port}`);
+    require('./shared/system-logger').configure(require('./config/database'));
     stopPermits = require("./features/properties/permit-compliance").start(
       require("./config/database"),
     );

@@ -17,16 +17,13 @@ function securityHeaders(req, res, next) {
   const started = Date.now();
   res.on('finish', () => {
     if (res.statusCode >= 500)
-      console.error(
-        JSON.stringify({
-          level: 'error',
+      void require('./system-logger').error('request_failed', {
           requestId: id,
           method: req.method,
-          path: req.path,
+          endpoint: typeof req.route?.path === 'string' ? (req.baseUrl || '') + req.route.path : '/unmatched',
           status: res.statusCode,
           durationMs: Date.now() - started,
-        }),
-      );
+        });
   });
   requestContext.run({ id }, next);
 }

@@ -42,12 +42,20 @@ const leaseSelect = `SELECT l.*,to_char(l.start_date, 'YYYY-MM-DD') AS start_dat
   JOIN boarding_houses bh ON bh.id=r.boarding_house_id
   JOIN users u ON u.id=l.tenant_id JOIN bookings b ON b.id=l.booking_id`;
 router.use(require('./lease-invitations')(db,leaseSelect));
+router.use(require('./lease-lifecycle')(db));
 
 router.get('/', authenticateToken, async (req, res) => {
   try {
     const scoped = isAdmin(req.user) ? '' : req.user.role === 'owner'
       ? ' WHERE bh.owner_id=$1' : ' WHERE l.tenant_id=$1';
-    res.json((await db.query(`${leaseSelect}${scoped} ORDER BY l.created_at DESC`,
+    const selection = req.user.role === 'owner' ? leaseSelect.replace('SELECT l.*', `SELECT
+      (SELECT a.archived_at FROM owner_lease_archives a WHERE a.lease_id=l.id AND a.owner_id=$1) AS owner_archived_at,
+      COALESCE((SELECT jsonb_agg(e ORDER BY e.id DESC) FROM (
+        SELECT ev.id,ev.action,ev.created_at,ev.actor_id,u.full_name AS actor_name
+        FROM lease_lifecycle_events ev LEFT JOIN users u ON u.id=ev.actor_id
+        WHERE ev.lease_id=l.id AND ev.owner_id=$1 ORDER BY ev.id DESC LIMIT 30
+      ) e),'[]'::jsonb) AS owner_lifecycle_history,l.*`) : leaseSelect;
+    res.json((await db.query(`${selection}${scoped} ORDER BY l.created_at DESC`,
       isAdmin(req.user) ? [] : [req.user.sub])).rows.map(lease => withBilling(lease)));
   } catch (error) {
     res.status(500).json({ message: 'Could not load leases.' });
@@ -201,43 +209,13 @@ router.put('/:id', authenticateToken, async (req, res) => {
     const updated = (await client.query(`${leaseSelect} WHERE l.id=$1`, [lease.id])).rows[0];
     const result = withBilling(updated);
     await notifyLeaseEdit(client, lease, updated);
+    await require('./lease-change-audit').recordLeaseChange(client, lease, updated, req.user.sub);
     await client.query('COMMIT');
     res.json(result);
     wakeWaitlistWorkers();
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     res.status(500).json({ message: 'Could not save the lease. No changes were saved.' });
-  } finally { client?.release(); }
-});
-
-// Delete only an ended lease. Its completed booking and payments are retained.
-router.delete('/:id', authenticateToken, async (req, res) => {
-  if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only property owners can delete ended leases.' });
-  if (!positiveId(req.params.id)) return res.status(400).json({ message: 'Invalid lease id.' });
-  if (req.body?.confirmDeletion !== true) return res.status(400).json({ message: 'Confirm deletion before deleting this lease.' });
-  const id = Number(req.params.id);
-  let client;
-  try {
-    client = await db.connect();
-    await client.query('BEGIN');
-    const lease = (await client.query(`SELECT l.id,l.status,b.status AS booking_status
-      FROM leases l JOIN rooms r ON r.id=l.room_id
-      JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN bookings b ON b.id=l.booking_id
-      WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh`, [id, req.user.sub])).rows[0];
-    if (!lease || lease.status !== 'ended' || lease.booking_status !== 'completed') {
-      await client.query('ROLLBACK');
-      return res.status(!lease ? 404 : 409).json({ message: !lease ? 'Lease not found in your properties.' :
-        'Only ended leases with a completed booking can be deleted. Refresh the record before continuing.' });
-    }
-    const removed = await client.query("DELETE FROM leases WHERE id=$1 AND status='ended' RETURNING id", [id]);
-    if (removed.rowCount !== 1) throw new Error('Lease deletion was not confirmed.');
-    await client.query('COMMIT');
-    res.json({ deletedId: id, message: 'Lease deleted. Booking and payment history were kept.' });
-  } catch (error) {
-    if (client) await client.query('ROLLBACK');
-    res.status(['23503','23001'].includes(error.code) ? 409 : 500).json({ message: ['23503','23001'].includes(error.code)
-      ? 'This lease is linked to other records and cannot be deleted. Its history has been preserved.'
-      : 'Could not delete the lease. No changes were saved.' });
   } finally { client?.release(); }
 });
 
@@ -281,6 +259,8 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
     const restored = await client.query("UPDATE leases SET status='active',end_date=$2::date WHERE id=$1 AND status='ended' RETURNING id", [id, endDate]);
     const booking = await client.query("UPDATE bookings SET status='confirmed',move_out_date=$2::date WHERE id=$1 AND status='completed' RETURNING id", [lease.booking_id, endDate]);
     if (restored.rowCount !== 1 || booking.rowCount !== 1) throw new Error('Lease restoration was not confirmed.');
+    await client.query('DELETE FROM owner_lease_archives WHERE lease_id=$1 AND owner_id=$2', [id, req.user.sub]);
+    await require('./lease-lifecycle').recordEvent(client, {...lease,property_owner_id:req.user.sub},req.user.sub,'reactivated');
     const updated = (await client.query(`${leaseSelect} WHERE l.id=$1`, [id])).rows[0];
     await client.query('COMMIT');
     res.json(withBilling(updated));
@@ -335,6 +315,7 @@ router.post('/:id/end', authenticateToken, async (req, res) => {
       AND NOT EXISTS (SELECT 1 FROM leases WHERE room_id=$1 AND status='active')
       AND NOT EXISTS (SELECT 1 FROM bookings WHERE room_id=$1 AND status IN ('pending','confirmed','checked_in'))`, [lease.room_id]);
     const updated = await client.query(`${leaseSelect} WHERE l.id=$1`, [id]);
+    await require('./lease-change-audit').recordLeaseChange(client, lease, updated.rows[0], req.user.sub, 'lease_ended');
     await client.query('COMMIT');
     res.json(withBilling(updated.rows[0]));
     wakeWaitlistWorkers();

@@ -376,6 +376,9 @@
               </button>
             </nav>
           </details>
+          @if (user.role === 'owner' || user.role === 'tenant') {
+            <button type="button" class="toolbar-account-action" aria-haspopup="dialog" (click)="openTutorials()">Help &amp; tutorials</button>
+          }
           <div class="toolbar-profile-actions">
             <button
               class="toolbar-account-action toolbar-upload-photo"
@@ -396,6 +399,10 @@
     </section>
   }
 </div>
+
+@if (user.role === 'owner' || user.role === 'tenant') {
+  <app-help-tutorials [user]="user" (destinationRequested)="tutorialDestination($event)" (dismissed)="focusAccount()" />
+}
 
 @if (photoEditorOpen()) {
   <dialog

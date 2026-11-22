@@ -1,5 +1,7 @@
 import type { RentDueTiming } from './rent-schedule';
 export interface LeaseRecord {
+  owner_archived_at?: string | null;
+  owner_lifecycle_history?: { id: number; action: string; created_at: string; actor_id: number; actor_name?: string | null }[];
   public_reference?: string;
   owner_public_id?: string; tenant_public_id?: string;
   deposit_months?: number | null; security_deposit?: number;

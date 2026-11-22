@@ -1,4 +1,5 @@
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
+import { HelpTutorialsComponent } from '../shared/help-tutorials/help-tutorials.component';
 import { ActionConfirmationComponent } from '../dashboard/shared/action-confirmation/action-confirmation.component';
 import { SupportComponent } from '../dashboard/support/support.component';
 import { ConversationPopupComponent } from '../shared/conversation-popup/conversation-popup.component';
@@ -60,7 +61,7 @@ export interface DashboardAlert {
 @Component({
   selector: 'app-dashboard-toolbar',
   standalone: true,
-  imports: [LoadingSkeletonComponent, 
+  imports: [LoadingSkeletonComponent, HelpTutorialsComponent,
     ActionConfirmationComponent,
     SupportComponent,
     ConversationPopupComponent,
@@ -75,6 +76,19 @@ export interface DashboardAlert {
 })
 export class DashboardToolbarComponent implements OnChanges {
   readonly messaging = inject(MessagingService);
+  readonly tutorials = viewChild(HelpTutorialsComponent);
+  openTutorials(): void {
+    this.close();
+    this.tutorials()?.open();
+  }
+  tutorialDestination(destination: string): void {
+    if (destination === 'browse') { void this.router.navigateByUrl('/browse'); return; }
+    if (destination === 'onboarding') { this.openOwnerApplication(); return; }
+    this.openTab(destination);
+  }
+  focusAccount(): void {
+    afterNextRender(() => this.accountButton()?.nativeElement.focus({preventScroll: true}), {injector: this.popupInjector});
+  }
   readonly support = inject(SupportService);
   private readonly router = inject(Router);
   @Input({ required: true }) user!: User;

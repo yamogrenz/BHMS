@@ -83,6 +83,7 @@ test('server startup starts availability and owner-email workers only after the 
           },
         };
       if (specifier === './config/database') return database;
+      if (specifier === './shared/system-logger') return {configure(db){assert.equal(db,database);calls.push(['error-logging']);}};
       if(specifier==='./features/properties/permit-compliance')return {start(db){assert.equal(db,database);calls.push(['permits']);}};
       if (specifier === './features/bookings/reservation-payments') return {start(db){assert.equal(db,database);calls.push(['reservations']);}};
       if (specifier === './features/rooms/room-waitlist')
@@ -98,7 +99,7 @@ test('server startup starts availability and owner-email workers only after the 
   });
   assert.deepEqual(calls, [['listen', '5012']]);
   onListening();
-  assert.deepEqual(calls, [['listen', '5012'], ['permits'], ['reservations'], ['worker'], ['auth-email'], ['owner-email']]);
+  assert.deepEqual(calls, [['listen', '5012'], ['error-logging'], ['permits'], ['reservations'], ['worker'], ['auth-email'], ['owner-email']]);
 });
 
 test('a busy API port fails startup instead of announcing success and starting background workers', async () => {

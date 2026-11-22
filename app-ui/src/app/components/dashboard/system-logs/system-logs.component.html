@@ -1,0 +1,49 @@
+@if (user.role === 'admin') {
+<section class="logs-card" aria-labelledby="logs-title">
+  <header class="logs-header"><div class="logs-heading"><span class="logs-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3h12v18H4V7zM8 3v5H4m4 4h8m-8 4h8"/></svg></span><div><h2 id="logs-title">System logs</h2><p class="logs-sr">Review system activity and security events.</p></div></div>
+  <div class="logs-tools">
+  <nav class="logs-tabs" aria-label="Log categories">
+    <button type="button" [class.active]="tab()==='activity'" [attr.aria-current]="tab()==='activity'?'page':null" (click)="setTab('activity')">Activity</button>
+    <button type="button" [class.active]="tab()==='security'" [attr.aria-current]="tab()==='security'?'page':null" (click)="setTab('security')">Security</button>
+    <button type="button" [class.active]="tab()==='errors'" [attr.aria-current]="tab()==='errors'?'page':null" (click)="setTab('errors')">System errors</button>
+  </nav>
+  <app-responsive-filters title="Log filters" [iconOnly]="true" [searchable]="true" [inlineSearch]="true" [searchQuery]="q" (searchQueryChange)="setSearch($event)" searchPlaceholder="User, action or reference…" [hasActiveFilters]="hasActiveFilters()" summary="Dates, category and result" (resetRequested)="reset()" (resultsRequested)="apply()">
+  <form class="logs-filters" (ngSubmit)="apply()">
+    <label>From<input name="logFrom" type="date" [(ngModel)]="from" [max]="to" /></label>
+    <label>To<input name="logTo" type="date" [(ngModel)]="to" [min]="from" /></label>
+    <label>Category<select name="logCategory" [(ngModel)]="category"><option value="all">All categories</option>@for(item of categories[tab()];track item){<option [value]="item">{{label(item)}}</option>}</select></label>
+    <label>Result<select name="logResult" [(ngModel)]="result"><option value="all">All results</option><option value="success">Completed</option><option value="failure">Failed</option></select></label>
+  </form>
+  </app-responsive-filters>
+  </div></header>
+  <p class="logs-context logs-sr">{{ tab()==='activity'?'Recorded actions from payments, reservations, permits, owner verification, maintenance and leases.':tab()==='security'?'Account security events and administrator access to system logs.':'Sanitized server and background-job failures. Error collection starts after this update is activated.' }} <span>All times PHT.</span></p>
+  @if(error()){<p class="logs-error" role="alert">{{error()}}</p>}
+  <div class="logs-results" [attr.aria-busy]="loading()">
+  @if(loading()){<app-loading-skeleton variant="rows" label="Loading system logs…" [rows]="5" />}
+  @else if(!error() || entries().length){
+    @if(!entries().length){<div class="logs-empty"><strong>No matching log entries</strong><p>Try a different date range or clear your filters.</p></div>}
+    @else{
+    <table class="logs-table"><caption class="logs-sr">System logs, newest first. Select a record to view details.</caption><thead><tr><th>Date / time</th><th>User</th><th>Action</th><th>Record</th><th>Result</th></tr></thead><tbody>
+      @for(entry of entries();track entry.id){
+      <tr class="logs-record" tabindex="0" [attr.aria-label]="'View details: '+label(entry.action)" [attr.data-result]="entry.result" (click)="openRecord(entry,$event)" (keydown.enter)="openRecord(entry,$event)" (keydown.space)="openRecord(entry,$event)"><td data-label="Date / time"><time [attr.datetime]="entry.created_at">{{entry.created_at | date:'MMM d, y':'+0800'}}<small>{{entry.created_at | date:'h:mm:ss a':'+0800'}}</small></time></td><td data-label="User"><strong>{{entry.actor_name}}</strong></td><td data-label="Action"><button type="button" class="log-action" tabindex="-1" (click)="$event.stopPropagation(); openDetails(entry,$event)">{{label(entry.action)}}</button><small>{{label(entry.category)}}</small></td><td data-label="Record"><span class="logs-reference" [title]="entry.record_reference || ''">{{entry.record_reference || '—'}}</span></td><td data-label="Result"><span class="logs-badge" [attr.data-result]="entry.result">{{entry.result==='failure'?'Failed':'Completed'}}</span></td></tr>
+      }
+    </tbody></table>}
+  }</div>
+  <footer class="logs-footer"><span class="logs-live" [class.is-updating]="updating()"><i aria-hidden="true"></i>{{error()?'Updates paused · Retrying automatically':updating()?'Updating…':'Live updates · PHT'}}<span class="logs-sr"> · Read only. Viewing log data is audited.</span></span><div class="logs-pagination"><button type="button" (click)="previous()" [disabled]="page()===1 || loading()">Previous</button><span aria-live="polite" [attr.aria-label]="paginationLabel()" [title]="paginationLabel()">Page {{page()}} / {{totalPages() ?? '…'}}</span><button type="button" (click)="next()" [disabled]="!nextCursor() || loading()">Next</button></div></footer>
+</section>
+@if(selected();as entry){
+<dialog #detailDialog class="logs-dialog" aria-labelledby="log-detail-title" (cancel)="$event.preventDefault()" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+  <header><div><small>SYSTEM LOG</small><h2 id="log-detail-title">{{label(entry.action)}}</h2></div><button type="button" class="log-close" aria-label="Close log details" (click)="closeDetails()">×</button></header>
+  <div class="logs-dialog-body">
+    @if(detailLoading()){<app-loading-skeleton variant="details" label="Loading log details…" [rows]="3" />}
+    @else if(detailError()){<p class="logs-error" role="alert">{{detailError()}}</p>}
+    @else {
+    <div class="logs-detail-summary"><span class="logs-badge" [attr.data-result]="entry.result">{{entry.result==='failure'?'Failed':'Completed'}}</span><time>{{entry.created_at | date:'MMM d, y · h:mm:ss a':'+0800'}} PHT</time></div>
+    <dl class="logs-detail-grid"><div><dt>User</dt><dd>{{entry.actor_name}}</dd></div><div><dt>Category</dt><dd>{{label(entry.category)}}</dd></div>@if(entry.actor_reference){<div class="logs-detail-wide"><dt>Account reference</dt><dd>{{entry.actor_reference}}</dd></div>}@if(entry.record_reference){<div class="logs-detail-wide"><dt>Record reference</dt><dd>{{entry.record_reference}}</dd></div>}
+    @for(row of detailRows();track row.label){<div class="logs-detail-wide"><dt>{{row.label}}</dt><dd>{{row.value}}</dd></div>}
+    </dl>
+    <p class="logs-private">Sensitive content is excluded from this view. A completed action means it was recorded successfully; a decline or cancellation can also be a completed action.</p>
+    }
+  </div>
+</dialog>}
+}

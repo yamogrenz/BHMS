@@ -19,7 +19,9 @@
 .owner-leases-card { padding: .85rem !important; }
 .owner-leases-card > .card-heading { display: flex !important; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: .7rem; margin: 0 0 .7rem; padding: 0; }
 app-responsive-filters { margin-bottom: .4rem !important; }
-:host .owner-leases-card .lease-filter-bar { grid-template-columns: minmax(0,1.65fr) repeat(2,minmax(0,1fr)) minmax(0,1.25fr); }
+:host .owner-leases-card .lease-filter-bar { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; width:100%; max-width:none; margin:0; padding:0; }
+:host .owner-leases-card .lease-filter-bar label { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:6px; min-width:0; font-size:.875rem; line-height:1.4; }
+:host .owner-leases-card .lease-filter-bar select { box-sizing:border-box; width:100%; min-width:0; min-height:44px; margin:0; padding:10px 12px; font:inherit; }
 .card-heading > div { min-width: 0; }
 .card-heading h3 { margin: 0 0 .2rem; font-size: 1rem; }
 .card-heading p { margin: 0; font-size: .76rem; }
@@ -47,6 +49,11 @@ app-responsive-filters { margin-bottom: .4rem !important; }
 .lease-view-button:hover { background: #d5eae2; }
 .lease-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; }
 .owner-lease-desktop-table .lease-row-actions { justify-content: flex-start; }
-.lease-delete-button { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; margin: 0; padding: 7px 10px; border: 1px solid #eccbd1; border-radius: 7px; background: #fff3f4; color: #a42f43; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-.lease-delete-button:is(:hover,:active):not(:disabled) { background: #f9e0e5; border-color: #d7a3ae; color: #a42f43; }
-.lease-delete-button:focus-visible { outline: 2px solid #a42f43; outline-offset: 2px; }
+.lease-archive-button { display:inline-flex; align-items:center; justify-content:center; min-height:44px; margin:0; padding:7px 10px; border:1px solid #bfded4; border-radius:8px; background:#edf7f3; color:#17695d; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+.lease-archive-button:is(:hover,:active):not(:disabled) { background:#d7eee5; }
+.lease-archive-tabs { display:flex; flex:0 0 auto; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 10px; }
+.lease-archive-tabs button { display:flex; align-items:center; gap:8px; min-height:44px; margin:0; padding:8px 12px; border:1px solid #cfe3dc; border-radius:9px; background:#f3f8f6; color:#42685f; font:inherit; font-size:12px; font-weight:700; }
+.lease-archive-tabs button.selected { background:#15766a; color:white; border-color:#15766a; }
+.lease-archive-tabs button span { padding:2px 6px; border-radius:5px; background:#ffffff33; }
+.lease-archive-tabs small { color:#607a76; font-size:12px; }
+.lease-archive-tabs button:focus-visible,.lease-archive-button:focus-visible { outline:2px solid #15766a; outline-offset:2px; }

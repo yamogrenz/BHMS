@@ -135,7 +135,7 @@ async function tick(db, today = manilaToday()) {
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
-      console.error('Permit reminder failed:', error.code || error.name);
+      void require('../../shared/system-logger').error('permit_worker_failed');
     } finally {
       client.release();
     }
@@ -149,7 +149,7 @@ function start(db) {
     try {
       await tick(db);
     } catch (error) {
-      console.error('Permit worker failed:', error.code || error.name);
+      void require('../../shared/system-logger').error('permit_worker_failed');
     } finally {
       running = false;
     }

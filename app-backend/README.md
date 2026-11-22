@@ -119,3 +119,69 @@ Database scripts change the configured database. The retry job can send real ema
 - [Tenant visit actions](docs/TENANT-VISIT-ACTIONS.md)
 
 Login and account security: [setup, limits, verification and deployment](docs/login-security.md).
+
+## Ended lease records
+
+Apply `20261122-owner-lease-archive.sql` using `npm run db:migrate` before restarting the API.
+Owners use **Leases → Archive → Archived → Restore**. Archive/Restore requires confirmation
+and only changes the current property owner's list. GET `/api/leases` still includes archived
+records so reports, tenant access and balances keep their existing source data. Owner responses
+include `owner_archived_at` and the latest 30 lifecycle events. Reactivation remains a separate
+action with the existing tenant, property, permit and room-availability checks.
+
+Owner `DELETE /api/leases/:id` requests are refused. Exceptional deletion is an administrator
+maintenance operation, with `confirmDeletion: true`, `recordKind: "mistake"` or `"test"`, a
+reason (10–1000 characters), `retentionReviewReference` (5–200 characters), and
+`noContractOrDispute: true`. This is an explicit administrator attestation that the applicable
+retention period permits deletion and that no external contract, dispute or legal hold exists;
+the software cannot validate external documents or determine a legal retention period.
+No owner-facing permanent delete button is provided. The server also requires an ended lease,
+a completed booking, zero rent/deposit/reservation obligations, no accepted reservation terms,
+and no payments (including failed/refunded records), utilities, reservation audit or linked
+support cases. Nonzero-value agreements are conservatively retained even if paid.
+The booking is retained after exceptional deletion. Append-only lifecycle events preserve
+the lease reference, actor, timestamp, action and deletion review reference.
+
+## Administrator system logs
+
+Apply `20261122-system-logs.sql` with `npm run db:migrate`, restart the API, and refresh
+the frontend. Administrators can open **System logs** below Support inbox. Owners and
+tenants cannot access the page or its API. Activity, Security and System errors have
+search, category/result filters, Philippine-time date ranges and 25-entry pages, newest
+first. The default range is the last 30 calendar days; one query can cover up to 366 days.
+Select an action for its read-only details. There are no edit, delete, clear or export controls.
+The log tabs and filter icon sit together at the top right. The filter icon opens the same
+responsive popup used by other dashboard tabs. Logs refresh automatically every 10 seconds
+while visible, preserving the applied filters, current page and visible records during refresh.
+Requests do not overlap; background tabs pause polling and refresh on return. Temporary
+failures retain the last records and retry, while authorization failures clear the view.
+The adjacent search icon expands an inline field for user, action or reference searches.
+Typing waits 300 ms before fetching a new first page, retaining applied filters. Closing
+search preserves its query. Click a record, or focus it and press Enter/Space, to open its
+full-details card.
+
+`GET /api/system/logs` and `GET /api/system/logs/:source/:id` require an authenticated
+administrator. Responses use `Cache-Control: no-store`. Successful list/detail reads
+record the administrator, time, tab and selected event in `system_log_access_events`;
+results are withheld if that access audit cannot be saved.
+
+The activity view combines existing payment, reservation, permit, owner-verification,
+maintenance and lease audit tables. It shows the events those features already record,
+not every historical application action. Deleted source records may no longer appear
+in joined legacy histories. New lease edits/endings additionally record selected
+before/after fields transactionally. Notes are marked changed without their contents.
+These new lease changes and access/error events reject updates; lease change evidence
+also rejects deletion. Administrators see public record/account references, not internal
+database user IDs, account hashes, passwords, OTPs, tokens, documents or payment account numbers.
+
+After restart, failed HTTP requests and selected email/background-job failures emit
+structured sanitized errors. Only allowlisted event names, request IDs, route templates,
+HTTP methods/statuses and durations are stored. Raw request/error content is excluded.
+All accepted error events go to console; database capture is best effort, limited to
+60 writes per process per minute and four concurrent writes. Database outages fall back
+to console, so this viewer does not replace hosted log collection or monitoring/alerts.
+
+The existing authentication worker runs cleanup at most daily while the backend is
+running: authentication events, system errors and log-access records older than 90 days
+are removed. Business audit history is retained. Configure any longer-term archival or
+external alerts separately. Previously printed terminal errors are not imported.

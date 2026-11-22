@@ -1,55 +1,47 @@
 const assert = require('node:assert/strict');
 const { test, before, after, beforeEach } = require('node:test');
-const express = require('express');
-const jwt = require('jsonwebtoken');
-const originalSecret = process.env.JWT_SECRET;
-process.env.JWT_SECRET = 'lease-delete-test-secret';
-let queries, lease, released, failure, removedCount;
-const query = async (sql, values) => {
-  queries.push({ sql, values });
-  if (sql.includes('FOR UPDATE')) return { rows: lease ? [lease] : [] };
-  if (sql.startsWith('DELETE FROM leases')) {
-    if (failure === 'delete') throw new Error('Private database details');
-    if (failure === 'linked') throw Object.assign(new Error('FK conflict'), { code: '23503' });
-    return { rows: removedCount ? [{ id: 1 }] : [], rowCount: removedCount };
+const express = require('express'), jwt = require('jsonwebtoken');
+const previous = process.env.JWT_SECRET; process.env.JWT_SECRET = 'lease-delete-tests';
+const confirmation = { confirmDeletion:true, recordKind:'mistake', reason:'Duplicate test agreement', retentionReviewReference:'REVIEW-123', noContractOrDispute:true };
+let queries, lease, failure, protectedRecord, released, removedCount;
+const query = async (sql,values) => {
+  queries.push({sql,values});
+  if(sql.includes('FOR UPDATE')) return {rows:lease?[lease]:[]};
+  if(sql.includes(' AS protected')) return {rows:[{protected:protectedRecord}]};
+  if(sql.startsWith('INSERT INTO lease_lifecycle_events')&&failure==='audit') throw Error('Private audit failure');
+  if(sql.startsWith('DELETE FROM leases')) {
+    if(failure==='delete')throw Error('Private database failure');
+    if(failure==='linked')throw Object.assign(Error('FK conflict'),{code:'23503'});
+    return {rows:[],rowCount:removedCount};
   }
-  if (sql === 'COMMIT' && failure === 'commit') throw new Error('Commit failed');
-  return { rows: [], rowCount: 0 };
+  if(sql==='COMMIT'&&failure==='commit')throw Error('Commit failed');
+  return {rows:[],rowCount:0};
 };
-require.cache[require.resolve('../../src/shared/http-helpers')] = {
-  id: require.resolve('../../src/shared/http-helpers'), filename: require.resolve('../../src/shared/http-helpers'), loaded: true,
-  exports: { db: { connect: async () => ({ query, release: () => released++ }) }, isAdmin: user => user.role === 'admin' },
-};
-let server, url;
-before(async () => {
-  const app = express(); app.use(express.json()); app.use('/leases', require('../../src/features/leases/leases.routes.js'));
-  server = await new Promise(resolve => { const instance = app.listen(0, '127.0.0.1', () => resolve(instance)); });
-  url = `http://127.0.0.1:${server.address().port}/leases`;
+let server,url;
+before(async()=>{const app=express();app.use(express.json());app.use('/leases',require('../../src/features/leases/lease-lifecycle')({connect:async()=>({query,release:()=>released++})}));server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});url=`http://127.0.0.1:${server.address().port}/leases`;});
+after(async()=>{await new Promise(resolve=>server.close(resolve));if(previous===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=previous;});
+beforeEach(()=>{
+  queries=[];protectedRecord=false;failure='';released=0;removedCount=1;
+  lease={id:1,public_reference:'LSE-TEST',booking_id:11,property_owner_id:7,status:'ended',booking_status:'completed',monthly_rate:0,booking_rate:0,deposit_amount:0,reservation_fee_cents:0,reservation_credit_cents:0,reservation_state:'not_required',reservation_terms_accepted_at:null};
 });
-after(async () => { await new Promise(resolve => server.close(resolve)); if (originalSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = originalSecret; });
-beforeEach(() => { queries = []; lease = { id: 1, status: 'ended', booking_status: 'completed' }; released = 0; failure = ''; removedCount = 1; });
-const remove = (body = { confirmDeletion: true }, role = 'owner', id = '1') => fetch(`${url}/${id}`, { method: 'DELETE', headers: {
-  'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ role, sub: 7 }, process.env.JWT_SECRET)}`,
-}, body: JSON.stringify(body) });
-test('owner deletes only the ended lease under a lock, preserving bookings, payments and rooms', async () => {
-  const response = await remove({ confirmDeletion: true, ownerId: 99 }); assert.equal(response.status, 200);
-  assert.equal((await response.json()).deletedId, 1);
-  assert.equal(queries[0].sql, 'BEGIN'); assert.match(queries[1].sql, /WHERE l.id=\$1 AND bh.owner_id=\$2 FOR UPDATE OF r,b,l,bh/);
-  assert.deepEqual(queries[1].values, [1, 7]);
-  const writes = queries.filter(item => /^(DELETE|UPDATE|INSERT)/.test(item.sql));
-  assert.equal(writes.length, 1); assert.equal(writes[0].sql, "DELETE FROM leases WHERE id=$1 AND status='ended' RETURNING id");
-  assert.deepEqual(writes[0].values, [1]); assert.equal(queries.at(-1).sql, 'COMMIT'); assert.equal(released, 1);
+const remove=(body=confirmation,role='admin',id='1')=>fetch(`${url}/${id}`,{method:'DELETE',headers:{'Content-Type':'application/json',Authorization:`Bearer ${jwt.sign({role,sub:99},process.env.JWT_SECRET)}`},body:JSON.stringify(body)});
+test('administrator deletes only a zero-value mistake/test and records the review atomically',async()=>{
+  assert.equal((await remove()).status,200);assert.match(queries[1].sql,/FOR UPDATE OF r,b,l,bh/);assert.deepEqual(queries[1].values,[1]);
+  const audit=queries.find(item=>item.sql.startsWith('INSERT INTO lease_lifecycle_events'));
+  assert.deepEqual(audit.values,[1,'LSE-TEST',11,7,99,'deleted','mistake: Duplicate test agreement','REVIEW-123']);
+  assert(queries.indexOf(audit)<queries.findIndex(item=>item.sql.startsWith('DELETE FROM leases')));
+  assert(!queries.some(item=>/^(DELETE FROM bookings|UPDATE |DELETE FROM payments)/.test(item.sql)));assert.equal(queries.at(-1).sql,'COMMIT');assert.equal(released,1);
 });
-for (const role of ['tenant', 'admin', 'guest']) test(`${role} cannot delete a lease`, async () => { assert.equal((await remove(undefined, role)).status, 403); assert.equal(queries.length, 0); });
-for (const body of [{}, { confirmDeletion: false }, { confirmDeletion: 'true' }]) test(`requires explicit confirmation ${JSON.stringify(body)}`, async () => { assert.equal((await remove(body)).status, 400); assert.equal(queries.length, 0); });
-for (const id of ['0', '-1', '1junk', '9007199254740993']) test(`rejects invalid id ${id} before database access`, async () => { assert.equal((await remove(undefined, 'owner', id)).status, 400); assert.equal(queries.length, 0); });
-for (const status of ['active', 'cancelled']) test(`rejects ${status} leases without deleting anything`, async () => { lease.status = status; assert.equal((await remove()).status, 409); assert.equal(queries.at(-1).sql, 'ROLLBACK'); assert(!queries.some(item => item.sql.startsWith('DELETE'))); });
-test('an ended lease with a still-active booking cannot be deleted', async () => { lease.booking_status = 'confirmed'; assert.equal((await remove()).status, 409); assert(!queries.some(item => item.sql.startsWith('DELETE'))); });
-test('missing or non-owned leases fail without leaking details or deleting any records', async () => { lease = null; assert.equal((await remove()).status, 404); assert.equal(queries.at(-1).sql, 'ROLLBACK'); assert.equal(released, 1); });
-for (const kind of ['delete', 'commit', 'row-count', 'linked']) test(`rolls back on ${kind} failure and never claims a successful deletion`, async () => {
-  failure = kind; if (kind === 'row-count') removedCount = 0;
-  const response = await remove(); assert.equal(response.status, kind === 'linked' ? 409 : 500);
-  const result = await response.json(); assert(!result.deletedId); assert(!result.message.includes('Private'));
-  assert.equal(queries.at(-1).sql, 'ROLLBACK'); assert.equal(released, 1);
-});
-test('unauthenticated deletion cannot access the database', async () => { assert.equal((await fetch(`${url}/1`, { method: 'DELETE' })).status, 401); assert.equal(queries.length, 0); });
+for(const role of ['owner','tenant','guest'])test(`${role} cannot permanently delete leases`,async()=>{assert.equal((await remove(undefined,role)).status,403);assert.equal(queries.length,0);});
+for(const body of [{},{...confirmation,confirmDeletion:false},{...confirmation,recordKind:'normal'},{...confirmation,retentionReviewReference:''},{...confirmation,noContractOrDispute:false},{...confirmation,reason:'no'}])test(`requires explicit administrator review ${JSON.stringify(body)}`,async()=>{assert.equal((await remove(body)).status,400);assert.equal(queries.length,0);});
+for(const id of ['0','-1','1junk','9007199254740993'])test(`rejects invalid id ${id}`,async()=>{assert.equal((await remove(undefined,'admin',id)).status,400);assert.equal(queries.length,0);});
+for(const field of ['monthly_rate','booking_rate','deposit_amount','reservation_fee_cents','reservation_credit_cents'])test(`protects ${field} obligations, even on ended leases`,async()=>{lease[field]=10;assert.equal((await remove()).status,409);assert(!queries.some(item=>item.sql.startsWith('DELETE')));});
+for(const status of ['active','cancelled','terminated'])test(`protects ${status} records`,async()=>{lease.status=status;assert.equal((await remove()).status,409);});
+for(const state of ['refund_required','refunded','refund_review','paid','under_review'])test(`protects ${state} reservations`,async()=>{lease.reservation_state=state;assert.equal((await remove()).status,409);});
+test('accepted reservation terms cannot be deleted',async()=>{lease.reservation_terms_accepted_at=new Date();assert.equal((await remove()).status,409);});
+test('completed booking is required',async()=>{lease.booking_status='confirmed';assert.equal((await remove()).status,409);});
+test('payments, utilities, reservation history and support cases block deletion',async()=>{protectedRecord=true;assert.equal((await remove()).status,409);const guard=queries.find(item=>item.sql.includes(' AS protected'));for(const table of ['payments','room_utility_charges','support_tickets','reservation_audit_events'])assert(guard.sql.includes(table));assert(!queries.some(item=>item.sql.startsWith('DELETE')));});
+test('unknown financial data fails closed',async()=>{delete lease.deposit_amount;assert.equal((await remove()).status,409);});
+test('unknown protection result fails closed',async()=>{protectedRecord=undefined;assert.equal((await remove()).status,409);});
+test('missing lease returns 404',async()=>{lease=null;assert.equal((await remove()).status,404);});
+for(const kind of ['delete','audit','commit','row-count','linked'])test(`rolls back on ${kind} failure`,async()=>{failure=kind;if(kind==='row-count')removedCount=0;const response=await remove();assert.equal(response.status,kind==='linked'?409:500);assert(!(await response.json()).deletedId);assert.equal(queries.at(-1).sql,'ROLLBACK');assert.equal(released,1);});

@@ -36,6 +36,11 @@ before(async()=>{
   const firstDueMigration=fs.readFileSync(path.join(__dirname,'../../database/migrations/20261031-zzz-lease-first-due-date.sql'),'utf8');
   await client.query(firstDueMigration);await client.query(firstDueMigration);
   await client.query('ALTER TABLE rooms ADD COLUMN security_deposit NUMERIC DEFAULT 0');
+  await client.query(`ALTER TABLE leases ADD COLUMN public_reference TEXT DEFAULT 'LSE-TEMP';
+    CREATE TEMP TABLE owner_lease_archives(lease_id BIGINT,owner_id BIGINT,archived_by BIGINT,archived_at TIMESTAMPTZ DEFAULT NOW(),PRIMARY KEY(lease_id,owner_id));
+    CREATE TEMP TABLE lease_lifecycle_events(id BIGSERIAL,lease_id BIGINT,lease_reference TEXT,booking_id BIGINT,owner_id BIGINT,actor_id BIGINT,action TEXT,reason TEXT,review_reference TEXT,created_at TIMESTAMPTZ DEFAULT NOW());
+    CREATE TEMP TABLE lease_change_events(id BIGSERIAL,lease_reference TEXT,actor_id BIGINT,action TEXT,changes JSONB,created_at TIMESTAMPTZ DEFAULT NOW());`);
+  assert.equal((await client.query("SELECT relpersistence FROM pg_class WHERE oid='lease_change_events'::regclass")).rows[0].relpersistence,'t');
   const depositMigration=fs.readFileSync(path.join(__dirname,'../../database/migrations/20261031-zzzz-deposit-month-rules.sql'),'utf8');
   await client.query(depositMigration);await client.query(depositMigration); // Idempotent upgrade of old lease constraints.
   assert.equal((await client.query("SELECT relpersistence FROM pg_class WHERE oid='tenant_lease_invitations'::regclass")).rows[0].relpersistence,'t');
@@ -116,7 +121,7 @@ test('real PostgreSQL: chosen rent schedules survive invitation, claim and versi
   assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM payments')).rows[0].count,0);
   assert.equal(sqlErrors.length,0,JSON.stringify(sqlErrors));
 });
-test('real PostgreSQL: invite, reserve, resend, claim, end/delete, and cancellation preserve identity and history',async()=>{
+test('real PostgreSQL: invite, reserve, resend, claim, end/archive, and cancellation preserve identity and history',async()=>{
   const body={roomId:1,tenantEmail:' Invited@example.test ',startDate:'2026-01-01',monthlyRate:1500,depositAmount:0,termsConfirmed:true};
   const lease=await json(await request('/leases',body),201);assert.equal(lease.status,'pending_verification');assert.equal(lease.invitation.delivery_status,'sent');assert.equal(await slots(1),4);const firstToken=mailToken();
   const shared=await json(await request('/leases',{...body,tenantEmail:'shared-room@example.test'}),201);
@@ -145,8 +150,11 @@ test('real PostgreSQL: invite, reserve, resend, claim, end/delete, and cancellat
   await json(await request('/auth/tenant-invitations/claim',{token,fullName:'Replay',phoneNumber:'09171234567',password:'test-password-123',termsAccepted:true,leaseIds:[lease.id]},'POST',false),410);
   await json(await request(`/leases/${lease.id}/invitation/cancel`,{confirmCancel:true}),409);
   await json(await request(`/leases/${lease.id}/end`,{endDate:manilaToday()}),200);assert.equal(await slots(1),5);
-  await json(await request(`/leases/${lease.id}`,{confirmDeletion:true},'DELETE'),200);
-  assert((await client.query('SELECT lease_id,used_at FROM tenant_lease_invitations WHERE tenant_id=$1',[lease.tenant_id])).rows.every(row=>row.lease_id===null&&row.used_at));
+  await json(await request(`/leases/${lease.id}`,{confirmDeletion:true},'DELETE'),403);
+  await json(await request(`/leases/${lease.id}/archive`,{confirmed:true}),200);
+  assert((await client.query('SELECT lease_id,used_at FROM tenant_lease_invitations WHERE tenant_id=$1',[lease.tenant_id])).rows.every(row=>row.lease_id===lease.id&&row.used_at));
+  assert.equal((await client.query('SELECT status FROM leases WHERE id=$1',[lease.id])).rows[0].status,'ended');
+  assert.equal(await slots(1),5);
   assert.equal((await client.query('SELECT status FROM bookings WHERE id=$1',[lease.booking_id])).rows[0].status,'completed');
   const unclaimed=await json(await request('/leases',{...body,roomId:2,tenantEmail:'second@example.test',numberOfOccupants:1}),201);const cancelledToken=mailToken();assert.equal(await slots(2),0);
   const noPhotos=await json(await request('/auth/tenant-invitations/preview',{token:cancelledToken},'POST',false),200);assert.deepEqual(noPhotos.leases[0].room_image_urls,[]);

@@ -43,10 +43,13 @@ test('lists full tenant, booking, property and lease details scoped to the curre
   assert.match(queries[0].sql, /to_char\(l.start_date, 'YYYY-MM-DD'\) AS start_date/);
   assert.match(queries[0].sql, /to_char\(l.end_date, 'YYYY-MM-DD'\) AS end_date/);
   assert.deepEqual(queries[0].values, [7]);
+  assert.match(queries[0].sql,/owner_archived_at/);assert.match(queries[0].sql,/a.owner_id=\$1/);
+  assert(!queries[0].sql.includes('WHERE bh.owner_id=$1 AND'));
 });
 test('tenant listing is scoped to the tenant, never an owner id supplied by the client', async () => {
   await fetch(url, { headers: headers('tenant', 2) });
   assert.match(queries[0].sql, /WHERE l.tenant_id=\$1/); assert.deepEqual(queries[0].values, [2]);
+  assert(!queries[0].sql.includes('owner_lease_archives'));assert(!queries[0].sql.includes('lease_lifecycle_events'));
 });
 test('ending a lease atomically completes its booking and conditionally releases its room without deleting history', async () => {
   const response = await end(); assert.equal(response.status, 200);

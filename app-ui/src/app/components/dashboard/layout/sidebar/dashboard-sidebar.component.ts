@@ -21,11 +21,12 @@ export class DashboardSidebarComponent {
   readonly navigationItems = computed<readonly DashboardNavItem[]>(() => {
     const items = this.items();
     return [
-      ...items.filter(item => item.id !== 'support'),
+      ...items.filter(item => item.id !== 'support' && item.id !== 'system-logs'),
       ...(this.userRole() === 'tenant' ? [{id:'browse', label:'Browse rooms', icon:'⌂'}] : []),
       ...items.filter(item => item.id === 'support').map(item => ({
         ...item, label:this.userRole() === 'admin' ? 'Support inbox' : 'KALIrent Support',
       })),
+      ...(this.userRole() === 'admin' ? items.filter(item => item.id === 'system-logs') : []),
     ];
   });
 

@@ -3,6 +3,7 @@ const db = require('../../config/database');
 const { authenticateToken, authorize } = require('../../shared/auth');
 
 const router = express.Router();
+router.use('/logs', require('./system-logs')(db));
 
 // GET /api/system/test-db
 router.get('/test-db', async (req, res) => {

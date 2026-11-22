@@ -167,14 +167,25 @@ describe('Owner leases list and manual creation', () => {
     expect(form.querySelector('.lease-create-tenant details')?.textContent).toContain('No smoking.');
     expect(form.querySelector('footer [type="submit"]')?.textContent?.trim()).toBe('Create lease');
   });
-  it('shows delete actions only on ended records and emits a confirmation request without opening details twice', async () => {
-    const deleted = vi.fn(), selected = vi.fn(); component.deleteRequested.subscribe(deleted); component.recordSelected.subscribe(selected);
-    expect(fixture.nativeElement.querySelector('.lease-delete-button')).toBeNull();
+  it('shows archive actions only on ended records and emits confirmation without opening details twice', async () => {
+    const archived = vi.fn(), selected = vi.fn(); component.archiveRequested.subscribe(archived); component.recordSelected.subscribe(selected);
+    expect(fixture.nativeElement.querySelector('.lease-archive-button')).toBeNull();
     fixture.componentRef.setInput('leases', [{ ...lease, status: 'ended' }]); await fixture.whenStable();
-    const buttons = fixture.nativeElement.querySelectorAll('.lease-delete-button'); expect(buttons.length).toBe(2);
+    const buttons = fixture.nativeElement.querySelectorAll('.lease-archive-button'); expect(buttons.length).toBe(2);
     expect(fixture.nativeElement.querySelector('.lease-view-button')).toBeNull();
-    expect(buttons[0].getAttribute('title')).toBe('Delete ended lease'); expect(buttons[0].getAttribute('aria-label')).toBe('Delete ended lease 1');
-    buttons[0].click(); expect(deleted).toHaveBeenCalledTimes(1); expect(selected).not.toHaveBeenCalled();
+    expect(buttons[0].getAttribute('title')).toBe('Archive ended lease'); expect(buttons[0].getAttribute('aria-label')).toBe('Archive ended lease 1');
+    buttons[0].click(); expect(archived).toHaveBeenCalledTimes(1); expect(selected).not.toHaveBeenCalled();
+  });
+  it('separates archived records, preserves summary totals, and offers Restore', async () => {
+    const ended={...lease,id:2,status:'ended',owner_archived_at:'2026-11-22T01:00:00Z'};
+    fixture.componentRef.setInput('leases',[lease,ended]);await fixture.whenStable();
+    expect(component.filtered().map(record=>record.id)).toEqual([1]);expect(component.archivedCount()).toBe(1);expect(component.activeMonthlyRent()).toBe(1500);
+    const tabs=fixture.nativeElement.querySelectorAll('.lease-archive-tabs button');tabs[1].click();await fixture.whenStable();
+    expect(component.filtered().map(record=>record.id)).toEqual([2]);expect(component.activeMonthlyRent()).toBe(1500);
+    expect(fixture.nativeElement.querySelector('.lease-archive-button')?.textContent.trim()).toBe('Restore');
+    expect(fixture.nativeElement.querySelector('.lease-delete-button')).toBeNull();
+    const restore=vi.fn();component.archiveRequested.subscribe(restore);fixture.nativeElement.querySelector('.lease-archive-button').click();expect(restore.mock.calls[0][0].lease).toEqual(ended);
+    tabs[0].click();await fixture.whenStable();expect(component.filtered().map(record=>record.id)).toEqual([1]);
   });
   it('creates one linked lease and requests a dashboard refresh, without fabricating payment', async () => {
     const created = vi.fn(); component.created.subscribe(created);

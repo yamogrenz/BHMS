@@ -33,13 +33,16 @@ export class OwnerLeasesComponent {
   readonly properties = input.required<LeaseProperty[]>();
   readonly token = input.required<string>();
   readonly recordSelected = output<{ lease: LeaseRecord; event: Event }>();
-  readonly deleteRequested = output<{ lease: LeaseRecord; event: Event }>();
+  readonly archiveRequested = output<{ lease: LeaseRecord; event: Event }>();
   readonly created = output<LeaseRecord>();
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   readonly search = signal('');
+  readonly archiveView = signal(false);
+  readonly archivedCount = computed(() => this.leases().filter(lease => !!lease.owner_archived_at).length);
+  readonly listedCount = computed(() => this.leases().length - this.archivedCount());
   readonly status = signal('all');
   readonly property = signal('all');
   readonly roomFilter = signal('all');
@@ -53,6 +56,7 @@ export class OwnerLeasesComponent {
     return [...options.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' }));
   });
   readonly filtered = computed(() => this.leases().filter(lease =>
+    (!!lease.owner_archived_at === this.archiveView()) &&
     (this.status() === 'all' || lease.status === this.status()) &&
     (this.property() === 'all' || lease.boarding_house_name === this.property()) &&
     (this.roomFilter() === 'all' || this.roomKey(lease) === this.roomFilter()) &&
@@ -124,9 +128,9 @@ export class OwnerLeasesComponent {
     return ({ paid: 'Paid', pending: 'Pending verification', overdue: 'Overdue', unpaid: 'Unpaid', not_due: 'Not due' } as Record<string, string>)[lease.current_payment_status || ''] || 'Not available';
   }
   select(lease: LeaseRecord, event: Event): void { event.stopPropagation(); this.recordSelected.emit({ lease, event }); }
-  requestDelete(lease: LeaseRecord, event: Event): void {
+  requestArchive(lease: LeaseRecord, event: Event): void {
     event.stopPropagation();
-    if (lease.status === 'ended') this.deleteRequested.emit({ lease, event });
+    if (lease.owner_archived_at || lease.status === 'ended') this.archiveRequested.emit({ lease, event });
   }
   onRecordKey(lease: LeaseRecord, event: KeyboardEvent): void {
     if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;

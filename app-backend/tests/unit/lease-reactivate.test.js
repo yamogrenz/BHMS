@@ -37,7 +37,9 @@ test('restores the same lease and completed booking atomically without changing 
   assert.equal(queries[0].sql, 'BEGIN'); assert.match(queries[1].sql, /WHERE l.id=\$1 AND bh.owner_id=\$2 FOR UPDATE OF r,b,l,bh,u/); assert.deepEqual(queries[1].values, [1, 7]);
   const overlap = queries.find(item => item.sql.startsWith('SELECT 1 FROM bookings')); assert.deepEqual(overlap.values, [3, 11, manilaToday(), null]);
   assert.match(overlap.sql, /id<>\$2/); assert.match(overlap.sql, /'pending','confirmed','checked_in'/);
-  const writes = queries.filter(item => /^(UPDATE|INSERT|DELETE)/.test(item.sql)); assert.equal(writes.length, 2);
+  const writes = queries.filter(item => /^(UPDATE|INSERT|DELETE)/.test(item.sql)); assert.equal(writes.length, 4);
+  assert.match(writes[2].sql,/DELETE FROM owner_lease_archives/);assert.deepEqual(writes[2].values,[1,7]);
+  assert.match(writes[3].sql,/INSERT INTO lease_lifecycle_events/);assert.equal(writes[3].values[5],'reactivated');
   assert.deepEqual(writes[0].values, [1, null]); assert.deepEqual(writes[1].values, [11, null]);
   assert(!writes.some(item => /payments|monthly_rate|start_date|move_in_date/.test(item.sql)));
   assert.equal(queries.at(-1).sql, 'COMMIT'); assert.equal(released, 1);

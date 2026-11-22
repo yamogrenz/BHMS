@@ -111,6 +111,7 @@ async function deliverReviewMail(db) {
     ).rows;
     for (const row of rows) {
       const ok = await sendMail(row.email, row.subject, row.body, 'owner-review-' + row.event_id);
+      if (!ok) void require('../../shared/system-logger').error('owner_mail_failed');
       await client.query(
         `UPDATE owner_onboarding_mail SET attempts=attempts+1,sent_at=CASE WHEN $2::boolean THEN NOW() ELSE NULL END,next_attempt_at=NOW()+INTERVAL '15 minutes' WHERE id=$1`,
         [row.id, ok],
@@ -119,7 +120,7 @@ async function deliverReviewMail(db) {
     await client.query('COMMIT');
   } catch {
     if (client) await client.query('ROLLBACK').catch(() => {});
-    console.error('Owner review email delivery will retry.');
+    void require('../../shared/system-logger').error('owner_mail_failed');
   } finally {
     client?.release();
     delivering = false;

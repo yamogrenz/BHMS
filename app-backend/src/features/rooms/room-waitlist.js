@@ -76,7 +76,7 @@ function startWaitlistWorker(db,{intervalMs=5000,send=deliverAvailability,logger
     if(stopped || running)return;
     running=true;
     try {const result=await processWaitlist(db,{send});if(result.failed)logger.warn(`${result.failed} room availability email(s) were not accepted. Check room_availability_waitlist.last_error_code; subscriptions remain queued.`);warned=false;}
-    catch { if(!warned)logger.warn('Room availability emails could not be processed. Check the waitlist migration and database connection.');warned=true; }
+    catch { if(!warned){logger.warn('Room availability emails could not be processed. Check the waitlist migration and database connection.');void require('../../shared/system-logger').error('waitlist_worker_failed');}warned=true; }
     finally{running=false;if(!stopped)schedule(rerun?0:intervalMs);rerun=false;}
   };
   const wake=()=>{if(stopped)return;if(running)rerun=true;else schedule(0);};
