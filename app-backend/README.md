@@ -4,6 +4,11 @@ Express API for the boarding house management application. Run commands from `ap
 
 See [Security hardening](docs/SECURITY-HARDENING.md) for verified registration, administrator MFA, browser sessions, production secrets and encrypted-backup requirements.
 
+For Railway's separate Frontend, Backend and Postgres services, follow the
+[Railway setup guide](docs/RAILWAY-SETUP.md). The backend Dockerfile includes the
+video validator and PostgreSQL client tools; its entrypoint prepares persistent
+storage, supports a private database CA, and runs the API as an unprivileged user.
+
 ## Folder guide
 
 ```text

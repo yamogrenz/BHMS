@@ -1,0 +1,27 @@
+# Only application source and operational scripts belong in the build context.
+**
+!package.json
+!package-lock.json
+!src/
+!src/**
+!database/
+!database/**
+!scripts/
+!scripts/**
+# Never include local credentials, uploaded documents, archives or dependencies.
+**/.env
+**/.env.*
+**/.private
+**/.private/**
+**/node_modules
+**/node_modules/**
+**/backups
+**/backups/**
+**/uploads
+**/uploads/**
+**/artifacts
+**/artifacts/**
+**/*.key
+**/*.pem
+**/*.dump
+**/*.enc
