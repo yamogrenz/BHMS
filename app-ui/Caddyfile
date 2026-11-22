@@ -1,0 +1,34 @@
+{
+	auto_https off
+	admin off
+}
+
+:{$PORT:8080} {
+	root * /srv
+	encode gzip
+
+	request_body {
+		max_size 42MiB
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests"
+	}
+
+	@backend path /api /api/* /uploads /uploads/*
+
+	handle @backend {
+		reverse_proxy {$BACKEND_UPSTREAM} {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
