@@ -28,12 +28,12 @@ export class SignupComponent {
   managerInvitation = '';
   invitationReady = false;
   constructor() {
-    const fragment = inject(ActivatedRoute).snapshot.fragment || '';
+    const fragment = inject(ActivatedRoute).snapshot.fragment || (history.state?.managerSignupInvitation ? 'invitation=' + history.state.managerSignupInvitation : '');
     const match = /^invitation=([A-Za-z0-9_-]{43})$/.exec(fragment);
     if (!match) return;
     this.managerInvitation = match[1];
     try { sessionStorage.setItem('kalirent_manager_invitation', match[1]); } catch { /* Optional storage. */ }
-    history.replaceState(history.state, '', location.pathname + location.search);
+    history.replaceState({ ...history.state, managerSignupInvitation: match[1] }, '', location.pathname + location.search);
     this.form.role = 'owner'; this.view = 'form'; this.loading = true;
     this.http.post<{email:string}>('http://localhost:5000/api/property-team/invitations/preview', {token:match[1]})
       .pipe(timeout(15000), finalize(()=>{this.loading=false;this.changeDetector.markForCheck();}))
@@ -98,7 +98,7 @@ export class SignupComponent {
     this.errorMessage = '';
   }
   backToRoleChoice() {
-    if (this.managerInvitation) { void this.router.navigateByUrl('/property-team'); return; }
+    if (this.managerInvitation) { void this.router.navigateByUrl('/manager-invitation'); return; }
     if (!this.loading) {
       this.view = 'choice';
       this.errorMessage = '';

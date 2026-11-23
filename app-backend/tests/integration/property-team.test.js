@@ -175,7 +175,7 @@ test(
       const payload = outbox
         .map((job) => JSON.parse(open(job.payload, 'auth-mail:' + job.id).toString()))
         .find((job) => job.email === manager.email);
-      assert(payload.text.includes('/property-team#invitation='));
+      assert(payload.text.includes('/manager-invitation#invitation='));
       const token = /invitation=([A-Za-z0-9_-]{43})/.exec(payload.text)[1];
       const newEmail=unique+'-new-manager@example.test';
       await ok('POST',`/${a.id}/invitations`,owner,{email:newEmail,permissions:['rooms']});
@@ -192,7 +192,11 @@ test(
       assert.equal((await pool.query('SELECT onboarding_profile FROM users WHERE email=$1',[newEmail])).rows[0].onboarding_profile.applicantType,'manager');
       assert.equal((await pool.query('SELECT 1 FROM property_memberships WHERE manager_id=$1',[created.body.user.id])).rowCount,0);
       assert.equal((await request('POST','/invitations/preview',owner,{token:'invalid'})).status,400);
-      assert.equal((await ok('POST','/invitations/preview',owner,{token})).email,manager.email);
+      const preview = await ok('POST','/invitations/preview',owner,{token});
+      assert.equal(preview.email,manager.email);
+      assert.deepEqual([...preview.permissions].sort(), [...all].sort());
+      assert(preview.expires_at);
+      assert.equal(preview.token_hash,undefined);
       assert.equal((await request('POST','/invitations/prepare',pending,{invitationId:invitation.id})).status,409);
       await ok('POST',`/${a.id}/invitations`,owner,{email:pending.email,permissions:['rooms']});
       const pendingInvite=(await ok('GET','/invitations/pending',pending))[0];

@@ -1,0 +1,84 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
+import { ManagerInvitationComponent } from './manager-invitation.component';
+import { PropertyTeamComponent } from '../../components/property-team/property-team.component';
+import { AuthSessionService } from '../../services/auth-session.service';
+
+describe('Manager invitation recipient flow', () => {
+  const token = 'b'.repeat(43), api = 'http://localhost:5000/api/property-team/invitations/';
+  const invite = { id: '11111111-1111-4111-8111-111111111111', email: 'manager@example.test', property_id: 8,
+    name: 'River House', owner_name: 'Property Owner', permissions: ['rooms', 'messages'], expires_at: '2026-12-01T00:00:00Z', access_expires_at: null };
+  let current: any, pending: boolean, logout: ReturnType<typeof vi.fn>, navigate: ReturnType<typeof vi.fn<Router['navigate']>>, navigateByUrl: ReturnType<typeof vi.fn<Router['navigateByUrl']>>;
+  let fixture: any;
+  beforeEach(() => {
+    current = null; pending = false; sessionStorage.clear(); history.replaceState({}, '', '/');
+    logout = vi.fn(async () => { current = null; }); navigate = vi.fn<Router['navigate']>().mockResolvedValue(true); navigateByUrl = vi.fn<Router['navigateByUrl']>().mockResolvedValue(true);
+  });
+  afterEach(() => { fixture?.destroy(); fixture = null; TestBed.inject(HttpTestingController).verify(); TestBed.resetTestingModule(); sessionStorage.clear(); history.replaceState({}, '', '/'); });
+  function setup(component = ManagerInvitationComponent as any, fragment: string | null = 'invitation=' + token) {
+    TestBed.configureTestingModule({ imports: [component], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+      { provide: ActivatedRoute, useValue: { snapshot: { fragment } } },
+      { provide: AuthSessionService, useValue: { user: () => current, token: () => 'session-fixture', isAuthenticated: () => !!current, ownerOnboarding: () => pending, logout } },
+    ] });
+    if (component === PropertyTeamComponent) TestBed.overrideComponent(PropertyTeamComponent, { set: { template: '' } });
+    const router = TestBed.inject(Router); vi.spyOn(router, 'navigateByUrl').mockImplementation(navigateByUrl); vi.spyOn(router, 'navigate').mockImplementation(navigate);
+    fixture = TestBed.createComponent(component); fixture.detectChanges();
+    return { c: fixture.componentInstance as ManagerInvitationComponent, http: TestBed.inject(HttpTestingController) };
+  }
+  function preview(http: HttpTestingController) { const req = http.expectOne(api + 'preview'); expect(req.request.body.token).toBe(token); req.flush(invite); fixture.detectChanges(); }
+  it('shows manager signup directly for guests, with no owner invitation controls', () => {
+    const { http } = setup(); preview(http);
+    const link = fixture.nativeElement.querySelector('a.primary');
+    expect(link.textContent).toContain('Create manager account'); expect(link.getAttribute('href')).toBe('/auth/signup#invitation=' + token);
+    expect(fixture.nativeElement.textContent).not.toContain('Invite manager'); expect(fixture.nativeElement.textContent).toContain('River House');
+  });
+  it('shows a recipient page even when the inviting owner is still signed in', async () => {
+    current = { email: 'owner@example.test', role: 'owner' };
+    const { c, http } = setup(); preview(http);
+    expect(fixture.nativeElement.textContent).toContain('Switch to the invited account'); expect(fixture.nativeElement.textContent).not.toContain('Invite manager');
+    expect(logout).not.toHaveBeenCalled(); await c.continueInvitation(); http.expectNone(api + 'accept');
+    await c.switchAccount(true); expect(logout).toHaveBeenCalledOnce(); expect(navigateByUrl).toHaveBeenCalledWith('/auth/signup#invitation=' + token);
+  });
+  it('does not proceed if switching accounts fails to revoke the old session', async () => {
+    current = { email: 'owner@example.test', role: 'owner' }; logout.mockRejectedValueOnce(new Error('Could not sign out.'));
+    const { c, http } = setup(); preview(http); await c.switchAccount(true);
+    expect(c.error()).toContain('Could not sign out'); expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+  it('prepares an invited pending account before opening manager verification', async () => {
+    current = { email: invite.email, role: 'owner' }; pending = true;
+    const { c, http } = setup(); preview(http); const result = c.continueInvitation();
+    const req = http.expectOne(api + 'prepare'); expect(req.request.body.token).toBe(token); expect(req.request.headers.get('Authorization')).toBe('Bearer session-fixture'); req.flush({ message: 'Continue verification' }); await result;
+    expect(navigateByUrl).toHaveBeenCalledWith('/owner-onboarding'); http.expectNone(api + 'accept');
+  });
+  it('requires acceptance and grants only the invited property after server confirmation', async () => {
+    current = { email: invite.email.toUpperCase(), role: 'owner' };
+    const { c, http } = setup(); preview(http); await c.continueInvitation(); http.expectNone(api + 'accept');
+    c.accepted = true; const result = c.continueInvitation(); const req = http.expectOne(api + 'accept'); expect(req.request.body).toEqual({ token });
+    req.flush({ propertyId: 8 }); await result;
+    expect(sessionStorage.getItem('kalirent_manager_invitation')).toBeNull(); expect(navigate).toHaveBeenCalledWith(['/property-team'], { queryParams: { property: 8 }, replaceUrl: true });
+  });
+  it('blocks a tenant account from preparing or accepting manager access', async () => {
+    current = { email: invite.email, role: 'tenant' }; const { c, http } = setup(); preview(http); c.accepted = true;
+    await c.continueInvitation(); http.expectNone(api + 'accept'); http.expectNone(api + 'prepare'); expect(fixture.nativeElement.textContent).toContain('Manager account required');
+  });
+  it('keeps expired or revoked links blocked without showing signup', () => {
+    const { c, http } = setup(); http.expectOne(api + 'preview').flush({ message: 'Invitation expired or revoked.' }, { status: 409, statusText: 'Conflict' }); fixture.detectChanges();
+    expect(c.invitation()).toBeNull(); expect(fixture.nativeElement.querySelector('a.primary')).toBeNull(); expect(fixture.nativeElement.textContent).toContain('expired or revoked');
+  });
+  it('restores invitation context after refresh without exposing it in the address bar', () => {
+    sessionStorage.setItem('kalirent_manager_invitation', token); const { http } = setup(ManagerInvitationComponent, null); preview(http); expect(location.hash).toBe('');
+  });
+  it('rejects malformed links instead of falling back to a different saved invitation', () => {
+    sessionStorage.setItem('kalirent_manager_invitation', token); const { c, http } = setup(ManagerInvitationComponent, 'invitation=bad');
+    http.expectNone(api + 'preview'); expect(c.error()).toContain('invalid');
+  });
+  it('redirects old email links before loading any owner workspace data', async () => {
+    current = { email: 'owner@example.test', role: 'owner' };
+    history.replaceState({}, '', '/property-team#invitation=' + token);
+    const { http } = setup(PropertyTeamComponent); await fixture.whenStable();
+    expect(navigateByUrl).toHaveBeenCalledWith('/manager-invitation#invitation=' + token, { replaceUrl: true });
+    http.expectNone('http://localhost:5000/api/property-team/properties'); http.expectNone('http://localhost:5000/api/property-team/capabilities');
+  });
+});

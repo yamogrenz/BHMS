@@ -85,6 +85,10 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
       if (match) { sessionStorage.setItem('kalirent_manager_invitation', match[1]); history.replaceState(null, '', location.pathname + location.search); }
       this.invitationToken = sessionStorage.getItem('kalirent_manager_invitation') || '';
     } catch { this.invitationToken = match?.[1] || ''; }
+    if (this.invitationToken) {
+      await this.router.navigateByUrl('/manager-invitation#invitation=' + this.invitationToken, { replaceUrl: true });
+      return;
+    }
     if (this.session.isAuthenticated()) await this.initialize();
     this.timer = setInterval(() => {
       if (this.session.isAuthenticated() && !document.hidden && !this.busy() && !this.loading() && !this.polling() && !this.mode) void this.poll();

@@ -276,7 +276,7 @@ module.exports = function propertyTeam(db) {
           {
             email,
             subject: 'Your KALIrent property manager invitation',
-            text: `${req.teamAccount.full_name} invited you to manage ${property.name}.\n\nReview and accept the property permissions:\n${publicOrigin()}/property-team#invitation=${token}\n\nUse your own account with this email. If you are new, open this invitation and choose Create manager account. Upload your own government ID and the owner's signed authorization; KALIrent administrators review them. The property owner stays in control and can revoke access. This invitation expires in 7 days and can only be used once. Do not forward this link.`,
+            text: `${req.teamAccount.full_name} invited you to manage ${property.name}.\n\nCreate your authorized manager account or sign in to review this invitation:\n${publicOrigin()}/manager-invitation#invitation=${token}\n\nUse your own account with this email. If you are new, choose Create manager account. Upload your own government ID and the owner's signed authorization; KALIrent administrators review them. The property owner stays in control and can revoke access. This invitation expires in 7 days and can only be used once. Do not forward this link.`,
           },
           invite.expires_at,
         );

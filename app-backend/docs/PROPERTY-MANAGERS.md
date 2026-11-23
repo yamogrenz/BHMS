@@ -24,6 +24,11 @@ the frontend.
 
 Public signup creates a property owner application; it has no manager selector.
 Managers register through an owner's invitation link using **Create manager account**.
+Email links open the dedicated `/manager-invitation` recipient page, including
+older `/property-team#invitation=...` links. The page shows the invited email,
+property, owner and assigned permissions. Guests can create a manager account or
+sign in. If another account is signed in, it offers an explicit sign-out and
+account-switch action instead of showing the owner's invitation controls.
 The server validates the invitation and matching email at registration and again
 when the email code is verified. The application type is set by the server and
 cannot be changed by editing the form or its request.

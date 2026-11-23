@@ -61,7 +61,7 @@ export class LoginComponent {
     let invited = false;
     try { invited = !!sessionStorage.getItem('kalirent_manager_invitation'); } catch { /* Optional storage. */ }
     const fallback = this.session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard';
-    void this.router.navigateByUrl(invited ? '/property-team' : (this.session.returnAfterLogin?.(fallback) ?? fallback));
+    void this.router.navigateByUrl(invited ? '/manager-invitation' : (this.session.returnAfterLogin?.(fallback) ?? fallback));
   }
   back(): void {
     this.challenge = '';
@@ -106,6 +106,8 @@ export class LoginComponent {
     void this.router.navigateByUrl('/auth/forgot-password');
   }
   openSignup(): void {
-    this.router.navigateByUrl('/auth/signup');
+    let invitation = '';
+    try { invitation = sessionStorage.getItem('kalirent_manager_invitation') || ''; } catch { /* Optional storage. */ }
+    void this.router.navigateByUrl('/auth/signup' + (/^[A-Za-z0-9_-]{43}$/.test(invitation) ? '#invitation=' + invitation : ''));
   }
 }

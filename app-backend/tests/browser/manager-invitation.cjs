@@ -1,0 +1,70 @@
+// Real production Angular UI against mocked APIs; never touches the database.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const express = require('express');
+const { browserDriver } = require('./browser-driver.cjs');
+const token = 'b'.repeat(43);
+const invite = { id: '11111111-1111-4111-8111-111111111111', email: 'manager@example.test', property_id: 8,
+  name: 'River House', owner_name: 'Property Owner', permissions: ['rooms','messages'], expires_at: new Date(Date.now()+86400000).toISOString(), access_expires_at: null };
+const owner = { id: 1, email: 'owner@example.test', role: 'owner', full_name: 'Property Owner', owner_verification_status: 'approved', email_verified_at: new Date().toISOString() };
+const manager = { ...owner, id: 2, email: invite.email, full_name: 'Invited Manager' };
+const app = express(), assets = path.resolve('../app-ui/dist/app-ui/browser'), output = path.resolve('artifacts/manager-invitation');
+fs.mkdirSync(output,{recursive:true});
+let current = null, writes = [], requests = [], driver, server;
+app.use(express.json());
+app.use('/api', (req,res) => {
+  requests.push(req.path);
+  if (req.path === '/auth/session') return current ? res.json({user:current,accessToken:'browser-fixture'}) : res.status(401).json({message:'Sign in'});
+  if (req.path === '/auth/logout') { current = null; return res.json({message:'Signed out'}); }
+  if (req.path === '/property-team/invitations/preview') return req.body.token===token ? res.json(invite) : res.status(409).json({message:'Invalid invitation'});
+  if (req.path === '/property-team/invitations/accept') { assert.equal(current.email,invite.email); assert.equal(req.body.token,token); writes.push('accepted'); return res.json({propertyId:8}); }
+  if (req.path === '/property-team/capabilities') return res.json({rooms:'View rooms',messages:'Contact tenants'});
+  if (req.path === '/property-team/invitations/pending') return res.json([]);
+  if (req.path === '/property-team/properties') return res.json([{id:8,name:invite.name,owner_name:invite.owner_name,relationship:'manager',permissions:['rooms','messages']}]);
+  if (req.path === '/property-team/8/records/rooms') return res.json({records:[],hasMore:false});
+  res.status(404).json({message:'Unexpected test request: '+req.path});
+});
+app.use(express.static(assets));
+app.get('/{*path}',(_req,res)=>res.sendFile(path.join(assets,'index.html')));
+async function screenshot(name) { const image = await driver.send('Page.captureScreenshot',{format:'png'}); fs.writeFileSync(path.join(output,name+'.png'),Buffer.from(image.data,'base64')); }
+async function fits() { assert(await driver.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'No horizontal overflow'); }
+async function run() {
+  const checks=[];
+  try {
+    server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
+    const origin='http://kalirent.test:'+server.address().port;
+    driver=await browserDriver();
+    for (const width of [1440,390]) {
+      await driver.send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:900,deviceScaleFactor:1,mobile:width===390});
+      current=null; requests=[];
+      await driver.navigate(origin+'/property-team#invitation='+token);
+      await driver.ready('app-manager-invitation a.primary');
+      assert.equal(await driver.evaluate("location.pathname"),'/manager-invitation');
+      assert((await driver.evaluate('document.body.innerText')).includes('Create manager account'));
+      await fits(); await screenshot(width+'-guest-invitation'); checks.push(width+': old email link opens recipient signup page');
+      await driver.click('app-manager-invitation a.primary'); await driver.ready('app-signup input[type="email"]');
+      assert.equal(await driver.evaluate("document.querySelector('app-signup input[type=email]').value"),invite.email);
+      assert(await driver.evaluate("document.querySelector('app-signup input[type=email]').readOnly"));
+      await fits(); await screenshot(width+'-manager-signup');
+      await driver.send('Page.reload'); await driver.ready('app-signup input[type="email"]');
+      assert.equal(await driver.evaluate("document.querySelector('app-signup input[type=email]').value"),invite.email);
+      checks.push(width+': manager signup keeps invited email after refresh');
+      current=owner; requests=[];
+      await driver.navigate(origin+'/property-team#invitation='+token); await driver.ready('app-manager-invitation button.primary');
+      assert((await driver.evaluate('document.body.innerText')).includes('Switch to the invited account'));
+      assert(!requests.includes('/property-team/properties'),'Owner workspace is never loaded for recipient link');
+      await fits(); await screenshot(width+'-owner-account-switch');
+      await driver.click('app-manager-invitation button.primary'); await driver.ready('app-signup input[type="email"]');
+      assert.equal(current,null); checks.push(width+': signed-in owner explicitly switches into manager signup');
+      current=manager; writes=[];
+      await driver.navigate(origin+'/manager-invitation#invitation='+token); await driver.ready('app-manager-invitation .check');
+      assert(await driver.evaluate('document.querySelector("app-manager-invitation button.primary").disabled'));
+      await fits(); await screenshot(width+'-manager-accept');
+      await driver.click('app-manager-invitation input[type="checkbox"]'); await driver.click('app-manager-invitation button.primary');
+      await driver.ready('app-property-team .scope'); assert.deepEqual(writes,['accepted']); checks.push(width+': matching approved manager reviews and accepts scoped property access');
+    }
+    assert.deepEqual(driver.errors,[]); console.log(JSON.stringify({passed:true,checks},null,2));
+  } finally { if(driver)await driver.close(); if(server)await new Promise(resolve=>server.close(resolve)); }
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});

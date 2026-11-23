@@ -34,6 +34,6 @@ describe('Invitation-only manager signup',()=>{
  it('returns an existing unverified account to its invitation after login',()=>{
   const navigate=vi.fn();sessionStorage.setItem('kalirent_manager_invitation',token);
   TestBed.configureTestingModule({imports:[LoginComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigateByUrl:navigate}},{provide:AuthSessionService,useValue:{startSession:vi.fn(),ownerOnboarding:()=>true,returnAfterLogin:()=>'/dashboard'}}]});
-  const f=TestBed.createComponent(LoginComponent);f.componentInstance.pending={user:{id:1,role:'owner'} as any,accessToken:'fixture'};f.componentInstance.finish();expect(navigate).toHaveBeenCalledWith('/property-team');f.destroy();
+  const f=TestBed.createComponent(LoginComponent);f.componentInstance.pending={user:{id:1,role:'owner'} as any,accessToken:'fixture'};f.componentInstance.finish();expect(navigate).toHaveBeenCalledWith('/manager-invitation');f.componentInstance.openSignup();expect(navigate).toHaveBeenCalledWith('/auth/signup#invitation='+token);f.destroy();
  });
 });
