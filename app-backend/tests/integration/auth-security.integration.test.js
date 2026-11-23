@@ -25,7 +25,7 @@ before(async () => {
   await client.query(`CREATE TEMP TABLE users(id BIGSERIAL PRIMARY KEY,full_name TEXT,email TEXT UNIQUE,password_hash TEXT,phone_number TEXT,role TEXT,
     is_active BOOLEAN DEFAULT TRUE,account_status TEXT DEFAULT 'active',owner_verification_status TEXT DEFAULT 'not_required',
     session_version INTEGER DEFAULT 0,password_changed_at TIMESTAMPTZ,profile_image TEXT,owner_onboarding_required BOOLEAN DEFAULT FALSE,
-    owner_application_status TEXT,email_verified_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW(),public_id UUID NOT NULL DEFAULT gen_random_uuid());
+    owner_application_status TEXT,onboarding_profile JSONB DEFAULT '{}'::jsonb,email_verified_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW(),public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TEMP TABLE password_resets(id BIGSERIAL PRIMARY KEY,user_id BIGINT,token_hash TEXT UNIQUE,otp_hash TEXT,
       attempts INTEGER DEFAULT 0,expires_at TIMESTAMPTZ,verified_at TIMESTAMPTZ,used_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW());`);
   const migration = fs

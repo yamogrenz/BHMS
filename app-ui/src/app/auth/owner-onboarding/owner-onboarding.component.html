@@ -125,16 +125,7 @@
                   <button class="primary" (click)="continue()">Continue to property setup →</button>
                 </div>
               }
-              <label class="applicant-role"
-                >Your role<select
-                  [ngModel]="applicantType()"
-                  (ngModelChange)="applicantType.set($event)"
-                  [disabled]="!editable() || busy()"
-                >
-                  <option value="owner">Property owner</option>
-                  <option value="manager">Authorized property manager</option>
-                </select></label
-              >
+              <div class="applicant-role"><span>Your role</span><strong>{{ applicantType() === 'manager' ? 'Invited property manager' : 'Property owner' }}</strong><small>{{ applicantType() === 'manager' ? 'Verify your own ID and the owner’s signed authorization.' : 'Managers join through an invitation from a property owner.' }}</small></div>
               <section class="identity-consent-note" aria-labelledby="document-privacy-title"><div class="privacy-heading"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><h3 id="document-privacy-title">Document privacy</h3></div><p>We use your ID and any owner authorization to verify your identity and authority to manage property. Documents stay out of public listings. <a href="/privacy" aria-haspopup="dialog">Privacy Notice</a></p><label><input type="checkbox" [checked]="identityConsent()" (change)="identityConsent.set($any($event.target).checked)" [disabled]="busy() || !!a.identityConsent" /><span>I consent to KALIrent processing my ID and authorization documents for owner identity verification.</span></label>@if(a.identityConsent){<small>Permission recorded {{ a.identityConsent.acknowledgedAt | date:'mediumDate' }}. For withdrawal requests: corelink.bhms@gmail.com.</small>}</section>
               <div class="document-section-heading"><h3>Upload documents</h3><span>{{applicantType()==='manager'?'2 required':'1 required'}}</span></div>
               @if(editable() && !identityConsent()){<p class="document-permission-hint">Allow identity verification above to enable uploads.</p>}

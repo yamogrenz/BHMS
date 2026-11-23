@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { SignupComponent } from './signup.component';
 import { AuthSessionService } from '../../services/auth-session.service';
 describe('Account registration', () => {
@@ -19,6 +19,7 @@ describe('Account registration', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: {snapshot:{fragment:null}} },
         { provide: Router, useValue: { navigateByUrl: vi.fn() } },
       ],
     });

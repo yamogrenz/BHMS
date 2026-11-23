@@ -1,6 +1,7 @@
 const { test } = require('node:test'),
   assert = require('node:assert/strict');
 const { randomUUID, randomBytes } = require('node:crypto');
+require('../helpers/password-breach-mock');
 test(
   'property delegation enforces invitation identity, property scope, permissions, true ownership and immediate revocation',
   {
@@ -95,6 +96,7 @@ test(
     ).rows[0];
     const app = express();
     app.use(express.json());
+    app.use('/auth', require('../../src/features/auth/registration.routes'));
     app.use('/team', require('../../src/features/property-team/property-team.routes')(pool));
     app.use((error, req, res, next) => {
       if (!error.status) console.error('property-team-test:', error.message);
@@ -175,6 +177,31 @@ test(
         .find((job) => job.email === manager.email);
       assert(payload.text.includes('/property-team#invitation='));
       const token = /invitation=([A-Za-z0-9_-]{43})/.exec(payload.text)[1];
+      const newEmail=unique+'-new-manager@example.test';
+      await ok('POST',`/${a.id}/invitations`,owner,{email:newEmail,permissions:['rooms']});
+      const job=(await pool.query("SELECT id,payload FROM auth_mail_outbox WHERE kind='notice' ORDER BY created_at DESC LIMIT 1")).rows[0];
+      const newToken=/invitation=([A-Za-z0-9_-]{43})/.exec(JSON.parse(open(job.payload,'auth-mail:'+job.id)).text)[1];
+      const signup={email:newEmail,fullName:'Invited Example',phoneNumber:'09171234567',password:'invited-sunrise-river-passphrase',role:'owner',managerInvitation:newToken,legal:require('../helpers/legal-fixture').acknowledgment()};
+      async function registration(path,body){const r=await fetch(origin.replace('/team','')+'/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://localhost:4200','X-KALIrent-Session':'1'},body:JSON.stringify(body)});return {status:r.status,body:await r.json()};}
+      assert.equal((await registration('signup',{...signup,email:unique+'-wrong@example.test'})).status,409);
+      assert.equal((await registration('signup',{...signup,role:'tenant'})).status,400);
+      const pendingSignup=await registration('signup',signup);
+      assert.equal(pendingSignup.status,202,JSON.stringify(pendingSignup.body));
+      const created=await require('../helpers/auth-fixture').registration(pool,pendingSignup.body,body=>registration('verify-registration',body));
+      assert.equal(created.status,201,JSON.stringify(created.body));
+      assert.equal((await pool.query('SELECT onboarding_profile FROM users WHERE email=$1',[newEmail])).rows[0].onboarding_profile.applicantType,'manager');
+      assert.equal((await pool.query('SELECT 1 FROM property_memberships WHERE manager_id=$1',[created.body.user.id])).rowCount,0);
+      assert.equal((await request('POST','/invitations/preview',owner,{token:'invalid'})).status,400);
+      assert.equal((await ok('POST','/invitations/preview',owner,{token})).email,manager.email);
+      assert.equal((await request('POST','/invitations/prepare',pending,{invitationId:invitation.id})).status,409);
+      await ok('POST',`/${a.id}/invitations`,owner,{email:pending.email,permissions:['rooms']});
+      const pendingInvite=(await ok('GET','/invitations/pending',pending))[0];
+      await pool.query("UPDATE users SET owner_application_status='draft' WHERE id=$1",[pending.id]);
+      await ok('POST','/invitations/prepare',pending,{invitationId:pendingInvite.id});
+      assert.equal((await pool.query('SELECT onboarding_profile FROM users WHERE id=$1',[pending.id])).rows[0].onboarding_profile.applicantType,'manager');
+      assert.equal((await request('GET',`/${a.id}/records/rooms`,pending)).status,403,'Preparing identity verification does not grant access');
+      await ok('DELETE',`/${a.id}/invitations/${pendingInvite.id}`,owner);
+      assert.equal((await request('POST','/invitations/prepare',pending,{invitationId:pendingInvite.id})).status,409);
       assert.equal(
         (
           await pool.query('SELECT 1 FROM property_manager_invitations WHERE token_hash=$1', [
@@ -185,6 +212,7 @@ test(
         'plain token is never stored',
       );
       await ok('POST', '/invitations/accept', manager, { token });
+      assert.equal((await request('POST','/invitations/preview',owner,{token})).status,409);
       assert.equal(
         (await request('POST', '/invitations/accept', manager, { token })).status,
         409,

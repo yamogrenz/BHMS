@@ -373,7 +373,6 @@ test('manager requires authorization and every submission requires ID and consen
   await verify(o);
   for (const data of [
     { applicantType: 'owner', documents: {}, accepted: true },
-    { applicantType: 'manager', documents: { government_id: photo }, accepted: true },
     { applicantType: 'owner', documents: { government_id: photo }, accepted: false },
   ])
     assert.equal(
@@ -381,6 +380,9 @@ test('manager requires authorization and every submission requires ID and consen
       400,
     );
   assert.equal((await client.query('SELECT * FROM owner_application_documents')).rowCount, 0);
+  assert.equal((await request(api, {version:0,applicantType:'manager',documents:{government_id:photo},accepted:true,submit:true}, o.accessToken,'PUT')).status,403);
+  // Legacy manager drafts keep their classification; public applicants cannot select it.
+  await client.query('UPDATE users SET onboarding_profile=$2::jsonb WHERE email=$1',[o.user.email,JSON.stringify({applicantType:'manager'})]);
   await submit(o, 'manager');
   assert.equal((await client.query('SELECT * FROM owner_application_documents')).rowCount, 2);
   const notices = (await client.query('SELECT * FROM account_notifications')).rows;

@@ -1,3 +1,4 @@
+import { backgroundViewInterceptor } from './services/background-refresh';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
@@ -12,6 +13,6 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideAppInitializer(() => inject(AuthSessionService).initialize()),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' })),
-    provideHttpClient(withInterceptors([backendOriginInterceptor, authExpiryInterceptor])),
+    provideHttpClient(withInterceptors([backgroundViewInterceptor, backendOriginInterceptor, authExpiryInterceptor])),
   ],
 };

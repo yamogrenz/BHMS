@@ -1,3 +1,4 @@
+import { backgroundRefresh } from '../../../services/background-refresh';
 import { LoadingSkeletonComponent } from '../loading-skeleton/loading-skeleton.component';
 import {ReceivingDetails, receivingMethods, preferredReceivingMethod, receivingMethodLabel, reservationReceivingAccount} from '../../../services/receiving-accounts';
 import {ReceivingInstructionsComponent} from '../receiving-instructions/receiving-instructions.component';
@@ -23,7 +24,7 @@ export class TransientStayComponent {
  preferredMethod(){return preferredReceivingMethod(this.receiving());}
   method='gcash';reference='';note='';verified=false;decision='approve';
  readonly pending=computed(()=>this.stay()?.payments.find(p=>p.payment_for==='transient_balance'&&p.payment_status==='pending'));
- constructor(){effect(()=>{this.bookingId();this.credential();untracked(()=>{this.version++;this.stay.set(null);this.action.set(null);this.busy.set(false);this.reading.set(false);this.confirmation.set(false);this.error.set('');this.proof.set('');if(this.session.token())this.load();});});const timer=setInterval(()=>{if(!this.busy()&&!this.action()&&document.visibilityState==='visible')this.load();},30000);this.destroy.onDestroy(()=>{clearInterval(timer);this.version++;});}
+ constructor(){effect(()=>{this.bookingId();this.credential();untracked(()=>{this.version++;this.stay.set(null);this.action.set(null);this.busy.set(false);this.reading.set(false);this.confirmation.set(false);this.error.set('');this.proof.set('');if(this.session.token())this.load();});});const timer=setInterval(()=>{if(!this.busy()&&!this.action()&&document.visibilityState==='visible')backgroundRefresh(()=>this.load());},30000);this.destroy.onDestroy(()=>{clearInterval(timer);this.version++;});}
  private options(){return {headers:new HttpHeaders({Authorization:'Bearer '+this.session.token()})};}
  load(){if(!this.session.token())return;const version=this.version;this.loading.set(true);this.http.get<Stay>('http://localhost:5000/api/bookings/'+this.bookingId()+'/transient',this.options()).pipe(timeout(15000),takeUntilDestroyed(this.destroy)).subscribe({next:r=>{if(version===this.version){this.stay.set(r);this.loading.set(false);this.error.set('');}},error:e=>{if(version===this.version){this.loading.set(false);this.error.set(e.error?.message||'Could not load this stay.');}}});}
  open(action:Action,decision='approve'){if(this.busy())return;this.action.set(action);this.confirmation.set(false);this.error.set('');this.proof.set('');this.reference=this.note='';this.verified=false;this.decision=decision;this.method=preferredReceivingMethod(this.receiving());}

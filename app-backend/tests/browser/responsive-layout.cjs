@@ -282,7 +282,7 @@ function responseRecords(url,request = {}) {
   if(bookingQueueOnly){const result=bookingQueueScenario.response(endpoint,request);if(result!==undefined)return result;}
   if(systemImprovementsOnly){const result=systemImprovementsScenario.response(endpoint,request,{accounts,payments,photo:property.permit_images[0]});if(result!==undefined)return result;}
   if(profilePhotosOnly){const result=profilePhotosScenario.response(endpoint,request,{photo:property.permit_images[0]});if(result!==undefined)return result;}
-  if(endpoint==='/api/dashboard/revision')return Object.fromEntries(['users','properties','rooms','bookings','visits','payments','leases','maintenance','billingDay'].map(key=>[key,String(Math.floor(Date.now()/5000))]));
+  if(endpoint==='/api/dashboard/revision')return liveDataOnly ? liveDataScenario.response(endpoint) : Object.fromEntries(['users','properties','rooms','bookings','visits','payments','leases','maintenance','billingDay'].map(key=>[key,String(Math.floor(Date.now()/5000))]));
   if((tenantPaymentsLayoutOnly || mobileSelectOnly) && (endpoint==='/api/payments'||endpoint==='/api/payments/options'||endpoint==='/api/payments/reminders'||/^\/api\/payments\/\d+$/.test(endpoint)))return tenantPaymentsLayoutScenario.response(endpoint,request,tenantPreviewUrl);
   if(ownerPaymentsLayoutOnly && (endpoint==='/api/payments'||/^\/api\/payments\/\d+$/.test(endpoint)))return ownerPaymentsLayoutScenario.response(endpoint,request,tenantPreviewUrl);
   if(receiptsOnly && (endpoint==='/api/payments'||endpoint==='/api/payments/options'||endpoint==='/api/payments/91'))return receiptScenario.response(endpoint,request);

@@ -1,3 +1,4 @@
+import { backgroundRefresh } from '../../../services/background-refresh';
 import { LoadingSkeletonComponent } from '../loading-skeleton/loading-skeleton.component';
 import { timeout } from 'rxjs';
 import {BookingCancellationComponent} from './booking-cancellation.component';
@@ -108,7 +109,7 @@ export class ReservationPaymentComponent {
     });
     const timer = setInterval(() => {
       this.now.set(Date.now());
-      if (!this.busy() && !this.action() && document.visibilityState === 'visible') this.load();
+      if (!this.busy() && !this.action() && document.visibilityState === 'visible') backgroundRefresh(() => this.load());
     }, 60000);
     this.destroy.onDestroy(() => {
       clearInterval(timer);

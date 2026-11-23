@@ -1,3 +1,4 @@
+import { backgroundRefresh } from '../../../../services/background-refresh';
 import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { timeout } from 'rxjs';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../../services/photo-preparation';
@@ -140,7 +141,7 @@ export class PermitRenewalComponent {
         !this.review() &&
         document.visibilityState === 'visible'
       )
-        this.load();
+        backgroundRefresh(() => this.load());
     }, 60000);
     this.destroy.onDestroy(() => {
       clearInterval(timer);

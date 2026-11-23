@@ -29,6 +29,9 @@ async function requestRegistration(req, res, next) {
   const problem = passwordProblem(body.password, { email, fullName: body.fullName });
   if (problem) return res.status(400).json({ message: problem });
   try {
+    const managerInvite = body.managerInvitation !== undefined
+      ? await require('../property-team/manager-invitation').invitation(db, { token: body.managerInvitation, email }) : null;
+    if (managerInvite && role !== 'owner') throw Object.assign(new Error('Use the invited manager registration form.'), { status: 400 });
     const legal = legalPolicy.validateAcknowledgment(body.legal);
     const acknowledgedAt = new Date().toISOString();
     if (!mailConfigured())
@@ -54,6 +57,7 @@ async function requestRegistration(req, res, next) {
                   fullName: body.fullName.trim(),
                   phoneNumber: body.phoneNumber.replace(/[\s-]/g, ''),
                   role,
+                  managerInvitationId: managerInvite?.id,
                   hash,
                   legal,
                   acknowledgedAt,
@@ -137,10 +141,12 @@ router.post(
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended(lower($1),0))', [
         pending.email,
       ]);
+      const managerInvite = data.managerInvitationId
+        ? await require('../property-team/manager-invitation').invitation(client, { invitationId: data.managerInvitationId, email: pending.email, lock: true }) : null;
       const user = (
         await client.query(
-          `INSERT INTO users(full_name,email,password_hash,phone_number,role,owner_verification_status,owner_onboarding_required,owner_application_status,email_verified_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW()) ON CONFLICT(email) DO NOTHING RETURNING *`,
+          `INSERT INTO users(full_name,email,password_hash,phone_number,role,owner_verification_status,owner_onboarding_required,owner_application_status,email_verified_at,onboarding_profile)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW(),$9::jsonb) ON CONFLICT(email) DO NOTHING RETURNING *`,
           [
             data.fullName,
             pending.email,
@@ -150,6 +156,7 @@ router.post(
             data.role === 'owner' ? 'pending' : 'not_required',
             data.role === 'owner',
             data.role === 'owner' ? 'draft' : null,
+            JSON.stringify(managerInvite ? { applicantType: 'manager', managerInvitationId: managerInvite.id } : {}),
           ],
         )
       ).rows[0];

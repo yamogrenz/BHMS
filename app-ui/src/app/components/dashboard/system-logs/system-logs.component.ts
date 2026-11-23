@@ -1,3 +1,4 @@
+import { backgroundRefresh } from '../../../services/background-refresh';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, ElementRef, Injector, Input, OnChanges, OnDestroy, SimpleChanges, ViewChild, afterNextRender, inject, signal } from '@angular/core';
@@ -48,7 +49,7 @@ export class SystemLogsComponent implements OnChanges, OnDestroy {
   private busy = false;
   private pollingBlocked = false;
   private followToday = true;
-  private readonly resumeUpdates = () => this.load(true);
+  private readonly resumeUpdates = () => backgroundRefresh(() => this.load(true));
   @ViewChild(ResponsiveFiltersComponent) private filterTools?: ResponsiveFiltersComponent;
   private opener?: HTMLElement;
   private dialog?: HTMLDialogElement;

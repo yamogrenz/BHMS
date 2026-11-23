@@ -75,14 +75,14 @@
     } @else {
       <div class="login-heading">
         <p class="eyebrow">
-          {{ isOwner ? 'OWNER ONBOARDING' : 'TENANT ACCOUNT' }}
+          {{ managerInvitation ? 'MANAGER INVITATION' : isOwner ? 'OWNER ONBOARDING' : 'TENANT ACCOUNT' }}
         </p>
         <h2>
-          {{ isOwner ? 'Create your owner account' : 'Create your tenant account' }}
+          {{ managerInvitation ? 'Create your manager account' : isOwner ? 'Create your owner account' : 'Create your tenant account' }}
         </h2>
         <p>
           {{
-            isOwner
+            managerInvitation ? 'Use the invited email, then verify your identity and owner authorization.' : isOwner
               ? 'Create your account, then verify your email and identity.'
               : 'Find and book your next room in Kalibo.'
           }}
@@ -102,6 +102,7 @@
             name="email"
             autocomplete="email"
             [(ngModel)]="form.email"
+            [readonly]="!!managerInvitation"
             required
             placeholder="you@example.com" /></label
         ><label class="contact-label"
@@ -149,12 +150,12 @@
         }
         <button
           class="primary wide"
-          [disabled]="ngForm.invalid || loading || !privacyAcknowledged || !termsAccepted"
+          [disabled]="ngForm.invalid || loading || (!!managerInvitation && !invitationReady) || !privacyAcknowledged || !termsAccepted"
         >
           {{
             loading
               ? 'Creating account…'
-              : isOwner
+              : managerInvitation ? 'Create manager account' : isOwner
                 ? 'Create owner account'
                 : 'Create tenant account'
           }}
@@ -162,7 +163,7 @@
       </form>
       <p class="back-choice">
         <button type="button" class="link-button" (click)="backToRoleChoice()">
-          ← Choose a different account type
+          {{ managerInvitation ? '← Back to invitation' : '← Choose a different account type' }}
         </button>
       </p>
     }

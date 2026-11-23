@@ -39,6 +39,11 @@ async function transaction(db, run) {
 }
 module.exports = function propertyTeam(db) {
   const router = express.Router();
+  router.post('/invitations/preview', require('../invitations/invitation-mail').rateLimit(30, 15 * 60000), async (req,res,next) => {
+    res.set('Cache-Control','no-store');
+    try { res.json(await require('./manager-invitation').invitation(db, { token: req.body?.token })); }
+    catch (error) { next(error); }
+  });
   router.use(authenticateToken, async (req, res, next) => {
     try {
       res.set('Cache-Control', 'no-store');
@@ -65,6 +70,18 @@ module.exports = function propertyTeam(db) {
       next(error);
     }
   };
+  router.post('/invitations/prepare', require('../invitations/invitation-mail').rateLimit(20, 60 * 60000), route(req => transaction(db, async client => {
+    const account = (await client.query('SELECT * FROM users WHERE id=$1 FOR UPDATE',[req.user.sub])).rows[0];
+    if (!account || account.role !== 'owner' || !account.email_verified_at)
+      throw fail(403,'Sign in with a verified owner or manager account using the invited email.');
+    const invite = await require('./manager-invitation').invitation(client, { token:req.body?.token, invitationId:req.body?.invitationId, email:account.email, lock:true });
+    if (!['draft','changes_requested'].includes(account.owner_application_status))
+      throw fail(409,'Your identity is already approved or under review. Return to the invitation after administrator approval.');
+    if (Number(invite.owner_id) === Number(account.id) || (await client.query('SELECT 1 FROM boarding_houses WHERE owner_id=$1 LIMIT 1',[account.id])).rows.length)
+      throw fail(409,'An existing property owner account cannot be changed into a manager application.');
+    await client.query(`UPDATE users SET onboarding_profile=COALESCE(onboarding_profile,'{}'::jsonb) || jsonb_build_object('applicantType','manager','managerInvitationId',$2::text),owner_application_version=owner_application_version+1 WHERE id=$1`,[account.id,invite.id]);
+    return { message:'Continue with your manager ID and the owner’s signed authorization.' };
+  })));
   router.get(
     '/capabilities',
     route(async () => capabilities),
@@ -127,7 +144,7 @@ module.exports = function propertyTeam(db) {
         if (req.user.role !== 'owner' || !account)
           throw fail(
             403,
-            'Verify your email and complete administrator identity review before accepting manager access. Register as an owner account and choose Authorized property manager during identity verification.',
+            'Verify your email and complete administrator identity review before accepting manager access. New managers create their account through the owner’s invitation.',
           );
         const token = validToken(req.body?.token) ? tokenHash(req.body.token) : null;
         const invitationId = /^[a-f0-9-]{36}$/i.test(req.body?.invitationId || '')
@@ -259,7 +276,7 @@ module.exports = function propertyTeam(db) {
           {
             email,
             subject: 'Your KALIrent property manager invitation',
-            text: `${req.teamAccount.full_name} invited you to manage ${property.name}.\n\nReview and accept the property permissions:\n${publicOrigin()}/property-team#invitation=${token}\n\nUse your own account with this email. If you are new, register as an Owner and choose Authorized property manager in identity verification. Upload your own government ID and the owner's signed authorization; KALIrent administrators review them. The property owner stays in control and can revoke access. This invitation expires in 7 days and can only be used once. Do not forward this link.`,
+            text: `${req.teamAccount.full_name} invited you to manage ${property.name}.\n\nReview and accept the property permissions:\n${publicOrigin()}/property-team#invitation=${token}\n\nUse your own account with this email. If you are new, open this invitation and choose Create manager account. Upload your own government ID and the owner's signed authorization; KALIrent administrators review them. The property owner stays in control and can revoke access. This invitation expires in 7 days and can only be used once. Do not forward this link.`,
           },
           invite.expires_at,
         );

@@ -276,6 +276,8 @@ router.put('/', rateLimit(30, 60 * 60 * 1000), async (req, res, next) => {
     await client.query('BEGIN');
     const user = (await client.query('SELECT * FROM users WHERE id=$1 FOR UPDATE', [req.user.sub]))
       .rows[0];
+    if (applicantType !== (user.onboarding_profile?.applicantType || 'owner'))
+      throw fail(403, 'Manager verification starts from a property owner invitation. Your application type cannot be changed in this form.');
     if (!user.email_verified_at)
       throw fail(403, 'Verify your email before uploading identity documents.');
     if (
@@ -331,7 +333,7 @@ router.put('/', rateLimit(30, 60 * 60 * 1000), async (req, res, next) => {
       );
     const updated = (
       await client.query(
-        `UPDATE users SET onboarding_profile=jsonb_build_object('applicantType',$2::text,'acceptedAt',CASE WHEN $3::boolean THEN NOW()::text ELSE onboarding_profile->>'acceptedAt' END),owner_application_status=CASE WHEN $3::boolean THEN 'pending' ELSE owner_application_status END,
+        `UPDATE users SET onboarding_profile=COALESCE(onboarding_profile,'{}'::jsonb) || jsonb_build_object('applicantType',$2::text,'acceptedAt',CASE WHEN $3::boolean THEN NOW()::text ELSE onboarding_profile->>'acceptedAt' END),owner_application_status=CASE WHEN $3::boolean THEN 'pending' ELSE owner_application_status END,
       owner_onboarding_required=TRUE,owner_verification_status='pending',owner_application_version=owner_application_version+1,owner_submitted_at=CASE WHEN $3::boolean THEN NOW() ELSE owner_submitted_at END WHERE id=$1 RETURNING *`,
         [user.id, applicantType, submit],
       )

@@ -22,11 +22,20 @@ the frontend.
 
 ## Manager signup and acceptance
 
-The first version reuses the Owner account registration and identity review flow.
-The person chooses **Authorized property manager**, verifies their own email,
-uploads their own government ID and the owner's signed authorization, and receives
-administrator approval. This account classification does not itself grant access
-to another person's property.
+Public signup creates a property owner application; it has no manager selector.
+Managers register through an owner's invitation link using **Create manager account**.
+The server validates the invitation and matching email at registration and again
+when the email code is verified. The application type is set by the server and
+cannot be changed by editing the form or its request.
+
+An existing unapproved owner applicant with no properties can sign in using the
+invited email, review the invitation, and choose **Verify manager identity**. This
+requires a live invitation and an application still in Draft or Changes requested.
+Existing approved accounts and legacy manager applications remain supported.
+
+The manager verifies their own email, uploads their own government ID and the
+owner's signed authorization, and receives administrator approval. Neither signup
+nor identity approval grants property access: the manager must accept the invitation.
 
 The invitation must be accepted by the verified account with the invited email.
 Approved managers use **Property team & access** to open their assigned properties.

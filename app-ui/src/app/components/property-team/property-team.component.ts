@@ -1,8 +1,9 @@
+import { BACKGROUND_REFRESH } from '../../services/background-refresh';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { HttpClient, HttpHeaders, HttpContext } from '@angular/common/http';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
@@ -18,6 +19,7 @@ interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordR
 export class PropertyTeamComponent implements OnInit, OnDestroy {
   readonly session = inject(AuthSessionService);
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
   @ViewChild('dialog') dialog?: ElementRef<HTMLDialogElement>;
@@ -58,7 +60,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
   private destroyed = false;
-  private invitationToken = '';
+  invitationToken = '';
   private readonly dependencies: Record<string, string> = { edit_rooms: 'rooms', review_bookings: 'bookings', manage_visits: 'visits', manage_maintenance: 'maintenance' };
 
   get property() { return this.properties.find(p => Number(p.id) === Number(this.propertyId)); }
@@ -73,6 +75,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   date(value: unknown) { return value ? new Date(String(value)).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : 'No expiry'; }
   private request<T>(method: string, path: string, body?: unknown) {
     return firstValueFrom(this.http.request<T>(method, 'http://localhost:5000/api/property-team' + path, {
+      context:new HttpContext().set(BACKGROUND_REFRESH,this.polling()),
       headers: new HttpHeaders({ Authorization: 'Bearer ' + this.session.token() }), body,
     }));
   }
@@ -189,6 +192,15 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     if (!this.authorized || !this.selectedPermissions.length) return;
     const payload = { email: this.email, permissions: this.selectedPermissions, expiresAt: this.expiresAt ? this.expiresAt + 'T23:59:59+08:00' : null, revoke: false };
     await this.mutate(this.mode === 'invite' ? 'POST' : 'PATCH', `/${this.propertyId}/${this.mode === 'invite' ? 'invitations' : 'members/' + this.selected?.id}`, payload);
+  }
+  async prepareVerification(row: RecordRow) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    try {
+      await this.request('POST', '/invitations/prepare', {invitationId:row.id});
+      this.busy.set(false); this.close();
+      await this.router.navigateByUrl('/owner-onboarding');
+    } catch (error) { this.fail(error); } finally { this.busy.set(false); }
   }
   async acceptInvitation(row: RecordRow) {
     if (this.busy()) return;

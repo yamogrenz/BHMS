@@ -6,7 +6,7 @@ import { ProfilePhotoEditorComponent } from '../../components/shared/profile-pho
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { finalize, timeout } from 'rxjs';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { User } from '../../models';
@@ -25,6 +25,21 @@ import { User } from '../../models';
   host: { '[class.signup-form]': "view === 'form' && !profileSetupToken" },
 })
 export class SignupComponent {
+  managerInvitation = '';
+  invitationReady = false;
+  constructor() {
+    const fragment = inject(ActivatedRoute).snapshot.fragment || '';
+    const match = /^invitation=([A-Za-z0-9_-]{43})$/.exec(fragment);
+    if (!match) return;
+    this.managerInvitation = match[1];
+    try { sessionStorage.setItem('kalirent_manager_invitation', match[1]); } catch { /* Optional storage. */ }
+    history.replaceState(history.state, '', location.pathname + location.search);
+    this.form.role = 'owner'; this.view = 'form'; this.loading = true;
+    this.http.post<{email:string}>('http://localhost:5000/api/property-team/invitations/preview', {token:match[1]})
+      .pipe(timeout(15000), finalize(()=>{this.loading=false;this.changeDetector.markForCheck();}))
+      .subscribe({next:invite=>{this.form.email=invite.email;this.invitationReady=true;},
+        error:e=>{this.errorMessage=e.error?.message || 'Could not check your invitation. Reopen the invitation to try again.';}});
+  }
   showPassword = false;
   privacyAcknowledged = false;
   termsAccepted = false;
@@ -83,6 +98,7 @@ export class SignupComponent {
     this.errorMessage = '';
   }
   backToRoleChoice() {
+    if (this.managerInvitation) { void this.router.navigateByUrl('/property-team'); return; }
     if (!this.loading) {
       this.view = 'choice';
       this.errorMessage = '';
@@ -92,7 +108,7 @@ export class SignupComponent {
     return this.form.role === 'owner';
   }
   submit() {
-    if (this.loading) return;
+    if (this.loading || (this.managerInvitation && !this.invitationReady)) return;
     const problem = passwordProblem(this.form.password);
     if (problem) {
       this.errorMessage = problem;
@@ -108,7 +124,7 @@ export class SignupComponent {
     this.http
       .post<{ challenge: string; message: string }>(
         'http://localhost:5000/api/auth/' + (owner ? 'owner-onboarding/register' : 'signup'),
-        { ...this.form, legal: legalAcknowledgment(this.privacyAcknowledged, this.termsAccepted) },
+        { ...this.form, ...(this.managerInvitation ? { managerInvitation: this.managerInvitation } : {}), legal: legalAcknowledgment(this.privacyAcknowledged, this.termsAccepted) },
       )
       .pipe(
         timeout({ first: 15000 }),

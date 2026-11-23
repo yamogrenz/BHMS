@@ -58,11 +58,10 @@ export class LoginComponent {
     if (!this.pending) return;
     this.session.startSession(this.pending.user, this.pending.accessToken);
     this.pending = null;
-    void this.router.navigateByUrl(
-      this.session.returnAfterLogin?.(
-        this.session.ownerOnboarding() ? '/owner-onboarding' : ((() => { try { return !!sessionStorage.getItem('kalirent_manager_invitation'); } catch { return false; } })() ? '/property-team' : '/dashboard'),
-      ) ?? (this.session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard'),
-    );
+    let invited = false;
+    try { invited = !!sessionStorage.getItem('kalirent_manager_invitation'); } catch { /* Optional storage. */ }
+    const fallback = this.session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard';
+    void this.router.navigateByUrl(invited ? '/property-team' : (this.session.returnAfterLogin?.(fallback) ?? fallback));
   }
   back(): void {
     this.challenge = '';

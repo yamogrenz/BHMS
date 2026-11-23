@@ -11,7 +11,8 @@ async function install(client) {
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER DEFAULT 0,
   ADD COLUMN IF NOT EXISTS public_id UUID NOT NULL DEFAULT gen_random_uuid(),
   ADD COLUMN IF NOT EXISTS owner_onboarding_required BOOLEAN DEFAULT FALSE,
-  ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ;`);
+  ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS onboarding_profile JSONB DEFAULT '{}';`);
   await client.query(
     fs
       .readFileSync(
