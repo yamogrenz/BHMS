@@ -15,6 +15,7 @@ describe('Account security action forms', () => {
     token: ReturnType<typeof signal<string>>;
     user: ReturnType<typeof signal<typeof user>>;
     startSession: ReturnType<typeof vi.fn>;
+    logout: ReturnType<typeof vi.fn>;
     expireSession: ReturnType<typeof vi.fn>;
     sameSession: ReturnType<typeof vi.fn>;
     needsRenewal: ReturnType<typeof vi.fn>;
@@ -24,6 +25,7 @@ describe('Account security action forms', () => {
       token: signal('test-session'),
       user: signal(user),
       startSession: vi.fn(),
+      logout: vi.fn().mockResolvedValue(undefined),
       expireSession: vi.fn(),
       sameSession: vi.fn(() => true),
       needsRenewal: vi.fn(() => false),
@@ -240,49 +242,28 @@ describe('Account security action forms', () => {
       else Reflect.deleteProperty(navigator, 'clipboard');
     }
   });
-  it('keeps this session active until device sign-out is confirmed', () => {
+  it('requires confirmation and uses shared sign-out for this device', async () => {
     const c = fixture.componentInstance;
-    (root().querySelector('.device button') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    http.expectNone(api + 'auth/sessions/device');
-    expect(session.expireSession).not.toHaveBeenCalled();
-    expect(root().querySelector('app-action-confirmation h2')?.textContent).toContain(
-      'Sign out this device?',
-    );
-    (root().querySelector('.action-cancel') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(c.pendingSignOut()).toBeNull();
-    expect(session.expireSession).not.toHaveBeenCalled();
+    c.revoke('device', true); fixture.detectChanges();
+    expect(root().querySelector('app-action-confirmation h2')?.textContent).toContain('Sign out this device?');
+    c.cancelSignOut(); expect(session.logout).not.toHaveBeenCalled();
     c.revoke('device', true);
-    fixture.detectChanges();
-    (root().querySelector('.action-confirm') as HTMLButtonElement).click();
-    c.confirmSignOut();
-    const request = http.expectOne(api + 'auth/sessions/device');
-    expect(request.request.method).toBe('DELETE');
+    const done = c.confirmSignOut(); c.confirmSignOut();
+    expect(session.logout).toHaveBeenCalledExactlyOnceWith('/auth/login', 'current');
+    http.expectNone(api + 'auth/sessions/device');
+    await done; expect(c.pendingSignOut()).toBeNull();
     expect(session.expireSession).not.toHaveBeenCalled();
-    request.flush(null);
-    expect(session.expireSession).toHaveBeenCalledExactlyOnceWith('test-session');
   });
-  it('confirms signing out all devices and permits cancellation before the request', () => {
+  it('requires confirmation and uses shared sign-out for all devices', async () => {
     const c = fixture.componentInstance;
-    c.all();
-    fixture.detectChanges();
-    http.expectNone(api + 'auth/logout-all');
-    expect(root().querySelector('app-action-confirmation h2')?.textContent).toContain(
-      'Sign out all devices?',
-    );
-    c.cancelSignOut();
-    expect(c.pendingSignOut()).toBeNull();
-    c.confirmSignOut();
-    http.expectNone(api + 'auth/logout-all');
-    c.all();
-    c.confirmSignOut();
-    c.cancelSignOut();
-    expect(c.pendingSignOut()).not.toBeNull();
-    c.confirmSignOut();
-    http.expectOne(api + 'auth/logout-all').flush(null);
-    expect(c.pendingSignOut()).toBeNull();
-    expect(session.expireSession).toHaveBeenCalledOnce();
+    c.all(); fixture.detectChanges();
+    expect(root().querySelector('app-action-confirmation h2')?.textContent).toContain('Sign out all devices?');
+    c.cancelSignOut(); await c.confirmSignOut(); expect(session.logout).not.toHaveBeenCalled();
+    c.all(); const done = c.confirmSignOut();
+    c.cancelSignOut(); expect(c.pendingSignOut()).not.toBeNull();
+    c.confirmSignOut(); expect(session.logout).toHaveBeenCalledExactlyOnceWith('/auth/login', 'all');
+    await done; expect(c.pendingSignOut()).toBeNull();
+    expect(session.expireSession).not.toHaveBeenCalled();
   });
   it('keeps sign-out failure in the confirmation and retries without ending this session', () => {
     const c = fixture.componentInstance;

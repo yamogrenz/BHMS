@@ -4,12 +4,14 @@ import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-a
 import { DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, input, output } from '@angular/core';
 import type { User } from '../../../../models';
+import { accountRole } from '../../../../account-role';
 @Component({
   selector: 'app-account-details',
   imports: [LoadingSkeletonComponent, OwnerApplicationReviewComponent,ProfileAvatarComponent,DatePipe, TitleCasePipe],
   templateUrl: './account-details.component.html',
 })
 export class AccountDetailsComponent {
+  readonly accountRole = accountRole;
   readonly record = input.required<User>();
   readonly failedAccountImages = input<ReadonlySet<string>>(new Set());
   readonly selectedDocument = input<string | null>(null);

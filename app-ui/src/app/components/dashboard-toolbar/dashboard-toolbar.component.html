@@ -298,15 +298,15 @@
               <p class="toolbar-email">{{ user.email }}</p>
             </div>
           </div>
-          <span class="toolbar-role role-pill" [attr.data-role]="user.role">{{
-            user.role | titlecase
+          <span class="toolbar-role role-pill" [attr.data-role]="accountRole(user)">{{
+            accountRole(user) | titlecase
           }}</span>
           <button class="toolbar-account-action" type="button" (click)="openTab('overview')">
             Dashboard overview
           </button>
           @if (user.role === 'owner') {
             <button class="toolbar-account-action" type="button" (click)="openOwnerApplication()">
-              Owner verification
+              {{ accountRole(user) === 'manager' ? 'Manager verification' : 'Owner verification' }}
             </button>
           }
           @if (user.role === 'owner' || user.role === 'tenant') {

@@ -5,6 +5,7 @@ const { db, idParam, isAdmin } = require('../../shared/http-helpers');
 const router = express.Router();
 const { pagedQuery } = require('../../shared/paged-query');
 const { userParam } = require('../../shared/public-user-id');
+const { accountTypeSql } = require('../../shared/account-type');
 const passwordChangeLimit = require('../../shared/persistent-rate-limit').limit('password-change',5,15*60000);
 router.use('/owner-verifications', require('./owner-verifications.routes.js'));
 router.use(require('./user-deletions.routes.js').router);
@@ -14,7 +15,7 @@ router.get('/', authenticateToken, authorize('users:manage'), async (req, res) =
     res.json(
       await pagedQuery(
         db,
-        `SELECT id, public_id, full_name, email, phone_number, role, is_active, owner_verification_status, mobile_verification_status, profile_image,created_at,owner_onboarding_required,owner_application_status,owner_application_version,email_verified_at,
+        `SELECT id, public_id, full_name, email, phone_number, role, ${accountTypeSql}, is_active, owner_verification_status, mobile_verification_status, profile_image,created_at,owner_onboarding_required,owner_application_status,owner_application_version,email_verified_at,
           (CASE WHEN government_id_image IS NULL THEN 0 ELSE 1 END + jsonb_array_length(COALESCE(business_documents,'[]'::jsonb)) + (SELECT count(*)::int FROM owner_application_documents d WHERE d.user_id=users.id)) AS document_count
           FROM users ORDER BY created_at DESC,id DESC`,
         [],
@@ -33,7 +34,7 @@ router.get('/:id', authenticateToken, userParam(db, { selfOnly:true }), async (r
     return res.status(403).json({ message: 'You can only view your own profile.' });
   try {
     const result = await db.query(
-      `SELECT id, public_id, full_name, email, phone_number, role, is_active, owner_verification_status,created_at,owner_onboarding_required,owner_application_status,owner_application_version,email_verified_at${isAdmin(req.user) ? ',permit_image,government_id_image,business_documents,onboarding_profile,profile_image,owner_review_reason,owner_submitted_at,owner_reviewed_at' : ''} FROM users WHERE id=$1`,
+      `SELECT id, public_id, full_name, email, phone_number, role, ${accountTypeSql}, is_active, owner_verification_status,created_at,owner_onboarding_required,owner_application_status,owner_application_version,email_verified_at${isAdmin(req.user) ? ',permit_image,government_id_image,business_documents,onboarding_profile,profile_image,owner_review_reason,owner_submitted_at,owner_reviewed_at' : ''} FROM users WHERE id=$1`,
       [id],
     );
     if (!result.rowCount) return res.status(404).json({ message: 'User not found.' });

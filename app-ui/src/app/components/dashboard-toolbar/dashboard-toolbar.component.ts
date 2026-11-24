@@ -33,6 +33,7 @@ import {
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { User } from '../../models';
+import { accountRole } from '../../account-role';
 import { MessagingService } from '../../services/messaging.service';
 
 export interface DashboardAlert {
@@ -76,6 +77,7 @@ export interface DashboardAlert {
   styleUrls: ['./dashboard-toolbar.component.css','./dashboard-toolbar.component-section-2.css','./dashboard-toolbar.component-section-3.css'],
 })
 export class DashboardToolbarComponent implements OnChanges {
+  readonly accountRole = accountRole;
   readonly messaging = inject(MessagingService);
   readonly tutorials = viewChild(HelpTutorialsComponent);
   openTutorials(): void {

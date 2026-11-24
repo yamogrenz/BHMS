@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { User } from '../../models';
+import { accountRole } from '../../account-role';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { OwnerDocumentComponent } from './owner-document.component';
 @Component({
@@ -12,7 +13,7 @@ import { OwnerDocumentComponent } from './owner-document.component';
   template: `<section>
     <header>
       <div>
-        <h3>Owner identity application</h3>
+        <h3>{{ accountRole(account()) === 'manager' ? 'Manager' : 'Owner' }} identity application</h3>
         <p>Identity approval does not approve any property listing.</p>
       </div>
       <span>{{ account().owner_application_status?.replaceAll('_', ' ') | titlecase }}</span>
@@ -68,7 +69,7 @@ import { OwnerDocumentComponent } from './owner-document.component';
         <label
           >Review decision<select name="decision" [(ngModel)]="status" [disabled]="busy()">
             <option value="">Choose a decision</option>
-            <option value="approved">Approve owner</option>
+            <option value="approved">Approve {{ accountRole(account()) === 'manager' ? 'manager' : 'owner' }}</option>
             <option value="changes_requested">Request changes</option>
             <option value="rejected">Reject application</option>
           </select></label
@@ -84,8 +85,8 @@ import { OwnerDocumentComponent } from './owner-document.component';
           ></textarea>
         </label>
         <p>
-          Request changes for documents the owner can correct. Reject only for a final decision. The
-          owner receives your feedback.
+          Request changes for documents the applicant can correct. Reject only for a final decision. The
+          applicant receives your feedback.
         </p>
         @if (error()) {
           <p class="error" role="alert">{{ error() }}</p>
@@ -110,7 +111,7 @@ import { OwnerDocumentComponent } from './owner-document.component';
     }
   </section>
     @if(confirming()) {
-      <app-action-confirmation [title]="status === 'approved' ? 'Approve this owner?' : status === 'rejected' ? 'Reject this application?' : 'Request application changes?'" description="The owner will receive your decision and feedback." [records]="[account().full_name, reason.trim() || 'No additional feedback']" [destructive]="status !== 'approved'" [confirmLabel]="status === 'approved' ? 'Approve' : status === 'rejected' ? 'Reject' : 'Request changes'" [busy]="busy()" [error]="error()" (confirmed)="confirmReview()" (cancelled)="cancelReview()" />
+      <app-action-confirmation [title]="status === 'approved' ? (accountRole(account()) === 'manager' ? 'Approve this manager?' : 'Approve this owner?') : status === 'rejected' ? 'Reject this application?' : 'Request application changes?'" description="The applicant will receive your decision and feedback." [records]="[account().full_name, reason.trim() || 'No additional feedback']" [destructive]="status !== 'approved'" [confirmLabel]="status === 'approved' ? 'Approve' : status === 'rejected' ? 'Reject' : 'Request changes'" [busy]="busy()" [error]="error()" (confirmed)="confirmReview()" (cancelled)="cancelReview()" />
     }
   `,
   styles: [
@@ -227,6 +228,7 @@ import { OwnerDocumentComponent } from './owner-document.component';
   ],
 })
 export class OwnerApplicationReviewComponent {
+  readonly accountRole = accountRole;
   readonly account = input.required<User>();
   readonly reviewed = output<User>();
   readonly busy = signal(false);

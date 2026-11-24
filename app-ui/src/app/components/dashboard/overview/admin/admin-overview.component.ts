@@ -3,6 +3,7 @@ import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-a
 import { Component, computed, input, output, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { User } from '../../../../models';
+import { accountRole } from '../../../../account-role';
 import { OverviewProperty, OverviewSources, buildAdminOverview } from './admin-overview.data';
 
 export type OverviewDestination = 'users' | 'properties' | 'pendingOwners';
@@ -13,6 +14,7 @@ export type OverviewDestination = 'users' | 'properties' | 'pendingOwners';
   templateUrl: './admin-overview.component.html',
 })
 export class AdminOverviewComponent {
+  readonly accountRole = accountRole;
   readonly users = input<readonly User[]>([]);
   readonly properties = input<readonly OverviewProperty[]>([]);
   readonly sources = input<OverviewSources>({ users: 'loading', properties: 'loading' });

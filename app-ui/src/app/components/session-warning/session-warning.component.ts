@@ -1,6 +1,5 @@
 import { Component, ElementRef, HostListener, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { AuthSessionService } from '../../services/auth-session.service';
-import { Router } from '@angular/router';
 
 @Component({
   selector: 'app-session-warning',
@@ -32,7 +31,6 @@ import { Router } from '@angular/router';
 })
 export class SessionWarningComponent {
   readonly session = inject(AuthSessionService);
-  private readonly router = inject(Router);
   readonly busy = signal(false);
   readonly error = signal('');
   private readonly surface = viewChild<ElementRef<HTMLDialogElement>>('surface');
@@ -55,7 +53,7 @@ export class SessionWarningComponent {
   @HostListener('document:keydown', ['$event'])
   trapFocus(event: KeyboardEvent): void {
     const element = this.dialog()?.nativeElement;
-    if (!element || event.key !== 'Tab') return;
+    if (this.session.signingOut?.() || !element || event.key !== 'Tab') return;
     const buttons = [...element.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
     const first = buttons[0], last = buttons[buttons.length - 1];
     if (!first) { event.preventDefault(); return; }
@@ -68,7 +66,7 @@ export class SessionWarningComponent {
   async signOut(): Promise<void> {
     this.busy.set(true);
     this.error.set('');
-    try { await this.session.logout(); await this.router.navigateByUrl('/auth/login', { replaceUrl: true }); }
+    try { await this.session.logout(); }
     catch { this.error.set('Could not sign out. Check your connection and try again.'); }
     finally { this.busy.set(false); }
   }

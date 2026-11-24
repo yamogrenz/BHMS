@@ -11,8 +11,9 @@
       <code>{{ code }}</code>
     }
   </div>
-  <button class="primary wide" type="button" (click)="finish()">
-    I saved my codes · Continue
+  <button class="primary wide" type="button" (click)="finish()" [disabled]="loading" [attr.aria-busy]="loading">
+    @if (showSpinner) { <span class="signin-spinner" aria-hidden="true"></span> }
+    {{ loading ? 'Opening your account…' : 'I saved my codes · Continue' }}
   </button>
 } @else if (challenge) {
   <div class="login-heading">
@@ -30,11 +31,12 @@
       <strong>Setup key</strong><code>{{ setup.secret }}</code>
     </p>
   }
-  <form (ngSubmit)="submit()">
+  <form [attr.aria-busy]="loading" (ngSubmit)="submit()">
     <label
       >Verification code<input
         name="code"
         [(ngModel)]="code"
+        [readOnly]="loading"
         autocomplete="one-time-code"
         inputmode="text"
         maxlength="16"
@@ -44,7 +46,8 @@
     @if (errorMessage) {
       <p class="form-message" role="alert">{{ errorMessage }}</p>
     }
-    <button class="primary wide" [disabled]="loading || cooldown > 0 || !code">
+    <button class="primary wide" [attr.aria-busy]="loading" [disabled]="loading || cooldown > 0 || !code">
+      @if (showSpinner) { <span class="signin-spinner" aria-hidden="true"></span> }
       {{ loading ? 'Verifying…' : 'Verify & sign in' }}
     </button>
     <button
@@ -63,13 +66,14 @@
     <p>Use your tenant or owner account.</p>
   </div>
 
-  <form (ngSubmit)="submit()" #ngForm="ngForm">
+  <form [attr.aria-busy]="loading" (ngSubmit)="submit()" #ngForm="ngForm">
     <label
       >Email<input
         type="email"
         name="email"
         autocomplete="username"
         [(ngModel)]="form.email"
+        [readOnly]="loading"
         required
         placeholder="you@example.com"
     /></label>
@@ -80,10 +84,12 @@
           name="password"
           autocomplete="current-password"
           [(ngModel)]="form.password"
+          [readOnly]="loading"
           required
           placeholder="Enter your password" /><button
           type="button"
           class="password-toggle"
+          [disabled]="loading"
           (click)="showPassword = !showPassword"
           [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
         >
@@ -104,6 +110,7 @@
     ></label>
     <a
       class="forgot-password-link"
+      [attr.aria-disabled]="loading"
       href="/auth/forgot-password"
       (click)="$event.preventDefault(); openRecovery()"
       >Forgot password?</a
@@ -111,17 +118,18 @@
     @if (errorMessage) {
       <p class="form-message" role="alert">{{ errorMessage }}</p>
     }
-    <button class="primary wide" [disabled]="ngForm.invalid || loading || cooldown > 0">
+    <button class="primary wide" [attr.aria-busy]="loading" [disabled]="ngForm.invalid || loading || cooldown > 0">
+      @if (showSpinner) { <span class="signin-spinner" aria-hidden="true"></span> }
       {{ loading ? 'Signing in…' : 'Sign in' }}
     </button>
   </form>
   <p class="switch-copy">
     New to KALIrent?
-    <button type="button" class="link-button" (click)="openSignup()">
+    <button type="button" class="link-button" [disabled]="loading" (click)="openSignup()">
       Create an account
     </button>
   </p>
 }
 
 @if(cooldown > 0) {<p class="login-cooldown" role="status">Try again in {{cooldown}} seconds.</p>}
-@if(loading){<p class="login-progress" role="status"><span aria-hidden="true"></span>{{challenge ? 'Checking your code…' : 'Signing you in…'}}</p>}
+<p class="login-status" role="status" aria-live="polite" aria-atomic="true">{{ loading ? (challenge ? 'Checking your verification code…' : 'Signing you in…') : '' }}</p>

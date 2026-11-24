@@ -1,0 +1,27 @@
+<div class="period-summary">
+  <div><span>Period total</span><strong>{{ totals().collections | currency:'PHP' }}</strong></div>
+  <p>{{ trend().length }} months <span aria-hidden="true">·</span> {{ activeMonths() }} with collections<small>Verified payments · Security deposits excluded</small></p>
+</div>
+<div class="chart-data">
+  <table>
+    <caption>Monthly breakdown in PHP</caption>
+    <thead><tr><th scope="col">Month</th>@for (category of categories; track category.key) {<th scope="col"><span class="category" [class]="'category ' + category.key">{{ category.label }}</span></th>}<th scope="col">Total</th></tr></thead>
+    <tbody>@for (point of trend(); track point.month) {
+      <tr [class.selected-month]="point.month === month()">
+        <th scope="row">{{ point.label }}@if (point.month === currentMonth()) {<small>Month to date</small>}</th>
+        @for (category of categories; track category.key) {<td [class.zero]="point[category.key] === 0">{{ point[category.key] | currency:'PHP' }}</td>}
+        <td class="month-total" [class.zero]="point.collections === 0">{{ point.collections | currency:'PHP' }}</td>
+      </tr>
+    }</tbody>
+    <tfoot><tr><th scope="row">Period total</th>@for (category of categories; track category.key) {<td>{{ totals()[category.key] | currency:'PHP' }}</td>}<td>{{ totals().collections | currency:'PHP' }}</td></tr></tfoot>
+  </table>
+</div>
+<div class="month-cards" aria-label="Monthly breakdown in PHP">
+  <p class="list-hint">Latest first · Tap a month for its breakdown</p>
+  @for (point of newestFirst(); track point.month) {
+    <details class="month-card" [class.selected-month]="point.month === month()" [open]="point.month === month()">
+      <summary><span>{{ point.label }}@if (point.month === currentMonth()) {<small>Month to date</small>}</span><strong [class.zero]="point.collections === 0">{{ point.collections | currency:'PHP' }}</strong><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4" /></svg></summary>
+      <dl>@for (category of categories; track category.key) {<div><dt [class]="'category ' + category.key">{{ category.label }}</dt><dd [class.zero]="point[category.key] === 0">{{ point[category.key] | currency:'PHP' }}</dd></div>}</dl>
+    </details>
+  }
+</div>

@@ -249,7 +249,7 @@ export class OwnerOnboardingComponent {
       this.discard.set(true);
       return;
     }
-    void this.session.logout().then(()=>this.router.navigateByUrl('/auth/login')).catch(()=>window.alert('Could not sign out on the server. Please try again.'));
+    void this.session.logout().catch(() => { /* Shared sign-out screen offers retry. */ });
   }
   continue() {
     this.draft.set({});

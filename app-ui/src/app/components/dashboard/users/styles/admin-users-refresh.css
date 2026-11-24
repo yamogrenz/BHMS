@@ -10,6 +10,7 @@
 .users-records-card .users-desktop-table td{padding:9px 10px;border-bottom-color:#e5eeea;font-size:12px;line-height:1.4}
 .users-records-card .users-desktop-table tr{--user-accent:#72a5cb}
 .users-records-card .users-desktop-table tr[data-role='owner'],.users-mobile-card[data-role='owner']{--user-accent:#479e8b}
+.users-records-card .users-desktop-table tr[data-role='manager'],.users-mobile-card[data-role='manager']{--user-accent:#5289c9}
 .users-records-card .users-desktop-table tr[data-role='admin'],.users-mobile-card[data-role='admin']{--user-accent:#9c7ac3}
 .users-records-card .users-desktop-table tr[data-review='pending'],.users-mobile-card[data-review='pending']{--user-accent:#d49a38}
 .users-records-card .users-desktop-table tr[data-account-state='inactive'],.users-mobile-card[data-account-state='inactive']{--user-accent:#a0adb2}

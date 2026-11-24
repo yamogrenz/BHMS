@@ -6,7 +6,14 @@ function response(endpoint,request,photo) {
   if(endpoint==='/api/rooms/mine')return [{id:10,boarding_house_id:1,boarding_house_name:'Garden House',room_number:'101',room_type:'single',capacity:1,available_slots:1,monthly_rate:1500,status:'available',image_urls:[]},...created];
   if(endpoint==='/api/rooms'&&request.method==='POST'){
     const body=JSON.parse(request.postData);writes.push(body);
-    const row={id:90+created.length,boarding_house_id:body.boardingHouseId,boarding_house_name:'Garden House',room_number:body.roomNumber,room_type:body.roomType,monthly_rate:body.monthlyRate,capacity:body.capacity,available_slots:body.capacity,description:body.description,status:'available',image_urls:[]};created.push(row);return row;
+    const row={id:90+created.length,boarding_house_id:body.boardingHouseId,boarding_house_name:'Garden House',room_number:body.roomNumber,room_type:body.roomType,monthly_rate:body.monthlyRate,capacity:body.capacity,available_slots:body.capacity,description:body.description,status:'available',is_public:body.isPublic,image_urls:[]};created.push(row);return row;
+  }
+  if(request.method==='PUT'&&/^\/api\/rooms\/\d+$/.test(endpoint)){
+    const row=created.find(room=>room.id===Number(endpoint.split('/').at(-1)));
+    assert.equal(JSON.parse(request.postData).isPublic,true);
+    assert(row?.image_urls.length,'The photo must be uploaded before the listing is published');
+    row.is_public=true;
+    return row;
   }
   if(endpoint==='/api/images'&&request.method==='POST'){uploads++;if(created.length)created.at(-1).image_urls.push(photo);return {id:500+uploads,file_url:photo};}
   return [];
@@ -18,7 +25,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);}
   async function fill(name,value){await evaluate(`(()=>{const f=document.querySelector('.add-room-card [name="'+${JSON.stringify(name)}+'"]');f.value=${JSON.stringify(value)};f.dispatchEvent(new Event(f.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);}
   async function layout(label){await check(`owner create room ${label} ${width}x${height}`);checks++;assert(await evaluate(`(()=>{const d=document.querySelector('.add-room-card'),r=d.getBoundingClientRect(),footer=d.querySelector('.room-editor-footer').getBoundingClientRect(),nav=d.querySelector('.room-create-progress').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&d.scrollWidth<=d.clientWidth+1&&d.scrollHeight<=d.clientHeight+1&&footer.top>=r.top&&footer.bottom<=r.bottom+1&&nav.left>=r.left&&nav.right<=r.right+1&&d.querySelectorAll('.room-create-progress [aria-current="step"]').length===1;})()`),label+' must fit with a visible step indicator and footer');}
-  await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({id:1,role:'owner',full_name:'Alex Owner',email:'owner@example.test'}))});`);
+  await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({id:1,role:'owner',full_name:'Alex Owner',email:'owner@example.test'}))});localStorage.setItem('kalirent:tutorials:v1:1:owner','{"introduced":true}');`);
   await visit();await click('.rooms-page .dashboard-add-button');await ready('.add-room-card');
   const emptyDraft=async()=>assert(await evaluate(`(()=>{const form=document.querySelector('.add-room-card');return ['house','roomNumber','roomType','capacity','roomDescription'].every(name=>form.querySelector('[name="'+name+'"]').value==='')&&!form.querySelector('[name=rate],[name=roomPhotos]')&&!form.querySelector('.room-photo-previews')&&!form.querySelector('.room-create-alert')&&!form.querySelector('.room-photo-warning')&&form.querySelector('[aria-current="step"]').textContent.includes('Room details');})()`),'A fresh room draft must begin with empty room details and defer pricing and photos');
   await emptyDraft();
@@ -27,9 +34,10 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   await click('.add-room-card [type="submit"]');await ready('.room-create-alert');
   assert.equal(writes.length,0);assert(await evaluate(`document.querySelector('.room-create-alert').textContent.includes('Select an approved property')`));
   await fill('house','1');await fill('roomNumber','108');await fill('roomType','bedspace');await fill('capacity','5');await fill('roomDescription',roomDescription);
-  await click('.room-create-next');await ready('.add-room-card [name=rate]');assert.equal(writes.length,0);assert(await evaluate(`document.activeElement.id==='room-create-step-title'&&!document.querySelector('.add-room-card [name=house],.add-room-card [name=roomPhotos]')&&!document.querySelector('.room-reservation-settings').open`));
+  await click('.room-create-next');await ready('.add-room-card #room-create-step-title:focus');assert.equal(writes.length,0);assert(await evaluate(`!!document.querySelector('.add-room-card [name=rate]')&&!document.querySelector('.add-room-card [name=house],.add-room-card [name=roomPhotos]')&&!document.querySelector('.room-reservation-settings').open`));
   await fill('rate','1000');await click('.room-reservation-settings summary');await fill('newReservationFee','500');await fill('newReservationHours','12');await fill('newReservationPolicy','non_refundable');await fill('newReservationNote','Review the cancellation policy before booking.');await layout('pricing');if([1920,390,320,844].includes(width))await screenshot(`add-room-step-pricing-${width}`);
   await click('.room-create-next');await ready('.room-create-review');assert.equal(writes.length,0);assert(await evaluate(`document.querySelector('.room-create-review').textContent.includes('Garden House')&&document.querySelector('.room-create-review').textContent.includes('5 slots')&&document.querySelector('.room-create-review').textContent.includes('Non-refundable')&&document.querySelector('.room-create-next').textContent.trim()==='Add room'`));
+  assert(await evaluate(`document.querySelector('.room-create-next').disabled&&document.querySelector('#room-create-photo-help').textContent.includes('Add at least one photo')`),'A public listing must require a photo');
   assert(await evaluate(`(()=>{const d=document.querySelector('.room-review-disclosure');return !!d&&!d.open&&d.querySelector('summary').textContent.includes('Description');})()`),'Long descriptions start collapsed');
   await click('.room-review-disclosure summary');await layout('expanded description');
   assert(await evaluate(`(()=>{const p=document.querySelector('.room-review-disclosure p');return p.textContent.length>1000&&p.scrollHeight<=p.clientHeight+1;})()`),'Expanded text must use the form body scroll, without a nested scrollbar');
@@ -50,6 +58,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   if([1920,390,320].includes(width))await screenshot(`add-room-ready-${width}`);
   await click('.add-room-card [type="submit"]');await ready('.main-content .notice');
   assert.equal(writes.length,1);assert.equal(writes[0].boardingHouseId,1);assert.equal(writes[0].roomNumber,'108');assert.equal(writes[0].capacity,5);
+  assert.equal(writes[0].isPublic,false);assert.equal(created[0].is_public,true);
   assert.equal(Number(writes[0].reservationFee),500);assert.equal(Number(writes[0].reservationHoldHours),12);assert.equal(writes[0].reservationRefundPolicy,'non_refundable');
   for(let index=0;index<40&&uploads!==2;index++)await evaluate(`new Promise(resolve=>setTimeout(resolve,30))`);
   assert.equal(uploads,2,'Only the remaining selected photos should upload');assert(await evaluate(`!document.querySelector('.add-room-card')`));
@@ -73,11 +82,15 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   mode='multiple';await visit();await click('.rooms-page .dashboard-add-button');await ready('.add-room-card');
   assert.equal(await evaluate(`document.querySelector('.add-room-card [name="house"]').value`),'');
   await click('.add-room-card [type="submit"]');await ready('.room-create-alert');
-  assert(await evaluate(`document.querySelector('.room-create-alert').textContent.includes('Select an approved property')&&document.activeElement.name==='house'`));
+  await ready('.add-room-card [name=house]:focus');
+  assert(await evaluate(`document.querySelector('.room-create-alert').textContent.includes('Select an approved property')`));
   assert.equal(writes.length,1,'A missing property must never create a room');await layout('property validation');
-  await fill('house','2');await fill('roomNumber','201');await fill('roomType','single');await click('.room-create-next');await ready('.add-room-card [name=rate]');await click('.room-create-next');await ready('.room-create-alert');assert(await evaluate(`document.querySelector('.room-create-alert').textContent.includes('monthly rate')&&document.activeElement.name==='rate'`));assert.equal(writes.length,1);
+  await fill('house','2');await fill('roomNumber','201');await fill('roomType','single');
+  await evaluate(`(()=>{const visibility=document.querySelector('.add-room-card [name=newRoomVisibility]');visibility.selectedIndex=1;visibility.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await click('.room-create-next');await ready('.add-room-card [name=rate]');await click('.room-create-next');await ready('.room-create-alert');await ready('.add-room-card [name=rate]:focus');assert(await evaluate(`document.querySelector('.room-create-alert').textContent.includes('monthly rate')`));assert.equal(writes.length,1);
   await fill('rate','1800');await click('.room-create-next');await ready('.room-create-review');await layout('review without photos');await click('.room-create-next');await ready('.main-content .notice');
   assert.equal(writes.length,2);assert.equal(writes[1].boardingHouseId,2);assert.equal(writes[1].capacity,1);
+  assert.equal(created[1].is_public,false);assert.deepEqual(created[1].image_urls,[]);
   assert(await evaluate(`!document.querySelector('.add-room-card')`),'Choosing the missing property must allow the owner to create the room');
   console.log(`PASS ${width}x${height}: owner creation, property validation, photo removal and larger viewing`);
   return checks;

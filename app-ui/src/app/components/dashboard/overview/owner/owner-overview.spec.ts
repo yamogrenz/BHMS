@@ -9,14 +9,42 @@ describe('Owner overview report calculations', () => {
   const payment = (overrides: Partial<ReportPayment> = {}): ReportPayment => ({id: 1, amount: 1200, payment_for: 'rent', payment_status: 'paid', created_at: '2026-10-10T04:00:00Z', boarding_house_id: 1, ...overrides});
   const lease = (overrides: Partial<ReportLease> = {}): ReportLease => ({id: 1, booking_id: 8, room_id: 10, room_number: '101', boarding_house_name: 'Greenview', monthly_rate: 1200, status: 'active', booking_status: 'confirmed', start_date: '2026-10-01', ...overrides});
   const report = (payments: ReportPayment[] = [], leases: ReportLease[] = []) => buildOwnerReport(houses, rooms, payments, leases, [{id: 1, status: 'pending'}], [{id: 2, status: 'pending'}], '2026-10', now);
-  it('separates verified income, deposits, pending, refunds, failed and test transactions', () => {
+  it('separates verified collections, deposits, pending, refunds, failed and test transactions', () => {
     const data = report([payment(), payment({id: 2, amount: '500.25', payment_for: 'utility'}), payment({id: 3, amount: 3000, payment_for: 'deposit'}), payment({id: 4, payment_status: 'pending'}), payment({id: 5, payment_status: 'refunded'}), payment({id: 6, payment_status: 'failed'}), payment({id: 7, gateway_livemode: false}), payment({id: 8, gateway_livemode: false, payment_status: 'pending'})]);
-    expect(data.rent).toBe(1200); expect(data.other).toBe(500.25); expect(data.income).toBe(1700.25);
+    expect(data.rent).toBe(1200); expect(data.utilities).toBe(500.25); expect(data.other).toBe(0); expect(data.collections).toBe(1700.25);
     expect(data.deposits).toBe(3000); expect(data.receipts).toBe(4700.25); expect(data.paidCount).toBe(3);
     expect(data.pendingPayments).toBe(1); expect(data.testPayments).toBe(2);
   });
   it('includes verified transient deposits and balances once, excludes pending and refunded stay money',()=>{
-    const data=report([payment({payment_for:'reservation',stay_type:'transient',amount:1000}),payment({id:2,payment_for:'transient_balance',stay_type:'transient',amount:2000}),payment({id:3,payment_for:'transient_balance',payment_status:'pending',amount:2000}),payment({id:4,payment_for:'reservation',stay_type:'transient',payment_status:'refunded',amount:1000})]);expect(data.income).toBe(3000);expect(data.rent).toBe(3000);expect(data.trend.at(-1)?.rent).toBe(3000);expect(data.byProperty[0].rent).toBe(3000);
+    const data=report([payment({payment_for:'reservation',stay_type:'transient',amount:1000}),payment({id:2,payment_for:'transient_balance',stay_type:'transient',amount:2000}),payment({id:3,payment_for:'transient_balance',payment_status:'pending',amount:2000}),payment({id:4,payment_for:'reservation',stay_type:'transient',payment_status:'refunded',amount:1000})]);expect(data.collections).toBe(3000);expect(data.rent).toBe(3000);expect(data.trend.at(-1)?.rent).toBe(3000);expect(data.byProperty[0].rent).toBe(3000);
+  });
+  it('reconciles utilities, other collections and advances without treating security deposits as collections for the trend', () => {
+    const data = report([
+      payment({amount: 1000.25}),
+      payment({id: 2, amount: 200.1, payment_for: 'utility'}),
+      payment({id: 3, amount: 50.05, payment_for: 'other'}),
+      payment({id: 4, amount: 300.2, payment_for: 'reservation'}),
+      payment({id: 5, amount: 400.3, payment_for: 'reservation', stay_type: 'transient'}),
+      payment({id: 6, amount: 500.4, payment_for: 'transient_balance', stay_type: 'transient'}),
+      payment({id: 7, amount: 2000, payment_for: 'deposit'}),
+      payment({id: 8, amount: 0.01, payment_for: 'other', boarding_house_id: 999}),
+      payment({id: 9, amount: 2451.31, payment_for: 'reservation', paid_at: '2026-09-10T05:00:00Z'}),
+    ]);
+    expect(data.rent).toBe(1900.95);
+    expect(data.utilities).toBe(200.1);
+    expect(data.other).toBe(50.06);
+    expect(data.advances).toBe(300.2);
+    expect(data.collections).toBe(2451.31);
+    expect(data.receipts).toBe(4451.31);
+    expect(data.change).toBe(0);
+    expect(data.byProperty[0]).toMatchObject({rent:1900.95, utilities:200.1, other:50.05, advances:300.2, deposits:2000, receipts:4451.3});
+    expect(data.trend.at(-1)).toMatchObject({rent:1900.95, utilities:200.1, other:50.06, advances:300.2, collections:2451.31});
+    const csv = ownerReportCsv(data, '2026-10');
+    expect(csv).toContain('Utilities collected (PHP)');
+    expect(csv).toContain('Reservation advances (PHP)');
+    expect(csv).toContain('"2451.31"');
+    expect(csv).toContain('"4451.31"');
+    expect(csv).not.toContain('Income collected');
   });
   it('uses paid_at in Philippines time rather than record or billing month', () => {
     const data = report([payment({paid_at: '2026-09-30T16:15:00Z', created_at: '2026-09-28T01:00:00Z'}), payment({id: 2, paid_at: '2026-10-31T16:01:00Z'}), payment({id: 3, paid_at: 'invalid'})]);
@@ -36,7 +64,7 @@ describe('Owner overview report calculations', () => {
   });
   it('keeps current lease run rate separate from cash and excludes future, ended, and unclaimed leases', () => {
     const data = report([], [lease(), lease({id: 2, status: 'pending_verification'}), lease({id: 3, start_date: '2026-11-01'}), lease({id: 4, end_date: '2026-10-25'}), lease({id: 5, status: 'ended'}), lease({id: 6, booking_status: 'cancelled'})]);
-    expect(data.runRate).toBe(1200); expect(data.activeLeases).toBe(1); expect(data.income).toBe(0); expect(data.invitations).toBe(1);
+    expect(data.runRate).toBe(1200); expect(data.activeLeases).toBe(1); expect(data.collections).toBe(0); expect(data.invitations).toBe(1);
   });
   it('uses only server-calculated current-month balances, flags missing balances, and keeps overdue separate', () => {
     const data = report([], [lease({billing_month: '2026-10', current_due_date: '2026-10-01', current_payment_status: 'overdue', current_remaining_amount: '700.25'}), lease({id: 2, billing_month: '2026-10', current_due_date: '2026-10-28', current_payment_status: 'unpaid', current_remaining_amount: 1200}), lease({id: 3, billing_month: '2026-09', current_due_date: '2026-09-01', current_remaining_amount: 9000}), lease({id: 4, billing_month: '2026-10', current_due_date: '2026-10-01', current_payment_status: 'pending'})]);
@@ -46,11 +74,11 @@ describe('Owner overview report calculations', () => {
     const data = report([payment(), payment({id: 2, boarding_house_id: undefined, booking_id: 8}), payment({id: 3, boarding_house_id: undefined, boarding_house_name: 'Second house'}), payment({id: 4, boarding_house_id: 99})], [lease()]);
     expect(data.byProperty[0].rent).toBe(2400); expect(data.byProperty[1].rent).toBe(1200); expect(data.unmatched).toBe(1);
     const duplicate = buildOwnerReport([{id: 1, name: 'Same'}, {id: 2, name: 'Same'}], [], [payment({boarding_house_id: undefined, boarding_house_name: 'Same'})], [], [], [], '2026-10', now);
-    expect(duplicate.unmatched).toBe(1); expect(duplicate.income).toBe(1200); expect(duplicate.byProperty.every(p => p.rent === 0)).toBe(true);
+    expect(duplicate.unmatched).toBe(1); expect(duplicate.collections).toBe(1200); expect(duplicate.byProperty.every(p => p.rent === 0)).toBe(true);
   });
   it('deduplicates ids and ignores corrupt or negative amounts instead of emitting NaN', () => {
     const data = report([payment(), payment({id: '1'}), payment({id: 2, amount: 'not money'}), payment({id: 3, amount: -10}), payment({id: 4, amount: Infinity})]);
-    expect(data.rent).toBe(1200); expect(data.excludedPaid).toBe(3); expect(Number.isFinite(data.income)).toBe(true); expect(data.pendingBookings).toBe(1); expect(data.pendingVisits).toBe(1);
+    expect(data.rent).toBe(1200); expect(data.excludedPaid).toBe(3); expect(Number.isFinite(data.collections)).toBe(true); expect(data.pendingBookings).toBe(1); expect(data.pendingVisits).toBe(1);
   });
   it('creates spreadsheet-safe CSV with selected-month totals and a current-snapshot disclaimer', () => {
     const data = report([payment()]); data.byProperty[0].name = '=HYPERLINK("bad")';
@@ -86,13 +114,40 @@ describe('Owner overview interface', () => {
   it('retains one completed snapshot while the next polling batch is in flight, without clearing charts or month selection', () => {
     fixture.componentRef.setInput('sources', ready);
     fixture.componentRef.setInput('payments', [{id: 1, amount: 100, payment_for: 'rent', payment_status: 'paid', created_at: '2026-10-20T00:00:00Z'}]); fixture.detectChanges();
-    expect(fixture.componentInstance.data().income).toBe(100);
+    expect(fixture.componentInstance.data().collections).toBe(100);
     fixture.componentRef.setInput('sources', {...ready, payments: 'loading'}); fixture.detectChanges();
     fixture.componentRef.setInput('payments', [{id: 2, amount: 200, payment_for: 'rent', payment_status: 'paid', created_at: '2026-10-20T00:00:00Z'}]); fixture.detectChanges();
-    expect(fixture.componentInstance.data().income).toBe(100); expect(element().querySelector('.collection-chart')).not.toBeNull(); expect(element().querySelector('.income > strong')?.textContent).toContain('100');
-    fixture.componentRef.setInput('sources', ready); fixture.detectChanges(); expect(fixture.componentInstance.data().income).toBe(200);
+    expect(fixture.componentInstance.data().collections).toBe(100); expect(element().querySelector('.collection-chart')).not.toBeNull(); expect(element().querySelector('.income > strong')?.textContent).toContain('100');
+    fixture.componentRef.setInput('sources', ready); fixture.detectChanges(); expect(fixture.componentInstance.data().collections).toBe(200);
     fixture.componentInstance.setMonth('2026-09'); fixture.componentRef.setInput('sources', {...ready, leases: 'loading'}); fixture.detectChanges();
     expect(fixture.componentInstance.month()).toBe('2026-09'); expect(fixture.componentInstance.ready('payments')).toBe(true);
+  });
+  it('downloads a formatted report from the selected snapshot and prevents duplicate exports', async () => {
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:excel');
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      await fixture.componentInstance.downloadExcel(); expect(create).not.toHaveBeenCalled();
+      fixture.componentRef.setInput('sources', ready); fixture.detectChanges();
+      expect(element().querySelector('.export')?.textContent).toContain('Export Excel');
+      const first = fixture.componentInstance.downloadExcel();
+      const duplicate = fixture.componentInstance.downloadExcel();
+      expect(fixture.componentInstance.exporting()).toBe(true);
+      fixture.componentInstance.setMonth('2026-09');
+      await Promise.all([first, duplicate]);
+      expect(create).toHaveBeenCalledOnce();
+      expect(create.mock.calls[0][0]).toMatchObject({ type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('KALIrent-collections-2026-10.xlsx');
+      expect(fixture.componentInstance.exporting()).toBe(false); expect(fixture.componentInstance.exportError()).toBe('');
+    } finally { create.mockRestore(); click.mockRestore(); }
+  });
+  it('recovers from export failures with a clear retry message', async () => {
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => { throw Error('Download unavailable'); });
+    try {
+      fixture.componentRef.setInput('sources', ready); fixture.detectChanges();
+      await fixture.componentInstance.downloadExcel(); fixture.detectChanges();
+      expect(fixture.componentInstance.exporting()).toBe(false);
+      expect(element().querySelector('[role="alert"]')?.textContent).toContain('Please try again');
+    } finally { create.mockRestore(); }
   });
   it('exports only ready reports as a downloadable CSV without account or network writes', () => {
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report'), click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});

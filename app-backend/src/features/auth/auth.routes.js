@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../../config/database');
+const { accountTypeSql } = require('../../shared/account-type');
 const {
   passwordProblem,
   createPasswordHash,
@@ -38,7 +39,7 @@ router.post('/login', require('./sessions').browserSession, loginThrottle, async
 
   try {
     const result = await db.query(
-      `SELECT id, public_id, full_name, email, password_hash, phone_number, role, is_active, account_status, owner_verification_status,session_version,profile_image,owner_onboarding_required,email_verified_at,owner_application_status,mfa_secret FROM users WHERE lower(email) = $1`,
+      `SELECT id, public_id, full_name, email, password_hash, phone_number, role, ${accountTypeSql}, is_active, account_status, owner_verification_status,session_version,profile_image,owner_onboarding_required,email_verified_at,owner_application_status,mfa_secret FROM users WHERE lower(email) = $1`,
       [normalizedEmail],
     );
     const user = result.rows[0];
@@ -84,7 +85,7 @@ router.post('/login', require('./sessions').browserSession, loginThrottle, async
 router.get('/me', authenticateToken, async (req, res) => {
   try {
     const result = await db.query(
-      'SELECT id, public_id, full_name, email, phone_number, role, is_active, account_status, owner_verification_status, created_at,profile_image,owner_onboarding_required,email_verified_at,owner_application_status,(mfa_secret IS NOT NULL) AS mfa_enabled FROM users WHERE id = $1',
+      `SELECT id, public_id, full_name, email, phone_number, role, ${accountTypeSql}, is_active, account_status, owner_verification_status, created_at,profile_image,owner_onboarding_required,email_verified_at,owner_application_status,(mfa_secret IS NOT NULL) AS mfa_enabled FROM users WHERE id = $1`,
       [req.user.sub],
     );
     const user = result.rows[0];

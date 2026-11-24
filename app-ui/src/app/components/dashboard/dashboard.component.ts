@@ -55,8 +55,9 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, Observable, finalize, timeout, catchError, of, from, concatMap, toArray, tap } from 'rxjs';
+import { forkJoin, Observable, finalize, timeout, catchError, of, from, concatMap, toArray, tap, map } from 'rxjs';
 import { User } from '../../models';
+import { accountRole } from '../../account-role';
 import { DashboardAlert, DashboardToolbarComponent } from '../dashboard-toolbar/dashboard-toolbar.component';
 import { MessagesComponent } from '../messages/messages.component';
 import { MessagingService } from '../../services/messaging.service';
@@ -385,6 +386,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   private userActionTimer?: ReturnType<typeof setTimeout>;
   private ownerReviewVersion = 0;
   userSearchQuery = '';
+  readonly accountRole = accountRole;
   userRoleFilter = 'all';
   userVerificationFilter = 'all';
   userAccountFilter = 'all';
@@ -1519,7 +1521,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         !searchQuery ||
         (account.full_name || '').toLocaleLowerCase().includes(searchQuery) ||
         (account.email || '').toLocaleLowerCase().includes(searchQuery);
-      const roleMatches = this.userRoleFilter === 'all' || account.role === this.userRoleFilter;
+      const roleMatches = this.userRoleFilter === 'all' || accountRole(account) === this.userRoleFilter;
       const verificationMatches =
         this.userVerificationFilter === 'all' ||
         account.owner_verification_status === this.userVerificationFilter;
@@ -1639,7 +1641,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const review = this.ownerReview(); if (this.user.role !== 'admin' || !review || this.reviewingOwners()) return;
     const version = ++this.ownerReviewVersion; this.reviewingOwners.set(true); this.ownerReviewError.set('');
     this.http.post<User[]>(`${this.api}/users/owner-verifications`,{ verificationStatus:review.status,owners:review.accounts.map(account => ({ id:this.userReference(account),expectedStatus:account.owner_verification_status })) },{ headers:this.headers() }).subscribe({
-      next: updated => { if (version !== this.ownerReviewVersion) return; this.ownerReviewVersion++; this.reviewingOwners.set(false); this.users.update(accounts => accounts.map(account => ({ ...account,...updated.find(row => Number(row.id) === Number(account.id)) }))); this.selectedUserIds.set([]); this.ownerReview.set(null); if (this.userActionTrigger?.isConnected) this.userActionTrigger.focus(); this.showNotice(`${updated.length} owner account(s) ${review.status}. Account activation is unchanged.`,false,'users'); },
+      next: updated => { if (version !== this.ownerReviewVersion) return; this.ownerReviewVersion++; this.reviewingOwners.set(false); this.users.update(accounts => accounts.map(account => ({ ...account,...updated.find(row => Number(row.id) === Number(account.id)) }))); this.selectedUserIds.set([]); this.ownerReview.set(null); if (this.userActionTrigger?.isConnected) this.userActionTrigger.focus(); this.showNotice(`${updated.length} account(s) ${review.status}. Account activation is unchanged.`,false,'users'); },
       error: error => { if (version !== this.ownerReviewVersion) return; this.reviewingOwners.set(false); this.ownerReviewError.set(error.error?.message ?? 'Could not complete the review. Refresh accounts before retrying.'); },
     });
   }
@@ -1788,7 +1790,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   onAdminOverviewNavigate(destination:OverviewDestination): void {
     if (this.user.role !== 'admin') return;
-    if (destination === 'users' || destination === 'pendingOwners') { this.resetFilters('users'); if (destination === 'pendingOwners') { this.userRoleFilter = 'owner'; this.userVerificationFilter = 'pending'; this.onUserFiltersChanged(); } this.go('users'); }
+    if (destination === 'users' || destination === 'pendingOwners') { this.resetFilters('users'); if (destination === 'pendingOwners') { this.userRoleFilter = 'all'; this.userVerificationFilter = 'pending'; this.onUserFiltersChanged(); } this.go('users'); }
     else this.go(destination);
   }
   onPropertyCreated(): void {
@@ -1931,6 +1933,11 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (this.addingRoom() || this.readingRoomPhotos() || this.user.role !== 'owner') return;
     this.roomCreationError.set('');
     if(!this.validNewRoomDetails()||!this.validNewRoomPricing())return;
+    const publish = this.roomForm.isPublic !== false;
+    if (publish && !this.roomPhotos.length) {
+      this.roomCreationError.set('Add at least one room photo before making this listing public.');
+      return;
+    }
     const version = ++this.roomCreationVersion;
     this.addingRoom.set(true);
     const body = {
@@ -1940,12 +1947,12 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       description: this.roomForm.description,
       ...this.reservationPayload(),monthlyRate:this.roomForm.roomType==='transient'?0:+this.roomForm.monthlyRate,depositMonths:this.roomForm.roomType==='transient'?0:Number(this.roomForm.depositMonths),
       capacity: +this.roomForm.capacity,
-      isPublic:this.roomForm.isPublic!==false,
+      isPublic: false,
     };
     this.http.post(`${this.api}/rooms`, body, { headers: this.headers() }).subscribe({
       next: (room: unknown) => {
         if (version !== this.roomCreationVersion) return;
-        this.uploadRoomPhotos(room as Room, version);
+        this.uploadRoomPhotos(room as Room, version, publish);
       },
       error: (error) => {
         if (version !== this.roomCreationVersion) return;
@@ -1969,7 +1976,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     finally{if(version===this.roomPhotoSelectionVersion&&!this.dataDestroyRef.destroyed)this.readingRoomPhotos.set(false);}
   }
 
-  private uploadRoomPhotos(room: Room, version: number): void {
+  private uploadRoomPhotos(room: Room, version: number, publish: boolean): void {
     const photos = [...this.roomPhotos];
     const failed: File[] = [];
     const requests = photos.map(photo => {
@@ -1980,26 +1987,45 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       formData.append('image', photo);
       return this.http.post<{file_url?: string}>(this.api + '/images', formData, {headers: this.headers()}).pipe(
         timeout(60_000),
+        tap(image => { if (!image?.file_url) failed.push(photo); }),
         catchError(() => { failed.push(photo); return of(null); }),
       );
     });
-    const finish = (images: ({file_url?: string} | null)[]) => {
-      if (version !== this.roomCreationVersion || this.dataDestroyRef.destroyed) return;
-      const saved = {...room, image_urls: [...(room.image_urls ?? []), ...images.flatMap(image => image?.file_url ? [image.file_url] : [])]};
+    from(requests).pipe(
+      concatMap(request => request),
+      toArray(),
+      concatMap(images => {
+        const saved = {
+          ...room,
+          is_public: false,
+          image_urls: [...(room.image_urls ?? []), ...images.flatMap(image => image?.file_url ? [image.file_url] : [])],
+        };
+        const uploadError = failed.length
+          ? failed.length + ' of ' + photos.length + ' photos could not be uploaded.'
+          : '';
+        if (!publish || uploadError) return of({ saved, error: uploadError });
+        return this.http.put<Room>(this.api + '/rooms/' + room.id, { isPublic: true }, { headers: this.headers() }).pipe(
+          timeout(60_000),
+          map(published => ({ saved: { ...saved, ...published, image_urls: saved.image_urls }, error: '' })),
+          catchError(error => of({ saved, error: error.error?.message || 'Could not confirm publication.' })),
+        );
+      }),
+      takeUntilDestroyed(this.dataDestroyRef),
+    ).subscribe(({ saved, error }) => {
+      if (version !== this.roomCreationVersion) return;
       this.rooms.update(rooms => [saved, ...rooms.filter(item => String(item.id) !== String(saved.id))]);
       this.addingRoom.set(false);
       this.resetNewRoomDraft();
       this.showAddRoomCard.set(false);
-      if (failed.length) {
+      if (error) {
         this.updateRoom(saved);
+        this.editRoomForm.isPublic = publish;
         this.editRoomPhotos = failed;
         this.editRoomPhotoPreviews = failed.map(photo => URL.createObjectURL(photo));
-        this.roomEditorError.set('Room created. ' + failed.length + ' of ' + photos.length + ' photos could not be uploaded. Your failed photos are kept below. Save changes to retry.');
+        this.roomEditorError.set((publish ? 'Room saved to inventory. ' : 'Room added. ') + error + ' Review and save changes to retry.');
       } else this.showNotice('Room added.', true, 'rooms');
       this.load();
-    };
-    if (!requests.length) { finish([]); return; }
-    from(requests).pipe(concatMap(request => request), toArray(), takeUntilDestroyed(this.dataDestroyRef)).subscribe(finish);
+    });
   }
 
   async onEditRoomPhotosSelected(event:Event):Promise<void>{
@@ -2582,8 +2608,18 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.ownerRoomDetailsTimer = setTimeout(() => { if (this.ownerRoomDetailsTrigger?.isConnected) this.ownerRoomDetailsTrigger.focus(); },0);
   }
 
+  roomPublicationNeedsPhoto(room: Room): boolean {
+    return room.is_public === false && this.editRoomForm.isPublic &&
+      !this.editorRoomPhotos(room).length && !this.editRoomPhotos.length;
+  }
+
   requestRoomSave(): void {
-    if (!this.roomHasChanges() || this.savingRoom() || this.readingRoomPhotos()) return;
+    const room = this.editingRoom();
+    if (!room || !this.roomHasChanges() || this.savingRoom() || this.readingRoomPhotos()) return;
+    if (this.roomPublicationNeedsPhoto(room)) {
+      this.roomEditorError.set('Add at least one room photo before making this listing public.');
+      return;
+    }
     if (!this.editRoomForm.roomNumber.trim() || !this.editRoomForm.monthlyRate || !this.editRoomForm.capacity) {
       this.fail('Room number, price, and capacity are required.');
       return;
@@ -2600,8 +2636,16 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   saveRoomChanges(): void {
     const room = this.editingRoom();
     if (!room || !this.roomHasChanges() || !this.confirmingRoomSave() || this.editorDecision()?.action !== 'save' || this.savingRoom() || this.readingRoomPhotos()) return;
-    this.savingRoom.set(true); this.roomPhotoUploadProgress.set({completed:0,total:0}); const session = this.editorSessionVersion;
-    this.http.put(
+    if (this.roomPublicationNeedsPhoto(room)) {
+      this.roomSaveFailed('Add at least one room photo before making this listing public.');
+      return;
+    }
+    this.savingRoom.set(true);
+    const session = this.editorSessionVersion;
+    const publish = room.is_public === false && this.editRoomForm.isPublic;
+    const active = () => session === this.editorSessionVersion && !this.dataDestroyRef.destroyed;
+    let detailsSaved = false;
+    const saveDetails = this.http.put(
       `${this.api}/rooms/${room.id}`,
       {
         roomNumber: this.editRoomForm.roomNumber.trim(),
@@ -2613,9 +2657,26 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         isPublic:this.editRoomForm.isPublic,
       },
       { headers: this.headers() },
-    ).subscribe({
-      next: () => { if (session === this.editorSessionVersion) this.syncEditedRoomPhotos(room, session); },
-      error: (error) => { if (session === this.editorSessionVersion) this.roomSaveFailed(error.error?.message ?? 'Could not update room. Your changes have been kept.'); },
+    ).pipe(tap(() => { detailsSaved = true; }));
+    const syncPhotos = this.syncEditedRoomPhotos(room, session);
+    const save = publish
+      ? syncPhotos.pipe(concatMap(() => saveDetails))
+      : saveDetails.pipe(concatMap(() => syncPhotos));
+    save.pipe(takeUntilDestroyed(this.dataDestroyRef)).subscribe({
+      next: () => {
+        if (!active()) return;
+        this.savingRoom.set(false);
+        this.showRoomSuccess('Room changes and photos saved successfully.');
+        this.closeRoomEditor(true);
+        this.load();
+      },
+      error: error => {
+        if (!active()) return;
+        const message = error.error?.message || 'Could not save all room changes.';
+        const saved = detailsSaved ? 'Room details were saved. ' : '';
+        const remaining = detailsSaved ? ' Your remaining photo changes are kept.' : ' Your unsaved room changes are kept.';
+        this.roomSaveFailed(saved + message + remaining + ' Review and save again to retry.');
+      },
     });
   }
 
@@ -2623,7 +2684,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.savingRoom.set(false); this.confirmingRoomSave.set(false); this.editorDecision.set(null); this.roomEditorError.set(message);
     this.focusRoomDetailsControl('.room-editor-footer button');
   }
-  private syncEditedRoomPhotos(room: Room, session: number): void {
+  private syncEditedRoomPhotos(room: Room, session: number): Observable<unknown> {
     const active = () => session === this.editorSessionVersion && !this.dataDestroyRef.destroyed;
     const updatePhotos = (change: (urls: string[]) => string[]) => {
       this.editingRoom.update(current => current ? {...current,image_urls:change(current.image_urls ?? [])} : null);
@@ -2652,18 +2713,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         }));
       }),
     ];
-    const finish = () => {
-      if (!active()) return;
-      this.savingRoom.set(false);
-      this.showRoomSuccess('Room changes and photos saved successfully.');
-      this.closeRoomEditor(true);
-      this.load();
-    };
-    if (!requests.length) { finish(); return; }
-    from(requests).pipe(concatMap(request=>request),toArray(),takeUntilDestroyed(this.dataDestroyRef)).subscribe({
-      next:finish,
-      error:error=>{if(active())this.roomSaveFailed('Room details were saved. '+(error.error?.message || 'Photo changes could not be completed.')+' Your remaining photo changes are kept. Review and save again to retry.');},
-    });
+    return from(requests).pipe(concatMap(request => request), toArray());
   }
 
   closeRoomSuccess(): void {

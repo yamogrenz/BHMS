@@ -174,7 +174,7 @@ router.post(
         await client.query(
           `SELECT c.*,u.public_id,u.email,u.full_name,u.phone_number,u.role,u.is_active,u.account_status,
       u.session_version,u.mfa_secret,u.mfa_recovery_codes,u.mfa_last_counter,u.profile_image,u.owner_onboarding_required,
-      u.owner_verification_status,u.email_verified_at,u.owner_application_status
+      u.owner_verification_status,u.email_verified_at,u.owner_application_status,u.onboarding_profile
       FROM auth_challenges c JOIN users u ON u.id=c.user_id WHERE c.token_hash=$1 AND c.used_at IS NULL
       AND c.expires_at>NOW() AND c.attempts<5 AND c.purpose IN ('login','enroll') FOR UPDATE OF c,u`,
           [digest(token)],

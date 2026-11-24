@@ -404,15 +404,15 @@ export class AccountSecurityComponent {
   cancelSignOut() {
     if (!this.busy()) this.pendingSignOut.set(null);
   }
-  confirmSignOut() {
+  async confirmSignOut() {
     const pending = this.pendingSignOut();
     if (!pending || this.busy()) return;
-    if (pending.kind === 'all') {
-      this.action('logout-all', {}, () => {
-        this.pendingSignOut.set(null);
-        this.session.expireSession(this.session.token());
-      });
-    } else this.performRevoke(pending.id, pending.current);
+    if (pending.kind === 'all' || pending.current) {
+      this.busy.set(true);
+      try { await this.session.logout('/auth/login', pending.kind === 'all' ? 'all' : 'current'); }
+      catch { /* Shared sign-out screen offers retry. */ }
+      finally { this.busy.set(false); this.pendingSignOut.set(null); }
+    } else this.performRevoke(pending.id, false);
   }
   private performRevoke(id: string, current: boolean) {
     if (this.busy()) return;

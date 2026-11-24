@@ -18,6 +18,38 @@ describe('Room photo saving',()=>{
   afterEach(()=>{dashboard.ngOnDestroy();http.verify();vi.restoreAllMocks();});
   const addPhotos=(count:number)=>{dashboard.editRoomPhotos=Array.from({length:count},(_,i)=>new File(['photo'],'photo-'+i+'.png',{type:'image/png'}));dashboard.editRoomPhotoPreviews=Array.from({length:count},(_,i)=>'blob:photo-'+i);};
   const save=()=>{dashboard.requestRoomSave();dashboard.confirmEditorDecision();http.expectOne('http://localhost:5000/api/rooms/10').flush(room);};
+  it('requires a photo before publishing a hidden room', () => {
+    dashboard.updateRoom({ ...room, is_public: false, image_urls: [] });
+    dashboard.editRoomForm.isPublic = true;
+    dashboard.requestRoomSave();
+    expect(dashboard.editorDecision()).toBeNull();
+    expect(dashboard.roomEditorError()).toContain('Add at least one room photo');
+    http.expectNone('http://localhost:5000/api/rooms/10');
+  });
+
+  it('keeps the hidden room and selected photo available to retry after an upload error', () => {
+    dashboard.updateRoom({ ...room, is_public: false, image_urls: [] });
+    dashboard.editRoomForm.isPublic = true;
+    addPhotos(1);
+    dashboard.requestRoomSave();
+    dashboard.confirmEditorDecision();
+    http.expectNone('http://localhost:5000/api/rooms/10');
+    http.expectOne('http://localhost:5000/api/images').flush({ message: 'Try again' }, { status: 503, statusText: 'Unavailable' });
+    expect(dashboard.editingRoom()?.is_public).toBe(false);
+    expect(dashboard.editRoomPhotos).toHaveLength(1);
+    expect(dashboard.savingRoom()).toBe(false);
+    http.expectNone('http://localhost:5000/api/rooms/10');
+
+    dashboard.requestRoomSave();
+    dashboard.confirmEditorDecision();
+    http.expectOne('http://localhost:5000/api/images').flush({ file_url: '/uploads/new.webp' });
+    const publication = http.expectOne('http://localhost:5000/api/rooms/10');
+    expect(publication.request.body.isPublic).toBe(true);
+    publication.flush({ ...room, is_public: true });
+    expect(dashboard.editingRoom()).toBeNull();
+    for (const request of http.match(() => true)) request.flush([]);
+  });
+
   it('saves four additional photos serially and keeps the editor busy until the last finishes',()=>{
     addPhotos(4);save();
     for(let i=0;i<4;i++){

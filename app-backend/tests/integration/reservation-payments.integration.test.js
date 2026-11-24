@@ -54,6 +54,7 @@ before(async () => {
   for(const name of ['20261113-payment-acknowledgments.sql','20261115-transient-stays.sql','20261115-transient-tenant-schedule.sql','20261115-owner-property-deactivation.sql','20261116-transient-payment-windows.sql','20261116-tenant-booking-archive.sql','20261118-booking-decline-reason.sql'])await query(fs.readFileSync(path.join(__dirname,'../../database/migrations',name),'utf8'));
   await query("ALTER TABLE users ADD COLUMN session_version INTEGER DEFAULT 0, ADD COLUMN account_status TEXT DEFAULT 'active';");
   for(const name of ['20261109-auth-security.sql','20261120-login-passkeys.sql'])await query(fs.readFileSync(path.join(__dirname,'../../database/migrations',name),'utf8'));
+  await query(fs.readFileSync(path.join(__dirname,'../../database/migrations/20261120-room-visibility.sql'),'utf8'));
   await require('../helpers/receiving-account-fixture')(query);
   require.cache[require.resolve('../../src/config/database')].exports = { query, connect };
   process.env.JWT_SECRET = 'reservation-integration-only';
@@ -751,6 +752,10 @@ test('owner creates a transient listing with explicit nightly terms, and public 
  const body={boardingHouseId:1,roomNumber:'T2',roomType:'transient',nightlyRate:1250.25,capacity:3,checkInTime:'15:00',checkOutTime:'11:00',reservationRefundPolicy:'non_refundable'};
  assert.equal((await request('POST','/rooms',{...body,nightlyRate:undefined,monthlyRate:1500})).status,400);
  const r=await request('POST','/rooms',body);assert.equal(r.status,201,JSON.stringify(r.body));assert.equal(Number(r.body.monthly_rate),0);assert.equal(Number(r.body.nightly_rate_cents),125025);assert.equal(Number(r.body.reservation_fee_cents),125025);assert.equal(r.body.reservation_hold_hours,4);assert.equal(r.body.deposit_months,0);
+ assert.equal(r.body.is_public,false);
+ await query("INSERT INTO images(room_id,image_type,file_url) VALUES($1,'room','/uploads/room-fixture.png')",[r.body.id]);
+ const published=await request('PUT','/rooms/'+r.body.id,{isPublic:true});
+ assert.equal(published.status,200,JSON.stringify(published.body));
  const quote=await request('GET','/rooms/'+r.body.id+'/availability?checkIn=2099-12-01&arrivalTime=16:30&stayDays=3');assert.equal(quote.status,200,JSON.stringify(quote.body));assert.deepEqual(quote.body,{available:true,days:3,departureDate:'2099-12-04',arrivalTime:'16:30',nightlyRateCents:125025,totalCents:375075,reservationDepositCents:125025,maxGuests:3});
 });
 test('transient deposit verified after guest cancellation follows the accepted non-refundable policy',async()=>{

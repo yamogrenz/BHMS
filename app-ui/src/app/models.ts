@@ -6,6 +6,7 @@ export interface User {
   full_name: string;
   email: string;
   role: Role;
+  account_type?: Role | 'manager';
   is_active?: boolean;
   owner_verification_status?: string;
   owner_onboarding_required?:boolean;email_verified_at?:string;owner_application_status?:string;owner_application_version?:number;

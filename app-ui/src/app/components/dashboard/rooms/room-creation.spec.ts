@@ -13,7 +13,7 @@ describe('Owner room creation',() => {
   beforeEach(() => {
     TestBed.configureTestingModule({ providers:[provideHttpClient(),provideHttpClientTesting(),{ provide:Router,useValue:{ navigate:vi.fn() } },{ provide:ActivatedRoute,useValue:{} },{ provide:MessagingService,useValue:{ unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('') } }] });
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:7,role:'owner',full_name:'Owner',email:'owner@example.com' }; dashboard.token = 'test-token'; http = TestBed.inject(HttpTestingController);
-    dashboard.properties.set([property]); dashboard.rooms.set([room]); dashboard.roomForm = { boardingHouseId:'1',roomNumber:'102',roomType:'single',description:'Room details',monthlyRate:'1500',depositMonths:'0',capacity:'2' }; dashboard.openAddRoom();
+    dashboard.properties.set([property]); dashboard.rooms.set([room]); dashboard.roomForm = { boardingHouseId:'1',roomNumber:'102',roomType:'single',description:'Room details',monthlyRate:'1500',depositMonths:'0',capacity:'2',isPublic:false }; dashboard.openAddRoom();
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); });
   it('blocks duplicate numbers in the same property without an HTTP write',() => {
@@ -189,6 +189,32 @@ describe('Owner room creation',() => {
   it('requires a separate nightly price and submits whole-room transient terms without monthly rent',()=>{
     dashboard.roomForm.roomType='transient';dashboard.onNewRoomTypeChange();expect(dashboard.roomForm.monthlyRate).toBe('');expect(dashboard.roomReservation.hours).toBe(4);dashboard.roomReservation.hours=6;dashboard.addRoom();http.expectNone('http://localhost:5000/api/rooms');
     dashboard.roomForm.monthlyRate='1000';dashboard.roomForm.capacity='4';dashboard.addRoom();const r=http.expectOne('http://localhost:5000/api/rooms');expect(r.request.body).toMatchObject({roomType:'transient',monthlyRate:0,nightlyRate:1000,depositMonths:0,capacity:4,reservationHoldHours:6,reservationRefundPolicy:'refundable'});r.flush({message:'Retry later'},{status:503,statusText:'Unavailable'});
+  });
+
+  it('requires a photo to add a public room', () => {
+    dashboard.roomForm.isPublic = true;
+    dashboard.addRoom();
+    expect(dashboard.roomCreationError()).toContain('Add at least one room photo');
+    expect(dashboard.showAddRoomCard()).toBe(true);
+    http.expectNone('http://localhost:5000/api/rooms');
+  });
+
+  it('publishes after the photo upload succeeds', () => {
+    dashboard.roomForm.isPublic = true;
+    dashboard.roomPhotos = [new File(['image'], 'room.png', { type: 'image/png' })];
+    dashboard.addRoom();
+    const creation = http.expectOne('http://localhost:5000/api/rooms');
+    expect(creation.request.body.isPublic).toBe(false);
+    creation.flush({ ...room, id: 11, is_public: false });
+    http.expectNone('http://localhost:5000/api/rooms/11');
+    http.expectOne('http://localhost:5000/api/images').flush({ file_url: '/uploads/saved.webp' });
+    const publication = http.expectOne('http://localhost:5000/api/rooms/11');
+    expect(publication.request.method).toBe('PUT');
+    expect(publication.request.body).toEqual({ isPublic: true });
+    publication.flush({ ...room, id: 11, is_public: true });
+    expect(dashboard.showAddRoomCard()).toBe(false);
+    expect(dashboard.rooms()[0]).toMatchObject({ is_public: true, image_urls: ['/uploads/saved.webp'] });
+    for (const request of http.match(() => true)) request.flush([]);
   });
 
   it('sends the owner visibility choice when creating a hidden room',()=>{

@@ -35,7 +35,7 @@
               </div>
             </fieldset>
 
-              <label class="room-visibility-choice"><span>Listing visibility</span><select name="newRoomVisibility" [(ngModel)]="roomForm.isPublic" aria-describedby="newRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="newRoomVisibility-hint">{{roomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':'Shown when property approval and permit requirements are met.'}}</small></label>
+              <label class="room-visibility-choice"><span>Listing visibility</span><select name="newRoomVisibility" [(ngModel)]="roomForm.isPublic" aria-describedby="newRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="newRoomVisibility-hint">{{roomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':'Public listings need at least one room photo, property approval and a valid permit.'}}</small></label>
               <label class="room-create-description">Description <span class="room-field-optional">Optional</span><textarea name="roomDescription" [(ngModel)]="roomForm.description" rows="2" placeholder="Features, furnishings, and useful details..."></textarea></label>
 
             } @else if(roomCreateStep()===2){
@@ -74,13 +74,13 @@
                   </section>
                 </section>
                 <section class="room-photo-editor room-review-photos" aria-label="Room photos">
-                  <header class="room-create-photo-heading"><h3>Photos <span class="room-field-optional">Optional</span></h3><span class="room-review-photo-count" aria-label="Selected photos">{{roomPhotos.length}} / 5</span></header>
+                  <header class="room-create-photo-heading"><h3>Photos <span class="room-field-optional">{{roomForm.isPublic === false ? 'Optional' : 'Required'}}</span></h3><span class="room-review-photo-count" aria-label="Selected photos">{{roomPhotos.length}} / 5</span></header>
                   <label class="edit-room-photo-picker">
-                    <input type="file" name="roomPhotos" [disabled]="readingRoomPhotos()" accept="image/jpeg,image/png,image/webp" multiple (change)="onRoomPhotosSelected($event)">
+                    <input type="file" name="roomPhotos" aria-describedby="room-create-photo-help" [disabled]="readingRoomPhotos()" accept="image/jpeg,image/png,image/webp" multiple (change)="onRoomPhotosSelected($event)">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8M17 3h6m-3-3v6M3 16l5-5 4 4 3-3 6 6"/><circle cx="8" cy="8" r="1"/></svg>
                     <span>{{readingRoomPhotos()?'Preparing photos...':roomPhotos.length?'Change photos':'Choose room photos'}}</span>
                   </label>
-                  <p class="room-review-photo-help">{{roomPhotos.length?'Selecting new photos replaces this selection.':'Up to 5 photos. You can also add them later.'}}</p>
+                  <p id="room-create-photo-help" class="room-review-photo-help">{{roomPhotos.length ? 'Selecting new photos replaces this selection.' : roomForm.isPublic === false ? 'Up to 5 photos. You can also add them later.' : 'Add at least one photo to publish this room. You can add up to 5.'}}</p>
                   @if(roomPhotoPreviews.length){
                     <div class="room-photo-previews editable-photo-grid" aria-label="Selected room photo previews">
                       @for(preview of roomPhotoPreviews; track preview; let index=$index){
@@ -101,7 +101,7 @@
         </div>
         <footer class="room-editor-footer">
           @if(roomCreationError()){<p class="room-create-error room-create-alert" role="alert">{{roomCreationError()}}</p>}
-          <div class="modal-actions">@if(roomCreateStep()===1){<button class="mini room-create-cancel" type="button" [disabled]="addingRoom() || readingRoomPhotos()" (click)="closeAddRoom()">Cancel</button>}@else{<button class="mini room-create-back" type="button" [disabled]="addingRoom() || readingRoomPhotos()" (click)="backToNewRoomStep(roomCreateStep()-1)">Back</button>}<button class="primary room-create-next" type="submit" [disabled]="addingRoom() || readingRoomPhotos() || (roomCreateStep()===3 && duplicateRoomNumber())">{{addingRoom()?'Adding room…':roomCreateStep()===1?'Next: Pricing':roomCreateStep()===2?'Next: Photos & review':'Add room'}}</button></div>
+          <div class="modal-actions">@if(roomCreateStep()===1){<button class="mini room-create-cancel" type="button" [disabled]="addingRoom() || readingRoomPhotos()" (click)="closeAddRoom()">Cancel</button>}@else{<button class="mini room-create-back" type="button" [disabled]="addingRoom() || readingRoomPhotos()" (click)="backToNewRoomStep(roomCreateStep()-1)">Back</button>}<button class="primary room-create-next" type="submit" [disabled]="addingRoom() || readingRoomPhotos() || (roomCreateStep()===3 && (duplicateRoomNumber() || (roomForm.isPublic !== false && !roomPhotos.length)))">{{addingRoom()?'Adding room…':roomCreateStep()===1?'Next: Pricing':roomCreateStep()===2?'Next: Photos & review':'Add room'}}</button></div>
         </footer>
       </form>
     </article>
@@ -283,7 +283,7 @@
                   <label>Room type<select name="editRoomType" [(ngModel)]="editRoomForm.roomType" (ngModelChange)="onEditRoomTypeChange()" [disabled]="editingRoom()?.room_type==='transient'" required><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option></select></label>
                   <label>{{editRoomForm.roomType==='transient'?'Maximum guests':'Capacity (slots)'}}<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="editRoomForm.capacity" required /></label>
                   <label>Status<select name="editRoomStatus" [(ngModel)]="editRoomForm.status" required><option value="available">Available</option><option value="occupied">Occupied</option><option value="maintenance">Maintenance</option><option value="unavailable">Unavailable</option></select></label>
-                  <label class="room-visibility-choice"><span>Listing visibility</span><select name="editRoomVisibility" [(ngModel)]="editRoomForm.isPublic" aria-describedby="editRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="editRoomVisibility-hint">{{editRoomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':'Shown when property approval and permit requirements are met.'}}</small></label>
+                  <label class="room-visibility-choice"><span>Listing visibility</span><select name="editRoomVisibility" [(ngModel)]="editRoomForm.isPublic" aria-describedby="editRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="editRoomVisibility-hint">{{editRoomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':room.is_public === false ? 'Keep or add at least one room photo to make this listing public.' : 'Shown when property approval and permit requirements are met.'}}</small></label>
                   <label class="room-editor-description">Description <span class="room-field-optional">Optional</span><textarea name="editRoomDescription" [(ngModel)]="editRoomForm.description" rows="2" placeholder="Room features and amenities"></textarea></label>
                 </div>
               </fieldset>
@@ -299,10 +299,10 @@
             <fieldset class="room-editor-fields room-photo-editor room-edit-section" aria-label="Room photo management" [disabled]="savingRoom() || readingRoomPhotos() || confirmingRoomSave()">
               <legend><span class="room-edit-section-number">3</span> Room photos <span class="room-edit-photo-count">{{editorRoomPhotos(room).length + editRoomPhotoPreviews.length}} / 5</span></legend>
               <label class="edit-room-photo-picker" [class.is-full]="editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5">
-                <input type="file" accept="image/jpeg,image/png,image/webp" multiple [disabled]="editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5 || savingRoom() || readingRoomPhotos() || confirmingRoomSave()" (change)="onEditRoomPhotosSelected($event)" />
+                <input type="file" aria-describedby="room-edit-photo-help" accept="image/jpeg,image/png,image/webp" multiple [disabled]="editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5 || savingRoom() || readingRoomPhotos() || confirmingRoomSave()" (change)="onEditRoomPhotosSelected($event)" />
                 <span>{{readingRoomPhotos()?'Preparing photos...':editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5?'5 photos selected':'+ Add photos'}}</span>
               </label>
-              <p class="room-edit-photo-help">{{editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5?'Remove a photo to add another.':'JPG, PNG or WebP. Select up to 5 photos in total.'}} Changes apply after saving.</p>
+              <p id="room-edit-photo-help" class="room-edit-photo-help">{{roomPublicationNeedsPhoto(room) ? 'Add at least one room photo before making this listing public.' : editorRoomPhotos(room).length + editRoomPhotoPreviews.length >= 5 ? 'Remove a photo to add another.' : 'JPG, PNG or WebP. Select up to 5 photos in total.'}}</p>
               <div class="editable-photo-grid">
                 @for(photo of editorRoomPhotos(room); track photo.fileUrl; let index=$index){
                   <figure><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge current room photo '+(index+1)" (click)="openOwnerPhotos(editRoomViewerPhotos(room),'Room '+room.room_number,'room',index,$event,true)"><img [src]="photo.displayUrl" [alt]="'Current room photo '+(index+1)"/><span class="owner-photo-hint">View &#8599;</span></button><span class="room-edit-photo-state">Saved</span><button class="remove-photo" type="button" [attr.aria-label]="'Remove current room photo '+(index+1)" (click)="removeExistingRoomPhoto(photo.fileUrl)">Remove</button></figure>
@@ -320,7 +320,7 @@
           @if(roomEditorError()){<p class="room-editor-error" role="alert">{{roomEditorError()}}</p>}
           <div class="room-edit-footer-row">
             <p class="room-editor-draft-status" role="status" aria-live="polite">{{savingRoom()?(roomPhotoUploadProgress().total?'Saving photos '+roomPhotoUploadProgress().completed+' / '+roomPhotoUploadProgress().total+'...':'Saving room details...'):readingRoomPhotos()?'Preparing photos...':roomHasChanges()?'Review your changes, then confirm to save.':'No unsaved changes.'}}</p>
-            <div class="modal-actions"><button class="mini" type="button" [disabled]="savingRoom() || readingRoomPhotos()" (click)="closeRoomEditor()">Cancel</button><button class="primary" type="submit" [disabled]="!roomHasChanges() || savingRoom() || readingRoomPhotos() || !!editorDecision()">{{savingRoom()?'Saving...':'Review changes'}}</button></div>
+            <div class="modal-actions"><button class="mini" type="button" [disabled]="savingRoom() || readingRoomPhotos()" (click)="closeRoomEditor()">Cancel</button><button class="primary" type="submit" [disabled]="!roomHasChanges() || roomPublicationNeedsPhoto(room) || savingRoom() || readingRoomPhotos() || !!editorDecision()">{{savingRoom()?'Saving...':'Review changes'}}</button></div>
           </div>
         </footer>
       </form>
@@ -623,13 +623,13 @@
   <div class="document-lightbox account-document-viewer" (click)="closeDocument()"><section class="account-document-viewer-card" role="dialog" aria-modal="true" aria-labelledby="account-document-title" tabindex="-1" (click)="$event.stopPropagation()"><header><div><p>DOCUMENT PREVIEW</p><h2 id="account-document-title">{{ selectedDocumentLabel() }}</h2></div><button type="button" class="document-close" aria-label="Close document preview" (click)="closeDocument()">×</button></header><div class="account-document-stage">@if (documentPreviewFailed()) { <p role="alert">This image could not be loaded. Close the preview and try again.</p> } @else { <img [src]="documentUrl" [alt]="selectedDocumentLabel() + ' full-size preview'" (error)="documentPreviewFailed.set(true)" /> }</div><footer>Press Escape or use the close button to return to {{ selectedProperty() ? 'property details' : 'account details' }}.</footer></section></div>
 }
 @if (userActions(); as actions) {
-  <div id="user-action-menu" class="user-action-menu" role="menu" [attr.aria-label]="actions.kind === 'review' ? 'Owner verification review' : 'Account actions'" [style.top.px]="actions.top" [style.left.px]="actions.left" (click)="$event.stopPropagation()" (keydown)="onUserMenuKeydown($event)">
+  <div id="user-action-menu" class="user-action-menu" role="menu" [attr.aria-label]="actions.kind === 'review' ? 'Identity verification review' : 'Account actions'" [style.top.px]="actions.top" [style.left.px]="actions.left" (click)="$event.stopPropagation()" (keydown)="onUserMenuKeydown($event)">
     @if (actions.kind === 'review') { <button type="button" role="menuitem" class="user-menu-approve" [disabled]="reviewActionDisabled('approved')" (click)="requestOwnerReview('approved')">Approve</button><button type="button" role="menuitem" class="user-menu-reject" [disabled]="reviewActionDisabled('rejected')" (click)="requestOwnerReview('rejected')">Reject</button> }
     @else { <button type="button" role="menuitem" [disabled]="isOwnUser(actions.accounts[0])" (click)="closeUserActions(); toggleUser(actions.accounts[0])">{{ actions.accounts[0].is_active ? 'Deactivate account' : 'Activate account' }}</button><button type="button" role="menuitem" class="user-menu-delete" [disabled]="isOwnUser(actions.accounts[0])" (click)="requestUserDeletion()">Delete account</button> }
   </div>
 }
 @if (ownerReview(); as review) {
-  <app-action-confirmation [title]="(review.status === 'approved' ? 'Approve ' : 'Reject ') + review.accounts.length + (review.accounts.length === 1 ? ' owner account?' : ' owner accounts?')" description="Changes owner verification only." [records]="ownerReviewNames()" [destructive]="review.status === 'rejected'" [confirmLabel]="review.status === 'approved' ? 'Approve' : 'Reject'" [busy]="reviewingOwners()" [error]="ownerReviewError()" (confirmed)="confirmOwnerReview()" (cancelled)="cancelOwnerReview()" />
+  <app-action-confirmation [title]="(review.status === 'approved' ? 'Approve ' : 'Reject ') + review.accounts.length + (review.accounts.length === 1 ? ' account?' : ' accounts?')" description="Changes identity verification only." [records]="ownerReviewNames()" [destructive]="review.status === 'rejected'" [confirmLabel]="review.status === 'approved' ? 'Approve' : 'Reject'" [busy]="reviewingOwners()" [error]="ownerReviewError()" (confirmed)="confirmOwnerReview()" (cancelled)="cancelOwnerReview()" />
 }
 @if (pendingUserDeletion(); as accounts) {
   <div class="details-overlay owner-review-overlay user-delete-overlay" (click)="$event.stopPropagation()">
@@ -642,8 +642,8 @@
         @if (accounts.length > 1) { <p>Linked records prevent deleting these accounts.</p> }
         @for (account of blockedUserDeletions(); track account.id) {
           <article class="user-manage-account">
-            <div class="user-manage-summary"><strong>{{ account.full_name || 'Name not provided' }} ({{ account.role | titlecase }})</strong><small>{{ account.email }}</small><small>{{ account.role | titlecase }} · Account {{ account.public_id || 'reference unavailable' }}</small></div>
-            <div class="user-manage-profile"><span class="user-manage-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4" /><path d="M4 22v-4a8 8 0 0 1 16 0v4Z" /></svg></span><span><strong>Account Profile: {{ account.full_name || account.email }}</strong> ({{ account.email }}, {{ account.role | titlecase }})</span></div>
+            <div class="user-manage-summary"><strong>{{ account.full_name || 'Name not provided' }} ({{ accountRole(account) | titlecase }})</strong><small>{{ account.email }}</small><small>{{ accountRole(account) | titlecase }} · Account {{ account.public_id || 'reference unavailable' }}</small></div>
+            <div class="user-manage-profile"><span class="user-manage-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4" /><path d="M4 22v-4a8 8 0 0 1 16 0v4Z" /></svg></span><span><strong>Account Profile: {{ account.full_name || account.email }}</strong> ({{ account.email }}, {{ accountRole(account) | titlecase }})</span></div>
             <div class="user-delete-warning" role="alert" tabindex="-1"><strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20Z" /><path d="M12 9v5m0 3v1" /></svg>Action Blocked</strong><p>Linked records prevent deletion.</p></div>
 
             <ul class="user-manage-links">@for (link of account.linkedRecords; track link) { <li><strong>{{ link | titlecase }}:</strong> @if (account.linkedRecordCounts?.[link]; as count) { {{ count }} linked {{ count === 1 ? 'record' : 'records' }} } @else { Linked records }</li> } @empty { <li>Linked records were found. Refresh the account list to check their details.</li> }</ul>
@@ -657,7 +657,7 @@
 
       } @else {
         @if (checkingUserDeletion()) { <app-loading-skeleton variant="text" label="Checking linked records…" /> } @else { <p>This can’t be undone.</p> }
-        <ul class="owner-review-accounts">@for (account of accounts; track account.id) { <li><strong>{{ account.full_name || account.email }}</strong><small>{{ account.email }}</small><span>{{ account.role | titlecase }} · Account {{ account.public_id || 'reference unavailable' }}</span></li> }</ul>
+        <ul class="owner-review-accounts">@for (account of accounts; track account.id) { <li><strong>{{ account.full_name || account.email }}</strong><small>{{ account.email }}</small><span>{{ accountRole(account) | titlecase }} · Account {{ account.public_id || 'reference unavailable' }}</span></li> }</ul>
         <p class="owner-review-scope">Accounts with linked records are protected.</p>
         <label class="user-delete-acknowledgment"><input type="checkbox" [(ngModel)]="userDeleteAcknowledged" [disabled]="deletingUsers() || checkingUserDeletion() || !userDeletionChecked()" />I understand this is permanent.</label>
         <div class="owner-review-buttons"><button type="button" class="mini user-delete-cancel" [disabled]="deletingUsers()" (click)="cancelUserDeletion()">Cancel</button><button type="button" class="primary user-delete-confirm" [disabled]="deletingUsers() || checkingUserDeletion() || !userDeletionChecked() || !userDeleteAcknowledged" (click)="confirmUserDeletion()">{{ deletingUsers() ? 'Deleting…' : 'Delete' }}</button></div>
@@ -1101,7 +1101,7 @@
         <div class="dashboard-record-heading card-heading">
           <div class="users-page-heading"><span class="users-page-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M15 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span><div>
             <h3 id="users-records-title">Users</h3>
-            <p>Review accounts and owner identity verification.</p>
+            <p>Review accounts and owner or manager identity verification.</p>
           </div></div>
         <app-responsive-filters [hasActiveFilters]="userRoleFilter !== 'all' || userVerificationFilter !== 'all' || userAccountFilter !== 'all'" [iconOnly]="true" [inlineSearch]="true" [searchQuery]="userSearchQuery" (searchQueryChange)="userSearchQuery=$event; onUserFiltersChanged()" searchPlaceholder="Search by name or email…" searchInputId="users-search" title="Account filters" [searchable]="true" [summary]="filterSummary('users')" (resetRequested)="resetFilters('users')">
         <div class="users-filter-layout">
@@ -1112,6 +1112,7 @@
             <select [(ngModel)]="userRoleFilter" (ngModelChange)="onUserFiltersChanged()">
               <option value="all">All roles</option>
               <option value="owner">Owners</option>
+              <option value="manager">Managers</option>
               <option value="tenant">Tenants</option>
               <option value="admin">Admins</option>
             </select>
@@ -1137,7 +1138,7 @@
         </div>
         </app-responsive-filters></div>
 
-        <div class="users-results-summary" role="status" aria-live="polite"><span>{{ filteredUsers().length }} of {{ users().length }} accounts</span>@if (selectedUserIds().length) { <div class="users-selection-actions">@if (selectedReviewOwners().length) { <button type="button" class="mini users-bulk-review" aria-haspopup="menu" [attr.aria-expanded]="!!userActions()" (click)="openUserActions($event)">Review owners ({{ selectedReviewOwners().length }}) ▾</button> }<button type="button" class="mini reject users-delete-selected" (click)="requestUserDeletion(selectedUsers(),$event)">Delete selected ({{ selectedUserIds().length }})</button></div> } @else if (userSearchQuery.trim()) { <span>Matching “{{ userSearchQuery.trim() }}”</span> }</div>
+        <div class="users-results-summary" role="status" aria-live="polite"><span>{{ filteredUsers().length }} of {{ users().length }} accounts</span>@if (selectedUserIds().length) { <div class="users-selection-actions">@if (selectedReviewOwners().length) { <button type="button" class="mini users-bulk-review" aria-haspopup="menu" [attr.aria-expanded]="!!userActions()" (click)="openUserActions($event)">Review accounts ({{ selectedReviewOwners().length }}) ▾</button> }<button type="button" class="mini reject users-delete-selected" (click)="requestUserDeletion(selectedUsers(),$event)">Delete selected ({{ selectedUserIds().length }})</button></div> } @else if (userSearchQuery.trim()) { <span>Matching “{{ userSearchQuery.trim() }}”</span> }</div>
         <div class="users-records" tabindex="0" role="region" aria-label="User records. Scroll to see more accounts." (scroll)="closeUserActions()">
         <div class="users-mobile-selection"><label><input type="checkbox" aria-label="Select filtered accounts, up to 100, excluding your own account" [checked]="allUsersSelected()" [indeterminate]="someUsersSelected()" [disabled]="!selectableUsers().length" (change)="toggleUserSelection()" />{{ selectableUsers().length > 100 ? 'Select first 100 filtered accounts' : 'Select filtered accounts' }}</label></div>
         <div class="table-wrap users-desktop-table">
@@ -1149,20 +1150,20 @@
                 <th>Email</th>
                 <th>Role</th>
                 <th>Account</th>
-                <th>Owner verification</th>
+                <th>Identity verification</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               @for (account of userPageRecords(); track account.id) {
-                <tr class="clickable-row" [attr.data-role]="account.role" [attr.data-account-state]="account.is_active === false ? 'inactive' : 'active'" [attr.data-review]="account.owner_application_status || account.owner_verification_status" recordActivity="user" [recordId]="account.id" [class.user-selected]="isUserSelected(account)" tabindex="0" [attr.aria-label]="'View account details for ' + (account.full_name || account.email)" (click)="viewAccount(account,$event)" (keydown.enter)="$event.target === $event.currentTarget && viewAccount(account,$event)">
+                <tr class="clickable-row" [attr.data-role]="accountRole(account)" [attr.data-account-state]="account.is_active === false ? 'inactive' : 'active'" [attr.data-review]="account.owner_application_status || account.owner_verification_status" recordActivity="user" [recordId]="account.id" [class.user-selected]="isUserSelected(account)" tabindex="0" [attr.aria-label]="'View account details for ' + (account.full_name || account.email)" (click)="viewAccount(account,$event)" (keydown.enter)="$event.target === $event.currentTarget && viewAccount(account,$event)">
                   <td class="users-selection-column"><input type="checkbox" [attr.aria-label]="'Select account ' + (account.full_name || account.email)" [attr.title]="isOwnUser(account) ? 'Your signed-in account cannot be deleted.' : null" [checked]="isUserSelected(account)" [disabled]="userSelectionDisabled(account)" (click)="$event.stopPropagation()" (change)="toggleUserSelection(account)" /></td>
                   <td>
                     <div class="users-identity"><app-profile-avatar [name]="account.full_name || account.email" [photo]="account.profile_image" /><strong>{{ account.full_name || 'Name not provided' }} @if (activity.isNew('user', +account.id)) { <span class="record-new-badge" title="New registered user">New</span> }</strong></div>
                   </td>
                   <td>{{ account.email }}</td>
                   <td>
-                    <span class="role-pill" [attr.data-role]="account.role">{{ account.role | titlecase }}</span>
+                    <span class="role-pill" [attr.data-role]="accountRole(account)">{{ accountRole(account) | titlecase }}</span>
                   </td>
                   <td>
                     <span
@@ -1193,10 +1194,10 @@
         </div>
         <div class="users-mobile-list">
           @for (account of userPageRecords(); track account.id) {
-            <article class="users-mobile-card" [attr.data-role]="account.role" [attr.data-account-state]="account.is_active === false ? 'inactive' : 'active'" [attr.data-review]="account.owner_application_status || account.owner_verification_status" recordActivity="user" [recordId]="account.id" [class.user-selected]="isUserSelected(account)">
+            <article class="users-mobile-card" [attr.data-role]="accountRole(account)" [attr.data-account-state]="account.is_active === false ? 'inactive' : 'active'" [attr.data-review]="account.owner_application_status || account.owner_verification_status" recordActivity="user" [recordId]="account.id" [class.user-selected]="isUserSelected(account)">
               <label class="users-mobile-owner-select"><input type="checkbox" [attr.aria-label]="'Select account ' + (account.full_name || account.email)" [checked]="isUserSelected(account)" [disabled]="userSelectionDisabled(account)" (change)="toggleUserSelection(account)" />{{ isOwnUser(account) ? 'Your signed-in account' : 'Select account' }}</label>
               <div class="users-mobile-identity" role="group" tabindex="0" (keydown.enter)="$event.target === $event.currentTarget && viewAccount(account,$event)" [attr.aria-label]="'View account details for ' + (account.full_name || account.email)" (click)="viewAccount(account,$event)"><app-profile-avatar [name]="account.full_name || account.email" [photo]="account.profile_image" /><span><strong>{{ account.full_name || 'Name not provided' }} @if (activity.isNew('user', +account.id)) { <span class="record-new-badge" title="New registered user">New</span> }</strong><small>{{ account.email }}</small></span></div>
-              <div class="users-mobile-status"><span class="role-pill" [attr.data-role]="account.role">{{ account.role | titlecase }}</span><span class="badge" [attr.data-status]="account.is_active ? 'active' : 'inactive'">{{ account.is_active ? 'Active' : 'Inactive' }}</span>@if (account.role === 'owner') { <span class="badge" [attr.data-status]="account.owner_verification_status">Verification: {{ (account.owner_application_status || account.owner_verification_status || 'Not reviewed').replaceAll('_',' ') | titlecase }}</span> }</div>
+              <div class="users-mobile-status"><span class="role-pill" [attr.data-role]="accountRole(account)">{{ accountRole(account) | titlecase }}</span><span class="badge" [attr.data-status]="account.is_active ? 'active' : 'inactive'">{{ account.is_active ? 'Active' : 'Inactive' }}</span>@if (account.role === 'owner') { <span class="badge" [attr.data-status]="account.owner_verification_status">Verification: {{ (account.owner_application_status || account.owner_verification_status || 'Not reviewed').replaceAll('_',' ') | titlecase }}</span> }</div>
               <div class="users-mobile-actions">
                 @if (canReviewOwner(account)) { <button class="mini users-reject" type="button" [disabled]="reviewingOwners() || deletingUsers()" [attr.aria-label]="'Reject ' + (account.full_name || account.email)" (click)="verifyOwner(account,'rejected',$event)">Reject</button><button class="mini users-approve" type="button" [disabled]="reviewingOwners() || deletingUsers()" [attr.aria-label]="'Approve ' + (account.full_name || account.email)" (click)="verifyOwner(account,'approved',$event)">Approve</button> }
                 <button class="mini users-more-toggle" type="button" [attr.aria-label]="'More actions for ' + (account.full_name || account.email)" aria-haspopup="menu" (click)="openUserActions($event,account,'more')">⋯</button>

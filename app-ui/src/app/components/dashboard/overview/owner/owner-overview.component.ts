@@ -1,3 +1,5 @@
+import { OwnerCollectionDataComponent } from './owner-collection-data.component';
+import { OwnerCollectionTrendComponent } from './owner-collection-trend.component';
 import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
@@ -5,9 +7,9 @@ import { buildOwnerReport, manilaDate, monthLabel, ownerReportCsv, REPORT_SOURCE
 
 @Component({
   selector: 'app-owner-overview',
-  imports: [LoadingSkeletonComponent, CurrencyPipe, DatePipe],
+  imports: [LoadingSkeletonComponent, CurrencyPipe, DatePipe, OwnerCollectionTrendComponent, OwnerCollectionDataComponent],
   templateUrl: './owner-overview.component.html',
-  styleUrls: ['./owner-overview.component.css', './owner-overview-report.css', './owner-overview-responsive.css', './owner-overview-desktop.css', './owner-overview-cards.css', './owner-overview-viewport.css'],
+  styleUrls: ['./owner-overview.component.css', './owner-overview-report.css', './owner-overview-responsive.css', './owner-overview-desktop.css', './owner-overview-cards.css', './owner-overview-viewport.css', './owner-collection-dialog.css'],
 })
 export class OwnerOverviewComponent {
   readonly properties = input<readonly ReportProperty[]>([]);
@@ -19,6 +21,8 @@ export class OwnerOverviewComponent {
   readonly sources = input<ReportSources>({});
   readonly now = input(new Date());
   readonly navigateRequested = output<string>();
+  readonly exporting = signal(false);
+  readonly exportError = signal('');
   readonly reportView = signal<'chart' | 'properties' | null>(null);
   private readonly snapshot = signal<{
     properties: readonly ReportProperty[]; rooms: readonly ReportRoom[]; payments: readonly ReportPayment[];
@@ -48,10 +52,26 @@ export class OwnerOverviewComponent {
   ready(...keys: string[]): boolean { return keys.every(key => this.snapshot()?.sources[key] === 'ready'); }
   openReport(view: 'chart' | 'properties', dialog: HTMLDialogElement): void { this.reportView.set(view); dialog.showModal(); }
   setMonth(value: string): void { if (this.months().some(month => month.value === value)) this.selectedMonth.set(value); }
+  async downloadExcel(): Promise<void> {
+    if (!this.reportReady() || this.refreshing() || this.exporting()) return;
+    const report = this.data(), month = this.month();
+    this.exporting.set(true); this.exportError.set('');
+    try {
+      const { ownerReportExcel } = await import('./owner-report-workbook');
+      const buffer = await ownerReportExcel(report, month);
+      this.saveFile(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'KALIrent-collections-' + month + '.xlsx');
+    } catch {
+      this.exportError.set('Could not prepare the Excel report. Please try again, or download CSV from Property report & definitions.');
+    } finally { this.exporting.set(false); }
+  }
+  private saveFile(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
+    } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+  }
   download(): void {
     if (!this.reportReady() || this.refreshing()) return;
-    const url = URL.createObjectURL(new Blob([ownerReportCsv(this.data(), this.month())], {type: 'text/csv;charset=utf-8;'}));
-    const link = document.createElement('a'); link.href = url; link.download = `KALIrent-collections-${this.month()}.csv`; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    this.saveFile(new Blob([ownerReportCsv(this.data(), this.month())], {type: 'text/csv;charset=utf-8;'}), 'KALIrent-collections-' + this.month() + '.csv');
   }
 }

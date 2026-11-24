@@ -64,8 +64,7 @@ export class ManagerInvitationComponent implements OnInit {
     this.busy.set(true); this.error.set('');
     try {
       // Switching accounts is explicit; never replace the property owner's session silently.
-      await this.session.logout();
-      await this.router.navigateByUrl(signup ? '/auth/signup#invitation=' + this.token : '/auth/login');
+      await this.session.logout(signup ? '/auth/signup#invitation=' + this.token : '/auth/login');
     } catch (error) { this.error.set((error as Error).message || 'Could not switch accounts. Try again.'); }
     finally { this.busy.set(false); }
   }

@@ -79,3 +79,8 @@
  .owner-overview .financial-panel .financial-lines>div{padding-block:1.5px}
  .owner-overview .financial-highlight{margin-bottom:3px}
 }
+
+@media(min-width:851px) and (min-height:560px) {
+ .owner-overview .reports-grid { grid-template-rows:auto minmax(0,2.2fr) minmax(0,1fr); }
+ .owner-overview .financial-panel { overflow:auto; }
+}

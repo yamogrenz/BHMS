@@ -39,7 +39,7 @@ describe('Manager invitation recipient flow', () => {
     const { c, http } = setup(); preview(http);
     expect(fixture.nativeElement.textContent).toContain('Switch to the invited account'); expect(fixture.nativeElement.textContent).not.toContain('Invite manager');
     expect(logout).not.toHaveBeenCalled(); await c.continueInvitation(); http.expectNone(api + 'accept');
-    await c.switchAccount(true); expect(logout).toHaveBeenCalledOnce(); expect(navigateByUrl).toHaveBeenCalledWith('/auth/signup#invitation=' + token);
+    await c.switchAccount(true); expect(logout).toHaveBeenCalledExactlyOnceWith('/auth/signup#invitation=' + token); expect(navigateByUrl).not.toHaveBeenCalled();
   });
   it('does not proceed if switching accounts fails to revoke the old session', async () => {
     current = { email: 'owner@example.test', role: 'owner' }; logout.mockRejectedValueOnce(new Error('Could not sign out.'));

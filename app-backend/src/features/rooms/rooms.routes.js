@@ -1,4 +1,4 @@
-const {publicRoomSql,validVisibility}=require('./room-visibility');
+const {publicRoomSql,validVisibility,publicationCondition,roomPhotoRequired}=require('./room-visibility');
 const {listedSql:eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
@@ -83,6 +83,8 @@ router.get('/:id', async (req, res) => {
 });
 router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, res) => {
   if(!validVisibility(req.body))return res.status(400).json({message:'Choose Public or Hidden for room visibility.',field:'isPublic'});
+  // Photos are uploaded against an existing room ID. Publication is a separate update.
+  if (req.body.isPublic === true) return roomPhotoRequired(res);
   if(req.body.roomType==='transient')return require('./transient-rooms').save(req,res,db);
   const {
     boardingHouseId,
@@ -121,7 +123,7 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
         .status(403)
         .json({ message: 'This property must be approved by an admin before rooms can be added.' });
     const r = await db.query(
-      `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,capacity,gender_preference,is_furnished,status,deposit_months${req.body.isPublic!==undefined?',is_public':''}${req.body.reservationFee!==undefined?',reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours':''}) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11${req.body.isPublic!==undefined?',$12':''}${req.body.reservationFee!==undefined?(req.body.isPublic!==undefined?',$13,$14,$15,$16':',$12,$13,$14,$15'):''}) RETURNING *`,
+      `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,capacity,gender_preference,is_furnished,status,deposit_months,is_public${req.body.reservationFee!==undefined?',reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours':''}) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,FALSE${req.body.reservationFee!==undefined?',$12,$13,$14,$15':''}) RETURNING *`,
       [
         boardingHouseId,
         roomNumber,
@@ -134,7 +136,6 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
         isFurnished,
         status,
         Number(depositMonths),
-        ...(req.body.isPublic!==undefined?[req.body.isPublic]:[]),
         ...(req.body.reservationFee!==undefined?[reservation.fee,reservation.policy,reservation.note,reservation.hours]:[]),
       ],
     );
@@ -169,7 +170,7 @@ router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req,
   }
   try {
     const r = await db.query(
-      `UPDATE rooms SET room_number=COALESCE($1,room_number),room_type=COALESCE($2,room_type),description=COALESCE($3,description),monthly_rate=COALESCE($4,monthly_rate),security_deposit=CASE WHEN COALESCE($11::smallint,deposit_months) IS NOT NULL THEN COALESCE($4::numeric,monthly_rate)*COALESCE($11::smallint,deposit_months) ELSE COALESCE($5::numeric,security_deposit) END,capacity=COALESCE($6,capacity),gender_preference=COALESCE($7,gender_preference),is_furnished=COALESCE($8,is_furnished),status=COALESCE($9,status),deposit_months=COALESCE($11::smallint,deposit_months)${reservationUpdate?",reservation_fee_cents=$12,reservation_refund_policy=$13,reservation_policy_note=$14,reservation_hold_hours=$15":""}${b.isPublic!==undefined?`,is_public=$${reservationUpdate?16:12}`:""} WHERE id=$10 RETURNING *`,
+      `UPDATE rooms SET room_number=COALESCE($1,room_number),room_type=COALESCE($2,room_type),description=COALESCE($3,description),monthly_rate=COALESCE($4,monthly_rate),security_deposit=CASE WHEN COALESCE($11::smallint,deposit_months) IS NOT NULL THEN COALESCE($4::numeric,monthly_rate)*COALESCE($11::smallint,deposit_months) ELSE COALESCE($5::numeric,security_deposit) END,capacity=COALESCE($6,capacity),gender_preference=COALESCE($7,gender_preference),is_furnished=COALESCE($8,is_furnished),status=COALESCE($9,status),deposit_months=COALESCE($11::smallint,deposit_months)${reservationUpdate?",reservation_fee_cents=$12,reservation_refund_policy=$13,reservation_policy_note=$14,reservation_hold_hours=$15":""}${b.isPublic!==undefined?`,is_public=$${reservationUpdate?16:12}`:""} WHERE id=$10${publicationCondition(b.isPublic)} RETURNING *`,
       [
         b.roomNumber,
         b.roomType,
@@ -186,6 +187,10 @@ router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req,
         ...(b.isPublic!==undefined?[b.isPublic]:[]),
       ],
     );
+    if (!r.rowCount) {
+      if (b.isPublic === true) return roomPhotoRequired(res);
+      return res.status(404).json({ message: 'Room not found.' });
+    }
     res.json(r.rows[0]);
     wakeWaitlistWorkers();
   } catch (e) {

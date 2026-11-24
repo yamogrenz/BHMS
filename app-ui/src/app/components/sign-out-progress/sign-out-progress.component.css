@@ -1,0 +1,11 @@
+:host{display:contents}
+.signout-surface{position:fixed;inset:0;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:24px;border:0;background:#f3f8f6;color:#183b38;overscroll-behavior:contain;outline:none}
+.signout-surface[open]{display:grid;place-items:center}
+.signout-surface::backdrop{background:#f3f8f6}
+.signout-content{width:min(100%,440px);text-align:center;animation:signout-enter .15s ease-out}
+.signout-brand{display:block;color:#114c62;font-size:28px;font-weight:800;letter-spacing:-1px;margin-bottom:32px}.signout-brand>span{color:#16766b}
+h1{font-size:clamp(22px,4vw,28px);line-height:1.3;margin:16px 0 10px;letter-spacing:-.035em}p{margin:0;color:#526b67;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.signout-spinner{display:block;box-sizing:border-box;width:32px;height:32px;margin:auto;border:3px solid #c9e1d9;border-top-color:#126f65;border-radius:50%;visibility:hidden}.signout-spinner.visible{visibility:visible;animation:signout-spin .8s linear infinite}
+.signout-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:24px}button{min-height:44px;padding:10px 18px;border:1px solid #b9d6ce;border-radius:9px;font:inherit;font-weight:700;cursor:pointer}.primary{color:#fff;background:#126f65;border-color:#126f65}.secondary{color:#205c53;background:#fff}button:focus-visible{outline:3px solid #408cbd;outline-offset:3px}
+@keyframes signout-spin{to{transform:rotate(360deg)}}@keyframes signout-enter{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.signout-content,.signout-spinner.visible{animation:none}}

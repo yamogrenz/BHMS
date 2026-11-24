@@ -36,6 +36,12 @@ export class AuthSessionService {
   readonly warning = signal<{ seconds: number; absolute: boolean } | null>(null);
   readonly continuing = signal(false);
   readonly sessionError = signal('');
+  readonly signingOut = signal(false);
+  readonly signOutError = signal('');
+  readonly signOutRevoked = signal(false);
+  private logoutPending: Promise<void> | null = null;
+  private logoutDestination = '/auth/login';
+  private logoutScope: 'current' | 'all' = 'current';
   readonly isAuthenticated = computed(() => Boolean(this.token() && this.user()));
   readonly ownerOnboarding = computed(() => {
     const u = this.user();
@@ -125,7 +131,7 @@ export class AuthSessionService {
     if (!this.raw) return Promise.reject(new Error('Session connection unavailable.'));
     return firstValueFrom(this.raw.post<{ user: User; accessToken: string }>(
       backendUrl('http://localhost:5000/api/auth/' + path, window.location), {},
-      { withCredentials: true, headers: { 'X-KALIrent-Session': '1' } },
+      { withCredentials: true, headers: { 'X-KALIrent-Session': '1', ...(path === 'logout-all' ? { Authorization: 'Bearer ' + this.token() } : {}) } },
     ).pipe(timeout(8000)));
   }
 
@@ -140,6 +146,7 @@ export class AuthSessionService {
   }
 
   async validToken(): Promise<string> {
+    if (this.signingOut()) throw new Error('Sign-out in progress.');
     if (!this.token()) throw new Error('Your session has ended.');
     if (Date.now() >= this.absoluteDeadline) {
       this.expireSession(this.token());
@@ -150,6 +157,7 @@ export class AuthSessionService {
   }
 
   refreshSession(): Promise<string> {
+    if (this.signingOut()) return Promise.reject(new Error('Sign-out in progress.'));
     if (this.renewal) return this.renewal;
     const generation = this.generation, expected = this.token();
     const pending = this.request('session').then(result => {
@@ -172,7 +180,7 @@ export class AuthSessionService {
   }
 
   private noteActivity(): void {
-    if (!this.token() || this.warning() || this.activityTimer || this.continuing()) return;
+    if (this.signingOut() || !this.token() || this.warning() || this.activityTimer || this.continuing()) return;
     // At most one report per 30 seconds, with a trailing report for recent input.
     this.activityTimer = setTimeout(() => {
       this.activityTimer = undefined;
@@ -182,7 +190,7 @@ export class AuthSessionService {
 
   private async reportActivity(): Promise<void> {
     const generation = this.generation, expected = this.token();
-    if (!expected) return;
+    if (!expected || this.signingOut()) return;
     this.lastActivitySent = Date.now();
     try {
       const result = await this.request('activity');
@@ -209,7 +217,7 @@ export class AuthSessionService {
   }
 
   private checkSession(): void {
-    if (!this.token() || this.destroyed) return;
+    if (this.signingOut() || !this.token() || this.destroyed) return;
     const now = Date.now();
     if (now >= this.absoluteDeadline) { this.expireSession(this.token()); return; }
     if (now >= this.idleDeadline) {
@@ -228,7 +236,7 @@ export class AuthSessionService {
   }
   private scheduleCheck(): void {
     clearTimeout(this.timer);
-    if (this.token() && !this.destroyed) this.timer = setTimeout(() => this.checkSession(), 1000);
+    if (!this.signingOut() && this.token() && !this.destroyed) this.timer = setTimeout(() => this.checkSession(), 1000);
   }
 
   expireSession(expectedToken: string): void {
@@ -265,11 +273,50 @@ export class AuthSessionService {
     try { const result = await this.request('session'); this.startSession(result.user, result.accessToken); }
     catch { this.clearSession(); }
   }
-  async logout(): Promise<void> {
+  logout(destination = '/auth/login', scope: 'current' | 'all' = 'current'): Promise<void> {
+    if (this.logoutPending) return this.logoutPending;
+    if (!this.signingOut()) {
+      this.logoutDestination = destination.startsWith('/') && !destination.startsWith('//') ? destination : '/auth/login';
+      this.logoutScope = scope;
+      this.signOutRevoked.set(false);
+    }
+    this.signingOut.set(true);
+    this.signOutError.set('');
+    // In-flight renewals cannot restore credentials while sign-out is in progress.
+    this.generation++;
+    clearTimeout(this.timer);
+    clearTimeout(this.activityTimer);
+    this.activityTimer = undefined;
+    const pending = this.performLogout().finally(() => {
+      if (this.logoutPending === pending) this.logoutPending = null;
+    });
+    this.logoutPending = pending;
+    return pending;
+  }
+  private async performLogout(): Promise<void> {
     try {
-      await this.request('logout');
-      this.clearSession();
-      this.broadcastSignOut();
-    } catch { throw new Error('Could not sign out on the server. Please try again.'); }
+      if (!this.signOutRevoked()) {
+        await this.request(this.logoutScope === 'all' ? 'logout-all' : 'logout');
+        this.signOutRevoked.set(true);
+        this.clearSession();
+        this.broadcastSignOut();
+      }
+      const opened = await this.router.navigateByUrl(this.logoutDestination, { replaceUrl: true });
+      if (opened === false) throw new Error('Navigation cancelled.');
+      this.signingOut.set(false);
+    } catch {
+      const message = this.signOutRevoked()
+        ? 'You are signed out, but we could not open the next page. Select Continue to try again.'
+        : 'Could not sign out on the server. Check your connection and try again.';
+      this.signOutError.set(message);
+      throw new Error(message);
+    }
+  }
+  retryLogout(): Promise<void> { return this.logout(this.logoutDestination, this.logoutScope); }
+  cancelLogout(): void {
+    if (this.logoutPending || !this.signOutError() || this.signOutRevoked()) return;
+    this.signingOut.set(false);
+    this.signOutError.set('');
+    this.scheduleCheck();
   }
 }

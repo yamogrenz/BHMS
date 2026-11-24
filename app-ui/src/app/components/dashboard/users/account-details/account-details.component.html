@@ -2,7 +2,7 @@
 <div class="details-overlay account-details-overlay" (click)="$event.stopPropagation()">
   <section
     class="details-modal account-review"
-    [attr.data-role]="account.role"
+    [attr.data-role]="accountRole(account)"
     role="dialog"
     aria-modal="true"
     aria-labelledby="account-details-title"
@@ -19,7 +19,7 @@
         </p>
         <h2 id="account-details-title">{{ account.full_name || 'Name not provided' }}</h2>
         <div class="account-details-badges">
-          <span class="role-pill" [attr.data-role]="account.role">{{ account.role | titlecase }}</span
+          <span class="role-pill" [attr.data-role]="accountRole(account)">{{ accountRole(account) | titlecase }}</span
           ><span
             class="badge"
             [attr.data-status]="
@@ -83,7 +83,7 @@
           </div>
           <div class="account-role-field">
             <dt>Account role</dt>
-            <dd>{{ account.role | titlecase }}</dd>
+            <dd>{{ accountRole(account) | titlecase }}</dd>
           </div>
           <div class="account-status-field" [attr.data-status]="account.is_active === false ? 'inactive' : 'active'">
             <dt>Account status</dt>
@@ -99,7 +99,7 @@
           </div>
           @if (account.role === 'owner') {
             <div class="account-verification-field" [attr.data-status]="account.owner_application_status || account.owner_verification_status">
-              <dt>Owner verification</dt>
+              <dt>Identity verification</dt>
               <dd>{{ accountVerificationLabel(account) | titlecase }}</dd>
             </div>
           }
@@ -241,7 +241,7 @@
             >
               Reject</button
             ><button type="button" class="primary" (click)="verifyOwner(account, 'approved')">
-              Approve owner
+              Approve {{ accountRole(account) === 'manager' ? 'manager' : 'owner' }}
             </button>
           </div>
         }

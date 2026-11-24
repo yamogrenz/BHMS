@@ -97,6 +97,7 @@ test(
     const app = express();
     app.use(express.json());
     app.use('/auth', require('../../src/features/auth/registration.routes'));
+    app.use('/users', require('../../src/features/users/users.routes'));
     app.use('/team', require('../../src/features/property-team/property-team.routes')(pool));
     app.use((error, req, res, next) => {
       if (!error.status) console.error('property-team-test:', error.message);
@@ -189,6 +190,20 @@ test(
       assert.equal(pendingSignup.status,202,JSON.stringify(pendingSignup.body));
       const created=await require('../helpers/auth-fixture').registration(pool,pendingSignup.body,body=>registration('verify-registration',body));
       assert.equal(created.status,201,JSON.stringify(created.body));
+      assert.equal(created.body.user.account_type,'manager');
+      assert.equal(created.body.user.role,'owner');
+      const admin = await user('DirectoryAdmin', 'admin');
+      const adminHeaders = { Authorization: 'Bearer ' + jwt.sign({sub:admin.id,role:'admin'},process.env.JWT_SECRET) };
+      const directoryResponse = await fetch(origin.replace('/team','')+'/users', {headers:adminHeaders});
+      assert.equal(directoryResponse.status,200);
+      const directory = await directoryResponse.json();
+      const listedManager = directory.find(account=>Number(account.id)===Number(created.body.user.id));
+      assert.equal(listedManager.account_type,'manager');
+      assert.equal(listedManager.onboarding_profile,undefined);
+      assert.equal(directory.find(account=>Number(account.id)===Number(owner.id)).account_type,'owner');
+      const detailResponse = await fetch(origin.replace('/team','')+'/users/'+created.body.user.public_id, {headers:adminHeaders});
+      assert.equal(detailResponse.status,200);
+      assert.equal((await detailResponse.json()).account_type,'manager');
       assert.equal((await pool.query('SELECT onboarding_profile FROM users WHERE email=$1',[newEmail])).rows[0].onboarding_profile.applicantType,'manager');
       assert.equal((await pool.query('SELECT 1 FROM property_memberships WHERE manager_id=$1',[created.body.user.id])).rowCount,0);
       assert.equal((await request('POST','/invitations/preview',owner,{token:'invalid'})).status,400);
@@ -255,6 +270,10 @@ test(
         description: 'Updated by assigned manager',
         isPublic: false,
       });
+      assert.equal((await request('PATCH', `/${a.id}/rooms/${roomA.id}`, manager, {
+        description: 'Attempt to publish without a photo',
+        isPublic: true,
+      })).status, 400);
       assert.equal(
         (await pool.query('SELECT monthly_rate FROM rooms WHERE id=$1', [roomA.id])).rows[0]
           .monthly_rate,

@@ -2,6 +2,7 @@ const express = require('express');
 const { randomBytes } = require('node:crypto');
 const { authenticateToken } = require('../../shared/auth');
 const { capabilities, permissions, eligible, access, owner, event, fail } = require('./access');
+const { publicationCondition, roomPhotoRequiredMessage } = require('../rooms/room-visibility');
 const {
   tokenHash,
   validToken,
@@ -400,7 +401,7 @@ module.exports = function propertyTeam(db) {
           );
         const row = (
           await client.query(
-            'UPDATE rooms SET description=$3,is_public=$4 WHERE id=$1 AND boarding_house_id=$2 RETURNING id,room_number',
+            `UPDATE rooms SET description=$3,is_public=$4 WHERE id=$1 AND boarding_house_id=$2${publicationCondition(req.body.isPublic)} RETURNING id,room_number`,
             [
               req.params.recordId,
               req.params.propertyId,
@@ -409,7 +410,13 @@ module.exports = function propertyTeam(db) {
             ],
           )
         ).rows[0];
-        if (!row) throw fail(404, 'Room not found in this property.');
+        if (!row) {
+          if (req.body.isPublic && (await client.query(
+            'SELECT 1 FROM rooms WHERE id=$1 AND boarding_house_id=$2',
+            [req.params.recordId, req.params.propertyId],
+          )).rowCount) throw fail(400, roomPhotoRequiredMessage);
+          throw fail(404, 'Room not found in this property.');
+        }
         await event(
           client,
           req.params.propertyId,

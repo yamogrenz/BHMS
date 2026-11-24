@@ -28,6 +28,14 @@ const send = (body = room,role = 'owner',method = 'POST') => fetch(url+(method =
 test('trims the room number and creates a room',async () => {
   const response = await send({ ...room,roomNumber:' 102 ' }); assert.equal(response.status,201); assert.equal((await response.json()).room_number,'102'); assert.equal(queries.find(q => q.sql.startsWith('INSERT')).values[1],'102');
 });
+for (const roomType of ['bedspace', 'transient']) {
+  test(`rejects direct creation of a public ${roomType} listing without a saved photo`, async () => {
+    const response = await send({ ...room, roomType, isPublic: true });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, 'ROOM_PHOTO_REQUIRED');
+    assert.equal(queries.length, 0);
+  });
+}
 for (const method of ['POST','PUT']) test(`returns a safe field-specific conflict for duplicate numbers on ${method}`,async () => {
   insertError = Object.assign(new Error('duplicate key SQL detail'),{ code:'23505',constraint:'rooms_boarding_house_id_room_number_key' });
   const response = await send(room,'owner',method); assert.equal(response.status,409);

@@ -66,3 +66,13 @@
  .owner-overview .chart-data-trigger{min-height:40px;font-size:12px}
 }
 @media(max-width:360px){.owner-overview .panel-heading h3{font-size:14px}.owner-overview .panel-heading .text-link{font-size:11px}.financial-highlight small{display:block}}
+
+/* Keep collection categories distinct and compact at every viewport size. */
+.owner-overview .collection-panel .panel-heading { flex-wrap:wrap; }
+.owner-overview .legend { flex-wrap:wrap; gap:5px 10px; }
+.owner-overview i.utility-key,.bar-utility { background:#7da7d7; }
+.owner-overview i.other-key,.bar-other { background:#b3a0ca; }
+.owner-overview i.advance-key,.bar-advance { background:#ddb76d; }
+.owner-overview .financial-highlight>span { font-size:11px; }
+
+@media(max-width:850px){.owner-overview .collection-panel{height:auto;min-height:0;max-height:none}}

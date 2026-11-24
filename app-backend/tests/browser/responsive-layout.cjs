@@ -291,7 +291,7 @@ function responseRecords(url,request = {}) {
   if(signupOnly && endpoint==='/api/auth/verify-registration')return {message:'Incorrect code. Try again.'};
   if(roomDeleteOnly && (['/api/boarding-houses/mine','/api/rooms/mine'].includes(endpoint)||/^\/api\/rooms\/\d+(\/deletion-check)?$/.test(endpoint)))return roomDeleteScenario.response(endpoint,request);
   if(liveDataOnly&&request.method==='GET'&&['/api/rooms','/api/rooms/mine','/api/boarding-houses','/api/boarding-houses/mine','/api/boarding-houses/manage','/api/users','/api/bookings'].includes(endpoint))return liveDataScenario.response(endpoint);
-  if(roomCreateOnly && (['/api/boarding-houses/mine','/api/rooms/mine'].includes(endpoint)||request.method==='POST'&&['/api/rooms','/api/images'].includes(endpoint)))return roomCreateScenario.response(endpoint,request,tenantPreviewUrl);
+  if(roomCreateOnly && (['/api/boarding-houses/mine','/api/rooms/mine'].includes(endpoint)||request.method==='POST'&&['/api/rooms','/api/images'].includes(endpoint)||request.method==='PUT'&&/^\/api\/rooms\/\d+$/.test(endpoint)))return roomCreateScenario.response(endpoint,request,tenantPreviewUrl);
   if(homeOnly && ['/api/boarding-houses','/api/rooms'].includes(endpoint))return homeScenario.response(endpoint,tenantPreviewUrl);
   if(endpoint.startsWith('/api/maintenance'))return maintenanceScenario.response(endpoint,request);
   if(endpoint.endsWith('/rooms/waitlist/mine'))return {roomIds:browseWaitlistIds,emailAvailable:true};
@@ -542,7 +542,7 @@ async function main() {
     await send('Page.addScriptToEvaluateOnNewDocument',{source:browserSessionFixture.source});
     await send('DOM.enable'); await send('CSS.enable');
     await send('Runtime.enable');
-    if(homeOnly || roomDeleteOnly || loginOnly || signupOnly || receiptsOnly || tenantPaymentsLayoutOnly || ownerPaymentsLayoutOnly || mobileSelectOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
+    if(homeOnly || roomCreateOnly || roomDeleteOnly || loginOnly || signupOnly || receiptsOnly || tenantPaymentsLayoutOnly || ownerPaymentsLayoutOnly || mobileSelectOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     if(liveDataOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     if(systemImprovementsOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     if(invitationPhotosOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
@@ -2329,6 +2329,7 @@ async function main() {
             await evaluate(`(() => { const form = document.querySelector('.add-room-card form'); const set = (name,value,event) => { const input=form.elements.namedItem(name); input.value=value; input.dispatchEvent(new Event(event,{bubbles:true})); }; set('house','1','change'); set('roomType','double','change'); set('roomNumber','101','input'); set('capacity','2','input'); })()`); await wait(80);
             assert(await evaluate(`document.querySelector('#room-number-hint').textContent.includes('already has')`),'Duplicate room number must be explained inline');
             await evaluate(`(() => { const input = document.querySelector('.add-room-card [name="roomNumber"]'); input.value='SERVER-DUPLICATE'; input.dispatchEvent(new Event('input',{bubbles:true})); })()`); await wait(80);
+            await evaluate(`(()=>{const visibility=document.querySelector('.add-room-card [name=newRoomVisibility]');visibility.selectedIndex=1;visibility.dispatchEvent(new Event('change',{bubbles:true}));})()`);
             await evaluate(`document.querySelector('.room-create-next').click()`);await ready('.add-room-card [name=rate]');await evaluate(`(()=>{const field=document.querySelector('.add-room-card [name=rate]');field.value='1500';field.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.room-create-next').click();})()`);await ready('.room-create-review');await evaluate(`document.querySelector('.room-create-next').click()`); await ready('.room-create-alert');
             assert(await evaluate(`document.querySelector('.room-create-alert').textContent.includes('Choose another number') && document.querySelector('.add-room-card [name="roomNumber"]').value === 'SERVER-DUPLICATE' && !document.querySelector('.main-content > .notice')`),'Server conflicts must preserve the form and show a friendly inline error instead of a SQL banner');
             await check(`room creation conflict ${width}x${height}`); checks++;

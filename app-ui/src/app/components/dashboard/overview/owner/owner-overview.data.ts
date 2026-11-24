@@ -55,12 +55,17 @@ export function buildOwnerReport(
   const selected = paid.filter(p => paymentMonth(p) === month);
   const sum = (rows: ReportPayment[], type?: string) => rows.reduce((total, row) => total + (!type || row.payment_for === type ? money(row.amount) : 0), 0) / 100;
   const isRent=(p:ReportPayment)=>p.payment_for==='rent'||p.payment_for==='transient_balance'||p.payment_for==='reservation'&&p.stay_type==='transient';
-  const rent = sum(selected.filter(isRent)), deposits = sum(selected, 'deposit');
-  const other = sum(selected.filter(p => ['utility', 'other'].includes(p.payment_for)));
-  const income = Math.round((rent + other) * 100) / 100;
-  const previous = paid.filter(p => paymentMonth(p) === shiftMonth(month, -1) && (isRent(p)||['utility','other'].includes(p.payment_for)));
-  const previousIncome = sum(previous);
-  const change = previousIncome > 0 ? Math.round((income - previousIncome) / previousIncome * 100) : null;
+  const isAdvance = (p: ReportPayment) => p.payment_for === 'reservation' && p.stay_type !== 'transient';
+  const totals = (rows: ReportPayment[]) => {
+    const rent = sum(rows.filter(isRent)), utilities = sum(rows, 'utility');
+    const advances = sum(rows.filter(isAdvance)), deposits = sum(rows, 'deposit');
+    const other = sum(rows.filter(p => !isRent(p) && !isAdvance(p) && !['utility', 'deposit'].includes(p.payment_for)));
+    const collections = sum(rows.filter(p => p.payment_for !== 'deposit'));
+    return { rent, utilities, other, advances, deposits, collections, receipts: sum(rows) };
+  };
+  const selectedTotals = totals(selected);
+  const previousCollections = totals(paid.filter(p => paymentMonth(p) === shiftMonth(month, -1))).collections;
+  const change = previousCollections > 0 ? Math.round((selectedTotals.collections - previousCollections) / previousCollections * 100) : null;
   const active = allLeases.filter(l => l.status === 'active' && dateOnly(l.start_date) <= today && (!l.end_date || dateOnly(l.end_date) > today) && (!l.booking_status || ['confirmed', 'checked_in'].includes(l.booking_status)));
   const billed = allLeases.filter(l => l.status === 'active' && l.billing_month === currentMonth && !!l.current_due_date && l.current_payment_status !== 'not_due');
   const knownBalances = billed.filter(l => l.current_remaining_amount != null && Number.isFinite(Number(l.current_remaining_amount)) && Number(l.current_remaining_amount) >= 0);
@@ -74,9 +79,9 @@ export function buildOwnerReport(
   const occupancy = capacityComplete && total ? Math.round(filled / total * 100) : null;
   const trend = Array.from({ length: 6 }, (_, i) => {
     const key = shiftMonth(month, i - 5), rows = paid.filter(p => paymentMonth(p) === key);
-    return { month: key, label: monthLabel(key), rent: sum(rows.filter(isRent)), other: sum(rows.filter(p => ['utility', 'other'].includes(p.payment_for))) };
+    return { month: key, label: monthLabel(key), ...totals(rows) };
   });
-  const chartMax = Math.max(1, ...trend.map(p => p.rent + p.other));
+  const chartMax = Math.max(1, ...trend.map(p => p.collections));
   const roomById = new Map(allRooms.map(r => [String(r.id), r]));
   const bookingProperty = new Map(allLeases.filter(l => l.booking_id != null && l.room_id != null).map(l => [String(l.booking_id), roomById.get(String(l.room_id))?.boarding_house_id]));
   const houses = unique(properties);
@@ -94,9 +99,9 @@ export function buildOwnerReport(
     return { id, name: property.name, rooms: propertyRooms.length,
       available: complete ? slots.reduce((sum, s) => sum + (s.available || 0), 0) : null,
       total: complete ? slots.reduce((sum, s) => sum + (s.total || 0), 0) : null,
-      rent: sum(receipts.filter(isRent)), other: sum(receipts.filter(p => ['utility', 'other'].includes(p.payment_for))), deposits: sum(receipts, 'deposit') };
+      ...totals(receipts) };
   });
-  return { today, currentMonth, rent, other, deposits, income, receipts: sum(selected), paidCount: selected.length, change,
+  return { today, currentMonth, ...selectedTotals, paidCount: selected.length, change,
     outstanding, overdue, incompleteBalances: billed.length !== knownBalances.length || active.some(l => l.billing_month !== currentMonth || !l.current_payment_status), activeLeases: active.length,
     excludedPaid: paidRecords.length - paid.length,
     runRate: active.reduce((total, l) => total + money(l.monthly_rate), 0) / 100,
@@ -116,13 +121,14 @@ export function ownerReportCsv(report: ReturnType<typeof buildOwnerReport>, mont
   const cell = (value: string | number) => '"' + String(value).replace(/^[\s=+@-]/, "'$&").replace(/"/g, '""') + '"';
   const rows = [
     ['KALIrent collection report', month], ['Scope', 'Verified paid records; test payments excluded. Not a profit or tax statement.'],
-    ['Property', 'Rooms', 'Available slots', 'Total slots', 'Rent (PHP)', 'Other collections (PHP)', 'Deposits collected (PHP)'],
-    ...report.byProperty.map(p => [p.name, p.rooms, p.available ?? 'Unknown', p.total ?? 'Unknown', p.rent.toFixed(2), p.other.toFixed(2), p.deposits.toFixed(2)]),
-    ['Portfolio totals', report.rooms, report.capacityComplete ? report.available : 'Unknown', report.capacityComplete ? report.total : 'Unknown', report.rent.toFixed(2), report.other.toFixed(2), report.deposits.toFixed(2)],
+    ['Property', 'Rooms', 'Available slots', 'Total slots', 'Rent & stays (PHP)', 'Utilities collected (PHP)', 'Other collections (PHP)', 'Reservation advances (PHP)', 'Security deposits received (PHP)', 'Total collections (PHP)'],
+    ...report.byProperty.map(p => [p.name, p.rooms, p.available ?? 'Unknown', p.total ?? 'Unknown', p.rent.toFixed(2), p.utilities.toFixed(2), p.other.toFixed(2), p.advances.toFixed(2), p.deposits.toFixed(2), p.receipts.toFixed(2)]),
+    ['Portfolio totals', report.rooms, report.capacityComplete ? report.available : 'Unknown', report.capacityComplete ? report.total : 'Unknown', report.rent.toFixed(2), report.utilities.toFixed(2), report.other.toFixed(2), report.advances.toFixed(2), report.deposits.toFixed(2), report.receipts.toFixed(2)],
+    ['Collections excluding security deposits (PHP)', report.collections.toFixed(2)],
     ['Unassigned paid records', report.unmatched],
     ['Excluded invalid or future-dated paid records', report.excludedPaid],
     ['Current rent balances as of', report.today], ['Outstanding rent (PHP)', report.incompleteBalances ? 'Unavailable: incomplete lease balances' : report.outstanding.toFixed(2)], ['Overdue rent (PHP)', report.incompleteBalances ? 'Unavailable: incomplete lease balances' : report.overdue.toFixed(2)],
-    ['Note', 'Current balances and capacity are live snapshots, not historical month-end figures. Deposits are not income; expenses and net profit are not tracked.'],
+    ['Note', 'Current balances and capacity are live snapshots, not historical month-end figures. Utility reimbursements and reservation advances are collections, not a statement of earnings. Security deposits are not income; provider payments, expenses and net profit are not tracked.'],
   ];
   return '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
 }

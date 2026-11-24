@@ -108,12 +108,12 @@ describe('Admin overview API refresh integration', () => {
     expect(dashboard.users()).toHaveLength(2); expect(dashboard.adminOverviewRefreshing()).toBe(false);
   });
   it('navigates pending-owner reviews with the correct filters instead of inherited stale searches', () => {
-    dashboard.userSearchQuery = 'old search'; dashboard.userRoleFilter = 'tenant'; dashboard.userAccountFilter = 'inactive'; dashboard.onAdminOverviewNavigate('pendingOwners'); expect(dashboard.userSearchQuery).toBe(''); expect(dashboard.userRoleFilter).toBe('owner'); expect(dashboard.userVerificationFilter).toBe('pending'); expect(dashboard.userAccountFilter).toBe('all'); expect(navigate).toHaveBeenCalledWith([],expect.objectContaining({queryParams:{tab:'users'}}));
+    dashboard.userSearchQuery = 'old search'; dashboard.userRoleFilter = 'tenant'; dashboard.userAccountFilter = 'inactive'; dashboard.onAdminOverviewNavigate('pendingOwners'); expect(dashboard.userSearchQuery).toBe(''); expect(dashboard.userRoleFilter).toBe('all'); expect(dashboard.userVerificationFilter).toBe('pending'); expect(dashboard.userAccountFilter).toBe('all'); expect(navigate).toHaveBeenCalledWith([],expect.objectContaining({queryParams:{tab:'users'}}));
     dashboard.onAdminOverviewNavigate('users'); expect(dashboard.userRoleFilter).toBe('all'); expect(dashboard.userVerificationFilter).toBe('all');
   });
   it('keeps owner and tenant dashboards out of the new admin-navigation flow', () => { for (const role of ['owner','tenant'] as const) { dashboard.user = account(1,role); dashboard.onAdminOverviewNavigate('pendingOwners'); } expect(navigate).not.toHaveBeenCalled(); });
   it('limits admin navigation to overview, users and properties while preserving member payments', () => {
-    expect(dashboard.nav().map(tab => tab.id)).toEqual(['overview','users','properties','support']);
+    expect(dashboard.nav().map(tab => tab.id)).toEqual(['overview','users','properties','support','system-logs']);
     dashboard.go('bookings'); expect(navigate.mock.calls.every(call => !call[1].queryParams.tab)).toBe(true); dashboard.go('payments'); expect(navigate.mock.calls.at(-1)?.[1].queryParams).toEqual({});
     for (const role of ['owner','tenant'] as const) { dashboard.user = account(1,role); expect(dashboard.nav().map(tab => tab.id)).toContain('bookings'); expect(dashboard.nav().map(tab => tab.id)).toContain('payments'); dashboard.load(); const requests = http.match(() => true); expect(requests.some(req => req.request.url.endsWith('/bookings'))).toBe(true); expect(requests.some(req => req.request.url.endsWith('/payments'))).toBe(true); for (const req of requests) req.flush([]); }
   });

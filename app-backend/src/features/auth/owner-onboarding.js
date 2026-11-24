@@ -1,6 +1,7 @@
 const { randomBytes, randomInt, createHmac, timingSafeEqual } = require('node:crypto');
 const { normalizeImage } = require('../images/image-processing');
 const { mailConfigured, publicOrigin } = require('../invitations/invitation-mail');
+const { accountType } = require('../../shared/account-type');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const digest = (value) => createHmac('sha256', process.env.JWT_SECRET).update(value).digest('hex');
 const safeUser = (user) => ({
@@ -10,6 +11,7 @@ const safeUser = (user) => ({
   email: user.email,
   phone_number: user.phone_number,
   role: user.role,
+  account_type: accountType(user),
   mfa_enabled: Boolean(user.mfa_secret),
   profile_image: user.profile_image,
   owner_verification_status: user.owner_verification_status,
@@ -52,6 +54,7 @@ async function sendMail(to, subject, text, key) {
   }
 }
 async function event(client, user, actor, status, reason) {
+  const applicant = accountType(user) === 'manager' ? 'manager' : 'owner';
   const saved = (
     await client.query(
       'INSERT INTO owner_application_events(user_id,actor_id,status,reason,version) VALUES($1,$2,$3,$4,$5) RETURNING id',
@@ -65,17 +68,17 @@ async function event(client, user, actor, status, reason) {
       [
         'owner-application:' + saved.id,
         user.id,
-        'Owner application ready for review: ' + user.full_name,
+        `${applicant === 'manager' ? 'Manager' : 'Owner'} application ready for review: ` + user.full_name,
         JSON.stringify({ type: 'user', recordId: Number(user.id) }),
       ],
     );
   } else {
     const title =
       status === 'approved'
-        ? 'Your owner account is approved'
+        ? `Your ${applicant} account is approved`
         : status === 'changes_requested'
-          ? 'Changes needed for your owner application'
-          : 'Your owner application was not approved';
+          ? `Changes needed for your ${applicant} application`
+          : `Your ${applicant} application was not approved`;
     await client.query(
       `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target) VALUES($1,$2,'user',$1,$3,$4::jsonb) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
       [
@@ -91,7 +94,7 @@ async function event(client, user, actor, status, reason) {
         user.id,
         saved.id,
         title,
-        `${title}.\n\n${reason || 'You can now add your property. Each property is reviewed separately before publishing.'}\n\nSign in to KALIrent to view your application: ${publicOrigin() || ''}/owner-onboarding\n\nIf you need help, contact Support in your account.`,
+        `${title}.\n\n${reason || (applicant === 'manager' ? 'Return to your invitation to accept access to the assigned property.' : 'You can now add your property. Each property is reviewed separately before publishing.')}\n\nSign in to KALIrent to view your application: ${publicOrigin() || ''}/owner-onboarding\n\nIf you need help, contact Support in your account.`,
       ],
     );
   }

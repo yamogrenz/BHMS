@@ -14,6 +14,10 @@ describe('Owner identity review confirmation',()=>{
    const f=TestBed.createComponent(OwnerApplicationReviewComponent);
    f.componentRef.setInput('account',{...account,onboarding_profile:{applicantType:'manager'},application_documents:[{id:1,kind:'government_id',url:'',created_at:'2026-11-01'},{id:2,kind:'authorization',url:'',created_at:'2026-11-01'}]});
    await f.whenStable();
+   expect(f.nativeElement.querySelector('h3').textContent).toBe('Manager identity application');
+   expect(f.nativeElement.querySelector('option[value="approved"]').textContent).toBe('Approve manager');
+   f.componentInstance.status='approved'; f.componentInstance.save(); await f.whenStable();
+   expect(f.nativeElement.querySelector('.action-confirmation').textContent).toContain('Approve this manager?');
    const labels=[...f.nativeElement.querySelectorAll('app-owner-document header strong')].map((el:any)=>el.textContent);
    expect(labels).toEqual(['Manager’s government-issued ID','Signed authorization from the property owner']);
    expect(f.nativeElement.textContent).toContain('The manager’s consent does not cover the owner’s ID.');

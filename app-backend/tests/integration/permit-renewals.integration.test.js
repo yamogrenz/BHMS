@@ -143,6 +143,10 @@ const review = (s, decision = 'approve', extra = {}) =>
 const compliance = () => require('../../src/features/properties/permit-compliance');
 const house = async () => (await query('SELECT * FROM boarding_houses WHERE id=1')).rows[0];
 const makeRoomsPubliclyEligible = () => query('UPDATE boarding_houses SET permit_verified_year=$1 WHERE id=1',[year]);
+const addRoomPhoto = (roomId) => query(
+  "INSERT INTO images(owner_id,room_id,image_type,file_url) VALUES(7,$1,'room',$2)",
+  [roomId, `/uploads/room/${roomId}.webp`],
+);
 test('owner room visibility hides discovery and new requests while preserving booking history',async()=>{
   await makeRoomsPubliclyEligible();
   assert.equal((await request('GET','/rooms',undefined,1,'tenant')).body.length,1);
@@ -158,6 +162,7 @@ test('owner room visibility hides discovery and new requests while preserving bo
   const history=await request('GET','/bookings',undefined,1,'tenant');assert.equal(history.status,200);assert.equal(history.body.length,1);
   assert.equal((await request('GET',`/bookings/${booking.body.id}`,undefined,1,'tenant')).status,200);
   assert.equal((await query('SELECT status FROM bookings WHERE id=$1',[booking.body.id])).rows[0].status,'pending');
+  await addRoomPhoto(1);
   assert.equal((await request('PUT','/rooms/1',{isPublic:true})).status,200);
   assert.equal((await request('GET','/rooms')).body.length,1);
   await query("UPDATE boarding_houses SET status='pending' WHERE id=1");
@@ -180,6 +185,7 @@ test('hidden rooms do not accept waitlists or send availability alerts until rep
     await query('INSERT INTO room_availability_waitlist(tenant_id,room_id,notification_key) VALUES(1,1,$1)',[randomUUID()]);
     let sent=0;const {processWaitlist}=require('../../src/features/rooms/room-waitlist');
     await processWaitlist({query,connect},{send:async()=>{sent++;return true;}});assert.equal(sent,0);
+    await addRoomPhoto(1);
     await request('PUT','/rooms/1',{isPublic:true});
     await processWaitlist({query,connect},{send:async()=>{sent++;return true;}});assert.equal(sent,1);
   }finally{keys.forEach((key,index)=>{if(old[index]===undefined)delete process.env[key];else process.env[key]=old[index];});}
@@ -191,6 +197,12 @@ test('new monthly listings persist explicit visibility and legacy updates preser
     assert.equal(created.status,201,JSON.stringify(created.body));assert.equal(created.body.is_public,false);
     const id=created.body.id;
     const update=await request('PUT',`/rooms/${id}`,{description:'Kept hidden'});assert.equal(update.status,200,JSON.stringify(update.body));assert.equal(update.body.is_public,false);
+    const blocked = await request('PUT', `/rooms/${id}`, { isPublic: true, description: 'Publish' });
+    assert.equal(blocked.status, 400);
+    assert.equal(blocked.body.code, 'ROOM_PHOTO_REQUIRED');
+    const saved = (await query('SELECT is_public,description FROM rooms WHERE id=$1', [id])).rows[0];
+    assert.deepEqual(saved, { is_public: false, description: 'Kept hidden' });
+    await addRoomPhoto(id);
     const publish=await request('PUT',`/rooms/${id}`,{isPublic:true,...(withReservation?{reservationFee:600}: {})});assert.equal(publish.status,200,JSON.stringify(publish.body));assert.equal(publish.body.is_public,true);
     if(withReservation)assert.equal(Number(publish.body.reservation_fee_cents),60000);
   }
@@ -202,6 +214,11 @@ test('transient visibility is persisted and hidden stays cannot be quoted or req
   const id=created.body.id,url=`/rooms/${id}/availability?checkIn=${year+1}-02-01&arrivalTime=12%3A00&stayDays=1`;
   assert.equal((await request('GET',url)).status,404);
   assert.equal((await request('POST','/bookings',{roomId:id,moveInDate:`${year+1}-02-01`,arrivalTime:'12:00',stayDays:1,numberOfOccupants:1,houseRulesAccepted:true,reservationAccepted:true},1,'tenant')).status,409);
+  const blocked = await request('PUT', `/rooms/${id}`, { isPublic: true });
+  assert.equal(blocked.status, 400);
+  assert.equal(blocked.body.code, 'ROOM_PHOTO_REQUIRED');
+  assert.equal((await request('GET', url)).status, 404);
+  await addRoomPhoto(id);
   const publish=await request('PUT',`/rooms/${id}`,{isPublic:true});assert.equal(publish.status,200,JSON.stringify(publish.body));assert.equal(publish.body.is_public,true);
   assert.equal((await request('GET',url)).status,200);
   assert.equal((await request('PUT',`/rooms/${id}`,{description:'Still visible'})).body.is_public,true);

@@ -43,6 +43,16 @@ describe('Admin scrollable user records and search',() => {
     const deletion=http.expectOne(req=>req.url.endsWith('/users/bulk-delete'));
     expect(deletion.request.body.userIds).toEqual([tenant.public_id]);deletion.flush({deletedIds:[tenant.id]});
   });
+  it('filters invited managers separately and keeps pending identity reviews available', () => {
+    const manager:User={...accounts[1],id:5,full_name:'Invited Manager',account_type:'manager',owner_onboarding_required:true,owner_application_status:'pending'};
+    dashboard.users.set([...accounts,manager]);
+    dashboard.userRoleFilter='manager'; expect(dashboard.filteredUsers().map(account=>account.id)).toEqual([5]);
+    dashboard.userRoleFilter='owner'; expect(dashboard.filteredUsers().map(account=>account.id)).toEqual([2]);
+    dashboard.userRoleFilter='all'; dashboard.userVerificationFilter='pending'; expect(dashboard.filteredUsers().map(account=>account.id)).toEqual([2,5]);
+    expect(dashboard.canReviewOwner(manager)).toBe(true);
+    dashboard.userVerificationFilter='all'; dashboard.userRoleFilter='manager'; dashboard.users.set([{...manager,owner_application_status:'approved',owner_verification_status:'approved'}]);
+    expect(dashboard.filteredUsers()[0].id).toBe(5); expect(manager.role).toBe('owner');
+  });
   it('matches partial names without case sensitivity',() => { dashboard.userSearchQuery = 'MARIA'; expect(dashboard.filteredUsers().map(account => account.id)).toEqual([1]); });
   it('establishes a baseline without announcing existing accounts as new registrations',() => {
     refreshUsers(); expect(dashboard.newUserCount()).toBe(0); expect(JSON.parse(localStorage.getItem('bhms:admin:9:users-seen-ids')!)).toEqual(['1','2','3','4']);

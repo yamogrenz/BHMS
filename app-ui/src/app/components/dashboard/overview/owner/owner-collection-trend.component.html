@@ -1,0 +1,45 @@
+<div class="trend-heading">
+  <div><h3>Collection trend</h3><p>{{ period() }} <span>· Monthly collections</span></p></div>
+  <span class="currency-label">PHP</span>
+</div>
+<div class="legend" aria-label="Collection categories">
+  @for (category of categories; track category.key) {
+    <span><i [class]="'key ' + category.key" aria-hidden="true"></i>{{ category.label }}</span>
+  }
+</div>
+<div class="collection-chart" role="group" aria-label="Monthly collections chart. Select a month for its breakdown; use left and right arrow keys to move between months.">
+  <div class="chart-axis" aria-hidden="true">
+    @for (tick of scale().ticks; track $index) {
+      <span [style.bottom.%]="tick / scale().maximum * 100" [attr.title]="money(tick)">{{ compactMoney(tick) }}</span>
+    }
+  </div>
+  <div class="plot">
+    <div class="chart-grid" aria-hidden="true">
+      @for (tick of scale().ticks; track $index) { <span [style.bottom.%]="tick / scale().maximum * 100"></span> }
+    </div>
+    <div class="chart-columns">
+      @for (point of trend(); track point.month; let index = $index) {
+        <button type="button" class="chart-column" [class.is-selected]="selected()?.month === point.month" [class.is-current]="point.month === month()" [attr.aria-pressed]="selected()?.month === point.month" [attr.aria-label]="point.label + ': ' + money(point.collections) + (point.month === currentMonth() ? ' collected so far this month.' : ' collected.') + ' Select for breakdown.'" [attr.aria-describedby]="'collection-month-breakdown'" (click)="selectMonth(point.month)" (keydown)="navigateMonth($event, index)">
+          <span class="column-plot">
+            <span class="selection-track" aria-hidden="true"></span>
+            <span class="chart-value" [style.bottom.%]="point.collections / scale().maximum * 100" [attr.title]="money(point.collections)" aria-hidden="true"><span class="full-value">{{ compactMoney(point.collections) }}</span><span class="narrow-value">{{ compactMoney(point.collections, 1000) }}</span></span>
+            <span class="bar" [class.is-zero]="point.collections === 0" [style.height.%]="point.collections / scale().maximum * 100" aria-hidden="true">
+              <span class="advances" [style.flex-grow]="point.advances"></span><span class="other" [style.flex-grow]="point.other"></span><span class="utilities" [style.flex-grow]="point.utilities"></span><span class="rent" [style.flex-grow]="point.rent"></span>
+            </span>
+          </span>
+          <span class="chart-label" aria-hidden="true">{{ point.label.split(' ')[0] }}<small>{{ point.label.split(' ')[1] }}</small><i class="selected-dot"></i></span>
+        </button>
+      }
+    </div>
+    @if (empty()) { <p class="chart-empty">No verified collections in this period</p> }
+  </div>
+</div>
+@if (selected(); as point) {
+  <div class="month-breakdown" id="collection-month-breakdown" aria-live="polite" aria-atomic="true">
+    <div class="breakdown-heading"><div><strong>{{ point.label }}</strong>@if(point.month === currentMonth()){<span>Month to date</span>}</div><strong>{{ point.collections | currency:'PHP':'symbol':'1.2-2' }} <small>collected</small></strong></div>
+    <dl>
+      @for (category of categories; track category.key) { <div><dt><i [class]="'key ' + category.key" aria-hidden="true"></i>{{ category.label }}</dt><dd>{{ point[category.key] | currency:'PHP':'symbol':'1.2-2' }}</dd></div> }
+    </dl>
+  </div>
+}
+<div class="trend-footer"><span>Select a month · Security deposits excluded</span><button type="button" class="chart-data-trigger" (click)="viewData.emit()">View chart data <span aria-hidden="true">↗</span></button></div>
