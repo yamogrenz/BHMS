@@ -135,7 +135,7 @@
 }
 @media (max-width: 1100px) {
   :is(.app-shell, .tenant-browse)
-    .dashboard-record-heading:has(.inline-search-open)
+    .dashboard-record-heading:where(:not(.record-heading-search-row)):has(.inline-search-open)
     > :not(app-responsive-filters):not(app-room-inventory-filters):not(
       app-owner-payment-filters
     ) {
@@ -151,6 +151,15 @@
     flex: 1;
     width: 100%;
     max-width: none;
+  }
+
+  .app-shell .main-content section > .dashboard-record-heading.record-heading-search-row:has(> .inline-search-open) {
+    flex-wrap: wrap;
+  }
+  .app-shell .main-content section > .dashboard-record-heading.record-heading-search-row > app-responsive-filters.inline-search-open {
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: 100%;
   }
 }
 @media (max-width: 700px) {

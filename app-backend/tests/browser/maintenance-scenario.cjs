@@ -108,7 +108,7 @@ function response(endpoint, request) {
   }
   return rows.map(({ photos, ...row }) => row);
 }
-async function run({ send, evaluate, ready, check, screenshot, origin, width, height, setRole }) {
+async function run({ send, evaluate, ready, check, checkExpandedSearch, screenshot, origin, width, height, setRole }) {
   let checks = 0;
   reset();
   await evaluate(`localStorage.removeItem('bhms:owner:1:activity-v1');localStorage.removeItem('bhms:owner:1:sidebar-seen-v1');`);
@@ -162,6 +162,11 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   assert(await evaluate(`!document.querySelector('[aria-label="Refresh maintenance requests"]')`));
   await layout('tenant empty list');
   await fillsRecordSpace();
+  await click('.filter-search-button');
+  await ready('.filter-inline-input');
+  await checkExpandedSearch('.maintenance-tenant', '.maintenance-create-trigger');
+  await layout('tenant inline search');
+  await click('.filter-search-button');
   if (width <= 700) {
     await click('.filter-summary');
     await ready('.filters-expanded .filter-panel');

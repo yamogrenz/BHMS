@@ -540,6 +540,14 @@ async function main() {
     });
     await send('Page.enable');
     await send('Page.addScriptToEvaluateOnNewDocument',{source:browserSessionFixture.source});
+    if (tenantLeasesOnly || maintenanceOnly) {
+      await send('Page.addScriptToEvaluateOnNewDocument', {source: `
+        localStorage.setItem('kalirent:tutorials:v1:1:tenant', '{"introduced":true}');
+        localStorage.setItem('kalirent:tutorials:v1:2:tenant', '{"introduced":true}');
+        localStorage.setItem('kalirent:tutorials:v1:1:owner', '{"introduced":true}');
+      `});
+      await send('Emulation.setFocusEmulationEnabled', {enabled:true});
+    }
     await send('DOM.enable'); await send('CSS.enable');
     await send('Runtime.enable');
     if(homeOnly || roomCreateOnly || roomDeleteOnly || loginOnly || signupOnly || receiptsOnly || tenantPaymentsLayoutOnly || ownerPaymentsLayoutOnly || mobileSelectOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
@@ -559,6 +567,35 @@ async function main() {
         await wait(50);
       }
       throw new Error(`Page did not render ${selector}; role=${currentRole}; tab=${currentTab}; state=${JSON.stringify(await evaluate(`({url:location.href,text:document.body.innerText.slice(0,500),main:document.querySelector('.main-content')?.className})`))}; runtimeErrors=${JSON.stringify(errors)}`);
+    };
+    const checkExpandedSearch = async (cardSelector, actionSelector) => {
+      const layout = await evaluate(`(() => {
+        const card = document.querySelector(${JSON.stringify(cardSelector)});
+        const heading = card.querySelector('.dashboard-record-heading');
+        const bounds = heading.getBoundingClientRect();
+        const title = heading.querySelector('h2,h3').getBoundingClientRect();
+        const action = heading.querySelector(${JSON.stringify(actionSelector)}).getBoundingClientRect();
+        const toolbar = heading.querySelector('app-responsive-filters');
+        const input = toolbar.querySelector('.filter-inline-input');
+        const controls = [toolbar.querySelector('.filter-summary'), input, toolbar.querySelector('.filter-search-button')];
+        const fits = controls.every(control => {
+          const box = control.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return box.width > 0 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1 && control.contains(hit);
+        });
+        return {
+          fits,
+          focused: document.activeElement === input,
+          inputWidth: input.getBoundingClientRect().width,
+          titleVisible: title.width > 0 && title.height > 0,
+          actionVisible: action.width > 0 && action.height > 0,
+          searchBelowHeader: toolbar.getBoundingClientRect().top >= Math.max(title.bottom, action.bottom),
+        };
+      })()`);
+      assert(layout.fits && layout.focused && layout.inputWidth >= 120 && layout.titleVisible && layout.actionVisible,
+        `${cardSelector} search controls must fit and the header must stay visible: ${JSON.stringify(layout)}`);
+      assert.equal(layout.searchBelowHeader, await evaluate("matchMedia('(max-width: 1100px)').matches"),
+        `${cardSelector} should give expanded search its own row at narrow widths`);
     };
     await send('Page.navigate', { url: origin });
     await ready('.home-page');
@@ -788,7 +825,7 @@ async function main() {
       if(signupOnly){checks+=await signupScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='signup';}});continue;}
       if(loginOnly){checks+=await loginScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='login';}});continue;}
       if(homeOnly){currentRole='guest';currentTab='home';checks+=await homeScenario.run({send,evaluate,ready,check,screenshot,origin,width,height});continue;}
-      if(maintenanceOnly){checks+=await maintenanceScenario.run({send,evaluate,ready,check,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='maintenance';}});continue;}
+      if(maintenanceOnly){checks+=await maintenanceScenario.run({send,evaluate,ready,check,checkExpandedSearch,screenshot,origin,width,height,setRole:role=>{currentRole=role;currentTab='maintenance';}});continue;}
       if(ownerPhotosOnly){
         currentRole='owner';currentTab='properties';
         await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(owner))});`);
@@ -1177,6 +1214,7 @@ async function main() {
         assert.equal(await evaluate(`document.querySelectorAll('.lease-actions .pay-rent').length`),3,'Only unpaid active leases may offer rent review');
         if([1920,1366,390,320,844].includes(width))await screenshot(`tenant-leases-${width}`);
         await evaluate(`document.querySelector('app-tenant-leases .filter-search-button').click()`);await ready('app-tenant-leases .filter-inline-input');
+        await checkExpandedSearch('.tenant-leases-card', '.lease-button');
         await evaluate(`(()=>{const f=document.querySelector('app-tenant-leases .filter-inline-input');f.value='North Wing';f.dispatchEvent(new Event('input',{bubbles:true}));})()`);await wait(100);
         assert.equal(await evaluate(`document.querySelectorAll('.tenant-lease-row').length`),1);await check(`tenant lease search ${width}x${height}`);checks++;
         await evaluate(`(()=>{const f=document.querySelector('app-tenant-leases .filter-inline-input');f.value='';f.dispatchEvent(new Event('input',{bubbles:true}));})()`);await wait(80);
