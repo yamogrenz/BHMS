@@ -25,6 +25,8 @@
               @if (team.invitations.length) {<h3>Pending invitations</h3>@for (invite of team.invitations; track invite.id) {<article class="member"><div><strong>{{ invite['email'] }}</strong><p class="muted">Awaiting acceptance · Expires {{ date(invite['expires_at']) }}</p></div><button class="danger" type="button" (click)="open('revoke-invite', invite)">Revoke invitation</button></article>}}
             </section>
             <details class="panel history"><summary>Team activity · Latest {{ team.events.length }}</summary>@for (item of team.events; track item.id) {<div class="event"><strong>{{ label(item['action']) }}</strong><span>{{ item['actor_name'] || 'Former account' }}</span><time>{{ item['created_at'] | date:'MMM d, y, h:mm a':'+0800' }} PHT</time></div>}</details>
+          } @else if (section === 'reviews') {
+            @for (id of [propertyId]; track id) { <app-staff-reviews [propertyId]="id" /> }
           } @else if (section === 'messages') {
             <section class="panel"><div class="section-head"><div><h2>Property team conversations</h2><p class="muted">Personal messages remain separate and private.</p></div><button type="button" class="primary" (click)="startThread()" [disabled]="busy()">New conversation</button></div>
               <div class="chat-layout"><aside class="thread-list" aria-label="Conversations">@for (thread of threads; track thread.id) {<button type="button" [class.active]="threadId === thread.id" (click)="selectThread(thread.id)">{{ thread['tenant_name'] }}<small>{{ thread['updated_at'] | date:'MMM d, h:mm a':'+0800' }}</small></button>} @empty {<p class="muted">No conversations yet.</p>}</aside>

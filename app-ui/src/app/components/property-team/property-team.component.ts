@@ -1,3 +1,4 @@
+import { StaffReviewsComponent } from '../reviews/staff-reviews.component';
 import { BACKGROUND_REFRESH } from '../../services/background-refresh';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
@@ -13,7 +14,7 @@ interface RecordRow { [key: string]: any; id: number; }
 interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordRow[]; }
 @Component({
   selector: 'app-property-team', standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
+  imports: [StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
   templateUrl: './property-team.component.html', styleUrl: './property-team.component.css',
 })
 export class PropertyTeamComponent implements OnInit, OnDestroy {
@@ -65,7 +66,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
 
   get property() { return this.properties.find(p => Number(p.id) === Number(this.propertyId)); }
   get owner() { return this.property?.relationship === 'owner'; }
-  get sections() { return [...(this.owner ? ['team'] : []), ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages'].filter(s => this.can(s))]; }
+  get sections() { return [...(this.owner ? ['team'] : []), ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages'].filter(s => this.can(s)), ...(this.property ? ['reviews'] : [])]; }
   get permissionKeys() { return Object.keys(this.capabilities); }
   get tenant() { return this.session.user()?.role === 'tenant'; }
   can(permission: string) { return !!this.property?.permissions.includes(permission); }
@@ -137,7 +138,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   }
   async load() { this.loading.set(true); try { await this.refresh(); } finally { this.loading.set(false); } }
   async refresh() {
-    if (!this.propertyId || !this.property) return;
+    if (!this.propertyId || !this.property || this.section === 'reviews') return;
     const version = ++this.generation, pid = this.propertyId, section = this.section;
     try {
       if (section === 'team') {

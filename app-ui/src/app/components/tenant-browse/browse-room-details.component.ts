@@ -1,3 +1,4 @@
+import { ListingReviewsComponent } from '../reviews/listing-reviews.component';
 import {RoomPricePipe} from '../../services/room-price.pipe';
 import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
 import { CommonModule } from '@angular/common';
@@ -9,7 +10,7 @@ import { BrowseRoom, browseRoomLocation } from './browse-room';
 
 @Component({
   selector:'app-browse-room-details',
-  imports:[RoomPricePipe,UpfrontCostsComponent,CommonModule,RoomCapacityComponent,RoomPhotosComponent],
+  imports:[ListingReviewsComponent,RoomPricePipe,UpfrontCostsComponent,CommonModule,RoomCapacityComponent,RoomPhotosComponent],
   templateUrl:'./browse-room-details.component.html',
   styleUrl:'./browse-room-details.component.css',
 })

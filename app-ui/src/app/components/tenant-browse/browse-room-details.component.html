@@ -17,6 +17,7 @@
       <div class="browse-detail-media">
         <app-room-photos [photos]="room().image_urls" [label]="name()" [recordId]="room().id" />
         <section class="browse-room-about"><h3>About this room</h3><p [class.description-collapsed]="longDescription() && !expanded()">{{ room().description || 'Contact the owner for more details about this room.' }}</p>@if (longDescription()) { <button type="button" [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())">{{ expanded() ? 'See less' : 'See more' }}</button> }</section>
+        <app-listing-reviews kind="rooms" [listingId]="room().id" />
       </div>
       <div class="browse-detail-info">
         <div class="detail-stats">

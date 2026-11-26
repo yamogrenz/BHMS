@@ -17,6 +17,7 @@
     </div>
   </section>
   @if (error()) { <p class="discovery-error" role="status">{{ error() }}</p> }
+  <app-listing-reviews kind="properties" [listingId]="property.id" />
   <div class="rooms-heading"><h3>Rooms at this property <span>{{ matchingRooms(property).length }}</span></h3><small>{{ roomType || maxPrice ? 'Matching your room preferences' : 'Select a room for photos and booking options' }}</small></div>
   <section class="property-room-grid" aria-label="Property rooms">
     @for (room of matchingRooms(property); track room.id) {

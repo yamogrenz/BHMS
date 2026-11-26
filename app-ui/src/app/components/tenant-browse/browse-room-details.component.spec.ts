@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { ReviewsApi } from '../reviews/reviews-api.service';
 import { TestBed } from '@angular/core/testing';
 import { BrowseRoomDetailsComponent } from './browse-room-details.component';
 import { BrowseRoom } from './browse-room';
@@ -14,7 +16,7 @@ describe('Compact browse room details', () => {
     if(originalShow) Object.defineProperty(HTMLDialogElement.prototype,'showModal',originalShow); else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');
     if(originalClose) Object.defineProperty(HTMLDialogElement.prototype,'close',originalClose); else Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
   });
-  async function setup(value=room){const fixture=TestBed.createComponent(BrowseRoomDetailsComponent);fixture.componentRef.setInput('room',value);await fixture.whenStable();return {fixture,component:fixture.componentInstance,root:fixture.nativeElement as HTMLElement};}
+  async function setup(value=room){TestBed.configureTestingModule({providers:[{provide:ReviewsApi,useValue:{listing:()=>of({summary:{average:null,count:0},records:[],hasMore:false})}}]}); const fixture=TestBed.createComponent(BrowseRoomDetailsComponent);fixture.componentRef.setInput('room',value);await fixture.whenStable();return {fixture,component:fixture.componentInstance,root:fixture.nativeElement as HTMLElement};}
   it('shows room identity, rent, current capacity, rules and amenities without repeating Room',async()=>{
     const {fixture,root}=await setup();expect(root.querySelector('h2')?.textContent).toContain('room 102');expect(root.textContent).not.toContain('Room room');
     expect(root.querySelector('.room-capacity-value')?.textContent).toContain('1 / 2');expect(root.querySelector('.browse-detail-rent')?.textContent).toContain('2,000');

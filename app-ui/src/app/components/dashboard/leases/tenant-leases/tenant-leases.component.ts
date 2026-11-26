@@ -1,3 +1,4 @@
+import { TenantReviewComponent } from '../../../reviews/tenant-review.component';
 import { ownerMessageFor, type OwnerMessageRequest } from '../../../shared/message-owner/owner-message';
 import {Payment} from '../../payments/payment';
 import { UpfrontCostsComponent } from "../../../shared/upfront-costs/upfront-costs.component";
@@ -14,7 +15,7 @@ export interface LeaseRentRequest { booking_id: number; rent_month: string; can_
 
 @Component({
   selector: 'app-tenant-leases',
-  imports: [UpfrontCostsComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, RecordActivityDirective, ResponsiveFiltersComponent],
+  imports: [TenantReviewComponent, UpfrontCostsComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, RecordActivityDirective, ResponsiveFiltersComponent],
   templateUrl: './tenant-leases.component.html',
   styleUrls: ['./tenant-leases.component.css','./tenant-leases-refresh.css','./tenant-leases-detail-refresh.css','../../shared/detail-header-actions.css'],
 })
@@ -107,7 +108,7 @@ export class TenantLeasesComponent {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.close(); return; }
     if (event.key !== 'Tab') return;
     const modal = event.currentTarget as HTMLElement;
-    const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),summary')].filter(control => control.getClientRects().length);
+    const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),summary')].filter(control => control.getClientRects().length);
     const first = controls[0], last = controls.at(-1);
     if (!first || !last) { event.preventDefault(); modal.focus(); }
     else if (!modal.contains(document.activeElement) || (!event.shiftKey && document.activeElement === last)) { event.preventDefault(); first.focus(); }

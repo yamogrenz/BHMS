@@ -1,3 +1,4 @@
+import { StaffReviewsComponent } from '../reviews/staff-reviews.component';
 import { reconcileRecords } from '../../services/live-records';
 import { SystemLogsComponent } from './system-logs/system-logs.component';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
@@ -109,7 +110,7 @@ import type { RentReminder } from './payments/rent-reminder';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [SystemLogsComponent, LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,PermitRenewalComponent,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PermitDetailsComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
+  imports: [StaffReviewsComponent, SystemLogsComponent, LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,PermitRenewalComponent,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PermitDetailsComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: [
     './rooms/room-visibility.css','./shared/dialog-actions.css', '../../app.css','../../app-section-2.css','../../app-section-3.css', './visits/visit-requests.css', './layout/dashboard-header.css', './rooms/styles/room-deletion.css', './payments/tenant-payments/tenant-payments-layout.css', './payments/owner-payments.css', './payments/owner-payment-columns.css','./payments/owner-payments-refresh.css','./payments/owner-payment-metrics-compact.css', './overview/owner/owner-overview-layout.css', './overview/tenant/tenant-overview-layout.css', './layout/dashboard-docked-header.css', './visits/styles/tenant-visit-list.css','./visits/styles/tenant-visit-archive.css', './shared/owner-records-refresh.css','./leases/styles/owner-lease-details-refresh.css','./properties/styles/admin-properties-refresh.css','./properties/styles/admin-property-review-refresh.css','./users/styles/admin-users-refresh.css','./users/styles/account-details-refresh.css'],
@@ -817,6 +818,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         { id: 'bookings', label: 'Bookings', icon: '◷' },
         { id: 'payments', label: 'Payments', icon: '₱' }, { id: 'leases', label: 'Leases', icon: '▣' },
         { id: 'maintenance', label: 'Maintenance', icon: '⚒' },
+        { id: 'reviews', label: 'Reviews', icon: '★' },
         supportItem,
       ];
     return [
@@ -824,6 +826,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       { id: 'users', label: 'Users', icon: '♙' },
       { id: 'properties', label: 'Properties', icon: '⌂' },
       supportItem,
+      { id: 'reviews', label: 'Review reports', icon: '★' },
       { id: 'system-logs', label: 'System logs', icon: '≡' },
     ];
   }

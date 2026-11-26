@@ -1,0 +1,88 @@
+<section class="review-panel staff-reviews" [attr.aria-busy]="loading()">
+  <div class="review-heading">
+    <div>
+      <h2>{{ admin() ? 'Review reports' : 'Reviews' }}</h2>
+      <p>{{ admin() ? 'Review reports from owners and assigned managers.' : 'Read verified tenant feedback and report policy violations.' }}</p>
+    </div>
+    <button type="button" [disabled]="loading() || busy()" (click)="reload()">Refresh</button>
+  </div>
+  @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+  @if (failed()) {
+    <p class="error" role="alert">Could not load reviews. Use Refresh to try again.</p>
+  } @else if (loading() && !records().length) {
+    <p class="muted" role="status">Loading reviews…</p>
+  } @else {
+    <div class="review-list">
+      @for (review of records(); track review.id) {
+        <article class="review-item">
+          <div class="review-heading">
+            <div>
+              <h3>{{ review.property_name }}</h3>
+              <p>{{ review.room_number }} · {{ review.stay_type === 'monthly' ? 'Verified lease' : 'Verified stay' }}</p>
+            </div>
+            <time class="muted">{{ review.created_at | date:'MMM d, y':'+0800' }}</time>
+          </div>
+          <div class="staff-scores">
+            <span>Boarding house <strong>{{ review.property_rating }} / 5</strong></span>
+            @if (review.room_rating) { <span>Room <strong>{{ review.room_rating }} / 5</strong></span> }
+          </div>
+          @if (review.comment) { <p class="comment">{{ review.comment }}</p> }
+          @if (admin()) {
+            <div class="review-reports">
+              @for (report of review.reports; track report.id) {
+                <p><strong>{{ label(report.reason) }}</strong>@if (report.details) { <span class="report-details">{{ report.details }}</span> }</p>
+              }
+            </div>
+          }
+          @if (selected() === review.id) {
+            <form class="review-form staff-form" (ngSubmit)="submit(review.id)">
+              @if (admin()) {
+                <label class="review-field">Decision
+                  <select name="decision" [(ngModel)]="decision" [disabled]="busy()" required>
+                    <option value="">Choose a decision</option>
+                    <option value="dismissed">Dismiss reports and keep the review</option>
+                    <option value="hidden">Hide review and remove its ratings</option>
+                  </select>
+                </label>
+                <label class="review-field">Decision reason
+                  <textarea name="decisionNote" [(ngModel)]="decisionNote" [disabled]="busy()"
+                    required minlength="5" maxlength="500" rows="2"></textarea>
+                </label>
+              } @else {
+                <label class="review-field">Reason
+                  <select name="reason" [(ngModel)]="reason" [disabled]="busy()" required>
+                    <option value="">Choose a reason</option>
+                    @for (option of reasons; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                  </select>
+                </label>
+                <label class="review-field">Details <span class="muted">(optional)</span>
+                  <textarea name="details" [(ngModel)]="details" [disabled]="busy()" maxlength="500" rows="2"></textarea>
+                </label>
+              }
+              @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+              <div class="review-actions">
+                <button type="button" [disabled]="busy()" (click)="open(null)">Cancel</button>
+                <button class="primary" type="submit" [disabled]="busy() || (admin() ? !decision() || decisionNote().trim().length < 5 : !reason())">
+                  {{ busy() ? 'Saving…' : admin() ? 'Save decision' : 'Submit report' }}
+                </button>
+              </div>
+            </form>
+          } @else if (review.reported) {
+            <span class="verified">Reported</span>
+          } @else {
+            <button type="button" [disabled]="busy() || loading()" (click)="open(review.id)">{{ admin() ? 'Review reports' : 'Report review' }}</button>
+          }
+        </article>
+      } @empty {
+        <p class="muted">{{ page() > 1 ? 'No reviews on this page.' : admin() ? 'No pending review reports.' : 'No published reviews yet.' }}</p>
+      }
+    </div>
+    @if (page() > 1 || hasMore()) {
+      <nav class="review-actions" aria-label="Review pages">
+        <button type="button" [disabled]="page() === 1 || loading() || busy()" (click)="changePage(page() - 1)">Previous</button>
+        <span>Page {{ page() }}</span>
+        <button type="button" [disabled]="!hasMore() || loading() || busy()" (click)="changePage(page() + 1)">Next</button>
+      </nav>
+    }
+  }
+</section>

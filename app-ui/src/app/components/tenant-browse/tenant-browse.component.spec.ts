@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { ReviewsApi } from '../reviews/reviews-api.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -21,7 +23,7 @@ describe('Tenant room browsing', () => {
   const navigate = vi.fn();
   beforeEach(() => {
     vi.useFakeTimers(); navigate.mockReset();
-    TestBed.configureTestingModule({imports:[TenantBrowseComponent],providers:[provideHttpClient(),provideHttpClientTesting(),
+    TestBed.configureTestingModule({imports:[TenantBrowseComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:ReviewsApi,useValue:{listing:()=>of({summary:{average:null,count:0},records:[],hasMore:false})}},
       {provide:Router,useValue:{navigate}}, {provide:MessagingService,useValue:{}}]});
   });
   afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); });

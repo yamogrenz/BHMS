@@ -319,6 +319,9 @@
             <p>{{ lease.property_rules }}</p>
           </details>
         }
+        @if (lease.status === 'ended' && lease.booking_status === 'completed' && lease.booking_id) {
+          <app-tenant-review [bookingId]="lease.booking_id" stayType="monthly" />
+        }
         <details class="lease-detail-section lease-references"><summary>References</summary><dl class="lease-reference-grid">          <div>
             <dt>Booking reference</dt>
             <dd>{{ lease.booking_reference || 'Not recorded' }}</dd>

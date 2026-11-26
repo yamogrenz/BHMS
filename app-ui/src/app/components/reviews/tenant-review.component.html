@@ -1,0 +1,64 @@
+@if (eligibility()?.state === 'eligible') {
+  <section class="review-panel" aria-label="Review your stay">
+    @if (!expanded()) {
+      <div class="review-heading">
+        <div><h3>Review your stay</h3><p>Available until {{ eligibility()?.deadline | date:'MMM d, y':'+0800' }}</p></div>
+        <button type="button" class="primary write-review" (click)="setExpanded(true)">Write a review</button>
+      </div>
+    } @else {
+      <form class="review-form" (ngSubmit)="submit()">
+        <h3>Review your stay</h3>
+        <fieldset [disabled]="busy()">
+          <legend>Boarding house rating</legend>
+          <div class="review-stars">
+            @for (star of stars; track star) {
+              <label [class.filled]="star <= propertyRating()">
+                <input type="radio" [name]="'property-rating-' + bookingId()" [value]="star"
+                  [checked]="propertyRating() === star" (change)="propertyRating.set(star)" required
+                  [attr.aria-label]="star + (star === 1 ? ' star' : ' stars')" />
+                <span aria-hidden="true">&#9733;</span>
+              </label>
+            }
+          </div>
+        </fieldset>
+        <fieldset [disabled]="busy()">
+          <legend>Room rating <span class="muted">(optional)</span></legend>
+          <div class="rating-actions">
+            <div class="review-stars">
+              @for (star of stars; track star) {
+                <label [class.filled]="star <= roomRating()">
+                  <input type="radio" [name]="'room-rating-' + bookingId()" [value]="star"
+                    [checked]="roomRating() === star" (change)="roomRating.set(star)"
+                    [attr.aria-label]="star + (star === 1 ? ' star' : ' stars')" />
+                  <span aria-hidden="true">&#9733;</span>
+                </label>
+              }
+            </div>
+            @if (roomRating()) {
+              <button type="button" class="text-button" (click)="roomRating.set(0)">Clear room rating</button>
+            }
+          </div>
+        </fieldset>
+        <label class="review-field">Comment <span class="muted">(optional)</span>
+          <textarea name="comment" [(ngModel)]="comment" rows="3" maxlength="1000" [disabled]="busy()"
+            placeholder="What should future tenants know?" aria-describedby="review-privacy"></textarea>
+        </label>
+        <p id="review-privacy" class="muted">Your ratings and comment will be public. Leave out names, contact details and exact stay dates.</p>
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        <div class="review-actions">
+          <button type="button" [disabled]="busy()" (click)="setExpanded(false)">Cancel</button>
+          <button type="submit" class="primary" [disabled]="busy() || !propertyRating()">{{ busy() ? 'Posting…' : 'Post review' }}</button>
+        </div>
+      </form>
+    }
+  </section>
+} @else if (eligibility()?.state === 'submitted') {
+  <p class="review-panel review-submitted" role="status" tabindex="-1"><strong>Review submitted</strong></p>
+} @else if (eligibility()?.state === 'expired') {
+  <p class="review-panel muted">The 30-day review window has closed.</p>
+} @else if (loadFailed()) {
+  <div class="review-panel review-heading">
+    <p class="error" role="status">Could not check review availability.</p>
+    <button type="button" (click)="reload()">Retry</button>
+  </div>
+}

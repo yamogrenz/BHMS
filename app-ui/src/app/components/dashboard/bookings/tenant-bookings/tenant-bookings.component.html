@@ -565,6 +565,9 @@
             <p>{{ record.notes }}</p>
           </section>}
         }
+        @if (!confirming() && !leaseMode() && record.stay_type === 'transient' && record.status === 'completed') {
+          <app-tenant-review [bookingId]="record.id" stayType="transient" />
+        }
         @if (
           !confirming() && !leaseMode() && (record.room_image_urls?.length || record.room_thumbnail)
         ) {

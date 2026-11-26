@@ -1,3 +1,4 @@
+import { TenantReviewComponent } from '../../../reviews/tenant-review.component';
 import {BookingGuidanceComponent} from '../booking-guidance.component';
 import {bookingStatusLabel, nextBookingAction} from '../booking-guidance';
 import {paymentTimeRemaining} from '../../../../services/payment-time-remaining';
@@ -78,7 +79,7 @@ export interface TenantBookingRecord {
 }
 @Component({
   selector: 'app-tenant-bookings',
-  imports:[BookingGuidanceComponent,RoomPricePipe,
+  imports:[TenantReviewComponent,BookingGuidanceComponent,RoomPricePipe,
     ReservationPaymentComponent,
     ResponsiveFiltersComponent,
     UpfrontCostsComponent,

@@ -1,0 +1,38 @@
+<section class="review-panel public-reviews" [attr.aria-busy]="loading()">
+  <div class="review-heading">
+    <h3>{{ kind() === 'rooms' ? 'Room reviews' : 'Boarding house reviews' }}</h3>
+    @if (!failed() && result()?.summary; as summary) {
+      @if (summary.count) {
+        <p class="review-summary"><span aria-hidden="true">&#9733;</span> <strong>{{ summary.average | number:'1.1-1' }} / 5</strong>
+          <small>{{ summary.count }} {{ summary.count === 1 ? 'review' : 'reviews' }}</small></p>
+      }
+    }
+  </div>
+  @if (failed()) {
+    <div class="review-heading"><p class="error" role="status">Could not load reviews.</p><button type="button" (click)="retry()">Retry</button></div>
+  } @else if (loading() && !result()) {
+    <p class="muted" role="status">Loading reviews…</p>
+  } @else if (result(); as reviews) {
+    <div class="review-list">
+      @for (review of reviews.records; track review.id) {
+        <article class="review-item">
+          <div class="review-heading">
+            <span class="verified">{{ review.stayType === 'monthly' ? 'Verified lease' : 'Verified stay' }}</span>
+            <strong class="review-score">{{ review.rating }} / 5</strong>
+          </div>
+          @if (review.comment) { <p class="comment">{{ review.comment }}</p> }
+          <time class="muted" [attr.datetime]="review.month">{{ review.month + '-01T00:00:00+08:00' | date:'MMM y':'+0800' }}</time>
+        </article>
+      } @empty {
+        <p class="muted">{{ page() === 1 ? 'No verified reviews yet.' : 'No reviews on this page.' }}</p>
+      }
+    </div>
+    @if (page() > 1 || reviews.hasMore) {
+      <nav class="review-actions" aria-label="Review pages">
+        <button type="button" [disabled]="page() === 1 || loading()" (click)="page.set(page() - 1)">Previous</button>
+        <span>Page {{ page() }}</span>
+        <button type="button" [disabled]="!reviews.hasMore || loading()" (click)="page.set(page() + 1)">Next</button>
+      </nav>
+    }
+  }
+</section>

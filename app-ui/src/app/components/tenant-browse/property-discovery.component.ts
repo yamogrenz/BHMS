@@ -1,3 +1,4 @@
+import { ListingReviewsComponent } from '../reviews/listing-reviews.component';
 import { reconcileRecords } from '../../services/live-records';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import {RoomPricePipe} from '../../services/room-price.pipe';
@@ -23,7 +24,7 @@ export interface BrowseProperty {
 @Component({
   selector: 'app-property-discovery',
   host: { '[class.property-list-view]': '!selected()' },
-  imports: [LoadingSkeletonComponent, RoomPricePipe,CommonModule, FormsModule, ResponsiveFiltersComponent, RoomPhotosComponent, RoomCapacityComponent, UpfrontCostsComponent],
+  imports: [ListingReviewsComponent, LoadingSkeletonComponent, RoomPricePipe,CommonModule, FormsModule, ResponsiveFiltersComponent, RoomPhotosComponent, RoomCapacityComponent, UpfrontCostsComponent],
   templateUrl: './property-discovery.component.html',
   styleUrl: './property-discovery.component.css',
 })

@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { ReviewsApi } from '../reviews/reviews-api.service';
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -16,7 +18,7 @@ const rooms: BrowseRoom[]=[
  {id:3,boarding_house_id:20,owner_id:5,boarding_house_name:'Garden House',room_number:'201',room_type:'double',monthly_rate:3000,capacity:2,available_slots:2,status:'available'},
 ];
 describe('Property discovery',()=>{
- beforeEach(()=>{vi.useFakeTimers();TestBed.configureTestingModule({imports:[PropertyDiscoveryComponent],providers:[provideHttpClient(),provideHttpClientTesting()]});});
+ beforeEach(()=>{vi.useFakeTimers();TestBed.configureTestingModule({imports:[PropertyDiscoveryComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:ReviewsApi,useValue:{listing:()=>of({summary:{average:null,count:0},records:[],hasMore:false})}}]});});
  afterEach(()=>{TestBed.inject(HttpTestingController).verify();vi.useRealTimers();});
  function setup(){const fixture=TestBed.createComponent(PropertyDiscoveryComponent),http=TestBed.inject(HttpTestingController);fixture.componentRef.setInput('rooms',rooms);fixture.componentRef.setInput('roomsLoaded',true);fixture.componentRef.setInput('saveReady',true);fixture.componentRef.setInput('saved',new Set([2]));http.expectOne(api).flush(properties);fixture.detectChanges();return {fixture,http,component:fixture.componentInstance,root:fixture.nativeElement as HTMLElement};}
  it('groups rooms by property ID and shows correct slots/rates without mixing same-name properties',()=>{

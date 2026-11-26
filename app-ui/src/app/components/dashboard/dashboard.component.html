@@ -1026,6 +1026,10 @@
     @if (page() === 'saved' && user.role === 'tenant') {
       @defer (on immediate) { <app-tenant-browse [token]="token" [savedOnly]="true" /> }
     }
+    @if (page() === 'reviews' && (user.role === 'owner' || user.role === 'admin')) {
+      @defer (on immediate) { <app-staff-reviews [admin]="user.role === 'admin'" /> }
+    }
+
     @if (page() === 'system-logs' && user.role === 'admin') {
       @defer (on immediate) { <app-system-logs [token]="token" [user]="user" /> }
       @placeholder { <app-loading-skeleton variant="rows" label="Loading system logs…" [rows]="5" /> }
