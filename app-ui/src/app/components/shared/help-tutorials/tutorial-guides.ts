@@ -41,10 +41,10 @@ export function tutorialGuides(role: 'owner' | 'tenant'): TutorialGuide[] {
       s('Track the repair','Open your maintenance record for updates. Use KALIrent Support for problems with the platform.','Maintenance'),
     ]},
   ] : [
-    {id:'identity',title:'Complete owner verification',description:'Prepare identity and authorization documents.',destination:'onboarding',feature:'Owner verification',steps:[
+    {id:'identity',title:'Complete owner verification',description:'Verify your email and government-issued ID.',destination:'onboarding',feature:'Owner verification',steps:[
       s('Verify your email','Open Owner verification and enter the verification code sent to your account email.','Verify email'),
-      s('Choose your role','Select property owner or authorized manager. Follow the required document labels for your role, including any owner authorization requirements.','Identity details'),
-      s('Upload clear documents','Read the privacy notice and consent choices. Upload readable images to the correctly labeled document fields.','Upload documents'),
+      s('Confirm your role','Under Identity details, check that Your role shows Property owner. Authorized managers join through an invitation from the owner.','Your role'),
+      s('Upload your ID','Read Document privacy and give consent to enable uploads. Add a clear photo of your own government-issued ID with the name, photo and edges visible.','Your government-issued ID'),
       s('Submit for review','Confirm the details and submit your application. Check for approval or correction requests before setting up a property.','Submit for review'),
     ]},
     {id:'property',title:'Add a property and permit',description:'Submit a complete property for review.',destination:'properties',feature:'Properties',steps:[
@@ -54,10 +54,16 @@ export function tutorialGuides(role: 'owner' | 'tenant'): TutorialGuide[] {
       s('Follow the review','Submit for approval and check the property and permit statuses. Provide corrections or a current permit when requested.','Submit for approval','Public visibility also depends on approval, a valid verified permit and listing settings.'),
     ]},
     {id:'rooms',title:'Add rooms and set visibility',description:'Publish clear pricing and room information.',destination:'rooms',feature:'Rooms',steps:[
-      s('Describe the room','Select Add room. Choose the property, room number, type and capacity.','Room details'),
+      s('Enter room details and visibility','Select Add room. Choose an approved property, then enter the room number, type and capacity. Under Listing visibility, choose Public for browsing or Hidden for your inventory.','Listing visibility'),
       s('Set pricing and terms','Enter the monthly or daily rate. Review deposits, reservation payment, payment window and cancellation policy.','Pricing'),
-      s('Review and add photos','Check the summary and optional photos. Use Back or the edit actions to correct details before selecting Add room.','Photos & review'),
-      s('Choose visibility','Use the room visibility setting to choose whether it appears on the homepage and tenant browse. Existing records stay accessible when a listing is hidden.','Public visibility'),
+      s('Review photos and save','In Photos & review, use Choose room photos to add at least one photo for a public listing. You can save a hidden room without photos. Check the summary, then select Add room.','Choose room photos'),
+      s('Publish a hidden room','In Rooms, edit the room. Keep or upload at least one room photo before saving it as Public. The property also needs approval and a valid verified permit to appear in browsing.','Listing visibility','Hiding a room keeps its existing bookings and leases accessible.'),
+    ]},
+    {id:'managers',title:'Invite a property manager',description:'Give a manager access to a specific property.',destination:'property-team',feature:'Property team & access',steps:[
+      s('Open the property team','From Profile, open Property team & access. Select the property you want to share, then open Team and select Invite manager.','Invite manager'),
+      s('Set the manager’s access','Enter the manager’s email and choose the Allowed actions they need. You can set an access end date. Confirm that you authorize the selected actions for this property, then select Send invitation.','Send invitation'),
+      s('Have the manager accept','The manager opens the email link and uses the invited email to sign in or create a manager account. If verification is required, they submit their own government-issued ID and your signed authorization for approval before accepting.','Accept manager invitation'),
+      s('Manage access','Check Pending invitations in Team. After the manager accepts, open Permissions to change their access or Revoke to remove it. Revoking access preserves the property’s records.','Permissions'),
     ]},
     {id:'bookings',title:'Review bookings and payments',description:'Accept requests and verify payment proof.',destination:'bookings',feature:'Bookings',steps:[
       s('Review the request','Open a booking to check dates, capacity, agreed price and the tenant’s move-in plans.','Booking details'),
@@ -95,7 +101,7 @@ export function tutorialGuides(role: 'owner' | 'tenant'): TutorialGuide[] {
 export function quickTour(role: 'owner' | 'tenant'): TutorialGuide {
   const tour: TutorialGuide = {id:'quick-tour',title:'Your quick tour',description:'Get to know your workspace.',destination:'overview',feature:'Overview',steps: role === 'owner' ? [
     s('Start with your overview','See collections, room capacity and requests that need attention.','Overview'),
-    s('Set up your listings','Complete owner verification, add a property and permit, then add rooms with clear pricing and visibility settings.','Properties and Rooms'),
+    s('Set up your listings','Complete owner verification, add a property and permit, then add rooms. Include at least one photo for each room you list publicly.','Properties and Rooms'),
     s('Manage requests and payments','Review visits and bookings. Configure Receiving accounts in Payments before requesting money.','Bookings and Payments'),
     s('Find help anytime','Reopen these guides from Profile > Help & tutorials. Use KALIrent Support for platform questions.','Help & tutorials'),
   ] : [

@@ -84,7 +84,7 @@ let server, browser, socket;
       const menuShot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifacts,`${role}-profile-${label}.png`),Buffer.from(menuShot.data,'base64'));
     }
     await click('[...document.querySelectorAll(".toolbar-account-action")].find(x=>x.textContent.includes("Help & tutorials"))');
-    await until('document.querySelectorAll(".tutorial-topic").length===6');
+    await until('document.querySelectorAll(".tutorial-topic").length===' + (role === 'owner' ? 7 : 6));
     assert(await evaluate(`document.querySelector('.tutorial-topic').textContent.includes(${JSON.stringify(role==='owner'?'Complete owner verification':'Find and save a room')})`));
     await click('document.querySelector(".tutorial-topic")');
     await click('document.querySelector(".tutorial-feature")');
@@ -94,6 +94,19 @@ let server, browser, socket;
     await send('Page.navigate',{url:origin+'/dashboard'});await until('!!document.querySelector("app-dashboard-toolbar")');
     assert(!(await evaluate('!!document.querySelector(".tutorial-dialog[open]")')));
     if (role === 'owner') {
+      await click('document.querySelector(".toolbar-profile")');
+      await click('[...document.querySelectorAll(".toolbar-account-action")].find(x=>x.textContent.includes("Help & tutorials"))');
+      await click('[...document.querySelectorAll(".tutorial-topic")].find(x=>x.textContent.includes("Add rooms and set visibility"))');
+      await click('document.querySelector(".tutorial-footer .tutorial-primary")');
+      await click('document.querySelector(".tutorial-footer .tutorial-primary")');
+      assert(await evaluate('document.querySelector(".tutorial-instruction").textContent.includes("You can save a hidden room without photos")'));
+      await click('document.querySelector(".tutorial-footer .tutorial-primary")');
+      assert(await evaluate('document.querySelector(".tutorial-instruction").textContent.includes("Keep or upload at least one room photo")'));
+      await click('document.querySelector(".tutorial-text-button")');
+      await click('[...document.querySelectorAll(".tutorial-topic")].find(x=>x.textContent.includes("Invite a property manager"))');
+      await click('document.querySelector(".tutorial-feature")');
+      await until('location.pathname==="/property-team"');
+      console.log('Owner room-photo guidance and property manager guide navigation passed');
       await send('Page.navigate',{url:origin+'/dashboard?tab=leases'});
       await until('!!document.querySelector("app-owner-leases .filter-summary")');
       for (const [width,height,label] of [[1440,900,'desktop'],[390,844,'mobile'],[900,500,'short-desktop']]) {

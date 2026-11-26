@@ -87,6 +87,7 @@ export class DashboardToolbarComponent implements OnChanges {
   tutorialDestination(destination: string): void {
     if (destination === 'browse') { void this.router.navigateByUrl('/browse'); return; }
     if (destination === 'onboarding') { this.openOwnerApplication(); return; }
+    if (destination === 'property-team') { this.openPropertyTeam(); return; }
     this.openTab(destination);
   }
   focusAccount(): void {
