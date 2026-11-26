@@ -3,6 +3,7 @@ const { authenticateToken } = require('../../shared/auth');
 const { db } = require('../../shared/http-helpers');
 const { messagePhotos } = require('./message-photos');
 const { attachVideo, withVideos } = require('./message-videos');
+const { revise, revisionFields, messageContext, replyTarget, changedMessages } = require('./message-revisions');
 const { publicUserId } = require('../../shared/public-user-id');
 const router = express.Router();
 const validId = (value) => /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
@@ -49,7 +50,7 @@ router.get('/conversations', async (req, res, next) => {
       u.profile_image AS contact_photo, latest.body AS last_message, latest.sender_id AS last_sender_id,
       latest.created_at AS last_message_at, c.updated_at, (s.archived_at IS NOT NULL) AS is_archived,
       CASE WHEN c.tenant_id=$1 THEN c.owner_last_read_id ELSE c.tenant_last_read_id END AS recipient_last_read_id,
-      (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id=c.id AND m.sender_id<>$1
+      (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.unsent_at IS NULL
         AND m.id>GREATEST(COALESCE(s.deleted_through_id,0),CASE WHEN c.tenant_id=$1 THEN c.tenant_last_read_id ELSE c.owner_last_read_id END)) AS unread_count
       FROM chat_conversations c
       JOIN users u ON u.id=CASE WHEN c.tenant_id=$1 THEN c.owner_id ELSE c.tenant_id END
@@ -133,16 +134,26 @@ router.delete('/conversations/:id', conversationAccess, async (req, res, next) =
 router.get('/conversations/:id/messages', conversationAccess, async (req, res, next) => {
   const after = req.query.after === undefined ? null : validId(req.query.after);
   const before = req.query.before === undefined ? null : validId(req.query.before);
+  const loadedFrom = req.query.loadedFrom === undefined ? null : validId(req.query.loadedFrom);
   if ((req.query.after !== undefined && !after) || (req.query.before !== undefined && !before) || (after && before))
     return res.status(400).json({ message: 'Invalid message cursor.' });
+  if (req.query.loadedFrom !== undefined && (!after || !loadedFrom || loadedFrom > after))
+    return res.status(400).json({ message: 'Invalid loaded message range.' });
   try {
     const values = [req.conversation.id,req.user.sub];
     const cursor = after || before;
     if (cursor) values.push(cursor);
-    const result = await db.query(`SELECT id, sender_id, body, photos, created_at, client_message_id FROM chat_messages
+    const result = await db.query(`SELECT ${revisionFields}, sender_id, photos, created_at, client_message_id FROM chat_messages
       WHERE conversation_id=$1 AND id>COALESCE((SELECT deleted_through_id FROM chat_inbox_state WHERE conversation_id=$1 AND user_id=$2),0)
       ${cursor ? `AND id${after ? '>' : '<'}$3` : ''} ORDER BY id ${after ? 'ASC' : 'DESC'} LIMIT 50`, values);
-    res.json(await withVideos(db, after ? result.rows : result.rows.reverse(), 'chat'));
+    const history = await withVideos(db, after ? result.rows : result.rows.reverse(), 'chat');
+    if (!loadedFrom) return res.json(await messageContext(db, 'chat', history, req.user));
+    const { rows } = await db.query(`
+      SELECT ${revisionFields}, sender_id, created_at, client_message_id, TRUE AS update_only FROM chat_messages m
+      WHERE conversation_id=$1 AND ${changedMessages('chat')} AND id BETWEEN $4 AND $3
+        AND id>COALESCE((SELECT deleted_through_id FROM chat_inbox_state WHERE conversation_id=$1 AND user_id=$2),0)
+      ORDER BY id`, [...values, loadedFrom]);
+    res.json(await messageContext(db, 'chat', [...rows, ...history], req.user));
   } catch (error) { next(error); }
 });
 
@@ -163,10 +174,11 @@ router.post('/conversations/:id/messages', conversationAccess, async (req, res, 
       await client.query('ROLLBACK');
       return res.status(403).json({ message: 'This recipient is not available for messaging.' });
     }
-    const inserted = await client.query(`INSERT INTO chat_messages(conversation_id,sender_id,body,client_message_id,photos) VALUES($1,$2,$3,$4,$5::jsonb)
-      ON CONFLICT(conversation_id,client_message_id) DO NOTHING RETURNING id,sender_id,body,photos,created_at,client_message_id`, [req.conversation.id, req.user.sub, body, clientMessageId, JSON.stringify(photos)]);
-    const message = inserted.rows[0] || (await client.query('SELECT id,sender_id,body,photos,created_at,client_message_id FROM chat_messages WHERE conversation_id=$1 AND client_message_id=$2 AND sender_id=$3', [req.conversation.id, clientMessageId, req.user.sub])).rows[0];
-    if (!message || message.body !== body || JSON.stringify(message.photos) !== JSON.stringify(photos)) {
+    const replyTo = await replyTarget(client, 'chat', req.conversation.id, req.body?.replyToId, req.user);
+    const inserted = await client.query(`INSERT INTO chat_messages(conversation_id,sender_id,body,client_message_id,photos,reply_to_id) VALUES($1,$2,$3,$4,$5::jsonb,$6)
+      ON CONFLICT(conversation_id,client_message_id) DO NOTHING RETURNING ${revisionFields},sender_id,photos,created_at,client_message_id,reply_to_id`, [req.conversation.id, req.user.sub, body, clientMessageId, JSON.stringify(photos), replyTo]);
+    const message = inserted.rows[0] || (await client.query(`SELECT ${revisionFields},sender_id,photos,created_at,client_message_id,reply_to_id FROM chat_messages WHERE conversation_id=$1 AND client_message_id=$2 AND sender_id=$3`, [req.conversation.id, clientMessageId, req.user.sub])).rows[0];
+    if (!message || message.body !== body || JSON.stringify(message.photos) !== JSON.stringify(photos) || (Number(message.reply_to_id) || null) !== replyTo) {
       await client.query('ROLLBACK');
       return res.status(409).json({ message: 'This message identifier was already used. Try sending a new message.' });
     }
@@ -176,7 +188,7 @@ router.post('/conversations/:id/messages', conversationAccess, async (req, res, 
       // Only a new message resurfaces chats. Retry IDs do not undo a deletion.
       await client.query('UPDATE chat_inbox_state SET deleted_at=NULL,archived_at=NULL WHERE conversation_id=$1', [req.conversation.id]);
     }
-    const [response] = await withVideos(client, [message], 'chat');
+    const [response] = await messageContext(client, 'chat', await withVideos(client, [message], 'chat'), req.user);
     await client.query('COMMIT');
     res.status(201).json(response);
   } catch (error) {
@@ -184,6 +196,24 @@ router.post('/conversations/:id/messages', conversationAccess, async (req, res, 
     next(error);
   } finally { if (client) client.release(); }
 });
+
+for (const [method, action] of [['patch', 'edit'], ['delete', 'unsend'], ['put', 'react']]) {
+  const suffix = action === 'react' ? '/reaction' : '';
+  router[method]('/conversations/:id/messages/:messageId' + suffix, conversationAccess, async (req, res, next) => {
+    let client;
+    try {
+      client = await db.connect();
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM chat_conversations WHERE id=$1 FOR UPDATE', [req.conversation.id]);
+      const result = await revise(client, 'chat', req.conversation.id, req.params.messageId, req.user, action, req.body);
+      await client.query('COMMIT');
+      res.json(result);
+    } catch (error) {
+      if (client) await client.query('ROLLBACK');
+      next(error);
+    } finally { client?.release(); }
+  });
+}
 
 router.post('/conversations/:id/read', conversationAccess, async (req, res, next) => {
   const lastMessageId = validId(req.body?.lastMessageId);

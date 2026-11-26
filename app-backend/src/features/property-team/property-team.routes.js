@@ -11,6 +11,7 @@ const {
   mailConfigured,
 } = require('../invitations/invitation-mail');
 const { consume } = require('../../shared/persistent-rate-limit');
+const { revise, revisionFields, messageContext, replyTarget, changedMessages } = require('../messages/message-revisions');
 const id = (value) =>
   /^[1-9][0-9]{0,14}$/.test(String(value)) && Number.isSafeInteger(Number(value));
 function expiry(value) {
@@ -634,18 +635,27 @@ module.exports = function propertyTeam(db) {
     route(async (req) => {
       await checkedThread(db, req);
       const before = String(req.query.before || '9223372036854775807');
+      const loadedFrom = req.query.loadedFrom;
       if (!/^[0-9]{1,19}$/.test(before) || BigInt(before) > 9223372036854775807n)
         throw fail(400, 'Invalid message page.');
+      if (loadedFrom !== undefined && (req.query.before !== undefined || !id(loadedFrom)))
+        throw fail(400, 'Invalid loaded message range.');
       const rows = (
         await db.query(
-          `SELECT m.id,m.body,m.created_at,u.full_name AS sender_name,(m.actor_id=$2) AS mine,
+          `SELECT m.id,m.body,m.created_at,m.message_revision,m.edited_at,m.unsent_at,u.full_name AS sender_name,(m.actor_id=$2) AS mine,
       CASE WHEN m.actor_id=bh.owner_id THEN 'Owner' WHEN m.actor_id=t.tenant_id THEN 'Tenant' ELSE 'Manager' END AS sender_role
       FROM property_team_messages m JOIN users u ON u.id=m.actor_id JOIN property_team_threads t ON t.id=m.thread_id
       JOIN boarding_houses bh ON bh.id=t.property_id WHERE m.thread_id=$1 AND m.id<$3 ORDER BY m.id DESC LIMIT 51`,
           [req.params.threadId, req.user.sub, before],
         )
       ).rows;
-      return { messages: rows.slice(0, 50).reverse(), hasMore: rows.length > 50 };
+      const changes = loadedFrom && rows.length > 50 ? (
+        await db.query(`SELECT ${revisionFields} FROM property_team_messages m
+          WHERE thread_id=$1 AND ${changedMessages('team')} AND id >= $2 AND id < $3 ORDER BY id`,
+          [req.params.threadId, loadedFrom, rows[49].id])
+      ).rows : [];
+      const history = await messageContext(db, 'team', rows.slice(0, 50).reverse(), req.user);
+      return { messages: history, hasMore: rows.length > 50, changes: await messageContext(db, 'team', changes, req.user) };
     }),
   );
   router.post(
@@ -661,10 +671,11 @@ module.exports = function propertyTeam(db) {
         throw fail(429, 'Please wait before sending another message.');
       return transaction(db, async (client) => {
         const thread = await checkedThread(client, req, true);
+        const replyTo = await replyTarget(client, 'team', thread.id, req.body.replyToId, req.user);
         const saved = (
           await client.query(
-            'INSERT INTO property_team_messages(thread_id,actor_id,body) VALUES($1,$2,$3) RETURNING id',
-            [thread.id, req.user.sub, req.body.body.trim()],
+            'INSERT INTO property_team_messages(thread_id,actor_id,body,reply_to_id) VALUES($1,$2,$3,$4) RETURNING id',
+            [thread.id, req.user.sub, req.body.body.trim(), replyTo],
           )
         ).rows[0];
         await event(
@@ -691,5 +702,14 @@ module.exports = function propertyTeam(db) {
       });
     }),
   );
+  for (const [method, action] of [['patch', 'edit'], ['delete', 'unsend'], ['put', 'react']]) {
+    const suffix = action === 'react' ? '/reaction' : '';
+    router[method]('/:propertyId/threads/:threadId/messages/:messageId' + suffix, route(req =>
+      transaction(db, async client => {
+        const thread = await checkedThread(client, req, true);
+        return revise(client, 'team', thread.id, req.params.messageId, req.user, action, req.body);
+      })
+    ));
+  }
   return router;
 };

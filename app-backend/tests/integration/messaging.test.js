@@ -32,6 +32,7 @@ before(async () => {
   const migration = fs.readFileSync(path.join(__dirname, '../../database/migrations/messaging.sql'), 'utf8');
   await client.query(migration.replaceAll('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE'));
   await client.query(fs.readFileSync(path.join(__dirname, '../../database/migrations/20261110-message-photos.sql'), 'utf8'));
+  await require('../helpers/message-revision-table')(client, 'chat_messages');
   await require('../helpers/video-table')(client);
   require.cache[require.resolve('../../src/shared/http-helpers')] = {
     id: require.resolve('../../src/shared/http-helpers'), filename: require.resolve('../../src/shared/http-helpers'), loaded: true,

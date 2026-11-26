@@ -40,12 +40,14 @@
 .message-row { display: flex; justify-content: flex-start; margin-bottom: 12px; }
 .message-content { max-width: min(80%, 480px); }
 .message-bubble { margin: 0; border-radius: 18px 18px 18px 4px; padding: 11px 15px; background: #edf1f4; color: #263c45; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.unsent-message { font-style: italic; }
 .message-content time,.message-receipt { display: inline-block; margin: 5px 5px 0; color: #82949c; font-size: .65rem; }
 .own-message { justify-content: flex-end; }
 .own-message .message-content { text-align: right; }
 .own-message .message-bubble { text-align: left; border-radius: 18px 18px 4px 18px; background: #147d74; color: #fff; }
 .load-older { display: block; margin: 0 auto 15px; border: 0; border-radius: 12px; padding: 8px 12px; background: #f0f6f5; color: #257a71; font: inherit; font-size: .75rem; cursor: pointer; }
 .message-composer { display: flex; gap: 12px; align-items: center; margin: 0; padding: 14px 20px; border-top: 1px solid #eaf0f2; }
+.composer-quote { flex: 0 0 auto; margin: 0 12px; }
 .composer-field { display: block; flex: 1; min-width: 0; }
 .composer-field textarea { display: block; width: 100%; box-sizing: border-box; border: 1px solid #e2e9eb; border-radius: 16px; padding: 10px 14px; background: #f6f8fa; color: #243b43; font: inherit; font-size: .85rem; resize: vertical; min-height: 58px; max-height: 140px; }
 .composer-field small { display: block; margin: 5px 4px 0; color: #89989e; font-size: .65rem; }

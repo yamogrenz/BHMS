@@ -58,6 +58,7 @@ before(async () => {
     ).replaceAll('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE IF NOT EXISTS');
     await client.query(sql);
   }
+  await require('../helpers/message-revision-table')(client, 'chat_messages', 'support_messages');
   await require('../helpers/video-table')(client);
   const helper = require.resolve('../../src/shared/http-helpers'),
     query = (...args) => client.query(...args);
@@ -201,6 +202,12 @@ test('one private video is attached per message, retries are safe and only visib
   );
   await request(2, `/messages/conversations/${conversation}`, 'DELETE', { confirmDeletion: true });
   assert.equal((await request(2, '/media/' + video.id)).status, 404);
+  assert.equal((await request(1, '/media/' + video.id)).status, 200);
+  const unsent = await request(1, `/messages/conversations/${conversation}/messages/${message.id}`, 'DELETE');
+  assert.equal(unsent.status, 200);
+  assert.equal((await request(1, '/media/' + video.id)).status, 404);
+  const history = await (await request(1, `/messages/conversations/${conversation}/messages`)).json();
+  assert.equal(history.find(item => item.id === message.id).video, null);
 });
 test('upload ownership, destination scope and removing unused videos are enforced', async () => {
   const video = await (await upload(3)).json();

@@ -115,10 +115,12 @@ async function attachVideo(client, videoId, userId, scope, messageId, inserted) 
 }
 async function withVideos(client, messages, scope) {
   if (!messages.length) return messages;
+  const available = messages.filter(message => !message.unsent_at);
+  if (!available.length) return messages.map(message => ({ ...message, video: null }));
   const column = field(scope);
   const rows = (
     await client.query(`SELECT * FROM message_video_uploads WHERE ${column}=ANY($1::bigint[])`, [
-      messages.map((m) => m.id),
+      available.map((m) => m.id),
     ])
   ).rows;
   const videos = new Map(rows.map((row) => [String(row[column]), metadata(row)]));

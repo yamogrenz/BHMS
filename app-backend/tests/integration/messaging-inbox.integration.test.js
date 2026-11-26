@@ -24,6 +24,7 @@ before(async () => {
   }
   const tables=await client.query("SELECT relpersistence FROM pg_class WHERE oid=ANY(ARRAY['users'::regclass,'chat_conversations'::regclass,'chat_messages'::regclass,'chat_inbox_state'::regclass])");
   assert.equal(tables.rows.length,4); assert(tables.rows.every(t=>t.relpersistence==='t'));
+  await require('../helpers/message-revision-table')(client, 'chat_messages');
   await require('../helpers/video-table')(client);
   const filename=require.resolve('../../src/shared/http-helpers');
   const query=(...args)=>client.query(...args);
@@ -40,6 +41,62 @@ async function create(a,b){const response=await request(a,'/conversations','POST
 async function send(user,id,body='Hello',key=randomUUID()){const response=await request(user,`/conversations/${id}/messages`,'POST',{body,clientMessageId:key});assert.equal(response.status,201);return response.json();}
 async function list(user){return (await request(user,'/conversations')).json();}
 async function history(user,id,suffix=''){return (await request(user,`/conversations/${id}/messages`+suffix)).json();}
+
+test('senders can revise chat messages and recipients receive changes to older messages', async () => {
+  const conversation = await create(1, 2);
+  const original = await send(1, conversation, 'Original text');
+  const followUp = await send(2, conversation, 'An owner reply');
+  const base = `/conversations/${conversation}/messages/`;
+  const path = base + original.id;
+  assert.equal((await request(2, path, 'PATCH', { body: 'Not my message', revision: 0 })).status, 404);
+  assert.equal((await request(3, path, 'DELETE')).status, 404);
+  const edited = await request(1, path, 'PATCH', { body: 'Corrected text', revision: 0 });
+  assert.equal(edited.status, 200);
+  assert.equal((await edited.json()).message_revision, 1);
+  assert.equal((await request(1, path, 'PATCH', { body: 'Stale edit', revision: 0 })).status, 409);
+  assert.equal((await request(2, base + followUp.id, 'PATCH', { body: 'Corrected owner reply', revision: 0 })).status, 200);
+  const delta = await history(2, conversation, `?after=${followUp.id}&loadedFrom=${original.id}`);
+  assert.deepEqual(delta.map(row => [row.body, row.update_only]), [['Corrected text', true], ['Corrected owner reply', true]]);
+  assert.equal((await request(2, path, 'DELETE')).status, 404);
+  assert.equal((await request(1, path, 'DELETE')).status, 200);
+  const repeat = await request(1, path, 'DELETE');
+  assert.equal(repeat.status, 200);
+  assert.equal((await repeat.json()).message_revision, 2);
+  assert.equal((await request(1, path, 'PATCH', { body: 'Restore text', revision: 2 })).status, 409);
+  const [message] = await history(2, conversation);
+  assert.equal(message.body, 'Message unsent');
+  assert(message.unsent_at);
+  assert.deepEqual(message.photos, []);
+  assert.equal(message.video, null);
+});
+
+test('reactions are private per sender and replies stay linked without exposing unsent quoted text', async () => {
+  const conversation = await create(1, 2);
+  const original = await send(1, conversation, 'Original question');
+  const base = `/conversations/${conversation}/messages`;
+  const reaction = base + '/' + original.id + '/reaction';
+  assert.equal((await request(3, reaction, 'PUT', { emoji: '❤️' })).status, 404);
+  const reacted = await request(2, reaction, 'PUT', { emoji: '❤️' });
+  assert.equal(reacted.status, 200);
+  assert.equal((await reacted.json()).my_reaction, '❤️');
+  const [visible] = await history(1, conversation);
+  assert.equal(visible.my_reaction, null);
+  assert.equal(visible.message_reactions, undefined);
+  assert.deepEqual(visible.reactions, [{ emoji: '❤️', count: 1 }]);
+  const reply = await request(2, base, 'POST', { body: 'Specific answer', clientMessageId: randomUUID(), replyToId: original.id });
+  assert.equal(reply.status, 201);
+  const saved = await reply.json();
+  assert.equal(saved.reply.body, 'Original question');
+  const unrelated = await create(1, 3);
+  assert.equal((await request(1, `/conversations/${unrelated}/messages`, 'POST', {
+    body: 'Outside thread', clientMessageId: randomUUID(), replyToId: original.id,
+  })).status, 404);
+  assert.equal((await request(2, reaction, 'PUT', { emoji: null })).status, 200);
+  assert.equal((await request(1, base + '/' + original.id, 'DELETE')).status, 200);
+  const rows = await history(2, conversation, `?after=${saved.id}&loadedFrom=${original.id}`);
+  assert.equal(rows[1].reply.body, 'Message unsent');
+  assert.equal((await request(2, reaction, 'PUT', { emoji: '👍' })).status, 409);
+});
 
 test('both roles discover unrelated owners and tenants without exposing admins, inactive accounts or themselves',async()=>{
   for(const user of [1,2]){

@@ -87,24 +87,34 @@
   <div class="support-context"><span class="support-status" [attr.data-status]="t.status">{{statusLabel(t.status)}}</span>@if(t.initiated_by_support){<small>Started by KALIrent Support</small>}<small>Opened {{t.created_at|date:'MMM d, y'}}</small>@if(t.related_label){<small>Related: {{t.related_label}}</small>}</div>
   @if(admin() && t.related_type==='booking' && t.related_id){<app-reservation-payment [bookingId]="+(t.related_id||0)" />}
 <div class="support-timeline" aria-label="Support conversation">
-   @for(m of t.messages;track m.id){<article class="support-message" [class.support-message-admin]="m.sender_role==='admin'" [class.support-message-own]="isOwnMessage(m)" [class.support-private]="m.internal">
+   @for(m of t.messages;track m.id){<article class="support-message message-interactive" #messageTarget [class.support-message-admin]="m.sender_role==='admin'" [class.support-message-own]="isOwnMessage(m)" [class.support-private]="m.internal">
     <header><strong>{{m.sender_role==='admin'?'KALIrent Support':m.sender_name}}</strong><small>{{m.created_at|date:'MMM d, h:mm a'}}</small></header>
     @if(m.internal){<span class="support-note-label">Private admin note · Hidden from requester</span>}
     @if(m.to_status){<p class="support-event">{{m.from_status==='resolved'&&m.to_status==='open'?'Request reopened':'Status changed to '+statusLabel(m.to_status)}}</p>}
-    @if(m.body){<p>{{m.body}}</p>}
+    @if(m.reply; as quote){<app-message-quote [quote]="quote" />}
+    @if(m.body){<p>@if(m.unsent_at){<em>{{m.body}}</em>}@else { {{m.body}} }</p>}
     @if(m.video){<app-message-video-player [video]="m.video" (loaded)="attachmentLoaded()" />}
-    @if(m.photos.length){<div class="support-message-photos">@for(photo of m.photos;track $index){<button (click)="enlarge(m.photos,$index,$event)" aria-label="View attached photo larger"><img [src]="photo" alt="Support photo" (load)="attachmentLoaded()"></button>}</div>}
+    @if(m.photos.length){<div class="support-message-photos">@for(photo of m.photos;track $index){<button (click)="enlarge(m.photos,$index,$event,m.id)" aria-label="View attached photo larger"><img [src]="photo" alt="Support photo" (load)="attachmentLoaded()"></button>}</div>}
+    @if(m.edited_at && !m.unsent_at){<small>Edited</small>}
+    @if(!m.unsent_at && !m.to_status){
+      <app-message-actions [message]="m" [target]="messageTarget" [editable]="isOwnMessage(m)" [allowReply]="t.status !== 'resolved'"
+        [path]="'support/' + t.id + '/messages'" (revised)="onMessageRevised($event)" (replyRequested)="replyTo($event)" />
+    }
    </article>}
   </div>
  </div>
  <footer class="support-composer">
   @if(error()){<p class="support-error" role="alert">{{error()}}</p>}
   @if(t.status==='resolved'){<div class="support-resolved"><span>This request is resolved.</span><button class="support-secondary" [disabled]="busy()" (click)="requestStatus('open')">Reopen request</button></div>}
-  @else{<label class="support-reply-label" for="support-reply">{{internalNote?'Private admin note':'Reply'}}</label>
+  @else{
+   @if (replyTarget(); as reference) {
+     <app-message-quote [quote]="reference" [dismissible]="true" (dismissed)="replyTargetId.set(null)" />
+   }
+   <label class="support-reply-label" for="support-reply">{{internalNote?'Private admin note':'Reply'}}</label>
    <div class="support-reply-composer"><app-message-video-upload [compact]="true" [photoCount]="photos().length" [photoBusy]="readingPhotos()" (photosSelected)="upload($event)" scope="support" [disabled]="busy()" (changed)="video.set($event)" (busyChange)="videoBusy.set($event)"><div attachmentPreviews>   <div class="support-photo-list">@for(photo of photos();track $index){<figure><button (click)="enlarge(photos(),$index,$event)" aria-label="View photo larger"><img [src]="photo" alt="Reply attachment"></button><button class="support-remove" (click)="removePhoto($index)" [disabled]="busy()">Remove</button></figure>}</div>
 </div><textarea messageField compactComposer id="support-reply" [(ngModel)]="replyText" maxlength="4000" rows="1" [disabled]="busy()" placeholder="Write your message…"></textarea>    <button messageSend class="support-primary" type="button" aria-label="Send reply" (click)="sendReply()" [disabled]="!replyText.trim()||busy()||readingPhotos()||videoBusy()">{{busy()?'…':internalNote?'Save':'Send'}}</button></app-message-video-upload></div>
    <div class="support-composer-actions">
-    @if(admin()){<label class="support-check"><input type="checkbox" [(ngModel)]="internalNote" [disabled]="busy()">Private note</label>}
+    @if(admin()){<label class="support-check"><input type="checkbox" [(ngModel)]="internalNote" [disabled]="busy() || !!replyTarget()?.internal">Private note</label>}
 
    </div>
   }

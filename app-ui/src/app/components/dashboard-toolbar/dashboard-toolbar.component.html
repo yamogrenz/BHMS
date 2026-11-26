@@ -309,8 +309,8 @@
               {{ accountRole(user) === 'manager' ? 'Manager verification' : 'Owner verification' }}
             </button>
           }
-          @if (user.role === 'owner' || user.role === 'tenant') {
-            <button class="toolbar-account-action" type="button" (click)="openPropertyTeam()">{{ user.role === 'owner' ? 'Property team & access' : 'Property team messages' }}</button>
+          @if (user.role === 'owner') {
+            <button class="toolbar-account-action" type="button" (click)="openPropertyTeam()">Property team &amp; access</button>
           }
           <details
             class="toolbar-legal toolbar-security"

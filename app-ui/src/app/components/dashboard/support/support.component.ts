@@ -1,3 +1,6 @@
+import { MessageQuoteComponent } from '../../shared/message-actions/message-quote.component';
+import { MessageActionsComponent } from '../../shared/message-actions/message-actions.component';
+import { MessageRevision, applyMessageRevision } from '../../../services/message-revision';
 import { LoadingSkeletonComponent } from '../../shared/loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../services/photo-preparation';
 import {ReservationPaymentComponent} from '../../shared/reservation-payment/reservation-payment.component';
@@ -17,7 +20,7 @@ import { transientMessage } from '../../../services/transient-message';
 import { ResponsiveFiltersComponent } from '../shared/responsive-filters/responsive-filters.component';
 import { RoomPhotosComponent } from '../shared/room-photos/room-photos.component';
 import { EditorConfirmationComponent } from '../shared/editor-confirmation/editor-confirmation.component';
-@Component({selector:'app-customer-support',imports: [LoadingSkeletonComponent, ReservationPaymentComponent,CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,CommonModule,FormsModule,ResponsiveFiltersComponent,RoomPhotosComponent,EditorConfirmationComponent],templateUrl:'./support.component.html',styleUrls:['./support.component.css','./support-dialogs.css','./support-dialogs-section-2.css','./support-dialogs-section-3.css','./support-admin.css','./support-contact.css']})
+@Component({selector:'app-customer-support',imports: [MessageActionsComponent, MessageQuoteComponent, LoadingSkeletonComponent, ReservationPaymentComponent,CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,CommonModule,FormsModule,ResponsiveFiltersComponent,RoomPhotosComponent,EditorConfirmationComponent],templateUrl:'./support.component.html',styleUrls:['./support.component.css','./support-dialogs.css','./support-dialogs-section-2.css','./support-dialogs-section-3.css','./support-admin.css','./support-contact.css']})
 export class SupportComponent implements OnChanges {
   readonly support=inject(SupportService);readonly activity=inject(RecordActivityService);
   private readonly destroyRef=inject(DestroyRef);private readonly injector=inject(Injector);
@@ -57,6 +60,22 @@ export class SupportComponent implements OnChanges {
     const userId=this.support.session.user()?.id;
     return userId!=null && Number(message.sender_id)===Number(userId);
   }
+  readonly replyTargetId = signal<number | null>(null);
+  readonly replyTarget = computed(() => this.selected()?.messages.find(message =>
+    Number(message.id) === this.replyTargetId() && !message.unsent_at));
+  replyTo(message: MessageRevision): void {
+    this.replyTargetId.set(Number(message.id));
+    if (this.replyTarget()?.internal) this.internalNote = true;
+    this.threadDialog()?.nativeElement.querySelector<HTMLTextAreaElement>('#support-reply')?.focus();
+  }
+  onMessageRevised(update: MessageRevision): void {
+    this.closeUnsentPhoto([update]);
+    this.selected.update(row => row && {
+      ...row, messages: row.messages.map(message =>
+        Number(message.id) === Number(update.id) ? applyMessageRevision(message, update) : message),
+    });
+    this.support.refresh();
+  }
   readonly admin=computed(()=>this.support.session.user()?.role==='admin');
   readonly selected=signal<SupportDetail|null>(null);readonly createOpen=signal(false);readonly busy=signal(false);readonly readingPhotos=signal(false);
   readonly detailLoading=signal(false);readonly error=signal('');readonly success=transientMessage();
@@ -75,6 +94,14 @@ export class SupportComponent implements OnChanges {
   readonly threadBody=viewChild<ElementRef<HTMLElement>>('threadBody');
   private followNewest=true;
   readonly viewer=viewChild<RoomPhotosComponent>('viewer');readonly viewerPhotos=signal<string[]>([]);
+  private viewedMessageId?: number;
+  private closeUnsentPhoto(messages: readonly MessageRevision[]): void {
+    if (this.viewedMessageId == null || !messages.some(message =>
+      Number(message.id) === this.viewedMessageId && message.unsent_at)) return;
+    this.viewer()?.closeViewer();
+    this.viewerPhotos.set([]);
+    this.viewedMessageId = undefined;
+  }
   constructor(){
     effect(()=>{
       const account=this.accountKey();
@@ -117,7 +144,7 @@ export class SupportComponent implements OnChanges {
     finally{if(sequence===this.photoSequence&&!this.destroyRef.destroyed)this.readingPhotos.set(false);}
   }
   removePhoto(index:number):void{this.photos.update(p=>p.filter((_,i)=>i!==index));}
-  enlarge(photos:readonly string[],index:number,event:Event):void{const opener=event.currentTarget as HTMLElement;this.viewerPhotos.set([...photos]);afterNextRender(()=>this.viewer()?.openAt(index,event,opener),{injector:this.injector});}
+  enlarge(photos:readonly string[],index:number,event:Event,messageId?:number):void{this.viewedMessageId=messageId==null?undefined:Number(messageId);const opener=event.currentTarget as HTMLElement;this.viewerPhotos.set([...photos]);afterNextRender(()=>this.viewer()?.openAt(index,event,opener),{injector:this.injector});}
   submit():void{
     const recipient=this.recipient(),admin=this.admin(),account=this.accountKey();
     if(this.busy()||this.readingPhotos()||this.videoBusy()||!this.category||this.subject.trim().length<3||this.message.trim().length<10||(admin&&!recipient))return;
@@ -133,14 +160,24 @@ export class SupportComponent implements OnChanges {
     });
   }
   open(id:number,event?:Event):void{
-    if(this.busy())return;this.opener=event?.currentTarget as HTMLElement||this.opener;this.detailLoading.set(true);this.error.set('');this.selected.set(null);this.replyText='';this.internalNote=false;this.photos.set([]);this.lastRead=0;this.replyId=crypto.randomUUID();this.loadDetail(id);
+    if(this.busy())return;this.opener=event?.currentTarget as HTMLElement||this.opener;this.detailLoading.set(true);this.error.set('');this.selected.set(null);this.replyTargetId.set(null);this.replyText='';this.internalNote=false;this.photos.set([]);this.lastRead=0;this.replyId=crypto.randomUUID();this.loadDetail(id);
   }
   private loadDetail(id:number,background=false):void{
     const sequence=++this.detailSequence;
     const followNewest=!background||this.isNearBottom();
     const previousLast=this.selected()?.messages.at(-1)?.id;
     this.support.detail(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:row=>{
-      if(sequence!==this.detailSequence)return;this.selected.set(row);this.detailLoading.set(false);
+      if (sequence !== this.detailSequence) return;
+      const previous = this.selected();
+      const existing = new Map(previous && Number(previous.id) === Number(row.id)
+        ? previous.messages.map(message => [Number(message.id), message]) : []);
+      const messages = row.messages.map(message => {
+        const old = existing.get(Number(message.id));
+        return old && (old.message_revision ?? 0) > (message.message_revision ?? 0) ? old : message;
+      });
+      this.closeUnsentPhoto(messages);
+      this.selected.set({ ...row, messages });
+      this.detailLoading.set(false);
       afterNextRender(()=>{
         if(sequence!==this.detailSequence||this.selected()?.id!==row.id)return;
         const dialog=this.threadDialog()?.nativeElement;
@@ -164,12 +201,12 @@ export class SupportComponent implements OnChanges {
   closeThread(force=false):void{
     if(this.busy()||this.readingPhotos()||this.videoBusy())return;
     if(!force&&(this.replyText.trim()||this.photos().length||this.video())){this.discard.set(true);return;}
-    this.discard.set(false);this.videoUpload()?.clear();this.detailSequence++;this.threadDialog()?.nativeElement.close();this.selected.set(null);this.replyText='';this.photos.set([]);this.error.set('');this.stateDialog()?.nativeElement.close();this.opener?.focus();if(this.threadOnly)this.conversationClosed.emit();
+    this.discard.set(false);this.videoUpload()?.clear();this.detailSequence++;this.threadDialog()?.nativeElement.close();this.selected.set(null);this.replyTargetId.set(null);this.replyText='';this.photos.set([]);this.error.set('');this.stateDialog()?.nativeElement.close();this.opener?.focus();if(this.threadOnly)this.conversationClosed.emit();
   }
   discardDraft():void{if(this.createOpen())this.closeCreate(true);else this.closeThread(true);}
   sendReply():void{
-    const row=this.selected();if(!row||this.busy()||this.readingPhotos()||this.videoBusy()||!this.replyText.trim())return;const signature=JSON.stringify([this.replyText,this.photos(),this.video()?.id,this.internalNote]);if(this.replySignature&&this.replySignature!==signature)this.replyId=crypto.randomUUID();this.replySignature=signature;this.busy.set(true);this.error.set('');
-    this.support.reply(row.id,{clientRequestId:this.replyId,message:this.replyText,photos:this.photos(),...(this.video()?{videoId:this.video()!.id}:{}),internal:this.admin()&&this.internalNote}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:()=>{this.busy.set(false);this.replyText='';this.photos.set([]);this.videoUpload()?.clear(true);this.internalNote=false;this.replyId=crypto.randomUUID();this.loadDetail(row.id);this.support.refresh();this.success.set('Message saved.');},error:e=>{this.busy.set(false);this.error.set(e.error?.message||'Could not send the message. Your draft is kept.');}});
+    const row=this.selected();if(!row||this.busy()||this.readingPhotos()||this.videoBusy()||!this.replyText.trim())return;const replyToId=this.replyTarget()?.id;const signature=JSON.stringify([this.replyText,this.photos(),this.video()?.id,this.internalNote,replyToId]);if(this.replySignature&&this.replySignature!==signature)this.replyId=crypto.randomUUID();this.replySignature=signature;this.busy.set(true);this.error.set('');
+    this.support.reply(row.id,{clientRequestId:this.replyId,message:this.replyText,photos:this.photos(),...(this.video()?{videoId:this.video()!.id}:{}),internal:this.admin()&&(this.internalNote||!!this.replyTarget()?.internal),...(replyToId?{replyToId}:{})}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({next:()=>{this.busy.set(false);this.replyText='';this.replyTargetId.set(null);this.photos.set([]);this.videoUpload()?.clear(true);this.internalNote=false;this.replyId=crypto.randomUUID();this.loadDetail(row.id);this.support.refresh();this.success.set('Message saved.');},error:e=>{this.busy.set(false);this.error.set(e.error?.message||'Could not send the message. Your draft is kept.');}});
   }
   requestStatus(status:SupportTicket['status']):void{this.statusId=crypto.randomUUID();this.pendingStatus.set(status);}
   saveStatus():void{

@@ -1,3 +1,4 @@
+import { MessageRevision } from './message-revision';
 import { reconcileRecords } from './live-records';
 import { MessageVideo } from './message-media.service';
 import { credentialIdentity, sameCredentials } from './session-identity';
@@ -13,7 +14,7 @@ export interface SupportTicket {
   requester_id:number;requester_name:string;requester_role:string;requester_photo?:string;
   related_type?:string;related_id?:number;related_label?:string;version:number;created_at:string;updated_at:string;unread_count:number;last_message:string;
 }
-export interface SupportMessage {video?:MessageVideo|null;id:number;sender_id:number;sender_name:string;sender_role:string;body:string;internal:boolean;from_status?:string;to_status?:string;photos:string[];created_at:string;}
+export interface SupportMessage extends MessageRevision {video?:MessageVideo|null;sender_id:number;sender_name:string;sender_role:string;internal:boolean;from_status?:string;to_status?:string;photos:string[];created_at:string;}
 export interface SupportDetail extends SupportTicket {messages:SupportMessage[];}
 export interface SupportRelated {type:string;id:number;label:string;}
 @Injectable({providedIn:'root'})

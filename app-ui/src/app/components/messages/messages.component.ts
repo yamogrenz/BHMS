@@ -1,3 +1,6 @@
+import { MessageQuoteComponent } from '../shared/message-actions/message-quote.component';
+import { MessageActionsComponent } from '../shared/message-actions/message-actions.component';
+import { MessageRevision, applyMessageRevision } from '../../services/message-revision';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../services/photo-preparation';
 import { CompactComposerDirective } from '../shared/message-video/compact-composer.directive';
@@ -35,7 +38,7 @@ import {
 @Component({
   selector: 'app-messages',
   standalone: true,
-  imports: [LoadingSkeletonComponent, CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,RoomPhotosComponent, ResponsiveFiltersComponent, ProfileAvatarComponent, CommonModule, FormsModule],
+  imports: [MessageActionsComponent, MessageQuoteComponent, LoadingSkeletonComponent, CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,RoomPhotosComponent, ResponsiveFiltersComponent, ProfileAvatarComponent, CommonModule, FormsModule],
   templateUrl: './messages.component.html',
   styleUrls: ['./messages.component.css', './messages-compose.css'],
 })
@@ -43,7 +46,7 @@ export class MessagesComponent implements OnInit, OnDestroy {
   @Input() embedded=false;
   @Input() conversationId:number|null=null;
   @Output() readonly dismissRequested=new EventEmitter<void>();
-  private readonly host=inject(ElementRef<HTMLElement>);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly chat = inject(MessagingService);
   readonly session = inject(AuthSessionService);
   private readonly route = inject(ActivatedRoute);
@@ -97,6 +100,12 @@ export class MessagesComponent implements OnInit, OnDestroy {
     this.chat.conversations().find((chat) => chat.id === this.selectedId()),
   );
   readonly messages = signal<ChatMessage[]>([]);
+  readonly replyTargetId = signal<number | null>(null);
+  readonly replyTarget = computed(() => this.messages().find(message => message.id === this.replyTargetId() && !message.unsent_at));
+  replyTo(message: MessageRevision): void {
+    this.replyTargetId.set(Number(message.id));
+    this.host.nativeElement.querySelector<HTMLTextAreaElement>('.message-composer textarea')?.focus();
+  }
   readonly contacts = signal<ChatContact[]>([]);
   readonly composing = signal(false);
   readonly creatingChat = signal(false);
@@ -145,6 +154,7 @@ export class MessagesComponent implements OnInit, OnDestroy {
     this.followAttachments = true;
     this.selectedId.set(selected);
     this.messages.set([]);
+    this.replyTargetId.set(null);
     this.lastFetchedId = this.lastReadId = 0;
     this.draft = '';
     this.pendingSend = undefined;
@@ -458,11 +468,23 @@ export class MessagesComponent implements OnInit, OnDestroy {
     );
   }
   private merge(incoming: ChatMessage[]): void {
-    this.messages.update((messages) =>
-      [
-        ...new Map([...messages, ...incoming].map((message) => [message.id, message])).values(),
-      ].sort((a, b) => a.id - b.id),
-    );
+    this.messages.update((messages) => {
+      const byId = new Map(messages.map(message => [message.id, message]));
+      for (const message of incoming) {
+        const previous = byId.get(message.id);
+        if (message.update_only) {
+          if (previous) byId.set(message.id, applyMessageRevision(previous, message));
+        } else if (!previous || (message.message_revision ?? 0) >= (previous.message_revision ?? 0)) {
+          byId.set(message.id, message);
+        }
+      }
+      return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+    });
+  }
+  onMessageRevised(update: MessageRevision): void {
+    this.messages.update(messages => messages.map(message =>
+      Number(update.id) === message.id ? applyMessageRevision(message, update) : message));
+    this.chat.refresh();
   }
   private atBottom(): boolean {
     const scroll = this.messageScroll?.nativeElement;
@@ -486,7 +508,7 @@ export class MessagesComponent implements OnInit, OnDestroy {
     const wasAtBottom = this.atBottom();
     this.fetching = true;
     if (initial) this.initialLoading.set(true);
-    const cursor = this.lastFetchedId ? { after: this.lastFetchedId } : undefined;
+    const cursor = this.lastFetchedId ? { after: this.lastFetchedId, loadedFrom: this.messages()[0]?.id } : undefined;
     this.subscriptions.add(
       this.chat.history(id, cursor).subscribe({
         next: (messages) => {
@@ -494,9 +516,10 @@ export class MessagesComponent implements OnInit, OnDestroy {
           this.fetching = false;
           this.initialLoading.set(false);
           if (!cursor) this.hasOlder.set(messages.length === 50);
-          if (messages.length) {
-            this.merge(messages);
-            this.lastFetchedId = messages[messages.length - 1].id;
+          if (messages.length) this.merge(messages);
+          const latest = messages.filter(message => !message.update_only).at(-1);
+          if (latest) {
+            this.lastFetchedId = latest.id;
             if (initial || wasAtBottom) this.scrollToBottom();
             else this.jumpVisible.set(true);
           }
@@ -592,19 +615,24 @@ export class MessagesComponent implements OnInit, OnDestroy {
     const body = this.draft.trim();
     if (!id || (!body&&!this.hasAttachments()) || body.length > 5000 || this.sending()||this.attachmentBusy()) return;
     const epoch = this.epoch;
+    const replyToId = this.replyTarget()?.id;
+    const attachmentKey = JSON.stringify([this.attachmentKey(), replyToId]);
     const pending =
-      this.pendingSend?.chatId === id && this.pendingSend.body === body && this.pendingSend.attachmentKey===this.attachmentKey()
+      this.pendingSend?.chatId === id && this.pendingSend.body === body && this.pendingSend.attachmentKey === attachmentKey
         ? this.pendingSend
-        : { chatId: id, body, key: crypto.randomUUID(), attachmentKey:this.attachmentKey() };
+        : { chatId: id, body, key: crypto.randomUUID(), attachmentKey };
     this.pendingSend = pending;
     this.error.set('');
     this.sending.set(true);
     this.subscriptions.add(
-      (this.hasAttachments()?this.chat.send(id,body,pending.key,this.attachedPhotos(),this.video()?.id):this.chat.send(id,body,pending.key)).subscribe({
+      (replyToId ? this.chat.send(id, body, pending.key, this.attachedPhotos(), this.video()?.id, replyToId)
+        : this.hasAttachments() ? this.chat.send(id, body, pending.key, this.attachedPhotos(), this.video()?.id)
+        : this.chat.send(id, body, pending.key)).subscribe({
         next: (message) => {
           if (epoch !== this.epoch) return;
           this.sending.set(false);
           this.pendingSend = undefined;
+          this.replyTargetId.set(null);
           this.draft = '';
           this.videoUpload?.clear(true);this.attachedPhotos.set([]);
           this.merge([message]);

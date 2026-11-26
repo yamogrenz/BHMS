@@ -317,7 +317,7 @@ test(
         0,
       );
       const thread = await ok('POST', `/${a.id}/threads`, tenant, {});
-      await ok('POST', `/${a.id}/threads/${thread.id}/messages`, tenant, {
+      const question = await ok('POST', `/${a.id}/threads/${thread.id}/messages`, tenant, {
         body: 'Property team question',
       });
       assert.equal(
@@ -327,8 +327,10 @@ test(
       );
       await ok('POST', `/${a.id}/threads/${thread.id}/messages`, manager, {
         body: 'Assigned manager reply',
+        replyToId: question.id,
       });
       const msgs = await ok('GET', `/${a.id}/threads/${thread.id}`, tenant);
+      assert.equal(msgs.messages[1].reply.body, 'Property team question');
       assert.deepEqual(
         msgs.messages.map((x) => x.sender_role),
         ['Tenant', 'Manager'],
@@ -342,6 +344,16 @@ test(
         managerMsgs.messages.map((x) => x.mine),
         [false, true],
       );
+      const managerMessage = `/${a.id}/threads/${thread.id}/messages/${msgs.messages[1].id}`;
+      assert.equal((await request('DELETE', managerMessage, owner)).status, 404);
+      const edited = await ok('PATCH', managerMessage, manager, { body: 'Edited manager reply', revision: 0 });
+      assert.equal(edited.message_revision, 1);
+      assert.equal((await ok('GET', `/${a.id}/threads/${thread.id}`, tenant)).messages[1].body, 'Edited manager reply');
+      const reacted = await ok('PUT', managerMessage + '/reaction', tenant, { emoji: '👍' });
+      assert.deepEqual(reacted.reactions, [{ emoji: '👍', count: 1 }]);
+      const unsent = await ok('DELETE', managerMessage, manager);
+      assert(unsent.unsent_at);
+      assert.equal((await ok('GET', `/${a.id}/threads/${thread.id}`, tenant)).messages[1].body, 'Message unsent');
       const team = await ok('GET', `/${a.id}/team`, owner),
         member = team.members[0];
       await ok('PATCH', `/${a.id}/members/${member.id}`, owner, {
@@ -350,6 +362,7 @@ test(
       });
       assert.equal((await request('GET', `/${a.id}/records/payments`, manager)).status, 403);
       assert.equal((await request('GET', `/${a.id}/threads/${thread.id}`, manager)).status, 403);
+      assert.equal((await request('DELETE', managerMessage, manager)).status, 403);
       assert.equal(
         (
           await request('POST', `/${a.id}/bookings/${second.id}/review`, manager, {

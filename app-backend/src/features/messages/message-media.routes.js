@@ -117,8 +117,8 @@ router.get('/:id', async (req, res, next) => {
       LEFT JOIN support_messages sm ON sm.id=v.support_message_id LEFT JOIN support_tickets t ON t.id=sm.ticket_id
       WHERE v.id=$1 AND (
         (v.chat_message_id IS NULL AND v.support_message_id IS NULL AND v.owner_id=$2) OR
-        ((c.tenant_id=$2 OR c.owner_id=$2) AND m.id>COALESCE(s.deleted_through_id,0)) OR
-        (sm.id IS NOT NULL AND ($3='admin' OR (t.requester_id=$2 AND NOT sm.internal)))
+        (m.unsent_at IS NULL AND (c.tenant_id=$2 OR c.owner_id=$2) AND m.id>COALESCE(s.deleted_through_id,0)) OR
+        (sm.id IS NOT NULL AND sm.unsent_at IS NULL AND ($3='admin' OR (t.requester_id=$2 AND NOT sm.internal)))
       )`,
         [req.params.id, req.user.sub, req.user.role],
       )

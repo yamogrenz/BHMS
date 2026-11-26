@@ -7,9 +7,9 @@
 .toolbar-circle:focus-visible { outline: 2px solid #157a72; outline-offset: 3px; }
 .toolbar-circle > svg { width: 21px; height: 21px; }
 .toolbar-profile { background: #d7eae7; }
-.toolbar-profile img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.toolbar-profile > img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .toolbar-initial { font: 800 18px system-ui, sans-serif; color: #166f68; }
-.toolbar-profile-chevron { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 15px; height: 15px; border: 2px solid #f5f7fa; border-radius: 50%; background: #e4e6eb; color: #14171c; }
+.toolbar-profile-chevron { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 15px; height: 15px; border: 2px solid #f5f7fa; border-radius: 50%; background: #e4e6eb; color: #14171c; }
 .toolbar-profile-chevron svg { width: 10px; height: 10px; }
 .toolbar-backdrop { position: fixed; inset: 0; z-index: 1; border: 0; padding: 0; background: transparent; cursor: default; }
 .toolbar-panel { position: absolute; z-index: 3; top: calc(100% + 12px); right: 0; width: min(330px, calc(100vw - 2rem)); max-height: min(440px, 70vh, calc(100dvh - 140px)); overflow: auto; box-sizing: border-box; padding: 18px; border: 1px solid #e0e6e7; border-radius: 14px; background: #fff; color: #1c2f36; box-shadow: 0 12px 38px #183b3526; }

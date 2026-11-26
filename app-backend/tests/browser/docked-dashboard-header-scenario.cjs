@@ -3,10 +3,21 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,100));
 async function run({send,evaluate,ready,check,screenshot,origin,width,height,setRole}) {
   let checks=0;
   const mobile=width<=850;
+  const portrait=await evaluate(`(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 120;
+    canvas.height = 240;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#176b65';
+    context.fillRect(0, 0, 120, 240);
+    return canvas.toDataURL();
+  })()`);
   for(const role of ['tenant','owner','admin']) {
     setRole(role,'overview');
-    const user={id:role==='admin'?99:role==='owner'?1:2,role,full_name:'Header test '+role,email:role+'@example.test'};
-    await evaluate(`localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(user))});localStorage.setItem('bhms_token','header-fixture');`);
+    const user={id:role==='admin'?99:role==='owner'?1:2,role,full_name:'Header test '+role,email:role+'@example.test',profile_image:portrait};
+    await evaluate(`localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(user))});
+      localStorage.setItem('bhms_token','header-fixture');
+      localStorage.setItem('kalirent:tutorials:v1:${user.id}:${role}', '{"introduced":true}');`);
     await send('Page.navigate',{url:origin+'/dashboard?tab=overview'});
     await ready('.main-content .toolbar-buttons');
     const tabs=await evaluate(`[...document.querySelectorAll('.sidebar .nav-item')].map((node,index)=>({index,name:node.textContent.trim()})).filter(tab=>!tab.name.includes('Browse rooms'))`);
@@ -34,6 +45,32 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
         await pause();checks++;
       }
       if(tab.index===0) {
+        await ready('.toolbar-profile img');
+        const avatar=await evaluate(`(async () => {
+          const profile = document.querySelector('.toolbar-profile');
+          const photo = profile.querySelector('img');
+          await photo.decode();
+          const chevron = profile.querySelector('.toolbar-profile-chevron');
+          const notifications = document.querySelector('[aria-label^="Open notifications"]');
+          const header = profile.closest('.member-dashboard-header, .admin-account-header');
+          const button = profile.getBoundingClientRect();
+          const image = photo.getBoundingClientRect();
+          const indicator = chevron.getBoundingClientRect();
+          const bell = notifications.getBoundingClientRect();
+          const bar = header.getBoundingClientRect();
+          const edges = ['top', 'right', 'bottom', 'left'];
+          return {
+            square: Math.abs(button.width - button.height) <= 1,
+            fillsButton: edges.every(edge => Math.abs(button[edge] - image[edge]) <= 1),
+            chevronContained: indicator.top >= button.top && indicator.bottom <= button.bottom + 1 &&
+              indicator.left >= button.left && indicator.right <= button.right + 1,
+            besideNotifications: button.left >= bell.right && Math.abs(button.top - bell.top) <= 1,
+            insideHeader: image.top >= bar.top && image.bottom <= bar.bottom && image.right <= bar.right,
+            portraitCrop: photo.naturalHeight > photo.naturalWidth && getComputedStyle(photo).objectFit === 'cover',
+          };
+        })()`);
+        assert(Object.values(avatar).every(Boolean),role+' portrait avatar must fit beside Notifications at '+width+'px: '+JSON.stringify(avatar));
+        checks++;
         await evaluate(`document.querySelector('[aria-label="Open account menu"]').click()`);
         await ready('.toolbar-panel');await check('Docked header profile '+role+' '+width+'x'+height);checks++;
         if(width===390)await screenshot('docked-header-'+role+'-'+width);

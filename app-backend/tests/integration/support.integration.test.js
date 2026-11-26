@@ -37,6 +37,7 @@ before(async () => {
     ALTER TABLE leases ADD COLUMN public_reference TEXT NOT NULL DEFAULT ('LSE-' || upper(substring(replace(gen_random_uuid()::text,'-',''),1,24)));`);
   const inboxMigration=fs.readFileSync(path.join(__dirname,'../../database/migrations/20261112-support-inbox-actions.sql'),'utf8');
   await client.query(inboxMigration);await client.query(inboxMigration);
+  await require('../helpers/message-revision-table')(client, 'support_messages');
   await require('../helpers/video-table')(client);
   const helper = require.resolve('../../src/shared/http-helpers');
   require.cache[helper] = {
@@ -159,6 +160,35 @@ test('support inbox actions require admin permission and explicit confirmation',
   assert.equal((await request('/1/inbox','DELETE',{},4)).status,400);
   assert.equal((await request('/999/inbox','DELETE',{confirmDeletion:true},4)).status,404);
   assert.equal((await request('', 'GET',undefined,4)).status,200);
+});
+test('support senders can change their own replies and private notes without changing ticket history', async () => {
+  assert.equal((await create()).status, 201);
+  const reply = await request('/1/messages', 'POST', { clientRequestId: uid(), message: 'Support reply', photos: [photo] }, 4);
+  assert.equal(reply.status, 200);
+  const path = '/1/messages/' + (await reply.json()).id;
+  assert.equal((await request(path, 'PATCH', { body: 'Other admin edit', revision: 0 }, 5)).status, 404);
+  const edited = await request(path, 'PATCH', { body: 'Corrected support reply', revision: 0 }, 4);
+  assert.equal(edited.status, 200);
+  const ticket = await (await request('/1')).json();
+  assert.equal(ticket.messages.at(-1).body, 'Corrected support reply');
+  assert.equal(ticket.messages.at(-1).photos.length, 1);
+  assert.equal((await request(path, 'DELETE', undefined, 1)).status, 404);
+  assert.equal((await request(path, 'DELETE', undefined, 4)).status, 200);
+  const unsent = (await (await request('/1')).json()).messages.at(-1);
+  assert.equal(unsent.body, 'Message unsent');
+  assert.deepEqual(unsent.photos, []);
+  assert.equal(unsent.video, null);
+  const note = await (await request('/1/messages', 'POST', { clientRequestId: uid(), message: 'Private note', internal: true }, 4)).json();
+  assert.equal((await request('/1/messages/' + note.id, 'PATCH', { body: 'Edited private note', revision: 0 }, 4)).status, 200);
+  assert.equal((await request('/1/messages/' + note.id + '/reaction', 'PUT', { emoji: '👍' }, 1)).status, 404);
+  assert.equal((await request('/1/messages', 'POST', { clientRequestId: uid(), message: 'Public reply to private content', replyToId: note.id }, 4)).status, 404);
+  assert.equal((await request('/1/messages', 'POST', { clientRequestId: uid(), message: 'Private reply', replyToId: note.id, internal: true }, 4)).status, 200);
+  assert.equal((await (await request('/1')).json()).messages.some(message => message.internal), false);
+  const current = await (await request('/1', 'GET', undefined, 4)).json();
+  assert.equal((await request('/1/status', 'PATCH', { clientRequestId: uid(), status: 'resolved', expectedVersion: current.version }, 4)).status, 200);
+  const event = (await (await request('/1', 'GET', undefined, 4)).json()).messages.at(-1);
+  assert.equal(event.to_status, 'resolved');
+  assert.equal((await request('/1/messages/' + event.id, 'DELETE', undefined, 4)).status, 404);
 });
 test('archive, restore and delete affect only one admin inbox and preserve requester history',async()=>{
   await create();

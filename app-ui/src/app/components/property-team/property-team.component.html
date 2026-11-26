@@ -1,22 +1,48 @@
 <main class="workspace">
-  <header class="top"><a routerLink="/" class="brand">KALI<span>rent</span></a><a [routerLink]="session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard'">Back to {{ session.ownerOnboarding() ? 'verification' : 'dashboard' }} ↗</a></header>
-  <div class="heading"><div><p class="eyebrow">PROPERTY ACCESS</p><h1>{{ tenant ? 'Property team messages' : 'Property team' }}</h1><p class="muted">{{ tenant ? 'Contact the owner and authorized managers together.' : 'Manage assigned properties with your own account.' }}</p></div><span class="badge">Private workspace</span></div>
+  <header class="top">
+    <a routerLink="/" class="brand">KALI<span>rent</span></a>
+    @if (tenant) {
+      <a routerLink="/dashboard" [queryParams]="{ tab: 'messages' }">Back to messages &#8599;</a>
+    } @else {
+      <a [routerLink]="session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard'">Back to {{ session.ownerOnboarding() ? 'verification' : 'dashboard' }} &#8599;</a>
+    }
+  </header>
+  <div class="heading">
+    <div>
+      @if (!tenant) { <p class="eyebrow">PROPERTY ACCESS</p> }
+      <h1>{{ tenant ? 'Property team messages' : 'Property team' }}</h1>
+      <p class="muted">{{ tenant ? 'Message the owner and managers with messaging access.' : 'Manage assigned properties with your own account.' }}</p>
+    </div>
+    @if (!tenant) { <span class="badge">Private workspace</span> }
+  </div>
 
   @if (!session.isAuthenticated()) {
     <section class="panel welcome"><h2>You’re invited to a property team</h2><p>Sign in with the email the property owner invited. New managers create their account through this invitation. Manager registration is available only when an owner invites your email.</p><p class="muted">Use your own government ID and the owner’s signed authorization. Access starts only after administrator verification and your acceptance.</p><div class="actions"><a class="primary button" routerLink="/auth/login">Sign in</a>@if (invitationToken) {<a class="button" routerLink="/auth/signup" [fragment]="'invitation=' + invitationToken">Create manager account</a>} @else {<span class="muted">Open the invitation from your email to create a manager account.</span>}</div></section>
   } @else {
     @if (session.ownerOnboarding()) { <section class="callout"><strong>Complete your identity verification</strong><p>Review the invitation below and choose Verify manager identity. Upload your own government ID and the owner’s signed authorization. After administrator approval, return here to accept the invitation.</p><a routerLink="/owner-onboarding">Continue verification ↗</a></section> }
-    @if (invitations.length) {
+    @if (!tenant && invitations.length) {
       <section class="panel"><h2>Invitations for your email</h2><div class="invites">@for (invite of invitations; track invite.id) {<article class="invitation"><div><strong>{{ invite['name'] }}</strong><p class="muted">Invited by {{ invite['owner_name'] }} · Link expires {{ date(invite['expires_at']) }}</p></div><button type="button" (click)="open('accept', invite)">Review access</button></article>}</div></section>
     }
     @if (loading() && !properties.length) {<app-loading-skeleton variant="cards" label="Loading your property workspace" [rows]="3" />}
     @if (!loading() && !properties.length && !session.ownerOnboarding()) {
-      <section class="panel welcome"><h2>No assigned properties yet</h2><p>Ask the property owner to invite your account email from <strong>Property team → Team → Invite manager</strong>.</p><p class="muted">An authorized manager does not become the legal property owner. Existing properties keep their current owner.</p></section>
+      @if (tenant) {
+        <section class="panel welcome">
+          @if (propertiesLoaded()) {
+            <h2>No property team conversations available yet</h2>
+            <p>A property team becomes available when you have a booking, visit request, or lease for that property.</p>
+          } @else {
+            <h2>Could not load property teams</h2>
+            <button type="button" (click)="initialize()">Try again</button>
+          }
+        </section>
+      } @else {
+        <section class="panel welcome"><h2>No assigned properties yet</h2><p>Ask the property owner to invite your account email from <strong>Property team → Team → Invite manager</strong>.</p><p class="muted">An authorized manager does not become the legal property owner. Existing properties keep their current owner.</p></section>
+      }
     }
     @if (properties.length) {
-      <section class="scope panel"><label for="team-property">Property<select id="team-property" [(ngModel)]="propertyId" (ngModelChange)="chooseProperty()"><option [ngValue]="0" disabled>Choose a property</option>@for (p of properties; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.relationship === 'owner' ? 'Your property' : p.relationship === 'tenant' ? 'Your property team' : 'Manager access' }}</option>}</select></label><div><strong>{{ owner ? 'You own this property' : tenant ? 'Shared with this property’s team' : 'Managing for ' + (property?.owner_name || 'the owner') }}</strong><p class="muted">{{ owner ? 'You control invitations, permissions and access.' : tenant ? 'The owner and managers with messaging access can read this conversation.' : 'Your permissions apply to this property only.' }} @if (property?.expires_at) { Access ends {{ date(property?.expires_at) }}. }</p></div></section>
+      <section class="scope panel"><label for="team-property">Property<select id="team-property" [(ngModel)]="propertyId" (ngModelChange)="chooseProperty()"><option [ngValue]="0" disabled>Choose a property</option>@for (p of properties; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.relationship === 'owner' ? 'Your property' : p.relationship === 'tenant' ? 'Your property team' : 'Manager access' }}</option>}</select></label><div><strong>{{ owner ? 'You own this property' : tenant ? 'Shared with the property team' : 'Managing for ' + (property?.owner_name || 'the owner') }}</strong><p class="muted">{{ owner ? 'You control invitations, permissions and access.' : tenant ? 'The owner and managers with messaging access can read this conversation.' : 'Your permissions apply to this property only.' }} @if (property?.expires_at) { Access ends {{ date(property?.expires_at) }}. }</p></div></section>
       @if (property) {
-        <nav class="tabs" aria-label="Property workspace sections">@for (s of sections; track s) {<button type="button" [class.active]="section === s" [attr.aria-current]="section === s ? 'page' : null" (click)="chooseSection(s)">{{ s === 'team' ? 'Team & access' : label(s) }}</button>}</nav>
+        @if (!tenant) { <nav class="tabs" aria-label="Property workspace sections">@for (s of sections; track s) {<button type="button" [class.active]="section === s" [attr.aria-current]="section === s ? 'page' : null" (click)="chooseSection(s)">{{ s === 'team' ? 'Team & access' : label(s) }}</button>}</nav> }
         @if (!tenant) {<p class="boundary">Receiving accounts, refunds, lease contracts, permits and property deletion stay with the owner.</p>}
         @if (loading()) {<app-loading-skeleton variant="rows" label="Loading property records" [rows]="3" />} @else {
           @if (section === 'team' && owner) {
@@ -28,9 +54,16 @@
           } @else if (section === 'reviews') {
             @for (id of [propertyId]; track id) { <app-staff-reviews [propertyId]="id" /> }
           } @else if (section === 'messages') {
-            <section class="panel"><div class="section-head"><div><h2>Property team conversations</h2><p class="muted">Personal messages remain separate and private.</p></div><button type="button" class="primary" (click)="startThread()" [disabled]="busy()">New conversation</button></div>
-              <div class="chat-layout"><aside class="thread-list" aria-label="Conversations">@for (thread of threads; track thread.id) {<button type="button" [class.active]="threadId === thread.id" (click)="selectThread(thread.id)">{{ thread['tenant_name'] }}<small>{{ thread['updated_at'] | date:'MMM d, h:mm a':'+0800' }}</small></button>} @empty {<p class="muted">No conversations yet.</p>}</aside>
-                <div class="conversation">@if (threadId) {<div class="messages" aria-live="polite">@if (older) {<button type="button" (click)="loadOlder()">Earlier messages</button>}@for (m of messages; track m.id) {<article class="bubble" [class.mine]="m['mine']"><div><strong>{{ m['sender_name'] }}</strong> <small>{{ m['sender_role'] }}</small></div><p>{{ m['body'] }}</p><time>{{ m['created_at'] | date:'MMM d, h:mm a':'+0800' }} PHT</time></article>} @empty {<p class="empty">Start the conversation about this property.</p>}</div><form class="composer" (ngSubmit)="send()"><label class="sr-only" for="team-message">Your message</label><textarea id="team-message" name="message" [(ngModel)]="message" maxlength="4000" placeholder="Write a property team message…" rows="2" required></textarea><button class="primary" [disabled]="busy() || !message.trim()">{{ busy() ? 'Sending…' : 'Send' }}</button></form>} @else {<p class="empty">Choose a conversation or start a new one.</p>}</div>
+            <section class="panel"><div class="section-head"><div><h2>Property team conversations</h2>@if (!tenant) { <p class="muted">Personal messages remain separate and private.</p> }</div><button type="button" class="primary" (click)="startThread()" [disabled]="busy()">New conversation</button></div>
+              <div class="chat-layout"><aside class="thread-list" aria-label="Conversations">@for (thread of threads; track thread.id) {<button type="button" [class.active]="threadId === thread.id" (click)="selectThread(thread.id)">{{ tenant ? property.name : thread['tenant_name'] }}<small>{{ thread['updated_at'] | date:'MMM d, h:mm a':'+0800' }}</small></button>} @empty {<p class="muted">No conversations yet.</p>}</aside>
+                <div class="conversation">@if (threadId) {<div class="messages" aria-live="polite">@if (older) {<button type="button" (click)="loadOlder()">Earlier messages</button>}@for (m of messages; track m.id) {<article class="bubble message-interactive" #messageTarget [class.mine]="m['mine']"><div><strong>{{ m['sender_name'] }}</strong> <small>{{ m['sender_role'] }}</small></div>@if(m.reply; as quote){<app-message-quote [quote]="quote" />}<p>@if(m.unsent_at){<em>{{ m.body }}</em>}@else { {{ m.body }} }</p><time>{{ m['created_at'] | date:'MMM d, h:mm a':'+0800' }} PHT</time>
+                @if(m.edited_at && !m.unsent_at){<small> · Edited</small>}
+                @if(!m.unsent_at){
+                  <app-message-actions [message]="m" [target]="messageTarget" [editable]="m.mine"
+                    [path]="'property-team/' + propertyId + '/threads/' + threadId + '/messages'" (revised)="onMessageRevised($event)" (replyRequested)="replyTo($event)" />
+                }
+              </article>} @empty {<p class="empty">Start the conversation about this property.</p>}</div>@if (replyTarget; as reference) { <app-message-quote [quote]="reference" [dismissible]="true" (dismissed)="replyTargetId.set(null)" /> }
+  <form class="composer" (ngSubmit)="send()"><label class="sr-only" for="team-message">Your message</label><textarea #teamComposer id="team-message" name="message" [(ngModel)]="message" maxlength="4000" placeholder="Write a property team message…" rows="2" required></textarea><button class="primary" [disabled]="busy() || !message.trim()">{{ busy() ? 'Sending…' : 'Send' }}</button></form>} @else {<p class="empty">Choose a conversation or start a new one.</p>}</div>
               </div>
             </section>
           } @else {

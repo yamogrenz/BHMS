@@ -1,3 +1,4 @@
+import { MessageRevision } from './message-revision';
 import { reconcileRecords } from './live-records';
 import { MessageVideo } from './message-media.service';
 import { credentialIdentity, sameCredentials } from './session-identity';
@@ -29,10 +30,9 @@ export interface Conversation {
   recipient_last_read_id: number;
   is_archived?: boolean;
 }
-export interface ChatMessage {
-  id: number;
+export interface ChatMessage extends MessageRevision {
+  update_only?: boolean;
   sender_id: number;
-  body: string;
   created_at: string;
   client_message_id: string;
   photos?: string[];
@@ -131,7 +131,7 @@ export class MessagingService {
         tap(() => this.refresh()),
       );
   }
-  history(id: number, cursor?: { after?: number; before?: number }) {
+  history(id: number, cursor?: { after?: number; before?: number; loadedFrom?: number }) {
     return this.http
       .get<ChatMessage[]>(`${this.api}/conversations/${id}/messages`, {
         headers: this.headers(),
@@ -148,11 +148,11 @@ export class MessagingService {
         ),
       );
   }
-  send(id: number, body: string, clientMessageId: string, photos: readonly string[] = [], videoId?: string) {
+  send(id: number, body: string, clientMessageId: string, photos: readonly string[] = [], videoId?: string, replyToId?: number) {
     return this.http
       .post<ChatMessage>(
         `${this.api}/conversations/${id}/messages`,
-        { body, clientMessageId, ...(photos.length ? { photos } : {}), ...(videoId ? { videoId } : {}) },
+        { body, clientMessageId, ...(photos.length ? { photos } : {}), ...(videoId ? { videoId } : {}), ...(replyToId ? { replyToId } : {}) },
         { headers: this.headers() },
       )
       .pipe(

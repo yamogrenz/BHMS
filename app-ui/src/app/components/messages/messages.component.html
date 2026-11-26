@@ -391,8 +391,9 @@
             </div>
           }
           <div class="message-row" [class.own-message]="isOwn(message)">
-            <div class="message-content">
-              @if(message.body){<p class="message-bubble">{{ message.body }}</p>}
+            <div class="message-content message-interactive" #messageTarget>
+              @if (message.reply; as quote) { <app-message-quote [quote]="quote" /> }
+              @if(message.body){<p class="message-bubble" [class.unsent-message]="message.unsent_at">{{ message.body }}</p>}
               @if(message.video){<app-message-video-player [video]="message.video" (loaded)="attachmentLoaded()" />}
               @if (message.photos?.length) {
                 <div class="chat-photos" aria-label="Message photos">
@@ -405,10 +406,16 @@
               <time [attr.title]="message.created_at | date: 'medium'">{{
                 message.created_at | date: 'shortTime'
               }}</time>
-              @if (last && isOwn(message)) {
+              @if (message.edited_at && !message.unsent_at) { <small class="message-receipt">Edited</small> }
+              @if (last && isOwn(message) && !message.unsent_at) {
                 <span class="message-receipt">{{
                   (activeChat()?.recipient_last_read_id || 0) >= message.id ? 'Seen' : 'Sent'
                 }}</span>
+              }
+              @if (!message.unsent_at) {
+                <app-message-actions [message]="message" [target]="messageTarget" [editable]="isOwn(message)"
+                  [path]="'messages/conversations/' + selectedId() + '/messages'" [maxLength]="5000"
+                  (revised)="onMessageRevised($event)" (replyRequested)="replyTo($event)" />
               }
             </div>
           </div>
@@ -427,6 +434,9 @@
         <div class="chat-error" role="alert">
           {{ error() }}<button type="button" (click)="error.set(''); fetchMessages()">Retry</button>
         </div>
+      }
+      @if (replyTarget(); as reference) {
+        <app-message-quote class="composer-quote" [quote]="reference" [dismissible]="true" (dismissed)="replyTargetId.set(null)" />
       }
       <form class="message-composer compact-message-composer" (ngSubmit)="send()">
         <app-message-video-upload [compact]="true" [photoCount]="attachedPhotos().length" [photoBusy]="readingPhotos()" (photosSelected)="choosePhotos($event)" [disabled]="sending()||creatingChat()" (changed)="video.set($event)" (busyChange)="videoBusy.set($event)">

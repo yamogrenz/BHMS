@@ -1,0 +1,135 @@
+:host { display: block; min-width: 0; margin-top: 4px; color: #234b4d; text-align: start; }
+.message-action-form {
+  display: grid;
+  gap: 8px;
+  box-sizing: border-box;
+  width: min(280px, 100%);
+  padding: 9px;
+  border: 1px solid #cfdfdb;
+  border-radius: 10px;
+  background: #f5faf8;
+  font-size: .85rem;
+}
+.message-action-form p { margin: 0; }
+.message-action-form textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px solid #b4d4cb;
+  border-radius: 6px;
+  font: inherit;
+  resize: vertical;
+}
+.action-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.action-buttons button {
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid #cddfd9;
+  border-radius: 7px;
+  background: #fff;
+  color: #285f58;
+  font: inherit;
+  font-size: .8rem;
+  cursor: pointer;
+}
+.message-action-error { color: #a52a38; }
+.action-buttons button.save { background: #14675e; color: #fff; border-color: #14675e; }
+.action-buttons button:disabled { opacity: .55; cursor: default; }
+:where(summary, button, textarea):focus-visible { outline: 2px solid #328c7e; outline-offset: 2px; }
+@media (max-width: 700px) { .message-action-form textarea { font-size: 1rem; } }
+
+:host { position: relative; margin-top: 0; }
+.message-toolbar {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  bottom: 0.2rem;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #dce8e5;
+  border-radius: 999px;
+  box-shadow: 0 3px 12px #173c3522;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+:host(:focus-within) .message-toolbar { opacity: 1; pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) {
+  :host-context(.message-interactive:hover) .message-toolbar { opacity: 1; pointer-events: auto; }
+}
+.message-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #2c605b;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.message-toolbar button:hover { background: #e9f3f0; }
+.message-menu {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: min(220px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  padding: 6px;
+  border: 1px solid #d7e6df;
+  border-radius: 12px;
+  background: #fff;
+  color: #193e43;
+  box-shadow: 0 8px 28px #13383340;
+}
+.message-menu::backdrop { background: #132e331a; }
+.message-menu.mobile-sheet {
+  left: 12px !important;
+  top: auto !important;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: calc(100% - 24px);
+  padding: 10px;
+}
+.message-menu.mobile-sheet::backdrop { background: #132e3360; }
+.menu-panel { display: grid; gap: 2px; }
+.menu-panel > button {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.mobile-sheet .menu-panel > button { min-height: 44px; }
+.menu-panel > button:hover { background: #edf6f2; }
+.menu-panel > button.danger { color: #a52a38; }
+.menu-panel > button.close-menu { color: #4a6c66; }
+.reaction-picker { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.reaction-picker button, .reaction-summary button {
+  border: 1px solid #dce9e4;
+  border-radius: 999px;
+  background: #f8fbfa;
+  color: #24564f;
+  font: inherit;
+  cursor: pointer;
+}
+.reaction-picker button { min-width: 32px; min-height: 34px; padding: 0 3px; font-size: 1.1rem; }
+.mobile-sheet .reaction-picker button { min-width: 40px; min-height: 44px; }
+.reaction-summary { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.reaction-summary button { min-height: 26px; padding: 2px 6px; font-size: .78rem; }
+.reaction-picker button[aria-pressed="true"], .reaction-summary button[aria-pressed="true"] {
+  border-color: #78afa5;
+  background: #e1f3ed;
+}
+@media (hover: none), (pointer: coarse) {
+  .message-toolbar .quick-action { display: none; }
+}

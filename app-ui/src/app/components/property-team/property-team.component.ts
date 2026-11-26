@@ -1,3 +1,6 @@
+import { MessageQuoteComponent } from '../shared/message-actions/message-quote.component';
+import { MessageActionsComponent } from '../shared/message-actions/message-actions.component';
+import { MessageRevision, applyMessageRevision } from '../../services/message-revision';
 import { StaffReviewsComponent } from '../reviews/staff-reviews.component';
 import { BACKGROUND_REFRESH } from '../../services/background-refresh';
 import { CommonModule } from '@angular/common';
@@ -11,10 +14,11 @@ import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-ske
 
 interface Property { id: number; name: string; owner_name: string; relationship: string; permissions: string[]; expires_at?: string; }
 interface RecordRow { [key: string]: any; id: number; }
+interface TeamMessage extends MessageRevision { mine: boolean; sender_name: string; sender_role: string; created_at: string; }
 interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordRow[]; }
 @Component({
   selector: 'app-property-team', standalone: true,
-  imports: [StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
+  imports: [MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
   templateUrl: './property-team.component.html', styleUrl: './property-team.component.css',
 })
 export class PropertyTeamComponent implements OnInit, OnDestroy {
@@ -25,6 +29,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   @ViewChild('dialog') dialog?: ElementRef<HTMLDialogElement>;
   readonly loading = signal(false);
+  readonly propertiesLoaded = signal(false);
   readonly busy = signal(false);
   readonly notice = signal('');
   readonly noticeError = signal(false);
@@ -42,7 +47,14 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   contacts: RecordRow[] = [];
   threadId = 0;
   contactId = 0;
-  messages: RecordRow[] = [];
+  messages: TeamMessage[] = [];
+  readonly replyTargetId = signal<number | null>(null);
+  @ViewChild('teamComposer') private teamComposer?: ElementRef<HTMLTextAreaElement>;
+  get replyTarget() { return this.messages.find(message => Number(message.id) === this.replyTargetId() && !message.unsent_at); }
+  replyTo(message: MessageRevision): void {
+    this.replyTargetId.set(Number(message.id));
+    this.teamComposer?.nativeElement.focus();
+  }
   older = false;
   message = '';
   mode = '';
@@ -66,7 +78,15 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
 
   get property() { return this.properties.find(p => Number(p.id) === Number(this.propertyId)); }
   get owner() { return this.property?.relationship === 'owner'; }
-  get sections() { return [...(this.owner ? ['team'] : []), ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages'].filter(s => this.can(s)), ...(this.property ? ['reviews'] : [])]; }
+  get sections() {
+    if (!this.property) return [];
+    if (this.tenant) return ['messages'];
+    return [
+      ...(this.owner ? ['team'] : []),
+      ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages'].filter(section => this.can(section)),
+      'reviews',
+    ];
+  }
   get permissionKeys() { return Object.keys(this.capabilities); }
   get tenant() { return this.session.user()?.role === 'tenant'; }
   can(permission: string) { return !!this.property?.permissions.includes(permission); }
@@ -91,19 +111,30 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
       return;
     }
     if (this.session.isAuthenticated()) await this.initialize();
+    if (this.destroyed) return;
     this.timer = setInterval(() => {
       if (this.session.isAuthenticated() && !document.hidden && !this.busy() && !this.loading() && !this.polling() && !this.mode) void this.poll();
     }, 15000);
   }
-  ngOnDestroy() { this.destroyed = true; this.generation++; clearInterval(this.timer); clearTimeout(this.noticeTimer); this.dialog?.nativeElement.close(); }
+  ngOnDestroy() {
+    this.destroyed = true;
+    this.generation++;
+    clearInterval(this.timer);
+    clearTimeout(this.noticeTimer);
+    const dialog = this.dialog?.nativeElement;
+    if (dialog?.open) dialog.close();
+  }
   async initialize() {
     this.loading.set(true);
     try {
-      [this.capabilities, this.invitations] = await Promise.all([
-        this.request<Record<string, string>>('GET', '/capabilities'), this.request<RecordRow[]>('GET', '/invitations/pending'),
-      ]);
+      if (!this.tenant) {
+        [this.capabilities, this.invitations] = await Promise.all([
+          this.request<Record<string, string>>('GET', '/capabilities'), this.request<RecordRow[]>('GET', '/invitations/pending'),
+        ]);
+      }
       if (!this.session.ownerOnboarding()) {
         this.properties = await this.request<Property[]>('GET', '/properties');
+        this.propertiesLoaded.set(true);
         const desired = Number(this.route.snapshot.queryParamMap.get('property'));
         this.propertyId = this.properties.find(p => Number(p.id) === desired)?.id || this.properties[0]?.id || 0;
         this.section = this.sections[0] || 'rooms';
@@ -113,17 +144,18 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     finally { this.loading.set(false); }
   }
   async chooseProperty() {
-    this.generation++; this.page = 1; this.threadId = 0; this.messages = []; this.records = [];
+    this.generation++; this.page = 1; this.threadId = 0; this.replyTargetId.set(null); this.messages = []; this.records = [];
     this.section = this.sections[0] || 'rooms'; await this.load();
   }
   async poll() {
     this.polling.set(true);
     const version = this.generation;
     try {
-      const invitations = await this.request<RecordRow[]>('GET', '/invitations/pending');
+      const invitations = this.tenant ? [] : await this.request<RecordRow[]>('GET', '/invitations/pending');
       const properties = this.session.ownerOnboarding() ? [] : await this.request<Property[]>('GET', '/properties');
       if (this.destroyed || version !== this.generation || this.mode || this.busy()) return;
       this.invitations = invitations; this.properties = properties;
+      this.propertiesLoaded.set(true);
       if (!this.property) {
         this.records = []; this.messages = []; this.threads = []; this.team = { members: [], invitations: [], events: [] };
         this.propertyId = properties[0]?.id || 0;
@@ -134,7 +166,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     finally { this.polling.set(false); this.cdr.markForCheck(); }
   }
   async chooseSection(section: string) {
-    this.generation++; this.section = section; this.page = 1; this.threadId = 0; this.messages = []; this.records = []; await this.load();
+    this.generation++; this.section = section; this.page = 1; this.threadId = 0; this.replyTargetId.set(null); this.messages = []; this.records = []; await this.load();
   }
   async load() { this.loading.set(true); try { await this.refresh(); } finally { this.loading.set(false); } }
   async refresh() {
@@ -235,7 +267,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   async startThread() {
     if (this.tenant) {
       this.busy.set(true);
-      try { const row = await this.request<{ id: number }>('POST', `/${this.propertyId}/threads`, {}); this.threadId = row.id; await this.refresh(); }
+      try { const row = await this.request<{ id: number }>('POST', `/${this.propertyId}/threads`, {}); this.threadId = row.id; this.replyTargetId.set(null); await this.refresh(); }
       catch (error) { this.fail(error); } finally { this.busy.set(false); }
     } else {
       try { this.contacts = await this.request<RecordRow[]>('GET', `/${this.propertyId}/contacts`); this.contactId = this.contacts[0]?.id || 0; this.open('conversation'); }
@@ -246,26 +278,50 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     this.busy.set(true);
     try {
       const row = await this.request<{ id: number }>('POST', `/${this.propertyId}/threads`, { tenantId: Number(this.contactId) });
-      this.threadId = row.id; this.messages = []; this.busy.set(false); this.close(); await this.refresh();
+      this.threadId = row.id; this.replyTargetId.set(null); this.messages = []; this.busy.set(false); this.close(); await this.refresh();
     } catch (error) { this.fail(error); } finally { this.busy.set(false); }
   }
-  async selectThread(id: number) { this.threadId = id; this.messages = []; await this.load(); }
+  async selectThread(id: number) { this.threadId = id; this.replyTargetId.set(null); this.messages = []; await this.load(); }
   async readMessages(earlier = false, version = this.generation) {
     const tid = this.threadId, pid = this.propertyId;
-    const result = await this.request<{ messages: RecordRow[]; hasMore: boolean }>('GET', `/${pid}/threads/${tid}${earlier && this.messages.length ? '?before=' + this.messages[0].id : ''}`);
+    const firstId = this.messages[0]?.id;
+    const page = firstId ? '?' + (earlier ? 'before=' : 'loadedFrom=') + firstId : '';
+    const result = await this.request<{ messages: TeamMessage[]; hasMore: boolean; changes?: MessageRevision[] }>('GET', '/' + pid + '/threads/' + tid + page);
     if (version !== this.generation || this.destroyed || this.threadId !== tid || this.propertyId !== pid) return;
     if (earlier) this.messages = [...result.messages, ...this.messages];
     else {
-      const first = this.messages[0]?.id;
-      this.messages = first && Number(first) < Number(result.messages[0]?.id) ? [...this.messages.filter(m => !result.messages.some(n => n.id === m.id)), ...result.messages] : result.messages;
+      const previous = new Map(this.messages.map(message => [Number(message.id), message]));
+      const fresh = result.messages.map(message => {
+        const old = previous.get(Number(message.id));
+        return old && (old.message_revision ?? 0) > (message.message_revision ?? 0) ? old : message;
+      });
+      const firstFresh = Number(fresh[0]?.id);
+      const earlierMessages = this.messages.filter(message => Number(message.id) < firstFresh);
+      const changes = new Map((result.changes ?? []).map(message => [Number(message.id), message]));
+      this.messages = [...earlierMessages.map(message => {
+        const change = changes.get(Number(message.id));
+        return change ? applyMessageRevision(message, change) : message;
+      }), ...fresh];
     }
     if (earlier || this.messages.length <= 50) this.older = result.hasMore;
+  }
+  onMessageRevised(update: MessageRevision): void {
+    this.messages = this.messages.map(message =>
+      Number(message.id) === Number(update.id) ? applyMessageRevision(message, update) : message);
   }
   async loadOlder() { try { await this.readMessages(true); } catch (error) { this.fail(error); } }
   async send() {
     if (this.busy() || !this.message.trim()) return;
     this.busy.set(true);
-    try { await this.request('POST', `/${this.propertyId}/threads/${this.threadId}/messages`, { body: this.message }); this.message = ''; await this.refresh(); }
+    const replyToId = this.replyTarget?.id;
+    try {
+      await this.request('POST', '/' + this.propertyId + '/threads/' + this.threadId + '/messages', {
+        body: this.message, ...(replyToId ? { replyToId } : {}),
+      });
+      this.message = '';
+      this.replyTargetId.set(null);
+      await this.refresh();
+    }
     catch (error) { this.fail(error); } finally { this.busy.set(false); }
   }
 }

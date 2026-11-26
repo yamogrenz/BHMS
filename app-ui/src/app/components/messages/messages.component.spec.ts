@@ -52,4 +52,17 @@ describe('Close conversation', () => {
     expect(harness.routeNativeElement!.querySelector('.message-bubble')).toBeNull(); expect(chat.markRead).not.toHaveBeenCalled();
     history.complete();
   });
+
+  it('links a reply to the chosen chat message and clears the quote after sending', async () => {
+    const harness = await RouterTestingHarness.create('/dashboard?tab=messages&conversation=18');
+    const component = harness.routeDebugElement!.componentInstance as MessagesComponent;
+    chat.send.mockReturnValue(of({ ...message, id: 2, sender_id: 1, body: 'Thanks', reply: { id: message.id, body: message.body } }));
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('.message-toolbar button[aria-label="Reply"]')!.click();
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('.composer-quote')?.textContent).toContain(message.body);
+    component.draft = 'Thanks';
+    component.send();
+    expect(chat.send).toHaveBeenCalledWith(18, 'Thanks', expect.any(String), [], undefined, message.id);
+    expect(component.replyTarget()).toBeUndefined();
+  });
 });

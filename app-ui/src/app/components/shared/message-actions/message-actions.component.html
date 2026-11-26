@@ -1,0 +1,64 @@
+@if (message().reactions?.length) {
+  <div class="reaction-summary" aria-label="Message reactions">
+    @for (reaction of message().reactions; track reaction.emoji) {
+      <button type="button" [disabled]="busy()" [attr.aria-pressed]="message().my_reaction === reaction.emoji"
+        [attr.aria-label]="reaction.emoji + ' reactions, ' + reaction.count" (click)="react(reaction.emoji)">
+        {{ reaction.emoji }} {{ reaction.count }}
+      </button>
+    }
+  </div>
+}
+@switch (mode()) {
+  @case ('edit') {
+    <form class="message-action-form" (ngSubmit)="save()">
+      <label>Edit message
+        <textarea name="message" [(ngModel)]="draft" [maxlength]="maxLength()" rows="2" [disabled]="busy()" required></textarea>
+      </label>
+      @if (error()) { <p class="message-action-error" role="alert">{{ error() }}</p> }
+      <div class="action-buttons">
+        <button type="button" class="cancel" (click)="cancel()" [disabled]="busy()">Cancel</button>
+        <button type="submit" class="save" [disabled]="busy() || !draft.trim()">{{ busy() ? 'Saving…' : 'Save changes' }}</button>
+      </div>
+    </form>
+  }
+  @case ('unsend') {
+    <app-action-confirmation title="Unsend message?"
+      description="This will remove the message and any attachments for everyone in the conversation."
+      confirmLabel="Unsend" busyLabel="Removing…" [destructive]="true" [busy]="busy()" [error]="error()"
+      (cancelled)="cancel()" (confirmed)="save()" />
+  }
+  @default {
+    <div class="message-toolbar" aria-label="Message actions">
+      <button type="button" class="quick-action" aria-label="React" title="React" (click)="showMenu('react')">&#9786;</button>
+      @if (allowReply()) {
+        <button type="button" class="quick-action" aria-label="Reply" title="Reply" (click)="reply()">&#8617;</button>
+      }
+      <button type="button" class="more-actions" aria-label="More message actions" title="More message actions"
+        aria-haspopup="dialog" [attr.aria-expanded]="menuOpen()" (click)="showMenu('actions')">&#8943;</button>
+    </div>
+    @if (error() && !menuOpen()) { <p class="message-action-error" role="alert">{{ error() }}</p> }
+  }
+}
+<dialog #menu class="message-menu" [class.mobile-sheet]="mobileMenu()" [style.left.px]="left()" [style.top.px]="top()"
+  aria-label="Message actions" (cancel)="$event.preventDefault(); $event.stopPropagation(); closeMenu()"
+  (pointerdown)="$event.target === menu && closeMenu()">
+  <div class="menu-panel">
+    @if (menuView() === 'actions') {
+      <button type="button" (click)="showReactions()">React</button>
+      @if (allowReply()) { <button type="button" (click)="reply()">Reply</button> }
+      @if (editable()) {
+        <button type="button" (click)="open('edit')">Edit</button>
+        <button type="button" class="danger" (click)="open('unsend')">Unsend</button>
+      }
+    } @else {
+      <div class="reaction-picker" aria-label="Choose a reaction">
+        @for (emoji of emojis; track emoji.value) {
+          <button type="button" [attr.aria-label]="emoji.label" [title]="emoji.label"
+            [attr.aria-pressed]="message().my_reaction === emoji.value" [disabled]="busy()" (click)="react(emoji.value)">{{ emoji.value }}</button>
+        }
+      </div>
+      @if (error()) { <p class="message-action-error" role="alert">{{ error() }}</p> }
+    }
+    <button type="button" class="close-menu" (click)="closeMenu()">Close</button>
+  </div>
+</dialog>

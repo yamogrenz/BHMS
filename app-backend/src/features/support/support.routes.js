@@ -4,6 +4,7 @@ const { db } = require('../../shared/http-helpers');
 const { rateLimit } = require('../invitations/invitation-mail');
 const { messagePhotos } = require('../messages/message-photos');
 const { attachVideo, withVideos } = require('../messages/message-videos');
+const { revise, messageContext, replyTarget } = require('../messages/message-revisions');
 const router = express.Router();
 const categories = new Set([
   'account',
@@ -97,7 +98,7 @@ router.get('/', async (req, res, next) => {
       (s.archived_at IS NOT NULL) AS is_archived,
       COALESCE((SELECT sender_role='admin' FROM support_messages WHERE ticket_id=t.id ORDER BY id LIMIT 1),FALSE) AS initiated_by_support,
       COALESCE((SELECT count(*)::int FROM support_messages m WHERE m.ticket_id=t.id AND m.sender_id<>$1
-      AND NOT m.internal AND m.id>COALESCE(s.last_message_id,0)),0) AS unread_count,
+      AND NOT m.internal AND m.unsent_at IS NULL AND m.id>COALESCE(s.last_message_id,0)),0) AS unread_count,
       (SELECT body FROM support_messages m WHERE m.ticket_id=t.id AND NOT m.internal ORDER BY m.id DESC LIMIT 1) AS last_message
       FROM support_tickets t JOIN users u ON u.id=t.requester_id LEFT JOIN support_reads s ON s.ticket_id=t.id AND s.user_id=$1
       WHERE ($2::boolean OR t.requester_id=$1) AND s.deleted_at IS NULL ORDER BY t.updated_at DESC,t.id DESC`,
@@ -120,7 +121,8 @@ router.get('/:id', async (req, res, next) => {
         [row.id, req.user.role === 'admin'],
       )
     ).rows;
-    res.json({ ...row, reference: reference(row), initiated_by_support: messages[0]?.sender_role === 'admin', messages: await withVideos(db,messages,'support') });
+    const history = await messageContext(db, 'support', await withVideos(db, messages, 'support'), req.user);
+    res.json({ ...row, reference: reference(row), initiated_by_support: messages[0]?.sender_role === 'admin', messages: history });
   } catch (error) {
     next(error);
   }
@@ -150,10 +152,10 @@ async function notify(client, row, event, actor, initialContact = false) {
     ],
   );
 }
-async function event(client, row, actor, body, imageList, from = null, to = null, initialContact = false) {
+async function event(client, row, actor, body, imageList, from = null, to = null, initialContact = false, replyTo = null) {
   const result = await client.query(
-    `INSERT INTO support_messages(ticket_id,sender_id,sender_role,client_request_id,body,photos,internal,from_status,to_status)
-    VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9) RETURNING *`,
+    `INSERT INTO support_messages(ticket_id,sender_id,sender_role,client_request_id,body,photos,internal,from_status,to_status,reply_to_id)
+    VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10) RETURNING *`,
     [
       row.id,
       actor.sub,
@@ -164,6 +166,7 @@ async function event(client, row, actor, body, imageList, from = null, to = null
       body.internal === true,
       from,
       to,
+      replyTo,
     ],
   );
   await attachVideo(client, body.videoId, actor.sub, 'support', result.rows[0].id, true);
@@ -317,17 +320,20 @@ router.post('/:id/messages', rateLimit(120, 60 * 60 * 1000), async (req, res, ne
         const row = await ticket(client, req.params.id, req.user, true);
         const old = (
           await client.query(
-            'SELECT id FROM support_messages WHERE ticket_id=$1 AND sender_id=$2 AND client_request_id=$3',
+            'SELECT id, reply_to_id FROM support_messages WHERE ticket_id=$1 AND sender_id=$2 AND client_request_id=$3',
             [row.id, req.user.sub, b.clientRequestId],
           )
         ).rows[0];
         if (old) {
+          if (String(old.reply_to_id ?? '') !== String(b.replyToId ?? ''))
+            throw fail('This message identifier was already used for a different reply.', 409);
           await attachVideo(client,b.videoId,req.user.sub,'support',old.id,false);
           return { body: { id: Number(old.id) } };
         }
         if (row.status === 'resolved')
           throw fail('Reopen this request before sending another reply.', 409);
-        const message = await event(client, row, req.user, b, imageList);
+        const replyTo = await replyTarget(client, 'support', row.id, b.replyToId, req.user, b.internal === true);
+        const message = await event(client, row, req.user, b, imageList, null, null, false, replyTo);
         await client.query(
           'UPDATE support_tickets SET updated_at=NOW(),version=version+1 WHERE id=$1',
           [row.id],
@@ -341,6 +347,13 @@ router.post('/:id/messages', rateLimit(120, 60 * 60 * 1000), async (req, res, ne
     next(error);
   }
 });
+for (const [method, action] of [['patch', 'edit'], ['delete', 'unsend'], ['put', 'react']]) {
+  const suffix = action === 'react' ? '/reaction' : '';
+  router[method]('/:id/messages/:messageId' + suffix, (req, res, next) => transaction(async client => {
+    const row = await ticket(client, req.params.id, req.user, true);
+    return { body: await revise(client, 'support', row.id, req.params.messageId, req.user, action, req.body) };
+  }, res, next));
+}
 router.patch('/:id/status', async (req, res, next) => {
   const b = req.body || {};
   if (!statuses.has(b.status) || !id(b.expectedVersion) || !uuid(b.clientRequestId))
