@@ -32,3 +32,8 @@
 @media(max-width:360px){
   .logs-tools .logs-tabs button{padding:6px;font-size:.72rem}
 }
+
+@media (max-height: 500px) {
+  .logs-card { position: relative; overflow-y: auto; }
+  .logs-results { min-height: 72px; }
+}

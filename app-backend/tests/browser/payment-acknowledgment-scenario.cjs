@@ -26,7 +26,9 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
     for(const status of ['paid','refunded','pending']){
       await evaluate(`(()=>{const target=[...document.querySelectorAll('[data-status="${status}"]')].find(el=>el.getClientRects().length&&el.closest('tr,.owner-payment-record,.tenant-payment-record'));if(!target)throw new Error('No visible ${status} payment row');target.closest('tr,.owner-payment-record,.tenant-payment-record').click();})()`);
       await ready('.payment-details-card .payment-detail-heading');
-      assert(await evaluate(`document.querySelector('.payment-detail-heading small').textContent.includes('PAY-')&&!document.querySelector('.payment-detail-heading').textContent.includes('Payment #')`),'Payment details display the public reference');
+      await click('.payment-record-references summary');
+      assert(await evaluate(`document.querySelector('.payment-record-references[open] dd').textContent.includes('PAY-')`),'Payment references display the public reference');
+      await click('.payment-record-references summary');
       await check(`payment public reference ${role} ${status} ${width}x${height}`);checks++;
       assert(await evaluate(`!document.querySelector('.payment-history').open`),'Timeline should start collapsed');
       await click('.payment-history summary');assert(await evaluate(`document.querySelector('.payment-history').open`));
@@ -57,7 +59,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
         await click('app-action-confirmation .action-cancel');await ready('body:not(:has(app-action-confirmation))');assert.equal(refundWrites,0);
         assert(await evaluate(`document.querySelector('.refund-form-dialog').open&&document.querySelector('.refund-form-dialog textarea').value==='Money returned to tenant'`));
         await click('.refund-form-continue');await ready('app-action-confirmation dialog[open]');await click('app-action-confirmation .action-confirm');
-        await ready('.payment-detail-heading [data-status="refunded"]');assert.equal(refundWrites,1);
+        await ready('.payment-detail-heading[data-status="refunded"]');assert.equal(refundWrites,1);
       }
       await click('.payment-modal-close');await ready('body:not(:has(.payment-details-card))');
     }

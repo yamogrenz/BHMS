@@ -1,4 +1,4 @@
-const { test, before, beforeEach, after } = require('node:test');
+const { test, before, beforeEach, after, mock } = require('node:test');
 const assert = require('node:assert/strict'),
   { randomUUID } = require('node:crypto'),
   fs = require('node:fs');
@@ -6,8 +6,9 @@ const pool = require('../../src/config/database'),
   express = require('express'),
   jwt = require('jsonwebtoken');
 const { manilaToday } = require('../../src/features/payments/rent-reminders');
+const billingDate = new Date('2026-11-14T04:00:00Z');
 const schema = 'kalirent_monthly_test_' + randomUUID().replaceAll('-', ''),
-  month = manilaToday().slice(0, 7),
+  month = manilaToday(billingDate).slice(0, 7),
   secret = process.env.JWT_SECRET;
 let server, origin, proof;
 async function connect() {
@@ -24,6 +25,7 @@ async function query(sql, args) {
   }
 }
 before(async () => {
+  mock.timers.enable({ apis: ['Date'], now: billingDate });
   assert(/^kalirent_monthly_test_[a-f0-9]{32}$/.test(schema));
   await pool.query(`CREATE SCHEMA ${schema}`);
   await query(`CREATE TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,email TEXT,profile_image TEXT,public_id UUID NOT NULL DEFAULT gen_random_uuid());
@@ -77,6 +79,7 @@ beforeEach(async () => {
   await query('TRUNCATE payments RESTART IDENTITY');
 });
 after(async () => {
+  mock.timers.reset();
   if (server) await new Promise((resolve) => server.close(resolve));
   await pool.query(`DROP SCHEMA ${schema} CASCADE`);
   await pool.end();

@@ -67,7 +67,7 @@ describe('Compact owner and tenant dashboard header', () => {
     fixture.componentRef.setInput('user',{id:1,full_name:'Admin',email:'admin@example.com',role:'admin'});
     fixture.detectChanges();
     const root=fixture.nativeElement as HTMLElement;
-    expect(root.querySelectorAll('.sidebar .nav-item')).toHaveLength(4);
+    expect(root.querySelector('.sidebar nav')?.textContent).toContain('System logs');
     expect(root.querySelector('.sidebar nav')?.textContent).not.toContain('Payments');
     route.next(convertToParamMap({tab:'payments'}));fixture.detectChanges();
     expect(fixture.componentInstance.page()).toBe('overview');

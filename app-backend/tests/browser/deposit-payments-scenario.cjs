@@ -135,7 +135,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await layout('owner confirmation', '.payment-review-dialog');
   await click('.owner-receipt-consent input');
   await click('.payment-review-final');
-  await ready('.payment-detail-heading [data-status="paid"]');
+  await ready('.payment-detail-heading[data-status="paid"]');
   assert.equal(reviewed, 1);
   assert(
     await evaluate(

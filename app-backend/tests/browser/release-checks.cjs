@@ -21,6 +21,7 @@ const names = [
   "reservation-payments",
   "transient-stays",
   "leases",
+  "owner-lease-archive",
   "monthly-invoices",
   "utilities",
   "owner-record-payment",
@@ -31,6 +32,7 @@ const names = [
   "permit-renewals",
   "property-discovery",
   "owner-overview",
+  "owner-report-export",
   "tenant-payments-layout",
   "owner-payments-layout",
   "support",
@@ -44,6 +46,7 @@ if (requested.some((name) => !names.includes(name)))
   throw Error("Unknown browser scenario.");
 const jobs = requested.length ? requested : names,
   results = [];
+const standalone = new Set(["support", "owner-lease-archive", "owner-report-export"]);
 let cursor = 0;
 async function run(name) {
   const log = path.join(output, name + ".log"),
@@ -51,8 +54,8 @@ async function run(name) {
     start = Date.now();
   const child = spawn(
     process.execPath,
-    name === "support"
-      ? ["tests/browser/support.cjs"]
+    standalone.has(name)
+      ? ["tests/browser/" + name + ".cjs"]
       : name === "support-contact"
         ? ["tests/browser/support.cjs", "--admin-contact-only"]
       : ["tests/browser/responsive-layout.cjs", "--" + name + "-only"],

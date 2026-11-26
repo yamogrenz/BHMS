@@ -117,7 +117,7 @@ describe('Sent message actions', () => {
       expect(component.mobileMenu()).toBe(true);
       fixture.detectChanges();
       expect(Array.from(dialog.querySelectorAll('button')).map(button => button.textContent?.trim()))
-        .toEqual(['React', 'Reply', 'Edit', 'Unsend', 'Close']);
+        .toEqual(['React', 'Reply', 'Edit', 'Unsend']);
       pointer('pointerup');
       dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(dialog.open).toBe(true);

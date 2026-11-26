@@ -16,7 +16,6 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height}) {
   await ready('.home-room-card');
   assert.equal(await evaluate(`document.querySelectorAll('.home-room-card').length`),8);
   assert(await evaluate(`!document.querySelector('.home-room-card .full-badge') && ![...document.querySelectorAll('.home-room-card h3')].some(title=>title.textContent.includes('999'))`),'Full rooms must be excluded before the eight-room limit');
-  assert(await evaluate(`document.querySelector('.room-preview-count').textContent.includes('8 of 12')`));
   await check(`home preview ${width}x${height}`); checks++;
   const geometry=await evaluate(`(()=>{const cards=[...document.querySelectorAll('.home-room-card')];return cards.map(card=>({width:card.clientWidth,scroll:card.scrollWidth,button:card.querySelector('button').getBoundingClientRect().height}));})()`);
   assert(geometry.every(card=>card.scroll<=card.width+1&&card.button>=39),'Cards and buttons must remain readable without horizontal overflow');

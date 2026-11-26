@@ -313,7 +313,13 @@ export class RoomPaymentsComponent implements OnChanges, OnDestroy {
       error: error => { if (version === this.version) { this.loading.set(false); this.error.set(error.error?.message ?? 'Could not load this payment.'); } },
     });
   }
-  canReview(): boolean { const record = this.details(); return ['owner','admin'].includes(this.user.role) && !!record && (!!record.rent_month || record.payment_for==='deposit') && !record.payment_provider && record.submitted_by_role === 'tenant' && !!record.proof_image && record.payment_status === 'pending'; }
+  canReview(): boolean {
+    const record = this.details();
+    return ['owner', 'admin'].includes(this.user.role) && !!record
+      && (!!record.receipt_group_id || !!record.rent_month || record.payment_for === 'deposit')
+      && !record.payment_provider && record.submitted_by_role === 'tenant'
+      && !!record.proof_image && record.payment_status === 'pending';
+  }
   rentAmount(option:PaymentOption):number{return Math.max(0,Number(option.monthly_rate)-(String(option.reservation_credit_month||'').slice(0,7)===this.rentMonth?Number(option.reservation_credit_cents||0)/100:0));}
   requestReview(status: 'paid' | 'failed'): void { if (!this.canReview() || this.busy()) return; this.receiptReceivedConfirmed = false; this.reviewNote = ''; this.error.set(''); this.reviewAction.set(status); }
   review(): void {

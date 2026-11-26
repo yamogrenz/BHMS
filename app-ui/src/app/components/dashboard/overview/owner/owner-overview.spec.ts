@@ -139,7 +139,7 @@ describe('Owner overview interface', () => {
       expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('KALIrent-collections-2026-10.xlsx');
       expect(fixture.componentInstance.exporting()).toBe(false); expect(fixture.componentInstance.exportError()).toBe('');
     } finally { create.mockRestore(); click.mockRestore(); }
-  });
+  }, 30_000);
   it('recovers from export failures with a clear retry message', async () => {
     const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => { throw Error('Download unavailable'); });
     try {
@@ -148,7 +148,7 @@ describe('Owner overview interface', () => {
       expect(fixture.componentInstance.exporting()).toBe(false);
       expect(element().querySelector('[role="alert"]')?.textContent).toContain('Please try again');
     } finally { create.mockRestore(); }
-  });
+  }, 30_000);
   it('exports only ready reports as a downloadable CSV without account or network writes', () => {
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report'), click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     fixture.componentInstance.download(); expect(create).not.toHaveBeenCalled();

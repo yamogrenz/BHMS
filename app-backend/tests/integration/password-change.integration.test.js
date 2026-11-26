@@ -36,10 +36,12 @@ before(async () => {
   process.env.JWT_SECRET = '92'.repeat(48);
   process.env.AUTH_DATA_KEY = 'a4'.repeat(32);
   process.env.NODE_ENV = 'test';
+  process.env.RESEND_API_KEY = 'synthetic-test-key';
+  process.env.INVITATION_EMAIL_FROM = 'qa@example.test';
   await pool.query('CREATE SCHEMA ' + schema);
   await query(`CREATE TABLE users(id BIGSERIAL PRIMARY KEY,public_id UUID NOT NULL DEFAULT gen_random_uuid(),full_name TEXT,email TEXT UNIQUE,password_hash TEXT,phone_number TEXT,role TEXT,
     is_active BOOLEAN DEFAULT TRUE,account_status TEXT DEFAULT 'active',owner_verification_status TEXT DEFAULT 'not_required',session_version INTEGER DEFAULT 0,password_changed_at TIMESTAMPTZ,
-    profile_image TEXT,owner_onboarding_required BOOLEAN DEFAULT FALSE,owner_application_status TEXT,email_verified_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW());
+    profile_image TEXT,owner_onboarding_required BOOLEAN DEFAULT FALSE,owner_application_status TEXT,onboarding_profile JSONB,email_verified_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW());
     CREATE TABLE password_resets(id BIGSERIAL PRIMARY KEY,user_id BIGINT REFERENCES users(id),token_hash TEXT UNIQUE,otp_hash TEXT,attempts INTEGER DEFAULT 0,expires_at TIMESTAMPTZ,verified_at TIMESTAMPTZ,used_at TIMESTAMPTZ);`);
   await query(fs.readFileSync('database/migrations/20261109-auth-security.sql', 'utf8'));
   await query(fs.readFileSync('database/migrations/20261120-login-passkeys.sql','utf8'));

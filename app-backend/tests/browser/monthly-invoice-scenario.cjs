@@ -220,7 +220,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await ready('.payment-review-dialog[open]');
   await click('.owner-receipt-consent input');
   await click('.payment-review-final');
-  await ready('.payment-detail-heading [data-status="paid"]');
+  await ready('.payment-detail-heading[data-status="paid"]');
   assert(rows.every((p) => p.payment_status === 'paid'));
   await visit('tenant');
   await ready('.invoice-empty');

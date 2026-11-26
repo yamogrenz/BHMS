@@ -10,6 +10,13 @@ const source = `try {
     window.Date=class extends RealDate { constructor(...args){if(args.length)super(...args);else super(RealDate.now()+window.__clockShift);} static now(){return RealDate.now()+window.__clockShift;} };
   }
 } catch { window.__fixtureBrowserUser=null; }`;
+const introduced = (id, role) => `localStorage.setItem(${JSON.stringify('kalirent:tutorials:v1:' + id + ':' + role)}, '{"introduced":true}');`;
+const dashboardSource = source + `
+  try {
+    const user = window.__fixtureBrowserUser;
+    if (user) localStorage.setItem('kalirent:tutorials:v1:' + user.id + ':' + user.role, '{"introduced":true}');
+  } catch {}
+`;
 function bootstrap(request, requestId, send, origin, onError) {
   const route = new URL(request.url).pathname;
   if (
@@ -64,4 +71,4 @@ function bootstrap(request, requestId, send, origin, onError) {
     .catch(onError);
   return true;
 }
-module.exports = { source, bootstrap };
+module.exports = { source, dashboardSource, introduced, bootstrap };

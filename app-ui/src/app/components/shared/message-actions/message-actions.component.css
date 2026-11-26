@@ -112,7 +112,6 @@
 .mobile-sheet .menu-panel > button { min-height: 44px; }
 .menu-panel > button:hover { background: #edf6f2; }
 .menu-panel > button.danger { color: #a52a38; }
-.menu-panel > button.close-menu { color: #4a6c66; }
 .reaction-picker { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 .reaction-picker button, .reaction-summary button {
   border: 1px solid #dce9e4;

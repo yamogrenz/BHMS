@@ -58,7 +58,7 @@ describe('Room and property edit draft decisions', () => {
     dashboard.requestRoomSave();expect(dashboard.editorDecision()).toEqual({editor:'room',action:'save'});dashboard.confirmEditorDecision();dashboard.confirmEditorDecision();
     expect(dashboard.savingRoom()).toBe(true);dashboard.closeRoomEditor();expect(dashboard.editingRoom()).not.toBeNull();
     http.expectOne(req=>req.method==='PUT').flush({message:'Try again'},{status:503,statusText:'Unavailable'});
-    expect(dashboard.savingRoom()).toBe(false);expect(dashboard.roomHasChanges()).toBe(true);expect(dashboard.roomEditorError()).toBe('Try again');expect(dashboard.editorDecision()).toBeNull();
+    expect(dashboard.savingRoom()).toBe(false);expect(dashboard.roomHasChanges()).toBe(true);expect(dashboard.roomEditorError()).toContain('Try again');expect(dashboard.roomEditorError()).toContain('unsaved room changes are kept');expect(dashboard.editorDecision()).toBeNull();
   });
   it('saves a confirmed property once and closes without asking to discard saved changes',()=>{
     dashboard.updateProperty(property);dashboard.editPropertyForm.rules='New rules';dashboard.savePropertyChanges();expect(http.match(()=>true)).toHaveLength(0);

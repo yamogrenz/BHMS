@@ -539,22 +539,10 @@ async function main() {
       } else if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails.exception?.description || data.params.exceptionDetails.text);
     });
     await send('Page.enable');
-    await send('Page.addScriptToEvaluateOnNewDocument',{source:browserSessionFixture.source});
-    if (tenantLeasesOnly || maintenanceOnly) {
-      await send('Page.addScriptToEvaluateOnNewDocument', {source: `
-        localStorage.setItem('kalirent:tutorials:v1:1:tenant', '{"introduced":true}');
-        localStorage.setItem('kalirent:tutorials:v1:2:tenant', '{"introduced":true}');
-        localStorage.setItem('kalirent:tutorials:v1:1:owner', '{"introduced":true}');
-      `});
-      await send('Emulation.setFocusEmulationEnabled', {enabled:true});
-    }
+    await send('Page.addScriptToEvaluateOnNewDocument',{source:browserSessionFixture.dashboardSource});
     await send('DOM.enable'); await send('CSS.enable');
     await send('Runtime.enable');
-    if(homeOnly || roomCreateOnly || roomDeleteOnly || loginOnly || signupOnly || receiptsOnly || tenantPaymentsLayoutOnly || ownerPaymentsLayoutOnly || mobileSelectOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
-    if(liveDataOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
-    if(systemImprovementsOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
-    if(invitationPhotosOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
-    if(ownerOverviewOnly || adminOverviewLayoutOnly || recordActivityOnly || tenantBookingDeletionsOnly || tenantBrowseOnly || propertyCreateOnly || adminNotificationsOnly)await send('Emulation.setFocusEmulationEnabled',{enabled:true});
+    await send('Emulation.setFocusEmulationEnabled',{enabled:true});
     await send('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:5000/*' }] });
     const evaluate = async (expression) => {
       const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
@@ -1423,9 +1411,9 @@ async function main() {
         assert(await evaluate(`[...document.querySelectorAll('app-owner-overview .report-panel,app-owner-overview .summary')].every(el=>el.scrollWidth<=el.clientWidth+1)`),'Report panels must not overflow at any viewport width');
         assert(await evaluate(`!document.querySelector('app-owner-overview .refresh')&&document.querySelector('.report-meta').textContent.includes('every 5 seconds')`),'Overview must update automatically without a Refresh button');
         assert(await evaluate(`(()=>{const cards=[...document.querySelectorAll('app-owner-overview .summary')];return cards.every(card=>parseFloat(getComputedStyle(card.querySelector('strong')).fontSize)>=20&&parseFloat(getComputedStyle(card.querySelector('span')).fontSize)>=10);})()`),'Overview metrics must remain readable on narrow and short screens');
-        const cardLayout=await evaluate(`(()=>{const q=s=>document.querySelector(s).getBoundingClientRect();return {finance:q('.financial-panel').toJSON(),capacity:q('.capacity-panel').toJSON(),chart:q('.collection-panel').toJSON(),kpiColumns:getComputedStyle(document.querySelector('.summary-grid')).gridTemplateColumns.split(' ').length};})()`);
+        const cardLayout=await evaluate(`(()=>{const q=s=>document.querySelector(s).getBoundingClientRect();return {finance:q('.financial-panel').toJSON(),capacity:q('.capacity-panel').toJSON(),chart:q('.collection-panel').toJSON(),plot:q('.collection-chart').height,kpiColumns:getComputedStyle(document.querySelector('.summary-grid')).gridTemplateColumns.split(' ').length};})()`);
         if(width>850){assert(cardLayout.finance.right<=cardLayout.chart.left+1&&cardLayout.capacity.right<=cardLayout.chart.left+1,'Both summaries belong to the left of the chart');assert(cardLayout.finance.bottom<=cardLayout.capacity.top+1,'Capacity must follow finance in the compact stack');assert(cardLayout.chart.height>=160&&Math.abs(cardLayout.chart.bottom-cardLayout.capacity.bottom)<=1,'Desktop chart should span both compact summaries');}
-        else{assert(cardLayout.finance.bottom<=cardLayout.capacity.top+1&&cardLayout.capacity.bottom<=cardLayout.chart.top+1,'Mobile order must be Financial summary, Room capacity, Collection trend');assert.equal(cardLayout.kpiColumns,2,'Mobile KPIs must use two columns');assert(cardLayout.chart.height>=220&&cardLayout.chart.height<=270,'Mobile chart should stay compact');}
+        else{assert(cardLayout.finance.bottom<=cardLayout.capacity.top+1&&cardLayout.capacity.bottom<=cardLayout.chart.top+1,'Mobile order must be Financial summary, Room capacity, Collection trend');assert.equal(cardLayout.kpiColumns,2,'Mobile KPIs must use two columns');assert(cardLayout.plot>=150&&cardLayout.plot<=200,'The mobile plot should stay compact beside its collection breakdown');}
         if(width>850&&height>=560)assert(await evaluate(`(()=>{const main=document.querySelector('.main-content'),bottom=document.querySelector('.report-footer').getBoundingClientRect().bottom;return main.scrollHeight<=main.clientHeight+1&&main.scrollTop===0&&bottom<=main.getBoundingClientRect().bottom+1;})()`),'Owner overview must fit the complete desktop viewport without scrolling: '+await evaluate(`JSON.stringify({main:{height:document.querySelector('.main-content').clientHeight,scroll:document.querySelector('.main-content').scrollHeight},panels:[...document.querySelectorAll('.report-panel')].map(p=>({class:p.className,height:p.clientHeight,scroll:p.scrollHeight}))})`));
         assert(await evaluate(`[...document.querySelectorAll('.financial-panel,.capacity-panel,.collection-panel')].every(p=>p.scrollHeight<=p.clientHeight+1)`),'Cards must show their content without internal scrollbars '+width+'x'+height+': '+await evaluate(`JSON.stringify([...document.querySelectorAll('.financial-panel,.capacity-panel,.collection-panel')].map(p=>({name:p.className,height:p.clientHeight,scroll:p.scrollHeight,children:[...p.children].map(c=>({class:c.className,height:c.getBoundingClientRect().height,top:c.getBoundingClientRect().top,bottom:c.getBoundingClientRect().bottom}))})))`));
         assert(await evaluate(`!!document.querySelector('.financial-highlight')&&!document.querySelector('.capacity-ring')&&document.querySelector('.capacity-panel').textContent.includes('rooms in maintenance')`),'Income emphasis and honest room maintenance units must remain visible');
@@ -2056,7 +2044,8 @@ async function main() {
         if([1440,390,320].includes(width))await screenshot(`owner-lease-end-confirmation-${width}`);
         await evaluate(`document.querySelector('.lease-end-cancel').click()`);await wait(80);assert.equal(leaseEnds.length,0);
         await evaluate(`document.querySelector('.lease-end-trigger').click()`);await ready('.lease-end-confirmation');
-        await evaluate(`document.querySelector('.lease-end-confirmation .reject').click()`); await ready('.lease-delete-trigger');
+        await evaluate(`document.querySelector('.lease-end-confirmation .reject').click()`); await ready('.lease-archive-trigger');
+        assert(await evaluate(`!document.querySelector('.lease-delete-trigger')`),'Ending a lease must preserve its history');
         await evaluate(`document.querySelector('.lease-reactivate-trigger').click()`);await ready('.lease-reactivate-confirmation');
         await check(`reactivate lease confirmation ${width}x${height}`);checks++;
         assert.equal(leaseReactivations.length,0);
@@ -2066,35 +2055,23 @@ async function main() {
         await evaluate(`document.querySelector('.lease-reactivate-trigger').click()`);await ready('.lease-reactivate-confirmation');
         await evaluate(`(() => {const input=document.querySelector('.lease-reactivate-confirmation input');input.value='2099-01-01';input.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.lease-reactivate-confirm').click();})()`);await ready('.lease-end-trigger');
         assert.equal(leaseReactivations.length,1);assert.deepEqual(leaseReactivations[0].body,{confirmReactivation:true,endDate:'2099-01-01'});
-        assert.equal(await evaluate(`Boolean(document.querySelector('.lease-delete-trigger'))`),false,'Reactivated leases must no longer offer deletion');
+        assert(await evaluate(`!document.querySelector('.lease-archive-trigger')`),'Reactivated leases must no longer offer archiving');
         await evaluate(`document.querySelector('.lease-end-trigger').click()`);await ready('.lease-end-confirmation');
-        await evaluate(`document.querySelector('.lease-end-confirmation .reject').click()`);await ready('.lease-delete-trigger');
-        const endedActions = await evaluate(`(() => {const footer=document.querySelector('.lease-normal-actions'),remove=footer.querySelector('.lease-delete-trigger'),a=footer.getBoundingClientRect(),b=remove.getBoundingClientRect();return {width:innerWidth,left:a.left,right:a.right,deleteLeft:b.left,deleteRight:b.right,height:b.height,buttons:[...footer.querySelectorAll('button')].map(el=>({text:el.textContent.trim(),left:el.getBoundingClientRect().left,top:el.getBoundingClientRect().top,right:el.getBoundingClientRect().right,flex:getComputedStyle(el).flex}))};})()`);
-        if ([390,320].includes(width)) await screenshot(`owner-ended-lease-full-width-delete-${width}`);
-        assert(!endedActions.buttons.some(button=>button.text==='Close')&&(width>700||(Math.abs(endedActions.left-endedActions.deleteLeft)<1&&Math.abs(endedActions.right-endedActions.deleteRight)<1&&endedActions.height>=44)),'Mobile Delete must fill the final row with no unused space on its right: '+JSON.stringify(endedActions));
-        await checkLeaseFeedback('.lease-delete-trigger');
-        if([390,320].includes(width))await screenshot(`owner-ended-lease-full-width-delete-${width}`);
+        await evaluate(`document.querySelector('.lease-end-confirmation .reject').click()`);await ready('.lease-archive-trigger');
+        await check(`ended lease actions ${width}x${height}`); checks++;
+        assert(await evaluate(`(() => {
+          const footer = document.querySelector('.lease-normal-actions').getBoundingClientRect();
+          const archive = document.querySelector('.lease-archive-trigger').getBoundingClientRect();
+          return archive.left>=footer.left-1 && archive.right<=footer.right+1 &&
+            (innerWidth>700 || archive.height>=44);
+        })()`),'Archive must be reachable in the lease footer');
         await evaluate(`document.querySelector('.lease-details-close').click()`);
         if(width>850){
-          assert(await evaluate(`(() => {const action=document.querySelector('.owner-lease-desktop-table .lease-delete-button').parentElement,buttons=[...action.querySelectorAll('button')],cell=action.closest('td').getBoundingClientRect();return buttons.length===1&&buttons.every(button=>{const box=button.getBoundingClientRect();return box.left>=cell.left&&box.right<=cell.right&&button.hasAttribute('aria-label')&&button.textContent.trim()==='Delete';});})()`),'Desktop actions must be aligned, evenly sized, labelled and contained in one row');
+          assert(await evaluate(`(() => {const button=document.querySelector('.owner-lease-desktop-table .lease-archive-button'),cell=button.closest('td').getBoundingClientRect(),box=button.getBoundingClientRect();return box.left>=cell.left&&box.right<=cell.right&&button.getAttribute('aria-label').startsWith('Archive ended lease');})()`),'Archive must be labelled and contained in the desktop action cell');
           assert(await evaluate(`(() => {const badge=document.querySelector('.owner-lease-desktop-table [data-state="overdue"]'),style=getComputedStyle(badge);return badge.clientHeight<=parseFloat(style.lineHeight)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom)+1;})()`),'Short payment badges must not split words across lines on compact desktops');
           if([1440,1920,1024].includes(width))await screenshot(`owner-lease-desktop-actions-${width}`);
         }
-        await evaluate(`(() => {const button=[...document.querySelectorAll('.lease-delete-button')].find(el=>el.getClientRects().length);button.click();})()`); await ready('.lease-delete-confirmation');
-        await check(`delete ended lease confirmation ${width}x${height}`); checks++;
-        await checkLeaseFeedback('.lease-delete-confirm');
-        await checkLeaseFeedback('.lease-delete-cancel');
-        assert.equal(leaseDeletes.length,0,'Opening confirmation must never delete a lease');
-        assert(await evaluate(`(() => {const button=document.querySelector('.lease-delete-cancel'),r=button.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.activeElement===button;})()`),'The safe cancel action must remain visible and receive focus');
-        if ([1440,390,320].includes(width)) await screenshot(`owner-lease-delete-confirmation-${width}`);
-        await send('Input.dispatchKeyEvent',{ type:'keyDown',key:'Escape',code:'Escape' }); await wait(80);
-        assert(await evaluate(`Boolean(document.querySelector('.lease-details-modal'))&&!document.querySelector('.lease-delete-confirmation')`),'Escape must cancel deletion while retaining lease details');
-        await evaluate(`document.querySelector('.lease-delete-trigger').click()`); await ready('.lease-delete-confirmation');
-        await evaluate(`document.querySelector('.lease-delete-confirm').click()`); await ready('app-dashboard:not(:has(.lease-details-modal)) .owner-leases-table');
-        assert.equal(leaseDeletes.length,1); assert.deepEqual(leaseDeletes[0].body,{confirmDeletion:true});
-        assert.equal(await evaluate(`Boolean(document.querySelector('.lease-details-modal'))`),false);
-        assert.equal(await evaluate(`document.querySelectorAll('.lease-delete-button').length`),0);
-        assert.equal(await evaluate(`document.querySelector('.notice').textContent.includes('payment history were kept')`),true);
+        assert.equal(leaseDeletes.length,0,'Owners keep access to ended lease records');
         // Long names, references and written content must never escape the card.
         ownerRecordsMode = 'normal';
         leaseOverrides.set(2,{...leases[1],tenant_name:'Maria Santos With A Longer Registered Full Name',tenant_email:'maria.santos.with.a.long.registered.email.address@example.com',room_number:'North Wing Premium Room 102',booking_reference:'BK-1790702371234567-LONG-REFERENCE',notes:'Full tenancy notes and special requests.\n'.repeat(40)+'Full notes end here.',property_rules:'Please follow the property rules and quiet hours.\n'.repeat(30)+'Full rules end here.'});
@@ -2107,7 +2084,7 @@ async function main() {
         ownerRecordsMode = 'empty'; await send('Page.navigate', { url: origin + '/dashboard?tab=leases' }); await ready('.owner-leases-table .empty');
         await check(`empty leases ${width}x${height}`); checks++;
         assert(await evaluate(`document.querySelector('.owner-leases-table').clientHeight>80`), 'Empty lease card must keep the remaining-height record area');
-        console.log(`Passed lease list, creation, compact details, ended-only deletion and empty state: ${width}x${height}`);
+        console.log(`Passed lease list, creation, compact details, ended lease actions and empty state: ${width}x${height}`);
         continue;
       }
       if (visitDetailsOnly) {

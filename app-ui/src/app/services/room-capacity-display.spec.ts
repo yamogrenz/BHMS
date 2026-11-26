@@ -55,6 +55,7 @@ describe('Room capacity across public and tenant views', () => {
     expect(root.querySelectorAll('.room-card .browse-capacity')[0].textContent).toContain('5'); expect(root.querySelectorAll('.room-card .photo')[0].textContent).toContain('4 slots open');
     expect(root.querySelectorAll('.room-card .browse-capacity')[1].textContent).toContain('5'); expect(root.querySelectorAll('.room-card .book')[1].textContent).toContain('Fully Booked');
     root.querySelector<HTMLElement>('.room-card')!.click(); fixture.detectChanges();
+    http.expectOne('http://localhost:5000/api/reviews/rooms/10?page=1').flush({ summary: { average: null, count: 0 }, records: [], hasMore: false });
     expect(root.querySelector('.detail-stats .room-capacity-value')?.textContent).toContain('4 / 5');
     fixture.componentInstance.load();
     http.expectOne('http://localhost:5000/api/rooms').flush([{ ...room, available_slots: 1, leased_occupants: 4 }]);

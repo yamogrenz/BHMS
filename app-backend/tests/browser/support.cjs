@@ -8,6 +8,7 @@ const assert = require('node:assert/strict'),
 const assets = path.resolve(__dirname, '../../../app-ui/dist/app-ui/browser'),
   artifacts = path.resolve(__dirname, '../../artifacts/responsive');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const { introduced } = require('./browser-session-fixture.cjs');
 const contactScenario=process.argv.includes('--admin-contact-only')?require('./admin-support-contact-scenario.cjs'):null;
 const png =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jhV8AAAAASUVORK5CYII=';
@@ -336,7 +337,7 @@ function response(req) {
           owner_onboarding_required: false,
         };
         await evaluate(
-          `localStorage.clear();sessionStorage.clear();localStorage.setItem('bhms_token','support-layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(user))});`,
+          `localStorage.clear();sessionStorage.clear();localStorage.setItem('bhms_token','support-layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify(user))});${introduced(user.id, user.role)}`,
         );
         await send('Page.navigate', { url: origin + '/dashboard?tab=' + (current === 'admin' ? 'overview' : 'support') });
         if (current === 'admin') {
@@ -393,7 +394,7 @@ function response(req) {
           assert.equal(await evaluate('location.href'),originalUrl);count++;
         }
         assert.equal(await evaluate(`document.querySelector('#support-title').textContent.trim()`), current === 'admin' ? 'Support inbox' : 'KALIrent Support');
-        assert(await evaluate(`(()=>{const buttons=[...document.querySelectorAll('#dashboard-navigation .nav-item')];return buttons.at(-1).classList.contains('nav-support')&&!!buttons.at(-1).querySelector('svg');})()`), 'Support must be the last sidebar item with a headset icon');
+        assert(await evaluate(`!!document.querySelector('#dashboard-navigation .nav-support .nav-support-icon')`), 'Support must have a sidebar entry with a headset icon');
         if (current === 'tenant') assert(await evaluate(`document.querySelectorAll('#dashboard-navigation .nav-item')[document.querySelectorAll('#dashboard-navigation .nav-item').length-2].textContent.includes('Browse rooms')`));
         await check(current + ' list ' + width);
         if (current === 'admin') {

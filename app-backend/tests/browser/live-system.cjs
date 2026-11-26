@@ -8,6 +8,7 @@ const { spawnSync, fork } = require("node:child_process");
 const { randomUUID, randomBytes } = require("node:crypto");
 const assert = require("node:assert/strict");
 const { browserDriver, sleep } = require("./browser-driver.cjs");
+const { introduced } = require("./browser-session-fixture.cjs");
 const root = path.resolve(__dirname, "../.."),
   name = "kalirent_live_" + randomUUID().replaceAll("-", "");
 const output = path.join(root, "artifacts/release-checks/live-system", name);
@@ -55,6 +56,9 @@ async function login(origin, role, mobile = false) {
     height: mobile ? 844 : 768,
     downloads,
   });
+  await driver.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: introduced(role === "owner" ? 1 : 2, role),
+  });
   await driver.navigate(origin + "/auth/login");
   await driver.fill('[name="email"]', role + "@example.test");
   await driver.fill('[name="password"]', password);
@@ -74,6 +78,32 @@ async function login(origin, role, mobile = false) {
   results.checks.push(role + " real sign-in" + (mobile ? " on mobile" : ""));
   await driver.navigate(origin + "/dashboard?tab=payments");
   await driver.ready(".main-content");
+}
+
+async function submitCombinedReceipt() {
+  await driver.click(".pay-total-bill");
+  await photo(".receipt-upload", "Combined rent and utilities, PHP 2000");
+  await driver.ready(".receipt-preview img");
+  await driver.click(".payment-review-submit");
+  await driver.ready('.payment-status[data-status="pending"]');
+  const { rows } = await seed.query(
+    "SELECT id,amount,payment_for,rent_month::text,receipt_group_id FROM payments WHERE payment_status='pending' ORDER BY id",
+  );
+  assert.deepEqual(rows.map((row) => [row.payment_for, Number(row.amount)]).sort(), [
+    ["rent", 1500],
+    ["utility", 500],
+  ]);
+  assert(rows[0].receipt_group_id && rows[0].receipt_group_id === rows[1].receipt_group_id);
+  assert.notEqual(rows[0].rent_month, rows[1].rent_month);
+  return rows[0];
+}
+
+async function assertGroupStatus(payment, status) {
+  const { rows } = await seed.query(
+    "SELECT payment_status FROM payments WHERE receipt_group_id=$1 ORDER BY id",
+    [payment.receipt_group_id],
+  );
+  assert.deepEqual(rows.map((row) => row.payment_status), [status, status]);
 }
 async function main() {
   try {
@@ -115,9 +145,12 @@ async function main() {
     );
     await seed.query(`INSERT INTO boarding_houses(id,owner_id,name,address_line,barangay,status,permit_workflow_enabled,permit_verified_year)VALUES(1,1,'QA House','QA Address','Andagaw','approved',TRUE,EXTRACT(YEAR FROM NOW() AT TIME ZONE 'Asia/Manila')::int);
  INSERT INTO rooms(id,boarding_house_id,room_number,room_type,monthly_rate,capacity)VALUES(1,1,'QA 101','bedspace',1500,2);
- INSERT INTO bookings(id,tenant_id,room_id,booking_reference,move_in_date,monthly_rate,deposit_amount,status)VALUES(1,2,1,'QA-BOOKING',date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')::date,1500,1500,'confirmed');
- INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,monthly_rate,status)VALUES(1,2,1,1,date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')::date,1500,'active');
- INSERT INTO payments(booking_id,amount,payment_for,payment_method,payment_status,submitted_by_role,reviewed_by,reviewed_at,paid_at,rent_month)VALUES(1,1500,'rent','cash','paid','owner',1,NOW(),NOW(),date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')::date);`);
+ INSERT INTO bookings(id,tenant_id,room_id,booking_reference,move_in_date,monthly_rate,deposit_amount,status)VALUES(1,2,1,'QA-BOOKING',(date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')-INTERVAL '1 month')::date,1500,1500,'confirmed');
+ INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,monthly_rate,status)VALUES(1,2,1,1,(date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')-INTERVAL '1 month')::date,1500,'active');
+ INSERT INTO payments(booking_id,amount,payment_for,payment_method,payment_status,submitted_by_role,reviewed_by,reviewed_at,paid_at,rent_month)
+ SELECT 1,1500,'rent','cash','paid','owner',1,NOW(),NOW(),month::date
+ FROM generate_series(date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila'),
+   date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')+INTERVAL '1 month',INTERVAL '1 month') AS month;`);
     const runtime = process.env.DB_USER;
     if (runtime !== config.user) {
       const role = '"' + runtime.replaceAll('"', '""') + '"';
@@ -210,24 +243,22 @@ async function main() {
     results.checks.push(
       "billed tenant retrieves actual private image through authorized API",
     );
-    await driver.click(".pay-total-bill");
-    await driver.ready(".receipt-upload");
-    await photo(".receipt-upload", "Utility payment PHP 500");
-    await driver.ready(".receipt-preview img");
-    await driver.click(".payment-review-submit");
-    await driver.ready('.payment-status[data-status="pending"]');
-    const payment = (
-      await seed.query(
-        "SELECT id,amount,payment_status FROM payments WHERE payment_for='utility' ORDER BY id DESC LIMIT 1",
-      )
-    ).rows[0];
-    assert.equal(payment.payment_status, "pending");
-    assert.equal(Number(payment.amount), 500);
-    results.checks.push(
-      "tenant receipt creates one pending payment, not a paid record",
-    );
+    const declined = await submitCombinedReceipt();
+    results.checks.push("tenant submits one pending receipt with two billing months");
     await login(origin, "owner");
-    await driver.click(".owner-payment-record");
+    await driver.click('.owner-payment-record[data-status="pending"]');
+    await driver.click(".payment-decline-trigger");
+    await driver.fill("#payment-review-note", "Please submit a clearer copy.");
+    await driver.click(".payment-review-final");
+    await driver.ready('.payment-detail-heading[data-status="failed"]');
+    await assertGroupStatus(declined, "failed");
+    results.checks.push("owner can decline both allocations of a multi-month receipt");
+
+    await login(origin, "tenant", true);
+    const payment = await submitCombinedReceipt();
+    assert.notEqual(payment.receipt_group_id, declined.receipt_group_id);
+    await login(origin, "owner");
+    await driver.click('.owner-payment-record[data-status="pending"]');
     await driver.click(".payment-verify-trigger");
     await driver.ready(".payment-review-dialog[open]");
     assert(
@@ -237,24 +268,14 @@ async function main() {
     );
     await driver.click(".owner-receipt-consent input");
     await driver.click(".payment-review-final");
-    await driver.ready('.payment-detail-heading [data-status="paid"]');
-    assert.equal(
-      (
-        await seed.query("SELECT payment_status FROM payments WHERE id=$1", [
-          payment.id,
-        ])
-      ).rows[0].payment_status,
-      "paid",
+    await driver.ready('.payment-detail-heading[data-status="paid"]');
+    await assertGroupStatus(payment, "paid");
+    const { rows: acknowledgment } = await seed.query(
+      `SELECT count(*)::int AS items,count(DISTINCT i.acknowledgment_id)::int AS documents
+       FROM payment_acknowledgment_items i JOIN payments p ON p.id=i.payment_id WHERE p.receipt_group_id=$1`,
+      [payment.receipt_group_id],
     );
-    assert.equal(
-      (
-        await seed.query(
-          "SELECT count(*)::int AS count FROM payment_acknowledgment_items WHERE payment_id=$1",
-          [payment.id],
-        )
-      ).rows[0].count,
-      1,
-    );
+    assert.deepEqual(acknowledgment[0], { items: 2, documents: 1 });
     results.checks.push(
       "owner confirmation atomically issues one acknowledgment",
     );

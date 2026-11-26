@@ -79,9 +79,9 @@ For admin support Archive/Delete actions, apply `npm run db:migrate-support-inbo
 | `npm test`                                    | Mock-based backend tests; no application database or real email delivery |
 | `npm run test:tooling`                        | Backend source/import checks and frontend stylesheet checks              |
 | `npm run test:integration`                    | PostgreSQL regressions in a disposable database; needs provisioning credentials |
-| `npm run test:browser` | Complete 27-scenario desktop/mobile browser gate using built assets and mock APIs |
+| `npm run test:browser` | Complete desktop and mobile browser gate using built assets and mock APIs, including lease archiving and Excel export |
 | `npm run test:browser -- --only=system-improvements` | Run one named browser scenario |
-| `npm run test:e2e` | Real UI/API/PostgreSQL payment journey in a disposable database, without real emails |
+| `npm run test:e2e` | Real UI, API and PostgreSQL test for cross-month receipt decline, resubmission, approval and PDF acknowledgment in a disposable database |
 | `npm run check:database` | Verify fresh setup, migration and repeat migration in a disposable database |
 | `npm run preflight` | Validate production configuration, schema, runtime role, storage and tools |
 | `npm run backup` | Create a database and uploads archive |

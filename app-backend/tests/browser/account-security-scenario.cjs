@@ -5,7 +5,7 @@ function failure(request) {
   const endpoint = new URL(request.url).pathname;
   if (!['POST','PUT'].includes(request.method)) return null;
   const body = JSON.parse(request.postData || '{}');
-  if ((endpoint === '/api/auth/mfa/setup' || endpoint === '/api/auth/password-change/request') && body.currentPassword !== password) {
+  if ((endpoint === '/api/auth/step-up/request' || endpoint === '/api/auth/password-change/request') && body.currentPassword !== password) {
     denied.push(endpoint);
     return { status: 403, body: { code: 'CURRENT_PASSWORD_INVALID', message: 'Current password is incorrect. Try again.' } };
   }
@@ -21,8 +21,16 @@ function failure(request) {
 }
 function response(endpoint, request) {
   if(endpoint === '/api/auth/sessions') return [{ id:'fixture-device', current:true, user_agent:'Test browser on this device' }];
+  if(endpoint === '/api/auth/step-up/request') {
+    assert.deepEqual(JSON.parse(request.postData), {action:'authenticator-setup',currentPassword:password}); accepted.push(endpoint);
+    return { challenge:'fixture-identity-check', method:'email', maskedEmail:'q***@example.test' };
+  }
+  if(endpoint === '/api/auth/step-up/verify') {
+    assert.deepEqual(JSON.parse(request.postData), {challenge:'fixture-identity-check',code:'123456'}); accepted.push(endpoint);
+    return { grant:'fixture-identity-grant' };
+  }
   if(endpoint === '/api/auth/mfa/setup') {
-    assert.equal(JSON.parse(request.postData).currentPassword,password); accepted.push(endpoint);
+    assert.deepEqual(JSON.parse(request.postData), {grant:'fixture-identity-grant'}); accepted.push(endpoint);
     return { setup:{secret:'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'}, challenge:'fixture-enrollment-challenge' };
   }
   if(endpoint === '/api/auth/mfa/verify') {
@@ -110,20 +118,22 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
     assert(await evaluate(`location.pathname==='/dashboard'&&!document.querySelector('.security-setup-key')`));
     await check('Wrong password '+role+' '+width+'x'+height);checks++;
     await openAction('authenticator');
-    await ready('#security-current-password');
-    assert(await evaluate(`document.querySelectorAll('app-account-security input').length===1&&!document.querySelector('#security-new-password')`));
-    assert(await evaluate(`document.querySelector('#security-current-password').type==='password'`),'Password visibility must reset when switching actions');
-    await fill('#security-current-password','incorrect');
-    await evaluate(`document.querySelector('[aria-controls="security-current-password"]').click()`);
-    await ready('#security-current-password[type="text"]');
-    assert(await evaluate(`document.querySelector('#security-current-password').type==='text'`));
-    await evaluate(`document.querySelector('[aria-controls="security-current-password"]').click()`);
-    await evaluate(`document.querySelector('.security-action-form').requestSubmit()`);
-    await ready('.security-field-error');
+    await evaluate(`document.querySelector('app-account-security .security-choice').click()`);
+    await ready('#identity-password[type="password"]');
+    assert(await evaluate(`document.querySelectorAll('app-step-up input').length===1&&!document.querySelector('#security-new-password')`));
+    await fill('#identity-password','incorrect');
+    await evaluate(`document.querySelector('app-step-up .password-control button').click()`);
+    await ready('#identity-password[type="text"]');
+    await evaluate(`document.querySelector('app-step-up .password-control button').click();document.querySelector('app-step-up form').requestSubmit()`);
+    await ready('.verification-error');
     assert(await evaluate(`!document.querySelector('.security-setup-key')&&!document.querySelector('#security-authenticator-code')`));
     await check('Authenticator password gate '+role+' '+width+'x'+height);checks++;
-    await fill('#security-current-password',password);
-    await evaluate(`document.querySelector('.security-action-form').requestSubmit()`);
+    await fill('#identity-password',password);
+    await evaluate(`document.querySelector('app-step-up form').requestSubmit()`);
+    await ready('#identity-code');
+    assert(await evaluate(`!document.querySelector('.security-setup-key')`));
+    await fill('#identity-code','123456');
+    await evaluate(`document.querySelector('app-step-up form').requestSubmit()`);
     await ready('#security-authenticator-code');
     assert(await evaluate(`!document.querySelector('app-account-security input[type=password]')`));
     assert(await evaluate(`!!document.querySelector('.security-setup-control button[aria-label="Copy setup key"] svg')`));
@@ -164,7 +174,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
     await ready('app-login');
     assert(await evaluate(`location.pathname==='/auth/login'`),'Successful password change must require sign-in again');
   }
-  assert.equal(accepted.length,width===390?14:12);assert.equal(denied.length,12);
+  assert.equal(accepted.length,width===390?20:18);assert.equal(denied.length,12);
   console.log('PASS account security for all roles '+width+'x'+height);
   return checks;
 }
