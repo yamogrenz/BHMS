@@ -67,7 +67,10 @@ router.get('/', authenticateToken, async (req, res) => {
 router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
   if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only owners can add a lease.' });
   const { roomId, tenantEmail, startDate, endDate = null, monthlyRate, depositAmount = 0, depositMonths = 0,
-    numberOfOccupants = 1, notes = '', termsConfirmed, rentDueTiming = 'lease_start', rentDueDate = null } = req.body || {};
+    numberOfOccupants = 1, notes = '', termsConfirmed, rentDueTiming = 'lease_start', rentDueDate = null,
+    existingTenancy = false } = req.body || {};
+  if (typeof existingTenancy !== 'boolean')
+    return res.status(400).json({ message: 'Choose a valid tenancy type.' });
   if (!rentDueTimings.includes(rentDueTiming))
     return res.status(400).json({ message: 'Choose a valid monthly rent due schedule.' });
   if (!validDepositMonths(depositMonths) || !Number.isFinite(calculateDeposit(monthlyRate,depositMonths)))
@@ -77,6 +80,8 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     return res.status(400).json({ message: 'Select a room and enter a valid tenant email.' });
   if (!validDate(startDate) || (endDate !== null && (!validDate(endDate) || endDate <= startDate)))
     return res.status(400).json({ message: 'Choose valid dates. The end date must be after the start date.' });
+  if (existingTenancy && (startDate > manilaToday() || rentDueTiming !== 'custom'))
+    return res.status(400).json({ message: 'Enter the original start date and choose the first rent date to bill in KALIrent.' });
   if (!validRentSchedule(rentDueTiming, rentDueDate, startDate, endDate))
     return res.status(400).json({ message: 'Choose a valid first due date on or after the lease start and before its end date.' });
   if (Number(numberOfOccupants) !== 1 || !['number','string'].includes(typeof numberOfOccupants))
@@ -123,6 +128,14 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     }
     if(!tenant || tenant.role!=='tenant' || (tenant.account_status!=='pending_invitation' && !tenant.is_active))
       return await reject(409,'This email belongs to an unavailable or non-tenant account. Use a different tenant email or contact the administrator.');
+    const overlappingLease = await client.query(`
+      SELECT 1 FROM leases
+      WHERE room_id=$1 AND tenant_id=$2 AND status IN ('active','pending_verification')
+        AND start_date < COALESCE($4::date, 'infinity')
+        AND COALESCE(end_date, 'infinity') > $3::date
+      LIMIT 1`, [room.id, tenant.id, startDate, endDate]);
+    if (overlappingLease.rows.length)
+      return await reject(409, 'This tenant already has a lease for this room during those dates. Open the existing lease to make changes.');
     const pending=tenant.account_status==='pending_invitation';
     // LS references identify owner-entered records, not incoming tenant requests.
     const reference = `LS-${randomBytes(10).toString('hex').toUpperCase()}`;

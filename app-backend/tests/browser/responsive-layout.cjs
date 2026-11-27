@@ -1562,7 +1562,7 @@ async function main() {
         assert.equal(await evaluate(`Boolean(document.querySelector('.lease-create-form [name="occupants"]'))`),false,'Add lease must not expose an occupant-count input');
         assert.deepEqual(await evaluate(`[...document.querySelector('[name="rentDueTiming"]').options].map(option=>option.value)`),['','lease_start','after_first_month','custom']);
         assert.equal(await evaluate(`document.querySelector('[name="rentDueTiming"]').value`),'','Owner must explicitly choose the due schedule');
-        assert(await evaluate(`document.activeElement.id==='lease-tenant-email'`),'Add lease must preserve initial focus');
+        assert(await evaluate(`document.activeElement.id==='lease-tenancy-type'`),'Add lease must focus the first field');
         if(width>=1024&&height>=625)assert(initial.bodyOverflow<=1,'Normal desktop add lease should not need inner scrolling: '+JSON.stringify(initial));
         await evaluate(`(()=>{for(const[name,value]of Object.entries({tenantEmail:'invited.tenant.with.a.long.email@example.com',roomId:'1',startDate:'2026-10-10',rentDueTiming:'after_first_month',monthlyRate:'1500',depositMonths:'0',notes:'Additional tenancy agreements. '.repeat(15)})){const field=document.querySelector('.lease-create-form [name="'+name+'"]');field.value=name==='depositMonths'? [...field.options].find(o=>o.textContent==='None').value:value;field.dispatchEvent(new Event(field.tagName==='SELECT'?'change':'input',{bubbles:true}));}document.querySelector('#lease-tenant-email').dispatchEvent(new Event('blur'));})()`);
         assert(await evaluate(`document.querySelector('.lease-due-field').textContent.includes('Nov 10, 2026')`),'Due-date preview must use the selected calendar schedule');
@@ -1585,7 +1585,27 @@ async function main() {
         await evaluate(`document.querySelector('.lease-create-form details').open=false`);
         if(width===1440){await evaluate(`document.querySelector('.lease-create-form .lease-agreement input').click();document.querySelector('.lease-create-form').requestSubmit()`);await ready('.lease-success');assert.equal(leaseWrites.length,1);assert.equal(leaseWrites[0].numberOfOccupants,1);assert.equal(leaseWrites[0].termsConfirmed,true);assert.equal(leaseWrites[0].rentDueTiming,'after_first_month');assert(leaseWrites[0].notes.length>100,'Notes must be submitted intact');}
         else {await evaluate(`document.querySelector('.lease-create-form').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);await wait(100);assert.equal(await evaluate(`Boolean(document.querySelector('.lease-create-form'))`),false);assert.equal(leaseWrites.length,0);assert(await evaluate(`document.activeElement.classList.contains('dashboard-add-button')`),'Cancel must restore focus');}
-        property.rules=originalRules;console.log(`PASS ${width}x${height}: compact add lease, invitation notices, expanded rules and safe actions`);continue;
+        await evaluate(`(() => {
+          document.querySelector('app-owner-leases .dashboard-add-button').click();
+        })()`);
+        await ready('#lease-tenancy-type');
+        await evaluate(`(() => {
+          const mode = document.querySelector('#lease-tenancy-type');
+          mode.selectedIndex = 1;
+          mode.dispatchEvent(new Event('change', {bubbles:true}));
+        })()`);
+        await ready('[name="rentDueDate"]');
+        assert(await evaluate(`(() => {
+          const form = document.querySelector('.lease-create-form');
+          return form.textContent.includes('Original lease start date') &&
+            form.textContent.includes('First rent date to bill in KALIrent') &&
+            !form.querySelector('[name="rentDueTiming"]') &&
+            form.querySelector('[name="rentDueDate"]').value === '';
+        })()`),'Existing tenants must explicitly choose the first date to bill');
+        await checkCreateForm(`existing tenant add lease ${width}x${height}`);
+        if ([1440,390].includes(width)) await screenshot(`existing-tenant-lease-${width}`);
+        await evaluate(`document.querySelector('.lease-create-form').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+        property.rules=originalRules;console.log(`PASS ${width}x${height}: compact add lease, existing tenancy, invitation notices, expanded rules and safe actions`);continue;
       }
       if(invitationLayoutOnly) {
         invitationLong=false;invitationClaimed=false;invitationActions=[];

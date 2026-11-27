@@ -85,7 +85,8 @@ export class OwnerLeasesComponent {
     this.properties().some(property => String(property.id) === String(room.boarding_house_id) && property.status === 'approved')));
   roomId = '';
   tenantEmail = '';
-  rentDueTiming = '';
+  existingTenancy = false;
+  rentDueTiming: RentDueTiming | '' = '';
   customRentDueDate = '';
   startDate = '';
   endDate = '';
@@ -117,7 +118,30 @@ export class OwnerLeasesComponent {
     return /^(room|bedspace)\b/i.test(number) ? number : `${lease.room_type === 'bedspace' ? 'Bedspace' : 'Room'} ${number}`;
   }
   rentDueLabel(lease: LeaseRecord): string { return lease.rent_due_timing && lease.rent_due_timing !== 'lease_start' ? rentDueLabel(lease) : this.dueLabel(lease.due_day); }
-  firstDueDate(): string { return this.rentDueTiming ? firstRentDue({ start_date: this.startDate, rent_due_timing: this.rentDueTiming as RentDueTiming, rent_due_date: this.customRentDueDate }) : ''; }
+  get selectedRentTiming(): RentDueTiming | undefined {
+    return this.existingTenancy ? 'custom' : this.rentDueTiming || undefined;
+  }
+
+  leaseToday(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+  }
+
+  firstDueDate(): string {
+    const timing = this.selectedRentTiming;
+    return timing ? firstRentDue({
+      start_date: this.startDate,
+      rent_due_timing: timing,
+      rent_due_date: this.customRentDueDate,
+    }) : '';
+  }
+
+  setExistingTenancy(existing: boolean): void {
+    this.existingTenancy = existing;
+    this.rentDueTiming = '';
+    this.customRentDueDate = '';
+    this.termsConfirmed = false;
+    this.error.set('');
+  }
   dueLabel(day?: number): string {
     if (!day) return 'Not recorded';
     const suffix = day % 100 >= 11 && day % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[day % 10] || 'th');
@@ -138,10 +162,11 @@ export class OwnerLeasesComponent {
   }
   openEditor(event: Event): void {
     this.trigger = event.currentTarget as HTMLElement;
-    this.roomId = ''; this.tenantEmail = ''; this.startDate = ''; this.endDate = ''; this.rentDueTiming = ''; this.customRentDueDate = '';
-    this.monthlyRate = null; this.depositMonths = 0; this.notes = ''; this.termsConfirmed = false;
-    this.error.set(''); this.showSuccess(''); this.deliveryWarning.set(''); this.tenantLookup.set(null); this.editorOpen.set(true);
-    afterNextRender(() => { if (this.editorOpen()) this.host.nativeElement.querySelector<HTMLElement>('#lease-tenant-email')?.focus(); }, { injector: this.injector });
+    this.roomId = ''; this.tenantEmail = ''; this.startDate = ''; this.endDate = '';
+    this.setExistingTenancy(false);
+    this.monthlyRate = null; this.depositMonths = 0; this.notes = '';
+    this.showSuccess(''); this.deliveryWarning.set(''); this.tenantLookup.set(null); this.editorOpen.set(true);
+    afterNextRender(() => { if (this.editorOpen()) this.host.nativeElement.querySelector<HTMLElement>('#lease-tenancy-type')?.focus(); }, { injector: this.injector });
   }
   closeEditor(): void {
     if (this.saving()) return;
@@ -186,7 +211,18 @@ export class OwnerLeasesComponent {
   save(): void {
     if (this.saving()) return;
     const room = this.selectedRoom();
-    if (!room || !['lease_start','after_first_month','custom'].includes(this.rentDueTiming) || !validRentSchedule({ start_date: this.startDate, end_date: this.endDate, rent_due_timing: this.rentDueTiming as RentDueTiming, rent_due_date: this.customRentDueDate }) || !this.tenantEmail.trim() || !this.startDate || (this.endDate && this.endDate <= this.startDate) ||
+    const rentDueTiming = this.selectedRentTiming;
+    const validSchedule = validRentSchedule({
+      start_date: this.startDate,
+      end_date: this.endDate,
+      rent_due_timing: rentDueTiming,
+      rent_due_date: this.customRentDueDate,
+    });
+    if (this.existingTenancy && (this.startDate > this.leaseToday() || !validSchedule)) {
+      this.error.set('Enter the original start date and choose the first rent date to bill in KALIrent.');
+      return;
+    }
+    if (!room || !validSchedule || !this.tenantEmail.trim() || !this.startDate || (this.endDate && this.endDate <= this.startDate) ||
         this.monthlyRate === null || this.monthlyRate < 0 || ![0,1,2].includes(this.depositMonths) ||
         room.capacity < 1 || !this.termsConfirmed) {
       this.error.set('Complete the required fields, check the dates and room availability, and confirm the tenant agreement.'); return;
@@ -196,7 +232,9 @@ export class OwnerLeasesComponent {
     this.http.post<LeaseRecord>('http://localhost:5000/api/leases', {
       roomId: Number(this.roomId), tenantEmail: this.tenantEmail.trim(), startDate: this.startDate,
       endDate: this.endDate || null, monthlyRate: this.monthlyRate, depositMonths: this.depositMonths,
-      numberOfOccupants: 1, notes: this.notes, termsConfirmed: this.termsConfirmed, rentDueTiming: this.rentDueTiming, rentDueDate: this.rentDueTiming === 'custom' ? this.customRentDueDate : null,
+      numberOfOccupants: 1, notes: this.notes, termsConfirmed: this.termsConfirmed,
+      rentDueTiming, rentDueDate: rentDueTiming === 'custom' ? this.customRentDueDate : null,
+      ...(this.existingTenancy ? { existingTenancy: true } : {}),
     }, { headers: new HttpHeaders({ Authorization: `Bearer ${sessionToken}` }) })
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: lease => { this.saving.set(false); if (sessionToken !== this.token()) { this.closeEditor(); return; } this.reset(); this.closeEditor();

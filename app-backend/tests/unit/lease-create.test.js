@@ -6,7 +6,7 @@ const originalSecret = process.env.JWT_SECRET;
 const originalResendKey=process.env.RESEND_API_KEY;
 delete process.env.RESEND_API_KEY; // Never send a real email from route tests.
 process.env.JWT_SECRET = 'manual-lease-test-secret';
-let queries, room, tenant, failInsert, released, createdValues, placeholder, invitationValues, availableSlots, reservedOccupants, pendingBookings, serializeRoom, roomQueue;
+let queries, room, tenant, failInsert, released, createdValues, placeholder, invitationValues, availableSlots, reservedOccupants, pendingBookings, serializeRoom, roomQueue, overlappingLease;
 let testClock=Date.now();
 // Each independent case gets a fresh rate-limit window without changing production limits.
 beforeEach(()=>{testClock+=3600001;mock.method(Date,'now',()=>testClock);});
@@ -18,6 +18,7 @@ const query = async (sql, values) => {
   if (sql.startsWith('SELECT id,role,is_active,account_status FROM users WHERE')) return { rows: tenant ? [tenant] : [] };
   if (sql.startsWith('INSERT INTO users')) {placeholder=values;tenant={id:2,role:'tenant',is_active:false,account_status:'pending_invitation'};return {rows:[tenant]};}
   if (sql.startsWith('INSERT INTO tenant_lease_invitations')) {invitationValues=values;return {rows:[{id:41,expires_at:'2030-01-01T00:00:00Z'}]};}
+  if (sql.includes('SELECT 1 FROM leases') && sql.includes('AND tenant_id=$2')) return { rows: overlappingLease ? [{ '?column?': 1 }] : [] };
   if (sql.includes('AS reserved_occupants')) return { rows: [{reserved_occupants:reservedOccupants}] };
   if (sql.startsWith('INSERT INTO bookings')) { createdValues = values; return { rows: [{ id: 21 }] }; }
   if (sql.startsWith('INSERT INTO leases')) { if (failInsert) throw new Error('Insert failed'); if(serializeRoom)availableSlots--; return { rows: [{ id: 31 }] }; }
@@ -42,6 +43,7 @@ before(async () => {
 });
 after(async () => { await new Promise(resolve => server.close(resolve)); if (originalSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = originalSecret; if(originalResendKey===undefined)delete process.env.RESEND_API_KEY;else process.env.RESEND_API_KEY=originalResendKey; });
 beforeEach(() => { queries = []; room = { id: 3, property_status: 'approved', status: 'available', capacity: 5 }; availableSlots=4; reservedOccupants=0; pendingBookings=[];serializeRoom=false;roomQueue=Promise.resolve();tenant = { id: 2,role:'tenant',is_active:true,account_status:'active' }; failInsert = false; released = 0;placeholder=null;invitationValues=null; });
+beforeEach(() => { overlappingLease = false; });
 const body = { roomId: 3, tenantEmail: ' Maria@example.com ', startDate: '2026-10-01', endDate: null, monthlyRate: '1500.00', depositMonths: 1, numberOfOccupants: 1, notes: ' Agreed terms ', termsConfirmed: true };
 const create = (changes = {}, role = 'owner') => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ role, sub: 7 }, process.env.JWT_SECRET)}` }, body: JSON.stringify({ ...body, ...changes }) });
 test('owner creates a linked confirmed booking and lease atomically, using server identity and no payment', async () => {
@@ -68,6 +70,35 @@ test('custom first due date is stored separately from the lease start date',asyn
   assert.equal((await create({rentDueTiming:'custom',rentDueDate:'2026-11-25'})).status,201);
   const values=queries.find(item=>item.sql.startsWith('INSERT INTO leases')).values;
   assert.equal(values[4],'2026-10-01');assert.equal(values[7],'custom');assert.equal(values[8],'2026-11-25');
+});
+test('records an existing tenancy using its original start and first date to bill', async () => {
+  const response = await create({
+    existingTenancy: true,
+    startDate: '2020-08-01',
+    rentDueTiming: 'custom',
+    rentDueDate: '2020-12-01',
+  });
+  assert.equal(response.status, 201);
+  const { values } = queries.find(item => item.sql.startsWith('INSERT INTO leases'));
+  assert.equal(values[4], '2020-08-01');
+  assert.deepEqual(values.slice(7, 9), ['custom', '2020-12-01']);
+  assert(!queries.some(item => /INSERT INTO payments|UPDATE payments/.test(item.sql)));
+});
+test('rejects existing tenancies without a custom first due date or with a future move-in', async () => {
+  assert.equal((await create({ existingTenancy: true, startDate: '2020-08-01' })).status, 400);
+  assert.equal((await create({ existingTenancy: true, startDate: '2099-01-01', rentDueTiming: 'custom', rentDueDate: '2099-02-01' })).status, 400);
+  assert.equal(queries.length, 0);
+});
+test('manual creation rejects a second overlapping lease for the same tenant and room', async () => {
+  overlappingLease = true;
+  const response = await create();
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).message, /Open the existing lease/);
+  const lookup = queries.find(item => item.sql.includes('AND tenant_id=$2'));
+  assert.deepEqual(lookup.values, [3, 2, body.startDate, null]);
+  assert.match(lookup.sql, /status IN \('active','pending_verification'\)/);
+  assert(!queries.some(item => item.sql.startsWith('INSERT')));
+  assert.equal(queries.at(-1).sql, 'ROLLBACK');
 });
 for(const changes of [{rentDueDate:null},{rentDueDate:'2026-09-30'},{rentDueDate:'2026-02-30'},{rentDueDate:'2026-11-01',endDate:'2026-11-01'}])
   test(`invalid custom create date ${JSON.stringify(changes)} never starts a transaction`,async()=>{

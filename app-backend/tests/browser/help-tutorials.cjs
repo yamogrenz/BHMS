@@ -60,6 +60,8 @@ let server, browser, socket;
     await send('Page.navigate',{url:origin+'/dashboard'});
     await until('!!document.querySelector(".tutorial-dialog[open]")');
     assert(await evaluate('document.querySelector(".tutorial-dialog").textContent.includes("Welcome to your workspace")'));
+    const welcomeText = role === 'owner' ? 'setting up your property' : 'finding a room';
+    assert(await evaluate(`document.querySelector('.tutorial-dialog').textContent.includes(${JSON.stringify(welcomeText)})`));
     await click('document.querySelector(".tutorial-footer .tutorial-primary")');
     await until('!!document.querySelector(".tutorial-highlight")');
     for(const [width,height,label] of [[1440,900,'desktop'],[390,844,'mobile'],[320,568,'small-mobile']]){

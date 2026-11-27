@@ -9,11 +9,12 @@
   <div class="tutorial-body">
     @if (screen() === 'welcome') {
       <div class="tutorial-welcome-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4zM13 7a3 3 0 0 1 3-3h5v15h-5a3 3 0 0 0-3 2"/></svg></div>
-      <h3>A little guidance to get started</h3>
-      <p>Take a four-step tour, or explore short guides whenever you need them.</p>
+      <p>{{ user.role === 'owner'
+        ? 'Get help setting up your property, publishing rooms, and managing bookings and payments.'
+        : 'Get help finding a room, requesting a visit or booking, and managing your stay.' }}</p>
       <div class="tutorial-tip">Find these guides anytime in <strong>Profile > Help & tutorials</strong>.</div>
     } @else if (screen() === 'library') {
-      <div class="tutorial-library-intro"><div><h3>What would you like to do?</h3><p>Short guides, one action at a time.</p></div><button type="button" class="tutorial-secondary" (click)="startTour()">Take a quick tour</button></div>
+      <div class="tutorial-library-intro"><div><h3>{{ user.role === 'owner' ? 'Guides for property owners' : 'Guides for tenants' }}</h3></div><button type="button" class="tutorial-secondary" (click)="startTour()">Take a quick tour</button></div>
       <div class="tutorial-progress"><span>{{ completedCount() }} of {{ guides.length }} guides completed</span><span>Saved in this browser</span></div>
       <progress [value]="completedCount()" [max]="guides.length" aria-label="Tutorial completion"></progress>
       <div class="tutorial-topics">

@@ -5,7 +5,6 @@
   border-radius: 12px;
 }
 .lease-create-form > header, .lease-create-form > footer { padding: 12px 16px; }
-.lease-create-form header p { margin-bottom: 3px; font-size: 10px; }
 .lease-create-form h2 { font-size: 20px; line-height: 1.2; }
 .lease-create-form > header button { display: grid; place-items: center; width: 40px; min-height: 40px; padding: 0; border: 1px solid #d5e3dd; border-radius: 8px; background: #f3f7f5; color: #466b64; font-size: 22px; }
 .lease-create-form .lease-editor-body { padding: 12px 16px; scrollbar-width: thin; }

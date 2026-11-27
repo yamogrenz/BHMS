@@ -17,6 +17,11 @@ import { RoomCapacityComponent } from '../dashboard/rooms/room-capacity/room-cap
 import { RoomPhotosComponent } from '../dashboard/shared/room-photos/room-photos.component';
 import { roomCapacityState } from '../../services/room-capacity';
 
+interface RoomBudget {
+  amount: number;
+  period: 'day' | 'month';
+}
+
 interface Property {
   id: number;
   name: string;
@@ -74,6 +79,9 @@ export class HomeComponent {
   roomPhotoIndex = 0;
   area = 'all';
   category = 'all';
+  budget: RoomBudget | null = null;
+  readonly monthlyBudgets: RoomBudget[] = [1500, 2000, 3000, 5000, 7500, 10000].map(amount => ({ amount, period: 'month' }));
+  readonly dailyBudgets: RoomBudget[] = [500, 750, 1000, 1500, 2000, 3000].map(amount => ({ amount, period: 'day' }));
 
   constructor() {
     this.properties = this.readCache<Property>('bhms_properties_cache');
@@ -123,11 +131,45 @@ export class HomeComponent {
     catch { /* Browsing must work when storage is full or unavailable. */ }
   }
   filteredRooms(): Room[] {
-    return this.rooms.filter(room => room.status === 'available' && !this.isFull(room) && (this.category === 'all' || room.room_type === this.category) && (this.area === 'all' || this.properties.find(property => Number(property.id) === Number(room.boarding_house_id))?.barangay?.trim().toLowerCase() === this.area.toLowerCase()));
+    return this.rooms.filter(room => {
+      if (room.status !== 'available' || this.isFull(room) ||
+          (this.category !== 'all' && room.room_type !== this.category) ||
+          !this.matchesBudget(room)) {
+        return false;
+      }
+
+      return this.area === 'all' ||
+        this.properties.find(property => Number(property.id) === Number(room.boarding_house_id))?.barangay?.trim().toLowerCase() === this.area.toLowerCase();
+    });
   }
   previewRooms(): Room[] { return this.filteredRooms().slice(0, this.previewLimit); }
   areas(): string[] { return [...new Set([...this.properties.map(property => property.barangay?.trim()).filter((area): area is string => !!area), ...(this.area === 'all' ? [] : [this.area])])].sort((a, b) => a.localeCompare(b)); }
-  resetFilters(): void { this.category = 'all'; this.area = 'all'; }
+  private matchesBudget(room: Room): boolean {
+    if (!this.budget) return true;
+
+    const isDaily = room.room_type === 'transient';
+    if (isDaily !== (this.budget.period === 'day')) return false;
+
+    const price = isDaily ? Number(room.nightly_rate_cents) / 100 : Number(room.monthly_rate);
+    return Number.isFinite(price) && price <= this.budget.amount;
+  }
+
+  setCategory(category: string): void {
+    this.category = category;
+    if (category !== 'all' && this.budget && (category === 'transient') !== (this.budget.period === 'day')) {
+      this.budget = null;
+    }
+  }
+
+  hasActiveFilters(): boolean {
+    return this.category !== 'all' || this.area !== 'all' || this.budget !== null;
+  }
+
+  resetFilters(): void {
+    this.category = 'all';
+    this.area = 'all';
+    this.budget = null;
+  }
   roomTitle(room: Room): string { return /^room\b/i.test(room.room_number) ? room.room_number : `Room ${room.room_number}`; }
   isFull(room: Room): boolean { return roomCapacityState(room).available === 0; }
   propertyLocation(room: Room): string {
@@ -153,7 +195,14 @@ export class HomeComponent {
   }
   previousRoomPhoto(): void { const length = this.selectedRoom ? this.roomPhotos(this.selectedRoom).length : 0; if (length) this.roomPhotoIndex = (this.roomPhotoIndex - 1 + length) % length; }
   nextRoomPhoto(): void { const length = this.selectedRoom ? this.roomPhotos(this.selectedRoom).length : 0; if (length) this.roomPhotoIndex = (this.roomPhotoIndex + 1) % length; }
-  scrollTo(sectionId: string): void { document.getElementById(sectionId)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' }); }
+  scrollTo(sectionId: string): void {
+    const section = document.getElementById(sectionId);
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      block: 'start',
+    });
+  }
   openLogin(): void { this.router.navigateByUrl('/auth/login'); }
   openSignup(): void { this.router.navigateByUrl('/auth/signup'); }
   requestBooking(): void { this.requestAccess('booking'); }

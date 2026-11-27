@@ -5,7 +5,11 @@ function response(endpoint, photo) {
     {id:1,name:'Kalibo Garden House',barangay:'Estancia',municipality:'Kalibo',province:'Aklan'},
     {id:2,name:'Tigayon Residences',barangay:'Tigayon',municipality:'Kalibo',province:'Aklan'},
   ];
-  if (endpoint === '/api/rooms') return [{id:99,boarding_house_id:1,boarding_house_name:'Kalibo Garden House',room_number:'999',room_type:'bedspace',monthly_rate:1500,capacity:5,available_slots:0,status:'available',image_urls:[]},...Array.from({length:12},(_,index)=>({id:index+1,boarding_house_id:index===11?2:1,boarding_house_name:index===0?'Kalibo Garden House With A Longer Registered Property Name':'Kalibo Garden House',room_number:index===0?'room 101':String(101+index),room_type:index===10?'studio':'bedspace',monthly_rate:1500+index*300,capacity:5,available_slots:4,status:'available',description:index===0?'A furnished room with bright windows and a quiet shared study area. '.repeat(12):'A comfortable room with Wi-Fi and shared amenities.',image_urls:index%3===2&&index!==11?[]:[photo,photo+'?second']}))];
+  if (endpoint === '/api/rooms') return [
+    {id:99,boarding_house_id:1,boarding_house_name:'Kalibo Garden House',room_number:'999',room_type:'bedspace',monthly_rate:1500,capacity:5,available_slots:0,status:'available',image_urls:[]},
+    ...Array.from({length:12},(_,index)=>({id:index+1,boarding_house_id:index===11?2:1,boarding_house_name:index===0?'Kalibo Garden House With A Longer Registered Property Name':'Kalibo Garden House',room_number:index===0?'room 101':String(101+index),room_type:index===10?'studio':'bedspace',monthly_rate:1500+index*300,capacity:5,available_slots:4,status:'available',description:index===0?'A furnished room with bright windows and a quiet shared study area. '.repeat(12):'A comfortable room with Wi-Fi and shared amenities.',image_urls:index%3===2&&index!==11?[]:[photo,photo+'?second']})),
+    ...[50000,65000].map((rate,index)=>({id:201+index,boarding_house_id:1,boarding_house_name:'Kalibo Garden House',room_number:String(201+index),room_type:'transient',monthly_rate:0,nightly_rate_cents:rate,capacity:3,status:'available',image_urls:[photo]})),
+  ];
   return [];
 }
 
@@ -19,7 +23,58 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height}) {
   await check(`home preview ${width}x${height}`); checks++;
   const geometry=await evaluate(`(()=>{const cards=[...document.querySelectorAll('.home-room-card')];return cards.map(card=>({width:card.clientWidth,scroll:card.scrollWidth,button:card.querySelector('button').getBoundingClientRect().height}));})()`);
   assert(geometry.every(card=>card.scroll<=card.width+1&&card.button>=39),'Cards and buttons must remain readable without horizontal overflow');
+  if (height >= 560) {
+    assert(await evaluate(`document.querySelector('#rooms-heading').getBoundingClientRect().bottom < innerHeight`),'The room list heading must be visible below the hero');
+  }
+  assert(await evaluate(`[...document.querySelectorAll('.home-room-photo')].every(photo => getComputedStyle(photo).aspectRatio === '16 / 9')`),'Room photos must use the same crop across viewports');
   if ([1920,390,320].includes(width)) await screenshot(`home-top-${width}`);
+  const homeUrl = await evaluate('location.href');
+  await evaluate(`document.querySelector('.hero-secondary').click()`);
+  assert(await evaluate(`new Promise(resolve => {
+    const start = performance.now();
+    const checkScroll = () => {
+      const guide = document.getElementById('list-your-property');
+      const top = guide.getBoundingClientRect().top;
+      if (scrollY > 0 && top >= 0 && top < innerHeight / 2 && document.activeElement === guide) resolve(true);
+      else if (performance.now() - start > 1800) resolve(false);
+      else requestAnimationFrame(checkScroll);
+    };
+    checkScroll();
+  })`), 'Owner setup should scroll to and focus the guide');
+  assert.equal(await evaluate('location.href'), homeUrl, 'Owner setup should not add a URL fragment');
+
+  await evaluate(`document.documentElement.setAttribute('data-before-home-reload', '')`);
+  await send('Page.reload');
+  await ready('html:not([data-before-home-reload]) .home-room-card');
+  assert.equal(await evaluate('scrollY'), 0, 'Reload after viewing the owner guide should start at the top');
+
+  if ([1920, 390].includes(width)) {
+    await evaluate(`history.replaceState(history.state, '', '?source=fixture#list-your-property');
+      document.getElementById('list-your-property').scrollIntoView({behavior:'instant'});
+      document.documentElement.setAttribute('data-before-home-reload', '')`);
+    await send('Page.reload');
+    await ready('html:not([data-before-home-reload]) .home-room-card');
+    assert.deepEqual(await evaluate(`({search:location.search,hash:location.hash,scroll:scrollY})`), {
+      search:'?source=fixture', hash:'', scroll:0,
+    }, 'Reloading an old guide URL should clear its fragment and return to the top');
+  }
+  await ready('#how-it-works');
+  await evaluate(`document.querySelector('#how-it-works').scrollIntoView({block:'start'})`);
+  assert(await evaluate(`(() => {
+    const guide = document.querySelector('#how-it-works');
+    const [tenant, owner] = guide.querySelectorAll('.home-guide-card');
+    const first = tenant.getBoundingClientRect(), second = owner.getBoundingClientRect();
+    const correctlyStacked = innerWidth <= 700 ? second.top >= first.bottom : second.left >= first.right;
+    return guide.previousElementSibling.id === 'rooms' && correctlyStacked &&
+      [tenant, owner].every(card => card.querySelectorAll('li').length === 3 && card.scrollWidth <= card.clientWidth + 1);
+  })()`), 'Both three-step guides must fit below the listings');
+  await check(`homepage role guides ${width}x${height}`); checks++;
+  await ready('#about');
+  await evaluate(`document.querySelector('#about').scrollIntoView({block:'start'})`);
+  assert(await evaluate(`document.querySelector('#about').textContent.includes('KALIrent Support')`));
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.home-footer-links a')].map(link => link.getAttribute('href'))`), ['/privacy', '/terms']);
+  await check(`homepage about and footer ${width}x${height}`); checks++;
+  if ([1920,390,320].includes(width)) await screenshot(`home-about-${width}`);
   await evaluate(`document.querySelector('.home-explore-button').scrollIntoView({block:'center'});document.querySelector('.home-explore-button').focus();document.querySelector('.home-explore-button').click();`);
   await ready('.booking-modal[open]');
   assert(await evaluate(`document.querySelector('.booking-modal').matches(':modal') && document.querySelector('#signup-prompt-title').textContent.includes('Sign up to explore more rooms') && document.querySelector('#signup-prompt-copy').textContent.includes('You need a tenant account')`));
@@ -33,6 +88,22 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height}) {
   const escapeState=await evaluate(`({closed:!document.querySelector('.booking-modal'),open:document.querySelector('.booking-modal')?.open,active:document.activeElement?.className})`);
   assert(escapeState.closed&&escapeState.active.includes('home-explore-button'),'Escape must restore focus to Explore more: '+JSON.stringify(escapeState));
   await evaluate(`document.querySelector('#rooms').scrollIntoView({block:'start'})`);
+  if (width<=700) {await evaluate(`document.querySelector('.filter-summary').click()`); await ready('.filters-expanded .filter-panel');}
+  const selectBudget = label => evaluate(`(() => {
+    const field = document.querySelector('.home-budget');
+    field.value = Array.from(field.options).find(option => option.text.includes(${JSON.stringify(label)})).value;
+    field.dispatchEvent(new Event('change', {bubbles:true}));
+  })()`);
+  await selectBudget('1,500 / month');
+  await ready('.home-room-card .home-room-rent');
+  assert(await evaluate(`document.querySelectorAll('.home-room-card').length === 1 && document.querySelector('.home-room-card h3').textContent.includes('101') && document.querySelector('.home-room-rent').textContent.includes('/ month')`), 'Monthly cap must include the exact price and exclude daily rooms');
+  await selectBudget('500 / day');
+  await ready('.home-room-card .home-room-rent');
+  assert(await evaluate(`document.querySelectorAll('.home-room-card').length === 1 && document.querySelector('.home-room-card h3').textContent.includes('201') && document.querySelector('.home-room-rent').textContent.includes('/ day')`), 'Daily cap must convert cents and exclude monthly rooms and higher daily rates');
+  await evaluate(`document.querySelector('.room-filters select').value='studio';document.querySelector('.room-filters select').dispatchEvent(new Event('change',{bubbles:true}))`);
+  await ready('.home-budget');
+  assert(await evaluate(`document.querySelector('.home-budget').selectedOptions[0].text === 'Any budget'`), 'Switching to a monthly room type must clear an incompatible daily budget');
+  if (width<=700) await evaluate(`document.querySelector('.filter-show-results').click()`);
   if (width<=700) {await evaluate(`document.querySelector('.filter-summary').click()`); await ready('.filters-expanded .filter-panel');}
   await evaluate(`(()=>{const field=document.querySelector('.room-filters select');field.value='studio';field.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   if (width<=700) await evaluate(`document.querySelector('.filter-show-results').click()`);

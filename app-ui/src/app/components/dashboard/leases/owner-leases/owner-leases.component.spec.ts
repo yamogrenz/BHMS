@@ -35,6 +35,43 @@ describe('Owner leases list and manual creation', () => {
     component.save();const request=http.expectOne('http://localhost:5000/api/leases');expect(request.request.body.rentDueTiming).toBe('custom');expect(request.request.body.rentDueDate).toBe('2026-11-25');request.flush({...lease,rent_due_timing:'custom',rent_due_date:'2026-11-25'});
     component.openEditor(new Event('click'));expect(component.rentDueTiming).toBe('');expect(component.customRentDueDate).toBe('');
   });
+  it('sets a separate first rent date for tenants who already live in the property', async () => {
+    component.openEditor(new Event('click'));
+    await fixture.whenStable();
+    fill();
+    const root = fixture.nativeElement as HTMLElement;
+    const mode = root.querySelector<HTMLSelectElement>('[name="tenancyType"]')!;
+    mode.selectedIndex = 1;
+    mode.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    expect(root.querySelector('[name="rentDueTiming"]')).toBeNull();
+    expect(root.textContent).toContain('Original lease start date');
+    expect(root.textContent).toContain('First rent date to bill in KALIrent');
+    expect(root.querySelector('app-upfront-costs')).toBeNull();
+    expect(component.termsConfirmed).toBe(false);
+
+    component.startDate = '2020-08-01';
+    component.termsConfirmed = true;
+    component.save();
+    http.expectNone('http://localhost:5000/api/leases');
+
+    component.customRentDueDate = '2020-12-01';
+    expect(component.firstDueDate()).toBe('2020-12-01');
+    component.save();
+    const request = http.expectOne('http://localhost:5000/api/leases');
+    expect(request.request.body).toMatchObject({
+      existingTenancy: true,
+      startDate: '2020-08-01',
+      rentDueTiming: 'custom',
+      rentDueDate: '2020-12-01',
+    });
+    request.flush({ ...lease, start_date: '2020-08-01', first_rent_due_date: '2020-12-01' });
+    component.openEditor(new Event('click'));
+    expect(component.existingTenancy).toBe(false);
+    expect(component.customRentDueDate).toBe('');
+  });
+
   it('shows action feedback outside the card layout with an accessible dismiss button', async () => {
     component.showSuccess('Lease added successfully.'); await fixture.whenStable();
     const root=fixture.nativeElement as HTMLElement, toast=root.querySelector('.lease-feedback')!;

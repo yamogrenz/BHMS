@@ -73,6 +73,34 @@ const json=async(response,status)=>{const value=await response.json();assert.equ
 const slots=async(id)=>(await client.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`,[id])).rows[0].available_slots;
 const mailToken=()=>mails.at(-1).text.match(/#invitation=([A-Za-z0-9_-]{43})/)[1];
 
+test('real PostgreSQL: existing tenants keep the original start and only bill from the chosen date', async () => {
+  const email = 'existing-tenant@example.test';
+  await client.query(`INSERT INTO pg_temp.users(full_name,email,password_hash,role)
+    VALUES('Existing tenant',$1,'unused','tenant')`, [email]);
+  const { rows: [room] } = await client.query(`INSERT INTO pg_temp.rooms
+    (boarding_house_id,room_number,room_type,status,capacity,monthly_rate)
+    VALUES(1,'Existing tenant test','double','available',4,1500) RETURNING id`);
+  const beforePayments = (await client.query('SELECT COUNT(*)::int AS count FROM pg_temp.payments')).rows[0].count;
+  const input = {
+    roomId: room.id, tenantEmail: email, existingTenancy: true, startDate: '2020-08-01',
+    rentDueTiming: 'custom', rentDueDate: '2020-12-01', monthlyRate: 1500, depositMonths: 1, termsConfirmed: true,
+  };
+  const lease = await json(await request('/leases', input), 201);
+  assert.equal(lease.status, 'active');
+  assert.equal(lease.start_date, input.startDate);
+  assert.equal(lease.first_rent_due_date, input.rentDueDate);
+  assert.equal(lease.deposit_amount, '1500.00');
+  const { invoiceGroups } = require('../../src/features/payments/monthly-bills');
+  const invoices = invoiceGroups([lease], [], '2020-12-01').flatMap(group => group.items);
+  assert.deepEqual(invoices.map(invoice => invoice.due_date), ['2020-12-01']);
+
+  const conflicts = await json(await request('/leases', input), 409);
+  assert.match(conflicts.message, /Open the existing lease/);
+  assert.equal(await slots(room.id), 3);
+  assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM pg_temp.payments')).rows[0].count, beforePayments);
+  assert.equal(sqlErrors.length, 0, JSON.stringify(sqlErrors));
+});
+
 test('real PostgreSQL: deferred and custom schedules survive claim, validate dates and keep receipts intact',async()=>{
   const room=(await client.query("INSERT INTO pg_temp.rooms(boarding_house_id,room_number,room_type,status,capacity,monthly_rate) VALUES(1,'First due test','double','available',2,1500) RETURNING id")).rows[0];
   const beforePayments=(await client.query('SELECT COUNT(*)::int AS count FROM payments')).rows[0].count;

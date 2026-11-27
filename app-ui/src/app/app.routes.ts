@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import type { OwnerOnboardingComponent } from './auth/owner-onboarding/owner-onboarding.component';
-import { CanActivateFn, Router, Routes } from '@angular/router';
+import { CanActivateFn, RedirectCommand, Router, Routes } from '@angular/router';
 import { AuthSessionService } from './services/auth-session.service';
 
 const signedInGuard: CanActivateFn = () => {
@@ -48,6 +48,13 @@ export const routes: Routes = [
   {
     path: '',
     loadComponent: () => import('./components/home/home.component').then((m) => m.HomeComponent),
+    canActivate: [
+      (route) => {
+        if (route.fragment !== 'list-your-property') return true;
+        const router = inject(Router);
+        return new RedirectCommand(router.createUrlTree(['/'], { queryParams: route.queryParams }), { replaceUrl: true });
+      },
+    ],
     title: 'KALIrent | Kalibo Boarding Houses',
   },
   {

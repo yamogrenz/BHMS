@@ -370,7 +370,6 @@
     >
       <header>
         <div>
-          <p>NEW TENANCY</p>
           <h2 id="add-lease-title">Add lease</h2>
         </div>
         <button
@@ -400,6 +399,16 @@
         <div class="lease-create-sections">
           <fieldset class="lease-create-tenant" [disabled]="saving()">
             <legend>Tenant &amp; room</legend>
+            <label class="wide">
+              Tenancy type
+              <select id="lease-tenancy-type" name="tenancyType" [ngModel]="existingTenancy" (ngModelChange)="setExistingTenancy($event)">
+                <option [ngValue]="false">New tenancy</option>
+                <option [ngValue]="true">Existing tenant moving to KALIrent</option>
+              </select>
+              @if (existingTenancy) {
+                <small>Use this for a tenant who already lives in the property. If the stay is already recorded in KALIrent, open that lease to make changes.</small>
+              }
+            </label>
             <label class="wide"
               >Tenant email<input
                 id="lease-tenant-email"
@@ -457,11 +466,11 @@
               </select></label
             >
             <label
-              >Start date<input
+              >{{ existingTenancy ? 'Original lease start date' : 'Start date' }}<input
                 type="date"
                 name="startDate"
                 [(ngModel)]="startDate"
-                [max]="endDate"
+                [max]="existingTenancy && (!endDate || leaseToday() < endDate) ? leaseToday() : endDate"
                 required
             /></label>
             <label
@@ -494,7 +503,9 @@
                 <option [ngValue]="0">None</option>
                 <option [ngValue]="1">1 Month</option>
                 <option [ngValue]="2">2 Months</option></select
-              ><small>Informational requirement; no deposit payment is recorded.</small></label
+              ><small>{{ existingTenancy
+                ? 'Enter the agreed deposit. Record any prior deposit payment separately.'
+                : 'Informational requirement. Saving does not record a deposit payment.' }}</small></label
             >
             <p class="lease-single-tenant">
               1 tenant per lease.<small
@@ -507,17 +518,19 @@
               </small>
             </p>
             <div class="lease-due-field">
-              <label
-                >Rent due schedule<select name="rentDueTiming" [(ngModel)]="rentDueTiming" required>
-                  <option value="" disabled>Select due schedule</option>
-                  <option value="lease_start">On the lease start day</option>
-                  <option value="after_first_month">One month after lease start</option>
-                  <option value="custom">Choose a first due date</option>
-                </select></label
-              >
-              @if (rentDueTiming === 'custom') {
+              @if (!existingTenancy) {
                 <label
-                  >First due date<input
+                  >Rent due schedule<select name="rentDueTiming" [(ngModel)]="rentDueTiming" required>
+                    <option value="" disabled>Select due schedule</option>
+                    <option value="lease_start">On the lease start day</option>
+                    <option value="after_first_month">One month after lease start</option>
+                    <option value="custom">Choose a first due date</option>
+                  </select></label
+                >
+              }
+              @if (selectedRentTiming === 'custom') {
+                <label
+                  >{{ existingTenancy ? 'First rent date to bill in KALIrent' : 'First due date' }}<input
                     type="date"
                     name="rentDueDate"
                     [(ngModel)]="customRentDueDate"
@@ -526,16 +539,19 @@
                     required
                 /></label>
               }
+              @if (existingTenancy) {
+                <small>Choose the earliest unpaid rent date you want to bill. KALIrent skips rent due before this date.</small>
+              }
               <small>
                 @if (firstDueDate()) {
                   First due: {{ firstDueDate() | date: 'mediumDate' }}.
-                } @else {
+                } @else if (!existingTenancy) {
                   Choose when monthly rent starts.
                 }
                 Then monthly on the same day, or the last day of shorter months.</small
               >
             </div>
-            @if (selectedRoom()) {
+            @if (selectedRoom() && !existingTenancy) {
               <app-upfront-costs
                 class="wide lease-upfront-field"
                 [record]="{ monthly_rate: monthlyRate, deposit_months: depositMonths }"
