@@ -59,6 +59,7 @@ before(async () => {
   app.use('/visits', require('../../src/features/visits/visits.routes'));
   app.use('/leases', require('../../src/features/leases/leases.routes'));
   app.use('/payments', require('../../src/features/payments/payments.routes'));
+  app.use('/notifications', require('../../src/features/system/notifications.routes').router);
   server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -402,17 +403,58 @@ test('generic photo edits and admin activation cannot bypass permit review', asy
   );
   assert.equal(r.status, 409, JSON.stringify(r.body));
 });
-test('30, 14, 7-day and expired reminders are deduplicated for owners and admins', async () => {
+test('permit reminders use role-specific instructions and stay deduplicated', async () => {
   await query('UPDATE boarding_houses SET permit_verified_year=$1 WHERE id=1', [year]);
   for (const day of [`${year}-12-01`, `${year}-12-17`, `${year}-12-24`, `${year + 1}-01-01`]) {
     await compliance().tick({ query, connect }, day);
     await compliance().tick({ query, connect }, day);
   }
-  assert.equal((await query('SELECT * FROM account_notifications')).rowCount, 8);
+  const notices = (await query('SELECT recipient_id,event_key,message,target FROM account_notifications')).rows;
+  assert.equal(notices.length, 8);
+  for (const [stage, days] of [['30', 30], ['14', 14], ['7', 7]]) {
+    const key = `permit:1:${year}:${stage}`;
+    const prefix = `Test property: permit expires in ${days} days (${year}-12-31).`;
+    assert.equal(
+      notices.find(row => Number(row.recipient_id) === 7 && row.event_key === key)?.message,
+      prefix + ' Upload the renewal for review.',
+    );
+    const admin = notices.find(row => Number(row.recipient_id) === 9 && row.event_key === key);
+    assert.equal(admin?.message, prefix + " Review the owner's renewal when submitted.");
+    assert.deepEqual(admin.target, { type: 'property', recordId: 1 });
+  }
+  const expired = notices.find(row => Number(row.recipient_id) === 9 && row.event_key.endsWith(':expired'));
+  assert.equal(expired?.message, `Test property: permit expired on ${year}-12-31. New bookings and visits are paused. Review the owner's renewal when submitted.`);
   assert.equal(
     (await query("SELECT * FROM property_permit_events WHERE action LIKE 'reminder_%'")).rowCount,
     4,
   );
+});
+test('admin inbox fixes old permit reminder wording while preserving its read state', async () => {
+  const message = `Test property: permit expires in 29 days (${year}-12-31). Upload the renewal for review.`;
+  const { rows: stored } = await query(
+    `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target,read_at)
+     VALUES (9,$1,'property',1,$2,'{"type":"property","recordId":1}',NOW()),
+            (7,$1,'property',1,$2,'{"type":"property","recordId":1}',NULL),
+            (9,'permit-submission:99','property',1,'Test property: permit renewal ready for review.',
+             '{"type":"property","recordId":1}',NULL)
+     RETURNING id,recipient_id,created_at`,
+    [`permit:1:${year}:30`, message],
+  );
+  const adminResponse = await request('GET', '/notifications', null, 9, 'admin');
+  assert.equal(adminResponse.status, 200);
+  const adminReminder = adminResponse.body.find(row => row.id === Number(stored[0].id));
+  assert.equal(adminReminder?.message, `Test property: permit expires in 29 days (${year}-12-31). Review the owner's renewal when submitted.`);
+  assert.equal(adminReminder.read, true);
+  assert.equal(adminReminder.createdAt, stored[0].created_at.toISOString());
+  assert.equal(adminReminder.tab, 'properties');
+  assert.deepEqual(adminReminder.target, { type: 'property', recordId: 1 });
+  assert.equal(adminResponse.body.find(row => row.id === Number(stored[2].id))?.message,
+    'Test property: permit renewal ready for review.');
+
+  const ownerResponse = await request('GET', '/notifications');
+  assert.equal(ownerResponse.status, 200);
+  assert.equal(ownerResponse.body.find(row => row.id === Number(stored[1].id))?.message, message);
+  assert.equal((await query('SELECT count(*)::int AS count FROM account_notifications')).rows[0].count, 3);
 });
 test('advance renewal preserves the current-year permit across the year boundary', async () => {
   await query('UPDATE boarding_houses SET permit_verified_year=$1 WHERE id=1', [year]);

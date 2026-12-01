@@ -17,6 +17,7 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
+            "allowedCommonJsDependencies": ["saxes"],
             "tsConfig": "tsconfig.app.json",
             "assets": [
               {
@@ -75,7 +76,8 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "setupFiles": ["src/app/test-setup.ts"]
+            "setupFiles": ["src/app/test-setup.ts"],
+            "runnerConfig": "vitest.config.mjs"
           }
         }
       }

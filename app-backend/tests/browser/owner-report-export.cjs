@@ -2,9 +2,12 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
 const express = require('express');
-const { Workbook } = require('../../../app-ui/node_modules/exceljs');
 const { browserDriver, sleep } = require('./browser-driver.cjs');
+const workbookPackage = path.resolve(__dirname, '../../../app-ui/node_modules/@office-kit/xlsx');
+const workbookExports = JSON.parse(fs.readFileSync(path.join(workbookPackage, 'package.json'), 'utf8')).exports;
+const importWorkbook = (entry) => import(pathToFileURL(path.join(workbookPackage, workbookExports[entry].import)).href);
 const assets = path.resolve('../app-ui/dist/app-ui/browser');
 const output = path.resolve('artifacts/owner-report-export');
 fs.mkdirSync(output, { recursive: true });
@@ -29,6 +32,8 @@ app.get('/{*path}', (_req, res) => res.sendFile(path.join(assets, 'index.html'))
 (async () => {
   let server, driver;
   try {
+    const [{ fromArrayBuffer, loadWorkbook }, { getSheet, sheetNames }, { getCellByCoord }, { getCellFill }] =
+      await Promise.all(['./io', './workbook', './worksheet', './styles'].map(importWorkbook));
     server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
     driver = await browserDriver({ downloads: output });
     const base = 'http://kalirent.test:' + server.address().port;
@@ -79,17 +84,18 @@ app.get('/{*path}', (_req, res) => res.sendFile(path.join(assets, 'index.html'))
         await sleep(100);
       }
       assert(downloaded, 'Production browser generates an XLSX download');
-      const workbook = new Workbook(); await workbook.xlsx.readFile(downloaded);
-      assert.deepEqual(workbook.worksheets.map(s => s.name), ['Overview', 'Properties', 'Collection trend']);
-      assert.equal(workbook.getWorksheet('Overview').getCell('A6').value, 3850.75);
-      assert.equal(workbook.getWorksheet('Overview').getCell('C6').value, 2000);
-      assert.equal(workbook.getWorksheet('Overview').getCell('E6').value, 5850.75);
-      assert.equal(workbook.getWorksheet('Overview').getCell('C11').value, 500.5);
-      assert.equal(workbook.getWorksheet('Properties').getCell('F6').value, 500.5);
-      assert.equal(workbook.getWorksheet('Properties').getCell('J6').value, 5850.75);
-      assert.equal(workbook.getWorksheet('Collection trend').getCell('F11').value, 3850.75);
-      assert.equal(workbook.getWorksheet('Properties').getCell('A6').value, 'Garden House');
-      assert.equal(workbook.getWorksheet('Overview').getCell('A1').fill.fgColor.argb, 'FF155E59');
+      const workbook = await loadWorkbook(fromArrayBuffer(fs.readFileSync(downloaded)));
+      const cell = (sheet, coord) => getCellByCoord(getSheet(workbook, sheet), coord);
+      assert.deepEqual(sheetNames(workbook), ['Overview', 'Properties', 'Collection trend']);
+      assert.equal(cell('Overview', 'A6').value, 3850.75);
+      assert.equal(cell('Overview', 'C6').value, 2000);
+      assert.equal(cell('Overview', 'E6').value, 5850.75);
+      assert.equal(cell('Overview', 'C11').value, 500.5);
+      assert.equal(cell('Properties', 'F6').value, 500.5);
+      assert.equal(cell('Properties', 'J6').value, 5850.75);
+      assert.equal(cell('Collection trend', 'F11').value, 3850.75);
+      assert.equal(cell('Properties', 'A6').value, 'Garden House');
+      assert.equal(getCellFill(workbook, cell('Overview', 'A1')).fgColor.rgb, 'FF155E59');
       await driver.click('.property-report-trigger'); await driver.ready('.report-dialog[open] .csv-export button');
       assert(await driver.evaluate('document.querySelector(".csv-export").textContent.includes("Download CSV")'), 'Plain CSV remains available');
       await driver.click('.csv-export button');

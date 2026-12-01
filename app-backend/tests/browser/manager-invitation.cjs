@@ -9,6 +9,7 @@ const invite = { id: '11111111-1111-4111-8111-111111111111', email: 'manager@exa
   name: 'River House', owner_name: 'Property Owner', permissions: ['rooms','messages'], expires_at: new Date(Date.now()+86400000).toISOString(), access_expires_at: null };
 const owner = { id: 1, email: 'owner@example.test', role: 'owner', full_name: 'Property Owner', owner_verification_status: 'approved', email_verified_at: new Date().toISOString() };
 const manager = { ...owner, id: 2, email: invite.email, full_name: 'Invited Manager' };
+const tenant = { ...manager, role: 'tenant' };
 const app = express(), assets = path.resolve('../app-ui/dist/app-ui/browser'), output = path.resolve('artifacts/manager-invitation');
 fs.mkdirSync(output,{recursive:true});
 let current = null, writes = [], requests = [], driver, server;
@@ -29,6 +30,21 @@ app.use(express.static(assets));
 app.get('/{*path}',(_req,res)=>res.sendFile(path.join(assets,'index.html')));
 async function screenshot(name) { const image = await driver.send('Page.captureScreenshot',{format:'png'}); fs.writeFileSync(path.join(output,name+'.png'),Buffer.from(image.data,'base64')); }
 async function fits() { assert(await driver.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'No horizontal overflow'); }
+async function invitationFits() {
+  const sizes = await driver.evaluate(`(() => {
+    const page = document.querySelector('.invitation-page');
+    const actions = [...page.querySelectorAll('.decision-actions .button, .access-trigger')];
+    return {
+      documentFits: document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth,
+      usesViewport: Math.abs(page.getBoundingClientRect().height - innerHeight) < 1,
+      actionsVisible: actions.every(action => {
+        const rect = action.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight + 1 && rect.left >= 0 && rect.right <= innerWidth + 1;
+      }),
+    };
+  })()`);
+  assert.deepEqual(sizes, { documentFits: true, usesViewport: true, actionsVisible: true });
+}
 async function run() {
   const checks=[];
   try {
@@ -42,7 +58,7 @@ async function run() {
       await driver.ready('app-manager-invitation a.primary');
       assert.equal(await driver.evaluate("location.pathname"),'/manager-invitation');
       assert((await driver.evaluate('document.body.innerText')).includes('Create manager account'));
-      await fits(); await screenshot(width+'-guest-invitation'); checks.push(width+': old email link opens recipient signup page');
+      await invitationFits(); await screenshot(width+'-guest-invitation'); checks.push(width+': old email link opens recipient signup page');
       await driver.click('app-manager-invitation a.primary'); await driver.ready('app-signup input[type="email"]');
       assert.equal(await driver.evaluate("document.querySelector('app-signup input[type=email]').value"),invite.email);
       assert(await driver.evaluate("document.querySelector('app-signup input[type=email]').readOnly"));
@@ -54,15 +70,38 @@ async function run() {
       await driver.navigate(origin+'/property-team#invitation='+token); await driver.ready('app-manager-invitation button.primary');
       assert((await driver.evaluate('document.body.innerText')).includes('Switch to the invited account'));
       assert(!requests.includes('/property-team/properties'),'Owner workspace is never loaded for recipient link');
-      await fits(); await screenshot(width+'-owner-account-switch');
+      await invitationFits(); await screenshot(width+'-owner-account-switch');
       await driver.click('app-manager-invitation button.primary'); await driver.ready('app-signup input[type="email"]');
       assert.equal(current,null); checks.push(width+': signed-in owner explicitly switches into manager signup');
       current=manager; writes=[];
       await driver.navigate(origin+'/manager-invitation#invitation='+token); await driver.ready('app-manager-invitation .check');
       assert(await driver.evaluate('document.querySelector("app-manager-invitation button.primary").disabled'));
-      await fits(); await screenshot(width+'-manager-accept');
+      await invitationFits(); await screenshot(width+'-manager-accept');
       await driver.click('app-manager-invitation input[type="checkbox"]'); await driver.click('app-manager-invitation button.primary');
       await driver.ready('app-property-team .scope'); assert.deepEqual(writes,['accepted']); checks.push(width+': matching approved manager reviews and accepts scoped property access');
+    }
+    current = tenant;
+    invite.permissions = ['rooms', 'edit_rooms', 'bookings', 'review_bookings', 'visits', 'manage_visits',
+      'maintenance', 'manage_maintenance', 'leases', 'payments', 'messages'];
+    for (const [width, height] of [[1440, 900], [1366, 600], [390, 660], [320, 568], [640, 360]]) {
+      await driver.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 850 });
+      await driver.navigate(origin + '/manager-invitation#invitation=' + token);
+      await driver.ready('app-manager-invitation .account-note .next-steps');
+      await invitationFits();
+      await screenshot(`${width}x${height}-tenant-invitation`);
+      const copySize = await driver.evaluate(`(() => {
+        const copy = document.querySelector('.decision-copy');
+        return { required: copy.scrollHeight, available: copy.clientHeight };
+      })()`);
+      assert(copySize.required <= copySize.available + 1, `Next steps must fit at ${width}x${height}: ${JSON.stringify(copySize)}`);
+      await driver.evaluate('document.querySelector(".access-trigger").focus()');
+      await driver.click('.access-trigger');
+      await driver.ready('.permissions-dialog[open]');
+      assert.equal(await driver.evaluate('document.querySelectorAll(".permissions-dialog li").length'), 11);
+      await invitationFits();
+      await driver.click('.permissions-dialog .close');
+      assert(await driver.evaluate('document.activeElement.matches(".access-trigger")'));
+      checks.push(`${width}x${height}: next steps and buttons fit; permissions open without shifting the page`);
     }
     assert.deepEqual(driver.errors,[]); console.log(JSON.stringify({passed:true,checks},null,2));
   } finally { if(driver)await driver.close(); if(server)await new Promise(resolve=>server.close(resolve)); }

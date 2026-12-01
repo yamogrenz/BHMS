@@ -3,6 +3,7 @@ const db = require('../../config/database');
 const { authenticateToken } = require('../../shared/auth');
 const router = express.Router();
 const { syncBillingNotifications } = require('./billing-notifications');
+const { adminPermitReminder } = require('../properties/permit-compliance');
 router.use(authenticateToken);
 async function sources(client, user) {
   const result = await client.query(
@@ -144,7 +145,7 @@ router.get('/', async (req, res) => {
       );
     const rows = (
       await client.query(
-        'SELECT id,message,target,created_at,read_at FROM account_notifications WHERE recipient_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100',
+        'SELECT id,event_key,message,target,created_at,read_at FROM account_notifications WHERE recipient_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100',
         [req.user.sub],
       )
     ).rows;
@@ -152,7 +153,7 @@ router.get('/', async (req, res) => {
     res.set('Cache-Control', 'no-store').json(
       rows.map((row) => ({
         id: Number(row.id),
-        message: row.message,
+        message: req.user.role === 'admin' ? adminPermitReminder(row.event_key, row.message) : row.message,
         target: row.target,
         tab: tabs[row.target.type],
         createdAt: row.created_at,

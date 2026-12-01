@@ -4,7 +4,7 @@
  :host{display:flex;flex:1 1 0;min-height:0}
  .owner-overview{display:flex;flex:1 1 0;flex-direction:column;min-height:0;gap:8px}
  .owner-overview>.overview-heading,.owner-overview>.summary-grid,.owner-overview>.report-footer,.owner-overview>.report-warning{flex:0 0 auto}
- .owner-overview .reports-grid{flex:1 1 0;min-height:0;grid-template-rows:auto minmax(0,1.75fr) minmax(0,1fr);gap:8px;align-items:stretch}
+ .owner-overview .reports-grid{flex:1 1 0;min-height:0;grid-template-rows:auto minmax(min-content,2.2fr) minmax(min-content,1fr);gap:8px;align-items:stretch}
  .owner-overview .report-panel:not(.attention-panel){min-height:0;padding:10px 12px;align-self:stretch}
  .owner-overview .collection-panel{height:auto;min-height:0;max-height:none}
  .owner-overview .panel-heading{margin-bottom:6px}
@@ -78,9 +78,4 @@
 @media(min-width:851px) and (min-height:560px) and (max-height:620px){
  .owner-overview .financial-panel .financial-lines>div{padding-block:1.5px}
  .owner-overview .financial-highlight{margin-bottom:3px}
-}
-
-@media(min-width:851px) and (min-height:560px) {
- .owner-overview .reports-grid { grid-template-rows:auto minmax(0,2.2fr) minmax(0,1fr); }
- .owner-overview .financial-panel { overflow:auto; }
 }

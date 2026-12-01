@@ -1,4 +1,17 @@
-import { Workbook, Worksheet, Cell, Fill, Borders } from 'exceljs';
+import { workbookToBytes } from '@office-kit/xlsx/io';
+import { setCellAlignment, setCellNumberFormat, setCellStyle, type Border } from '@office-kit/xlsx/styles';
+import { addDefinedName, addWorksheet, createWorkbook, type Workbook } from '@office-kit/xlsx/workbook';
+import {
+  setAutoFilter,
+  mergeCells,
+  setCell,
+  setColumnWidths,
+  setDefaultRowHeight,
+  setFreezePanes,
+  setRowHeight,
+  type Worksheet,
+} from '@office-kit/xlsx/worksheet';
+import type { Cell } from '@office-kit/xlsx/cell';
 import { buildOwnerReport, monthLabel } from './owner-overview.data';
 
 type OwnerReport = ReturnType<typeof buildOwnerReport>;
@@ -13,15 +26,17 @@ const colors = {
   white: 'FFFFFFFF',
 };
 const currency = '"₱"#,##0.00;[Red]("₱"#,##0.00);"₱"0.00';
-const fill = (argb: string): Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
-const border: Partial<Borders> = { bottom: { style: 'thin', color: { argb: colors.line } } };
-function paint(cell: Cell, background: string, bold = false, size = 11, color = colors.ink): void {
-  cell.fill = fill(background);
-  cell.font = { name: 'Calibri', size, bold, color: { argb: color } };
-  cell.alignment = { vertical: 'middle', wrapText: true };
-  cell.border = border;
+const border: Border = { bottom: { style: 'thin', color: { rgb: colors.line } } };
+function paint(workbook: Workbook, cell: Cell, background: string, bold = false, size = 11, color = colors.ink): void {
+  setCellStyle(workbook, cell, {
+    fill: { kind: 'pattern', patternType: 'solid', fgColor: { rgb: background } },
+    font: { name: 'Calibri', size, bold, color: { rgb: color } },
+    alignment: { vertical: 'center', wrapText: true },
+    border,
+  });
 }
 function merged(
+  workbook: Workbook,
   sheet: Worksheet,
   row: number,
   first: number,
@@ -32,10 +47,9 @@ function merged(
   size = 11,
   color = colors.ink,
 ): Cell {
-  if (last > first) sheet.mergeCells(row, first, row, last);
-  const cell = sheet.getCell(row, first);
-  cell.value = text;
-  paint(cell, background, bold, size, color);
+  if (last > first) mergeCells(sheet, { minRow: row, maxRow: row, minCol: first, maxCol: last });
+  const cell = setCell(sheet, row, first, text);
+  paint(workbook, cell, background, bold, size, color);
   return cell;
 }
 function setup(
@@ -45,45 +59,36 @@ function setup(
   title: string,
   subtitle: string,
 ): Worksheet {
-  const sheet = workbook.addWorksheet(name, {
-    properties: { defaultRowHeight: 24 },
-    views: [{ state: 'frozen', ySplit: 5, showGridLines: false }],
-    pageSetup: {
-      paperSize: 9,
-      orientation: 'landscape',
-      fitToPage: true,
-      fitToWidth: 1,
-      fitToHeight: 0,
-      margins: { left: 0.25, right: 0.25, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
-    },
-  });
-  widths.forEach((width, i) => {
-    sheet.getColumn(i + 1).width = width;
-  });
-  merged(sheet, 1, 1, widths.length, title, colors.teal, true, 23, colors.white);
-  sheet.getRow(1).height = 42;
-  merged(sheet, 2, 1, widths.length, subtitle, colors.mint, false, 11, colors.teal);
-  sheet.getRow(2).height = 30;
-  sheet.headerFooter.oddFooter = 'KALIrent | Collection report &RPage &P of &N';
+  const sheet = addWorksheet(workbook, name);
+  sheet.views = [{ workbookViewId: 0, showGridLines: false }];
+  sheet.sheetProperties = { pageSetUpPr: { fitToPage: true } };
+  sheet.pageSetup = { paperSize: 9, orientation: 'landscape', fitToWidth: 1, fitToHeight: 0 };
+  sheet.pageMargins = { left: 0.25, right: 0.25, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 };
+  sheet.headerFooter = { oddFooter: 'KALIrent | Collection report &RPage &P of &N' };
+  setDefaultRowHeight(sheet, 24);
+  setColumnWidths(sheet, widths);
+  merged(workbook, sheet, 1, 1, widths.length, title, colors.teal, true, 23, colors.white);
+  setRowHeight(sheet, 1, 42);
+  merged(workbook, sheet, 2, 1, widths.length, subtitle, colors.mint, false, 11, colors.teal);
+  setRowHeight(sheet, 2, 30);
   return sheet;
 }
 function note(
+  workbook: Workbook,
   sheet: Worksheet,
   row: number,
   columns: number,
   text: string,
   background = colors.white,
 ): void {
-  merged(sheet, row, 1, columns, text, background, false, 10, colors.muted);
-  sheet.getRow(row).height = 32;
+  merged(workbook, sheet, row, 1, columns, text, background, false, 10, colors.muted);
+  setRowHeight(sheet, row, 32);
 }
-function tableHeader(sheet: Worksheet, row: number, labels: string[]): void {
+function tableHeader(workbook: Workbook, sheet: Worksheet, row: number, labels: string[]): void {
   labels.forEach((label, i) => {
-    const cell = sheet.getCell(row, i + 1);
-    cell.value = label;
-    paint(cell, colors.teal, true, 11, colors.white);
+    paint(workbook, setCell(sheet, row, i + 1, label), colors.teal, true, 11, colors.white);
   });
-  sheet.getRow(row).height = 36;
+  setRowHeight(sheet, row, 36);
 }
 
 /** An Excel workbook: numeric money cells, no formulas or links from user-supplied names. */
@@ -92,12 +97,14 @@ export function buildOwnerWorkbook(
   month: string,
   generatedAt = new Date(),
 ): Workbook {
-  const workbook = new Workbook();
-  workbook.creator = 'KALIrent';
-  workbook.title = 'Owner collection report';
-  workbook.subject = monthLabel(month) + ' verified collections';
-  workbook.created = generatedAt;
-  workbook.modified = generatedAt;
+  const workbook = createWorkbook();
+  workbook.properties = {
+    creator: 'KALIrent',
+    title: 'Owner collection report',
+    subject: monthLabel(month) + ' verified collections',
+    created: generatedAt.toISOString(),
+    modified: generatedAt.toISOString(),
+  };
   const period = monthLabel(month);
   const timestamp = new Intl.DateTimeFormat('en-PH', {
     dateStyle: 'medium',
@@ -115,8 +122,8 @@ export function buildOwnerWorkbook(
       report.today +
       ' (PHT)',
   );
-  summary.views = [{ showGridLines: false }];
   note(
+    workbook,
     summary,
     3,
     6,
@@ -131,15 +138,16 @@ export function buildOwnerWorkbook(
   ] as const;
   highlights.forEach(([label, value, background], i) => {
     const start = i * 2 + 1;
-    const title = merged(summary, 5, start, start + 1, label, background, true, 11, colors.muted);
-    title.alignment = { ...title.alignment, horizontal: 'center' };
-    const amount = merged(summary, 6, start, start + 1, value, background, true, 24, colors.teal);
-    amount.numFmt = currency;
-    amount.alignment = { ...amount.alignment, horizontal: 'center' };
+    const title = merged(workbook, summary, 5, start, start + 1, label, background, true, 11, colors.muted);
+    setCellAlignment(workbook, title, { horizontal: 'center', vertical: 'center', wrapText: true });
+    const amount = merged(workbook, summary, 6, start, start + 1, value, background, true, 24, colors.teal);
+    setCellNumberFormat(workbook, amount, currency);
+    setCellAlignment(workbook, amount, { horizontal: 'center', vertical: 'center', wrapText: true });
   });
-  summary.getRow(5).height = 32;
-  summary.getRow(6).height = 44;
+  setRowHeight(summary, 5, 32);
+  setRowHeight(summary, 6, 44);
   merged(
+    workbook,
     summary,
     7,
     1,
@@ -151,6 +159,7 @@ export function buildOwnerWorkbook(
     colors.muted,
   );
   merged(
+    workbook,
     summary,
     9,
     1,
@@ -162,6 +171,7 @@ export function buildOwnerWorkbook(
     colors.white,
   );
   merged(
+    workbook,
     summary,
     9,
     4,
@@ -183,10 +193,10 @@ export function buildOwnerWorkbook(
   breakdown.forEach(([label, value, total], i) => {
     const row = i + 10,
       background = total ? colors.mint : i % 2 ? 'FFF7FAF9' : colors.white;
-    merged(summary, row, 1, 2, label, background, total);
-    const amount = merged(summary, row, 3, 3, value, background, total);
-    amount.numFmt = currency;
-    amount.alignment = { horizontal: 'right', vertical: 'middle' };
+    merged(workbook, summary, row, 1, 2, label, background, total);
+    const amount = merged(workbook, summary, row, 3, 3, value, background, total);
+    setCellNumberFormat(workbook, amount, currency);
+    setCellAlignment(workbook, amount, { horizontal: 'right', vertical: 'center' });
   });
   const balances: [string, number | string, boolean][] = [
     ['Outstanding rent', report.incompleteBalances ? 'Unavailable' : report.outstanding, true],
@@ -199,10 +209,10 @@ export function buildOwnerWorkbook(
   balances.forEach(([label, value, money], i) => {
     const row = i + 10,
       background = i === 1 ? colors.amber : i % 2 ? 'FFF7FAF9' : colors.white;
-    merged(summary, row, 4, 5, label, background);
-    const cell = merged(summary, row, 6, 6, value, background, true);
-    if (money && typeof value === 'number') cell.numFmt = currency;
-    cell.alignment = { horizontal: 'right', vertical: 'middle' };
+    merged(workbook, summary, row, 4, 5, label, background);
+    const cell = merged(workbook, summary, row, 6, 6, value, background, true);
+    if (money && typeof value === 'number') setCellNumberFormat(workbook, cell, currency);
+    setCellAlignment(workbook, cell, { horizontal: 'right', vertical: 'center' });
   });
   const capacity = [
     ['Rooms', report.rooms],
@@ -214,13 +224,13 @@ export function buildOwnerWorkbook(
   ] as const;
   capacity.forEach(([label, value], i) => {
     const col = i * 2 + 1;
-    const title = merged(summary, 18, col, col + 1, label, colors.blue, true, 11, colors.muted);
-    title.alignment = { ...title.alignment, horizontal: 'center' };
-    const amount = merged(summary, 19, col, col + 1, value, colors.blue, true, 20, colors.teal);
-    amount.alignment = { ...amount.alignment, horizontal: 'center' };
+    const title = merged(workbook, summary, 18, col, col + 1, label, colors.blue, true, 11, colors.muted);
+    setCellAlignment(workbook, title, { horizontal: 'center', vertical: 'center', wrapText: true });
+    const amount = merged(workbook, summary, 19, col, col + 1, value, colors.blue, true, 20, colors.teal);
+    setCellAlignment(workbook, amount, { horizontal: 'center', vertical: 'center', wrapText: true });
   });
-  summary.getRow(19).height = 38;
-  merged(summary, 22, 1, 6, 'Report notes & data quality', colors.teal, true, 12, colors.white);
+  setRowHeight(summary, 19, 38);
+  merged(workbook, summary, 22, 1, 6, 'Report notes & data quality', colors.teal, true, 12, colors.white);
   const notes = [
     'Collections use the payment date in Philippine time, not the billing month. Pending, failed, refunded and test records are excluded.',
     'Current balances and capacity are live snapshots, not historical month-end figures. Active monthly rent is lease rent, not cash received. Transient rooms are excluded from monthly slot capacity.',
@@ -238,9 +248,9 @@ export function buildOwnerWorkbook(
       ? 'Monthly slot capacity is complete for this snapshot. Open slots in maintenance rooms may not be bookable.'
       : 'Some monthly room capacities are unknown. Unavailable values are not zero; review the room inventory.',
   ];
-  notes.forEach((text, i) => note(summary, 23 + i, 6, text, i >= 3 ? colors.mint : colors.white));
-  summary.getRow(25).height = 48;
-  summary.pageSetup.printArea = 'A1:F28';
+  notes.forEach((text, i) => note(workbook, summary, 23 + i, 6, text, i >= 3 ? colors.mint : colors.white));
+  setRowHeight(summary, 25, 48);
+  addDefinedName(workbook, { name: '_xlnm.Print_Area', scope: 0, value: 'Overview!$A$1:$F$28' });
 
   const properties = setup(
     workbook,
@@ -250,12 +260,13 @@ export function buildOwnerWorkbook(
     period + ' collections • Capacity is current as of ' + report.today + ' PHT',
   );
   note(
+    workbook,
     properties,
     3,
     10,
     'Utilities and reservation advances are shown separately from rent. Total collections includes security deposits. Open / total slots cover monthly rooms.',
   );
-  tableHeader(properties, 5, [
+  tableHeader(workbook, properties, 5, [
     'Property',
     'Rooms',
     'Open slots',
@@ -270,17 +281,16 @@ export function buildOwnerWorkbook(
   let row = 6;
   function propertyRow(values: (string | number)[], total = false): void {
     values.forEach((value, i) => {
-      const cell = properties.getCell(row, i + 1);
-      cell.value = value;
-      paint(cell, total ? colors.mint : row % 2 ? 'FFF7FAF9' : colors.white, total);
-      if (i >= 4) cell.numFmt = currency;
-      cell.alignment = {
-        vertical: 'middle',
+      const cell = setCell(properties, row, i + 1, value);
+      paint(workbook, cell, total ? colors.mint : row % 2 ? 'FFF7FAF9' : colors.white, total);
+      if (i >= 4) setCellNumberFormat(workbook, cell, currency);
+      setCellAlignment(workbook, cell, {
+        vertical: 'center',
         horizontal: i === 0 ? 'left' : 'right',
         wrapText: true,
-      };
+      });
     });
-    properties.getRow(row).height = total ? 32 : 30;
+    setRowHeight(properties, row, total ? 32 : 30);
     row++;
   }
   report.byProperty.forEach((p) =>
@@ -306,8 +316,8 @@ export function buildOwnerWorkbook(
     ]);
   }
   const lastDataRow = row - 1;
-  if (lastDataRow >= 6) properties.autoFilter = { from: 'A5', to: 'J' + lastDataRow };
-  else note(properties, row++, 10, 'No properties or paid records for this report.');
+  if (lastDataRow >= 6) setAutoFilter(properties, { ref: 'A5:J' + lastDataRow, filterColumns: [] });
+  else note(workbook, properties, row++, 10, 'No properties or paid records for this report.');
   propertyRow(
     [
       'Portfolio totals',
@@ -324,14 +334,15 @@ export function buildOwnerWorkbook(
     true,
   );
   note(
+    workbook,
     properties,
     row + 1,
     10,
     'Unassigned receipts remain in portfolio totals. Unknown capacity is not zero. See Overview for scope, current balances and exclusions.',
   );
-  properties.views = [{ state: 'frozen', xSplit: 1, ySplit: 5, showGridLines: false }];
-  properties.pageSetup.printTitlesRow = '1:5';
-  properties.pageSetup.printArea = 'A1:J' + (row + 1);
+  setFreezePanes(properties, 'B6');
+  addDefinedName(workbook, { name: '_xlnm.Print_Titles', scope: 1, value: 'Properties!$1:$5' });
+  addDefinedName(workbook, { name: '_xlnm.Print_Area', scope: 1, value: 'Properties!$A$1:$J$' + (row + 1) });
 
   const trend = setup(
     workbook,
@@ -341,12 +352,13 @@ export function buildOwnerWorkbook(
     'Six months ending ' + period + ' • Verified collections • PHP',
   );
   note(
+    workbook,
     trend,
     3,
     6,
     'Collections by payment date: rent & stays, utility reimbursements, other collections and reservation advances. Security deposits are excluded. These are not profit figures.',
   );
-  tableHeader(trend, 5, [
+  tableHeader(workbook, trend, 5, [
     'Month',
     'Rent & stays (PHP)',
     'Utilities collected (PHP)',
@@ -363,20 +375,21 @@ export function buildOwnerWorkbook(
       point.advances,
       point.collections,
     ].forEach((value, col) => {
-      const cell = trend.getCell(i + 6, col + 1);
-      cell.value = value;
+      const cell = setCell(trend, i + 6, col + 1, value);
       paint(
+        workbook,
         cell,
         point.month === month ? colors.mint : i % 2 ? 'FFF7FAF9' : colors.white,
         point.month === month,
       );
-      if (col > 0) cell.numFmt = currency;
+      if (col > 0) setCellNumberFormat(workbook, cell, currency);
     });
-    trend.getRow(i + 6).height = 30;
+    setRowHeight(trend, i + 6, 30);
   });
-  trend.autoFilter = 'A5:F11';
-  trend.pageSetup.printTitlesRow = '1:5';
-  trend.pageSetup.printArea = 'A1:F11';
+  setAutoFilter(trend, { ref: 'A5:F11', filterColumns: [] });
+  setFreezePanes(trend, 'A6');
+  addDefinedName(workbook, { name: '_xlnm.Print_Titles', scope: 2, value: "'Collection trend'!$1:$5" });
+  addDefinedName(workbook, { name: '_xlnm.Print_Area', scope: 2, value: "'Collection trend'!$A$1:$F$11" });
   return workbook;
 }
 
@@ -385,6 +398,6 @@ export async function ownerReportExcel(
   month: string,
   generatedAt = new Date(),
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const buffer = await buildOwnerWorkbook(report, month, generatedAt).xlsx.writeBuffer();
-  return new Uint8Array(buffer);
+  const bytes = await workbookToBytes(buildOwnerWorkbook(report, month, generatedAt));
+  return new Uint8Array(bytes);
 }

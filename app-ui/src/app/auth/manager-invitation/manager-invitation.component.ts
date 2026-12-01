@@ -7,6 +7,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { LoadingSkeletonComponent } from '../../components/shared/loading-skeleton/loading-skeleton.component';
+import { BrandLogoComponent } from '../../components/brand-logo/brand-logo.component';
 
 interface ManagerInvitation {
   id: string; email: string; property_id: number; name: string; owner_name: string;
@@ -14,7 +15,7 @@ interface ManagerInvitation {
 }
 @Component({
   selector: 'app-manager-invitation',
-  imports: [CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
+  imports: [CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, BrandLogoComponent],
   templateUrl: './manager-invitation.component.html',
   styleUrl: './manager-invitation.component.css',
 })
@@ -68,6 +69,15 @@ export class ManagerInvitationComponent implements OnInit {
     } catch (error) { this.error.set((error as Error).message || 'Could not switch accounts. Try again.'); }
     finally { this.busy.set(false); }
   }
+  leaveInvitation(destination: '/dashboard' | '/dashboard?tab=support') {
+    this.clearSavedInvitation();
+    return this.router.navigateByUrl(destination, { replaceUrl: true });
+  }
+
+  private clearSavedInvitation() {
+    try { sessionStorage.removeItem('kalirent_manager_invitation'); } catch { /* Optional storage. */ }
+  }
+
   async continueInvitation() {
     if (this.busy() || !this.matchingAccount || this.session.user()?.role !== 'owner' || !this.invitation()) return;
     if (!this.session.ownerOnboarding() && !this.accepted) return;
@@ -80,7 +90,7 @@ export class ManagerInvitationComponent implements OnInit {
       ).pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
       if (verification) await this.router.navigateByUrl('/owner-onboarding');
       else {
-        try { sessionStorage.removeItem('kalirent_manager_invitation'); } catch { /* Optional storage. */ }
+        this.clearSavedInvitation();
         await this.router.navigate(['/property-team'], { queryParams: { property: result.propertyId }, replaceUrl: true });
       }
     } catch (error: any) { this.error.set(error.error?.message || 'Could not continue. Try again.'); }

@@ -1,32 +1,100 @@
-<main class="invitation-page">
-  <a class="brand" routerLink="/">KALI<span>rent</span></a>
-  <section class="invitation-card" aria-labelledby="invitation-title" [attr.aria-busy]="loading() || busy()">
-    <header><p class="eyebrow">PROPERTY TEAM INVITATION</p><h1 id="invitation-title">You're invited as an authorized manager</h1><p>Use your own account to manage the property with the owner's permission.</p></header>
-    <div class="content">
-      @if (loading()) { <app-loading-skeleton variant="cards" label="Checking your manager invitation" [rows]="1" /> }
-      @if (invitation(); as invite) {
-        <div class="property"><span class="eyebrow">INVITED BY {{ invite.owner_name }}</span><h2>{{ invite.name }}</h2><p>Invitation for <strong>{{ invite.email }}</strong></p><small>Link expires {{ invite.expires_at | date:'mediumDate' }}</small></div>
+@let invite = invitation();
+@let role = session.user()?.role;
+<main class="invitation-page" aria-labelledby="invitation-title" [attr.aria-busy]="loading() || busy()">
+  <header class="overview">
+    <a class="brand" routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
+    <div class="overview-details">
+      <h1 id="invitation-title">Manager invitation</h1>
+      @if (invite) {
+        <div class="property">
+          <span class="property-label">Invited by {{ invite.owner_name }}</span>
+          <h2>{{ invite.name }}</h2>
+          <p>{{ invite.email }}</p>
+          <small>Link expires <time [attr.datetime]="invite.expires_at">{{ invite.expires_at | date:'mediumDate' }}</time></small>
+        </div>
+      }
+    </div>
+  </header>
+
+  <section class="content" aria-label="Invitation next steps">
+    <div class="decision" [class.account-note]="invite && matchingAccount && role !== 'owner'">
+      @if (loading()) {
+        <app-loading-skeleton variant="cards" label="Checking your manager invitation" [rows]="1" />
+      }
+      @if (invite) {
         @if (!session.isAuthenticated()) {
-          <h2>New to KALIrent?</h2><p>Create your manager account using the invited email address.</p>
-          <a class="button primary" routerLink="/auth/signup" [fragment]="'invitation=' + token">Create manager account</a>
-          <p class="signin">Already registered? <a routerLink="/auth/login">Sign in to accept invitation</a></p>
+          <div class="decision-copy">
+            <h2>Set up your manager account</h2>
+            <p>Use the invited email to manage this property with the owner's permission.</p>
+          </div>
+          <div class="decision-actions">
+            <a class="button primary" routerLink="/auth/signup" [fragment]="'invitation=' + token">Create manager account</a>
+            <a class="button secondary" routerLink="/auth/login">Sign in to accept invitation</a>
+          </div>
         } @else if (!matchingAccount) {
-          <div class="account-note"><h2>Switch to the invited account</h2><p>You're signed in as <strong>{{ session.user()?.email }}</strong>. This invitation is for <strong>{{ invite.email }}</strong>.</p></div>
-          <button class="button primary" type="button" [disabled]="busy()" (click)="switchAccount(true)">{{ busy() ? 'Switching account…' : 'Sign out & create manager account' }}</button>
-          <button class="button secondary" type="button" [disabled]="busy()" (click)="switchAccount(false)">Sign out & sign in as invited user</button>
-        } @else if (session.user()?.role !== 'owner') {
-          <div class="account-note"><h2>Manager account required</h2><p>This email is registered as a {{ session.user()?.role }}. Contact KALIrent Support or ask the owner to invite another email for your manager account.</p></div>
+          <div class="decision-copy">
+            <h2>Switch to the invited account</h2>
+            <p>You're signed in as <strong>{{ session.user()?.email }}</strong>. This invitation is for <strong>{{ invite.email }}</strong>.</p>
+          </div>
+          <div class="decision-actions">
+            <button class="button primary" type="button" [disabled]="busy()" (click)="switchAccount(true)">{{ busy() ? 'Switching account…' : 'Sign out & create manager account' }}</button>
+            <button class="button secondary" type="button" [disabled]="busy()" (click)="switchAccount(false)">Sign out & sign in as invited user</button>
+          </div>
+        } @else if (role !== 'owner') {
+          <div class="decision-copy">
+            <h2>Manager account required</h2>
+            <p class="account-status">Your {{ role }} account uses the invited email. You can keep using it.</p>
+            <h3>What to do next</h3>
+            <ol class="next-steps">
+              <li><strong>Ask the owner</strong> to send a replacement invite to a different email address you control.</li>
+              <li><strong>Open the new link.</strong> Choose <strong>Create manager account</strong> and sign out if prompted.</li>
+              <li><strong>Submit your ID</strong> and the owner's signed authorization. After approval, reopen the link to accept.</li>
+            </ol>
+          </div>
+          <div class="decision-actions">
+            <button class="button primary" type="button" (click)="leaveInvitation('/dashboard')">Back to dashboard</button>
+            @if (role === 'tenant') {
+              <button class="button secondary" type="button" (click)="leaveInvitation('/dashboard?tab=support')">Contact KALIrent Support</button>
+            }
+          </div>
         } @else if (session.ownerOnboarding()) {
-          <h2>Verify your manager identity</h2><p>Upload your own government-issued ID and the owner's signed authorization. Administrator approval is required before you can accept access.</p>
-          <button class="button primary" type="button" [disabled]="busy()" (click)="continueInvitation()">{{ busy() ? 'Preparing verification…' : 'Continue manager verification' }}</button>
-          <p class="signin"><a routerLink="/owner-onboarding">View verification status</a></p>
+          <div class="decision-copy">
+            <h2>Verify your manager identity</h2>
+            <p>Upload your government-issued ID and the owner's signed authorization. You can accept access once an administrator approves your verification.</p>
+          </div>
+          <div class="decision-actions">
+            <button class="button primary" type="button" [disabled]="busy()" (click)="continueInvitation()">{{ busy() ? 'Preparing verification…' : 'Continue manager verification' }}</button>
+            <a class="button secondary" routerLink="/owner-onboarding">View verification status</a>
+          </div>
         } @else {
-          <h2>Review your assigned access</h2>
-          <label class="check"><input type="checkbox" [(ngModel)]="accepted" [disabled]="busy()" />I accept the property permissions listed below.</label>
-          <button class="button primary" type="button" [disabled]="busy() || !accepted" (click)="continueInvitation()">{{ busy() ? 'Accepting invitation…' : 'Accept manager invitation' }}</button>
+          <div class="decision-copy">
+            <h2>Review your assigned access</h2>
+            <label class="check"><input type="checkbox" [(ngModel)]="accepted" [disabled]="busy()" />I accept the property permissions for this invitation.</label>
+          </div>
+          <div class="decision-actions">
+            <button class="button primary" type="button" [disabled]="busy() || !accepted" (click)="continueInvitation()">{{ busy() ? 'Accepting invitation…' : 'Accept manager invitation' }}</button>
+          </div>
         }
-        <details class="access"><summary>Assigned permissions · {{ invite.permissions.length }}</summary><ul>@for (permission of invite.permissions; track permission) { <li>{{ permissionLabel(permission) }}</li> }</ul><p>Access ends: {{ invite.access_expires_at ? (invite.access_expires_at | date:'mediumDate') : 'When the owner revokes it' }}</p></details>
-        <p class="privacy">The property owner keeps ownership and controls your access. Creating an account does not grant property access.</p>
+        <button class="access-trigger" type="button" aria-haspopup="dialog" (click)="permissionsDialog.showModal()">
+          View assigned permissions <span>{{ invite.permissions.length }}</span>
+        </button>
+        <dialog #permissionsDialog class="permissions-dialog" aria-labelledby="permissions-title">
+          <div class="permissions-panel">
+            <header class="permissions-heading">
+              <h2 id="permissions-title">Assigned permissions</h2>
+              <form method="dialog"><button class="close" type="submit" aria-label="Close assigned permissions" autofocus>×</button></form>
+            </header>
+            <div class="permissions-details">
+              <ul>
+                @for (permission of invite.permissions; track permission) {
+                  <li>{{ permissionLabel(permission) }}</li>
+                }
+              </ul>
+              <p><strong>Access ends</strong> {{ invite.access_expires_at ? (invite.access_expires_at | date:'mediumDate') : 'when the owner revokes it' }}.</p>
+              <p>The property owner controls your access. You can use these permissions after accepting the invitation.</p>
+            </div>
+          </div>
+        </dialog>
       }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     </div>

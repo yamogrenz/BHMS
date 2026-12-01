@@ -63,6 +63,26 @@ describe('Manager invitation recipient flow', () => {
     current = { email: invite.email, role: 'tenant' }; const { c, http } = setup(); preview(http); c.accepted = true;
     await c.continueInvitation(); http.expectNone(api + 'accept'); http.expectNone(api + 'prepare'); expect(fixture.nativeElement.textContent).toContain('Manager account required');
   });
+  it.each([
+    ['Back to dashboard', '/dashboard'],
+    ['Contact KALIrent Support', '/dashboard?tab=support'],
+  ])('lets a tenant choose %s after reading how to get a new invitation', (label, destination) => {
+    current = { email: invite.email, role: 'tenant' };
+    const { http } = setup();
+    preview(http);
+    const note: HTMLElement = fixture.nativeElement.querySelector('.account-note');
+    expect(note.textContent).toContain('a different email address you control');
+    expect(note.textContent).toContain('signed authorization');
+    expect(sessionStorage.getItem('kalirent_manager_invitation')).toBe(token);
+
+    const action = Array.from(note.querySelectorAll('button')).find(button => button.textContent?.trim() === label);
+    expect(action).toBeDefined();
+    action!.click();
+
+    expect(navigateByUrl).toHaveBeenCalledExactlyOnceWith(destination, { replaceUrl: true });
+    expect(sessionStorage.getItem('kalirent_manager_invitation')).toBeNull();
+    expect(logout).not.toHaveBeenCalled();
+  });
   it('keeps expired or revoked links blocked without showing signup', () => {
     const { c, http } = setup(); http.expectOne(api + 'preview').flush({ message: 'Invitation expired or revoked.' }, { status: 409, statusText: 'Conflict' }); fixture.detectChanges();
     expect(c.invitation()).toBeNull(); expect(fixture.nativeElement.querySelector('a.primary')).toBeNull(); expect(fixture.nativeElement.textContent).toContain('expired or revoked');

@@ -64,11 +64,40 @@ async function audit(
     )
   ).rows[0];
 }
+// Older reminder rows contain the owner's instructions for both recipients.
+function adminPermitReminder(eventKey, message) {
+  const stage = /^permit:\d+:(?:\d{4}|missing):(missing|expired|7|14|30)$/.exec(eventKey)?.[1];
+  switch (stage) {
+    case 'missing':
+      return message.replace(
+        /(: permit verification required\. New bookings and visits are paused\.)$/,
+        "$1 Review the permit when the owner submits it.",
+      );
+    case 'expired':
+      return message.replace(
+        / Upload a renewal; new bookings and visits are paused\.$/,
+        " New bookings and visits are paused. Review the owner's renewal when submitted.",
+      );
+    case '7':
+    case '14':
+    case '30':
+      return message.replace(
+        / Upload the renewal for review\.$/,
+        " Review the owner's renewal when submitted.",
+      );
+    default:
+      return message;
+  }
+}
 async function notify(client, property, key, message, actor = null, admins = false) {
   await client.query(
     `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target)
- SELECT u.id,$2,'property',bh.id,$3,jsonb_build_object('type','property','recordId',bh.id) FROM boarding_houses bh JOIN users u ON (u.id=bh.owner_id OR ($5::boolean AND u.role='admin')) WHERE bh.id=$1 AND u.is_active=TRUE AND ($4::bigint IS NULL OR u.id<>$4) ON CONFLICT(recipient_id,event_key) DO NOTHING`,
-    [property, key, message, actor, admins],
+ SELECT u.id,$2,'property',bh.id,CASE WHEN $5::boolean AND u.role='admin' THEN $6 ELSE $3 END,
+        jsonb_build_object('type','property','recordId',bh.id)
+ FROM boarding_houses bh JOIN users u ON (u.id=bh.owner_id OR ($5::boolean AND u.role='admin'))
+ WHERE bh.id=$1 AND u.is_active=TRUE AND ($4::bigint IS NULL OR u.id<>$4)
+ ON CONFLICT(recipient_id,event_key) DO NOTHING`,
+    [property, key, message, actor, admins, adminPermitReminder(key, message)],
   );
 }
 async function tick(db, today = manilaToday()) {
@@ -193,4 +222,4 @@ async function annotate(rows, db) {
       : p,
   );
 }
-module.exports = { eligibleSql, listedSql, current, state, audit, notify, tick, start, annotate, fail };
+module.exports = { eligibleSql, listedSql, current, state, audit, notify, adminPermitReminder, tick, start, annotate, fail };
