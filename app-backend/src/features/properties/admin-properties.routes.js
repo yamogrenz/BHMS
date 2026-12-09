@@ -1,9 +1,6 @@
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db } = require('../../shared/http-helpers');
-const permits=require('./permit-compliance');
-const {permitDetails}=require('./mayors-permit');
-const {manilaToday}=require('../payments/rent-reminders');
 const router = express.Router();
 const statuses = ['pending', 'approved', 'suspended'];
 const propertyId = (value) =>
@@ -69,7 +66,7 @@ router.post('/:id/status', authenticateToken, authorize('users:manage'), async (
     await client.query('BEGIN');
     const property = (
       await client.query(
-        "SELECT id,owner_id,name,status,to_jsonb(boarding_houses)->>'permit_workflow_enabled' AS permit_workflow_enabled,to_jsonb(boarding_houses)->'permit_details' AS permit_details,to_jsonb(boarding_houses)->'permit_images' AS permit_images,to_jsonb(boarding_houses)->>'permit_verified_year' AS permit_verified_year,to_jsonb(boarding_houses)->>'permit_previous_verified_year' AS permit_previous_verified_year FROM boarding_houses WHERE id=$1 FOR UPDATE",
+        'SELECT id,owner_id,name,status FROM boarding_houses WHERE id=$1 FOR UPDATE',
         [id],
       )
     ).rows[0];
@@ -85,14 +82,6 @@ router.post('/:id/status', authenticateToken, authorize('users:manage'), async (
           code: 'PROPERTY_CHANGED',
           message: 'The property status changed. Close this card and refresh before trying again.',
         });
-    }
-    if(status==='approved'&&property.permit_workflow_enabled==='true'){
-      if(property.permit_verified_year&&!permits.current(property)) {await client.query('ROLLBACK');return res.status(409).json({message:'Review a current permit renewal before activating this property.'});}
-      if(!property.permit_verified_year){
-        let details;try{details=permitDetails(property.permit_details);if(details.permitYear!==Number(manilaToday().slice(0,4))||details.issuedDate>manilaToday()||!property.permit_images?.length)throw Error();}catch{await client.query('ROLLBACK');return res.status(409).json({message:'A current-year permit and its document photos are required before approval.'});}
-        await client.query('UPDATE boarding_houses SET permit_verified_year=$2,permit_details=$3::jsonb,permit_revision=permit_revision+1 WHERE id=$1',[id,details.permitYear,JSON.stringify(details)]);
-        await permits.audit(client,id,req.user.sub,'initial_permit_approved','Current-year permit verified through December 31.',null,{permit_details:details,permit_images:property.permit_images});
-      }
     }
     const updated = (
       await client.query('UPDATE boarding_houses SET status=$1 WHERE id=$2 RETURNING *', [

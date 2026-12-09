@@ -56,7 +56,8 @@ test('keeps public property approval and property filtering', async () => {
   await fetch(url + '?boardingHouseId=3');
   assert.match(queries[0].sql, /bh.status='approved'/);
   assert.match(queries[0].sql, /AND r.boarding_house_id=\$1/);
-  assert.match(queries[0].sql,/permit_verified_year/);
+  assert.match(queries[0].sql,/owner_deactivated/);
+  assert.doesNotMatch(queries[0].sql,/permit_verified_year/);
   assert.deepEqual(queries[0].values, ['3']);
 });
 

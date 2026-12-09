@@ -1,5 +1,4 @@
 import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
-import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../../services/photo-preparation';
 import {
   Component,
   DestroyRef,
@@ -20,10 +19,17 @@ import { finalize, timeout } from 'rxjs';
 import { KaliboBarangaySelectComponent } from '../../shared/kalibo-barangay-select/kalibo-barangay-select.component';
 import { PropertyPhotoPickerComponent } from '../property-photo-picker/property-photo-picker.component';
 import { ActionConfirmationComponent } from '../../shared/action-confirmation/action-confirmation.component';
-import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
+
+type SavedPropertyDraft = {
+  property: PropertyCreateComponent['property'];
+  propertyPhotos: string[];
+  permit?: Record<string, string>;
+  permitPhotos?: string[];
+};
+
 @Component({
   selector: 'app-property-create',
-  imports: [LoadingSkeletonComponent, FormsModule, KaliboBarangaySelectComponent, RoomPhotosComponent, PropertyPhotoPickerComponent, ActionConfirmationComponent],
+  imports: [LoadingSkeletonComponent, FormsModule, KaliboBarangaySelectComponent, PropertyPhotoPickerComponent, ActionConfirmationComponent],
   templateUrl: './property-create.component.html',
   styleUrl: './property-create.component.css',
 })
@@ -31,12 +37,8 @@ export class PropertyCreateComponent {
   readonly token = input.required<string>();
   readonly created = output<void>();
   readonly closed = output<void>();
-  readonly step = signal<1 | 2>(1);
   readonly busy = signal(false);
-  readonly reading = signal(false);
   readonly error = signal('');
-  readonly photos = signal<string[]>([]);
-  readonly selectedPhoto = signal(0);
   readonly propertyPhotos = signal<string[]>([]);
   readonly readingProperty = signal(false);
   readonly loadingDraft = signal(true);
@@ -56,11 +58,9 @@ export class PropertyCreateComponent {
   readonly draftWarning = signal('');
   readonly propertyPicker = viewChild<PropertyPhotoPickerComponent>('propertyPicker');
   readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
-  readonly viewer = viewChild<RoomPhotosComponent>('viewer');
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
   private readonly injector = inject(Injector);
-  private photoSequence = 0;
   property = {
     name: '',
     addressLine: '',
@@ -71,19 +71,11 @@ export class PropertyCreateComponent {
     contactNumber: '',
     rules: '',
   };
-  permit = {
-    issuedDate: '',
-    expiryDate: '',
-    permitNumber: '',
-    plateNumber: '',
-    permitYear: '',
-    classification: '',
-  };
+  private legacyPermitDraft: Pick<SavedPropertyDraft, 'permit' | 'permitPhotos'> = {};
   private savedSnapshot = this.draftSnapshot();
   constructor() {
     afterNextRender(() => { this.dialog()?.nativeElement.showModal(); this.restoreDraft(); });
     this.destroy.onDestroy(() => {
-      this.photoSequence++;
       this.dialog()?.nativeElement.close();
     });
   }
@@ -94,24 +86,11 @@ export class PropertyCreateComponent {
       this.property.barangay
     );
   }
-  next(form: NgForm): void {
-    if (this.busy() || !form.valid || !this.detailsValid() || !this.propertyPhotos().length || this.loadingDraft() || this.readingProperty()) return;
-    this.error.set('');
-    this.step.set(2);
-    this.focusStep();
-  }
-  back(): void {
-    if (this.busy() || this.reading() || this.readingProperty() || this.loadingDraft()) return;
-    this.error.set('');
-    this.step.set(1);
-    this.focusStep();
-  }
-  private focusStep(): void {
+  private focusPropertyName(): void {
     afterNextRender(
       () => {
         const d = this.dialog()?.nativeElement;
-        const target = this.step() === 2 ? '#permit-photo-title' : 'input:not([type=file])';
-        d?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+        d?.querySelector<HTMLElement>('[name=propertyName]')?.focus({ preventScroll: true });
         d?.querySelector<HTMLElement>('.wizard-body')?.scrollTo(0, 0);
       },
       { injector: this.injector },
@@ -119,7 +98,7 @@ export class PropertyCreateComponent {
   }
   close(event?: Event): void {
     event?.preventDefault();
-    if (this.discardConfirmation() || this.viewer()?.enlarged() || this.propertyPicker()?.viewer()?.enlarged() || this.busy() || this.reading() || this.readingProperty()) return;
+    if (this.discardConfirmation() || this.propertyPicker()?.viewer()?.enlarged() || this.busy() || this.readingProperty()) return;
     this.dialog()?.nativeElement.close();
     this.closed.emit();
   }
@@ -128,7 +107,7 @@ export class PropertyCreateComponent {
     else this.saveDraft();
   }
   requestDiscardDraft(): void {
-    if (this.busy() || this.loadingDraft() || this.reading() || this.readingProperty() || !this.hasSavedDraft()) return;
+    if (this.busy() || this.loadingDraft() || this.readingProperty() || !this.hasSavedDraft()) return;
     this.discardError.set('');
     this.dialog()?.nativeElement.querySelector<HTMLButtonElement>('.draft-save')?.focus({ preventScroll: true });
     this.discardConfirmation.set(true);
@@ -138,61 +117,8 @@ export class PropertyCreateComponent {
     this.discardConfirmation.set(false);
     this.discardError.set('');
   }
-  backdrop(event: MouseEvent): void {
-    // Popup cards are dismissed through their explicit controls.
-    event.stopPropagation();
-  }
-  async choose(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement,
-      files = [...(input.files || [])];
-    input.value = '';
-    if (!files.length || this.busy() || this.reading()) return;
-    if (
-      files.length > 5 ||
-      files.some(
-        (f) =>
-          !['image/jpeg', 'image/png', 'image/webp'].includes(f.type) ||
-          !f.size ,
-      )
-    ) {
-      this.error.set('Choose 1–5 JPG, PNG or WebP photos.');
-      return;
-    }
-    if(files.some(photoSelectionError)){this.error.set(files.map(photoSelectionError).find(Boolean)!);return;}
-    const sequence = ++this.photoSequence;
-    this.reading.set(true);
-    this.error.set('');
-    try {
-      const images = await Promise.all(files.map(file => photoDataUrl(file, 5 * 1024 * 1024)));
-      if (sequence === this.photoSequence && !this.destroy.destroyed) {
-        this.photos.set(images);
-        this.draftChanged();
-        this.selectedPhoto.set(0);
-      }
-    } catch(error) {
-      if (!this.destroy.destroyed)
-        this.error.set(photoPreparationError(error));
-    } finally {
-      if (!this.destroy.destroyed) this.reading.set(false);
-    }
-  }
-  remove(index: number): void {
-    if (this.busy() || this.reading()) return;
-    this.photos.update((p) => p.filter((_, i) => i !== index));
-    this.draftChanged();
-    this.selectedPhoto.update((i) =>
-      Math.max(0, Math.min(i - (index < i ? 1 : 0), this.photos().length - 1)),
-    );
-  }
-  movePhoto(direction: number): void {
-    const length = this.photos().length;
-    if (length) this.selectedPhoto.update((i) => (i + direction + length) % length);
-  }
-  enlarge(index: number, event: Event): void {
-    this.viewer()?.openAt(index, event, event.currentTarget as HTMLElement);
-  }
-  private payloadFits(): boolean {
-    if ([...this.photos(), ...this.propertyPhotos()].reduce((n,p)=>n+p.length,0) > 36*1024*1024) {
+  private payloadFits(photos: readonly string[]): boolean {
+    if (photos.reduce((n,p)=>n+p.length,0) > 36*1024*1024) {
       this.error.set('The photos are too large to send together. Choose smaller photos (36 MB total upload).'); return false;
     }
     return true;
@@ -200,9 +126,7 @@ export class PropertyCreateComponent {
   private draftSnapshot() {
     return {
       property: { ...this.property },
-      permit: { ...this.permit, permitYear: String(this.permit.permitYear) },
       propertyPhotos: [...this.propertyPhotos()],
-      permitPhotos: [...this.photos()],
     };
   }
   draftChanged(): void {
@@ -212,9 +136,7 @@ export class PropertyCreateComponent {
       current.length === previous.length && current.every((photo, index) => photo === previous[index]);
     this.draftDirty.set(
       JSON.stringify(this.property) !== JSON.stringify(saved.property) ||
-      JSON.stringify({ ...this.permit, permitYear: String(this.permit.permitYear) }) !== JSON.stringify(saved.permit) ||
-      !samePhotos(this.propertyPhotos(), saved.propertyPhotos) ||
-      !samePhotos(this.photos(), saved.permitPhotos),
+      !samePhotos(this.propertyPhotos(), saved.propertyPhotos),
     );
   }
   changePropertyPhotos(photos: string[]): void {
@@ -222,23 +144,24 @@ export class PropertyCreateComponent {
     this.draftChanged();
   }
   private restoreDraft(): void {
-    this.http.get<{payload:{property:PropertyCreateComponent['property'];permit:PropertyCreateComponent['permit'];propertyPhotos:string[];permitPhotos:string[];step:1|2}} | null>(
+    this.http.get<{payload: SavedPropertyDraft} | null>(
       'http://localhost:5000/api/boarding-houses/draft', {headers:{Authorization:'Bearer '+this.token()}}
     ).pipe(timeout(10000), takeUntilDestroyed(this.destroy), finalize(()=>this.loadingDraft.set(false))).subscribe({next:draft=>{
       if(!draft)return;
-      Object.assign(this.property,draft.payload.property);Object.assign(this.permit,draft.payload.permit);this.annualExpiry();
-      this.propertyPhotos.set(draft.payload.propertyPhotos??[]);this.photos.set(draft.payload.permitPhotos??[]);
-      this.step.set(draft.payload.step===2&&this.detailsValid()&&this.propertyPhotos().length>0?2:1);
+      Object.assign(this.property, draft.payload.property);
+      this.propertyPhotos.set(draft.payload.propertyPhotos ?? []);
+      this.legacyPermitDraft = { permit: draft.payload.permit, permitPhotos: draft.payload.permitPhotos };
       this.savedSnapshot = this.draftSnapshot();
-      this.hasSavedDraft.set(true);this.draftDirty.set(false);this.focusStep();
+      this.hasSavedDraft.set(true);this.draftDirty.set(false);this.focusPropertyName();
     },error:()=>this.draftWarning.set('Your saved draft could not be loaded. You can still add a new property. Any saved draft remains unchanged until you save or submit.')});
   }
   saveDraft(): void {
-    if(this.discardConfirmation()||this.busy()||this.loadingDraft()||this.reading()||this.readingProperty()||!this.payloadFits())return;
+    if(this.discardConfirmation()||this.busy()||this.loadingDraft()||this.readingProperty())return;
+    if (!this.payloadFits([...this.propertyPhotos(), ...(this.legacyPermitDraft.permitPhotos ?? [])])) return;
     const snapshot = this.draftSnapshot();
     this.busy.set(true);this.draftAction.set('save');this.error.set('');
     this.http.put('http://localhost:5000/api/boarding-houses/draft',{
-      ...snapshot,step:this.step()
+      ...snapshot, ...this.legacyPermitDraft
     },{headers:{Authorization:'Bearer '+this.token()}}).pipe(timeout(30000),takeUntilDestroyed(this.destroy),finalize(()=>{
       this.busy.set(false);this.draftAction.set(null);
     })).subscribe({next:()=>{
@@ -246,40 +169,30 @@ export class PropertyCreateComponent {
     },error:e=>this.error.set(e.error?.message||'Could not save the draft. Your entries are still in this form.')});
   }
   discardDraft(): void {
-    if(!this.discardConfirmation()||this.busy()||this.loadingDraft()||this.reading()||this.readingProperty()||!this.hasSavedDraft())return;
+    if(!this.discardConfirmation()||this.busy()||this.loadingDraft()||this.readingProperty()||!this.hasSavedDraft())return;
     this.busy.set(true);this.draftAction.set('discard');this.discardError.set('');
     this.http.delete('http://localhost:5000/api/boarding-houses/draft',{headers:{Authorization:'Bearer '+this.token()}})
       .pipe(timeout(10000),takeUntilDestroyed(this.destroy),finalize(()=>{
         this.busy.set(false);this.draftAction.set(null);
       })).subscribe({next:()=>{
         this.property={name:'',addressLine:'',barangay:'',municipality:'Kalibo',province:'Aklan',email:'',contactNumber:'',rules:''};
-        this.permit={issuedDate:'',expiryDate:'',permitNumber:'',plateNumber:'',permitYear:'',classification:''};
-        this.photos.set([]);this.propertyPhotos.set([]);this.selectedPhoto.set(0);this.step.set(1);
-        this.savedSnapshot = this.draftSnapshot();this.hasSavedDraft.set(false);this.draftDirty.set(false);this.draftWarning.set('');this.discardConfirmation.set(false);this.focusStep();
+        this.legacyPermitDraft = {};
+        this.propertyPhotos.set([]);
+        this.savedSnapshot = this.draftSnapshot();this.hasSavedDraft.set(false);this.draftDirty.set(false);this.draftWarning.set('');this.discardConfirmation.set(false);this.focusPropertyName();
       },error:()=>this.discardError.set('Could not discard the saved draft. Your entries are still here. Please try again.')});
-  }
-  annualExpiry():void{if(/^\d{4}$/.test(String(this.permit.permitYear)))this.permit.expiryDate=this.permit.permitYear+'-12-31';}
-  dateError(): boolean {
-    return (
-      !!this.permit.issuedDate &&
-      !!this.permit.expiryDate &&
-      this.permit.expiryDate < this.permit.issuedDate
-    );
   }
   submit(form: NgForm): void {
     if (
       this.busy() ||
-      this.reading() ||
       !form.valid ||
       !this.detailsValid() ||
-      !this.photos().length ||
       !this.propertyPhotos().length ||
       this.readingProperty() ||
       this.loadingDraft() ||
-      this.dateError()
+      this.discardConfirmation()
     )
       return;
-    if (!this.payloadFits()) return;
+    if (!this.payloadFits(this.propertyPhotos())) return;
     this.busy.set(true);
     this.error.set('');
     this.http
@@ -289,9 +202,7 @@ export class PropertyCreateComponent {
           ...this.property,
           name: this.property.name.trim(),
           addressLine: this.property.addressLine.trim(),
-          permitImages: this.photos(),
           propertyImages: this.propertyPhotos(),
-          permitDetails: { ...this.permit, permitYear: Number(this.permit.permitYear) },
         },
         { headers: { Authorization: 'Bearer ' + this.token() } },
       )

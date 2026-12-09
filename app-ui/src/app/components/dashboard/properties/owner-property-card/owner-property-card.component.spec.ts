@@ -14,26 +14,24 @@ describe('Owner property next actions',()=>{
  const create=(changes:Partial<Property>={})=>{
   const fixture=TestBed.createComponent(OwnerPropertyCardComponent);fixture.componentRef.setInput('property',{...base,...changes});fixture.componentRef.setInput('roomCount',3);fixture.detectChanges();return fixture;
  };
- for(const [changes,label,upload] of [
-  [{},'Upload permit',true],
-  [{permit_status:'expired'},'Upload permit',true],
-  [{permit_correction_needed:true},'Fix permit',true],
-  [{permit_correction_needed:true,permit_renewal_pending:true},'View submission',false],
-  [{permit_status:'expiring'},'Renew permit',true],
- ] as const)it(`offers ${label} as the one primary action`,()=>{
-  const fixture=create(changes),component=fixture.componentInstance,root=fixture.nativeElement as HTMLElement,opened=vi.fn();component.opened.subscribe(opened);
-  const primary=root.querySelector<HTMLButtonElement>('.owner-property-primary')!;
-  expect(primary.textContent?.trim()).toBe(label);expect(root.querySelectorAll('.owner-property-card-actions button')).toHaveLength(2);
-  expect(root.querySelector('.owner-property-card-actions')?.textContent).not.toContain('Delete');
-  primary.click();expect(opened).toHaveBeenCalledWith(expect.objectContaining({property:expect.objectContaining({id:7}),uploadPermit:upload}));fixture.destroy();
+ it('shows pending owners when room creation becomes available',()=>{
+  const fixture=create({status:'pending'}),root=fixture.nativeElement as HTMLElement,opened=vi.fn();
+  fixture.componentInstance.opened.subscribe(opened);
+  expect(root.textContent).toContain('Add rooms after an admin approves this property.');
+  expect(root.querySelector('.manage-rooms-button, .manage-rooms-menu-item')).toBeNull();
+  root.querySelector<HTMLButtonElement>('.owner-property-primary')!.click();
+  expect(opened).toHaveBeenCalledWith(expect.objectContaining({property:expect.objectContaining({id:7})}));
+  fixture.destroy();
  });
- it('keeps Manage rooms primary when approved and the permit is valid',()=>{
-  const fixture=create({permit_status:'valid',permit_can_accept_new_requests:true}),root=fixture.nativeElement as HTMLElement,rooms=vi.fn();fixture.componentInstance.roomsRequested.subscribe(rooms);
-  root.querySelector<HTMLButtonElement>('.manage-rooms-button')!.click();expect(rooms).toHaveBeenCalledOnce();expect(root.querySelector('.owner-property-next-note')).toBeNull();expect(root.querySelector('.manage-rooms-menu-item')).toBeNull();fixture.destroy();
- });
- it('does not say a property is hidden when a pending renewal still has current coverage',()=>{
-  const fixture=create({permit_renewal_pending:true,permit_status:'valid',permit_can_accept_new_requests:true}),root=fixture.nativeElement as HTMLElement;
-  expect(root.querySelector('.owner-property-permit')?.textContent).toBe('Permit under review');expect(root.querySelector('.owner-property-next-note')).toBeNull();expect(root.querySelector('.manage-rooms-menu-item')).not.toBeNull();fixture.destroy();
+ it('lets owners manage rooms for approved properties even with expired or missing permits',()=>{
+  for (const permit_status of ['expired','needs_verification']) {
+   const fixture=create({permit_status}),root=fixture.nativeElement as HTMLElement,rooms=vi.fn();
+   fixture.componentInstance.roomsRequested.subscribe(rooms);
+   root.querySelector<HTMLButtonElement>('.manage-rooms-button')!.click();
+   expect(rooms).toHaveBeenCalledOnce();
+   expect(root.textContent).not.toContain('permit');
+   fixture.destroy();
+  }
  });
  it('puts edit and deletion in an accessible menu and restores the opener before emitting',async()=>{
   const fixture=create(),root=fixture.nativeElement as HTMLElement,component=fixture.componentInstance,deleted=vi.fn();document.body.appendChild(root);

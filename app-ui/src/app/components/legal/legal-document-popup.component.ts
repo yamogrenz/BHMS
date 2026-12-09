@@ -1,6 +1,6 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
-import { PRIVACY_CONTACT, PRIVACY_NOTICE_VERSION, TERMS_OF_USE_VERSION, PRIVACY_SECTIONS, TERMS_SECTIONS } from '../../services/legal-policy';
+import { LEGAL_DOCUMENT_REVISION_DATE, PRIVACY_CONTACT, PRIVACY_NOTICE_VERSION, TERMS_OF_USE_VERSION, PRIVACY_SECTIONS, TERMS_SECTIONS } from '../../services/legal-policy';
 
 type DocumentKind = 'privacy' | 'terms';
 
@@ -15,6 +15,7 @@ export class LegalDocumentPopupComponent {
   readonly title = computed(() => this.documentKind() === 'terms' ? 'Terms of Use' : 'Privacy Notice');
   readonly version = computed(() => this.documentKind() === 'terms' ? TERMS_OF_USE_VERSION : PRIVACY_NOTICE_VERSION);
   readonly sections = computed(() => this.documentKind() === 'terms' ? TERMS_SECTIONS : PRIVACY_SECTIONS);
+  readonly revisionDate = LEGAL_DOCUMENT_REVISION_DATE;
   readonly contact = PRIVACY_CONTACT;
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
   private readonly body = viewChild<ElementRef<HTMLElement>>('body');

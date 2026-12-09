@@ -1,6 +1,6 @@
 const {publicRoomSql,validVisibility,publicationCondition,roomPhotoRequired}=require('./room-visibility');
 const { roomSettings, fail } = require('../bookings/transient-stays');
-const {listedSql:eligibleSql} = require('../properties/permit-compliance');
+const { ownerActiveSql } = require('../properties/property-availability');
 async function save(req, res, db, existing = null) {
   let client;
   try {
@@ -132,7 +132,7 @@ function availability(db) {
         count = stay.days;
       const room = (
         await db.query(
-          `SELECT r.* FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND r.room_type='transient' AND r.status='available' AND bh.status='approved' AND ${eligibleSql()} AND ${publicRoomSql()}`,
+          `SELECT r.* FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND r.room_type='transient' AND r.status='available' AND bh.status='approved' AND ${ownerActiveSql()} AND ${publicRoomSql()}`,
           [req.params.id],
         )
       ).rows[0];

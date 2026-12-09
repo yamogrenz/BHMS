@@ -1,6 +1,6 @@
 # Owner registration and verification
 
-Owners create a short account first, then sign in to `/owner-onboarding` to verify email and submit identity documents. Property permits belong to the existing add-property workflow. Account approval does not approve properties or rooms automatically.
+Owners create an account first, then sign in to `/owner-onboarding` to verify their email and submit identity documents. After account approval, owners can submit a property with its details and listing photos. An administrator must approve the property before the owner can add rooms.
 
 ## Flow
 
@@ -8,7 +8,7 @@ Owners create a short account first, then sign in to `/owner-onboarding` to veri
 2. Request a registration email code. It expires in 10 minutes, is single-use and permits five attempts. Resending requires a persisted 60-second cooldown. Registration OTP records are separate from password-reset records and are hashed with the server secret.
 3. Upload a clear government-issued ID. Authorized managers additionally upload authorization from the property owner. Document previews, replacements, removal and draft saving are supported. Confirm accuracy and consent before submitting.
 4. Track application status: Draft, Under review, Changes requested, Approved or Not approved. Changes-requested applications can be corrected and resubmitted. Final rejection is read-only; contact Support to discuss it.
-5. Approved owners continue to property setup. Each property still requires its own permit and administrator approval.
+5. Approved owners continue to property setup. Each property requires administrator approval before room creation.
 
 Profile photos are optional and can be skipped. Pending and rejected owners can sign in to see their application and use Support. Rental-management APIs are blocked by database-backed session middleware, including with a previously issued token. Suspended accounts and revoked tokens remain blocked entirely.
 

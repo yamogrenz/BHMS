@@ -348,7 +348,7 @@ function response(req) {
       await click('.barangay-trigger');
       await evaluate('[...document.querySelectorAll(".barangay-option")].find(e=>e.textContent.trim()==="Estancia").click()');
       await wait(100);
-      assert(await evaluate('document.querySelector(".property-wizard button[type=submit]").disabled'),'A listing photo is required before continuing');
+      assert(await evaluate('document.querySelector(".property-wizard button[type=submit]").disabled'),'A listing photo is required before submitting');
       await evaluate('(()=>{const input=document.querySelector("app-property-photo-picker input"),data=new DataTransfer();for(let i=0;i<2;i++)data.items.add(new File([Uint8Array.from(atob('+JSON.stringify(png.split(',')[1])+'),c=>c.charCodeAt(0))],"boarding-house-"+i+".png",{type:"image/png"}));input.files=data.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
       await ready('.listing-photo-open');await check('listing photo picker '+width);
       await click('.listing-photo-open');await ready('.room-photo-viewer[open]');await check('listing photo larger '+width);await click('.photo-viewer-close');
@@ -359,42 +359,18 @@ function response(req) {
         const shot=await send('Page.captureScreenshot',{format:'png'});
         fs.writeFileSync(path.join(artifacts,'property-create-details-'+width+'.png'),Buffer.from(shot.data,'base64'));
       }
-      await click('.property-wizard button[type=submit]');
-      await ready('[name=permitNumber]');
-      const start=await evaluate('(()=>{const body=document.querySelector(".wizard-body"),heading=document.querySelector("#permit-photo-title");return {scroll:body.scrollTop,focus:document.activeElement.id,visible:heading.getBoundingClientRect().top>=body.getBoundingClientRect().top};})()');
-      assert(start.scroll<=1&&start.focus==='permit-photo-title'&&start.visible,'Step two must start at the permit photo heading: '+JSON.stringify(start));
-      await check('permit fields '+width);
-      assert(await evaluate('parseFloat(getComputedStyle(document.querySelector(".permit-upload-heading")).paddingBottom)===0'),'Photo heading must not inherit dashboard header spacing');
-      await evaluate('(()=>{const input=document.querySelector(".wizard-photo-picker input");const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob('+JSON.stringify(png.split(',')[1])+'),c=>c.charCodeAt(0))],"permit.png",{type:"image/png"}));input.files=data.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
-      await ready('.wizard-photos img');
-      assert(await evaluate('(()=>{const photo=document.querySelector(".photo-open").getBoundingClientRect(),panel=document.querySelector(".permit-upload").getBoundingClientRect(),upload=document.querySelector(".wizard-photo-picker").getBoundingClientRect();return photo.width>=panel.width*.85&&photo.height>=200&&upload.height<=44;})()'),'Permit preview should dominate compact upload controls');
-      await click('.photo-open');await ready('.room-photo-viewer[open]');
-      await check('permit larger '+width);await click('.photo-viewer-close');
-      await evaluate('(()=>{const input=document.querySelector(".wizard-photo-picker input"),data=new DataTransfer();for(let i=0;i<2;i++)data.items.add(new File([Uint8Array.from(atob('+JSON.stringify(png.split(',')[1])+'),c=>c.charCodeAt(0))],"permit-"+i+".png",{type:"image/png"}));input.files=data.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
-      await ready('.permit-thumbnails');await click('.permit-photo-arrow.next');
-      assert.equal(await evaluate('document.querySelector(".photo-open img").alt'),'Mayor\u2019s Permit photo 2');
-      await click('.photo-remove');
-      assert.equal(await evaluate('document.querySelector(".photo-open img").alt'),'Mayor\u2019s Permit photo 1');
-      assert.equal(await evaluate('document.querySelectorAll(".permit-thumbnails button").length'),0);
-      await input('[name=issuedDate]','2026-01-05');await input('[name=expiryDate]','2026-12-31');
-      await input('[name=permitNumber]','BP-2026-TEST');await input('[name=plateNumber]','0042');
-      await input('[name=permitYear]','2026');await input('[name=classification]','NEW');
-      await click('.wizard-footer .secondary');await ready('[name=propertyName]');
-      assert.equal(await evaluate('document.querySelector("[name=propertyName]").value'),'Garden House');
-      await click('.property-wizard button[type=submit]');await ready('[name=permitNumber]');
-      assert.equal(await evaluate('document.querySelector(".wizard-body").scrollTop'),0,'Returning to step two must also start at the top');
-      assert.equal(await evaluate('document.activeElement.id'),'permit-photo-title');
-      assert.equal(await evaluate('document.querySelector("[name=plateNumber]").value'),'0042');
-      assert.equal(await evaluate('document.querySelectorAll(".wizard-photos img").length'),1);
-      await check('completed permit '+width);
-      if(width===1440||width===390){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifacts,'property-create-'+width+'.png'),Buffer.from(shot.data,'base64'));}
+      assert(await evaluate("!document.querySelector('[name=permitNumber], .permit-upload')"), "The property form hides permit fields");
+      assert(await evaluate("document.querySelector('.property-wizard button[type=submit]').textContent.includes('Submit for approval')"));
       await click('.property-wizard button[type=submit]');await wait(250);
-      assert(submitted,'No property submitted');assert.equal(submitted.propertyImages.length,2);assert.equal(submitted.permitImages.length,1);assert.equal(submitted.permitDetails.plateNumber,'0042');assert.equal(submitted.permitDetails.permitYear,2026);assert.equal(submitted.barangay,'Estancia');
+      assert(submitted, 'No property submitted');
+      assert.equal(submitted.propertyImages.length, 2);
+      assert.equal(submitted.barangay, 'Estancia');
+      assert(!('permitImages' in submitted) && !('permitDetails' in submitted));
       assert.equal(await evaluate('!!document.querySelector(".property-wizard[open]")'),false);
       await click('.owner-inventory-actions .dashboard-add-button');await ready('[name=propertyName]');
       assert.equal(await evaluate('document.querySelector("[name=propertyName]").value'),'');
       await click('.wizard-close');
-      console.log('PASS two-step form, photo enlargement, preservation, submission and reset at '+width+'x'+height);
+      console.log('PASS draft controls, photo enlargement, permit-free submission and reset at '+width+'x'+height);
     }
     assert.deepEqual(errors,[]);console.log('PASS '+count+' responsive checks');
   } finally {socket?.close();browser.kill();await new Promise(r=>server.close(r));}

@@ -1,7 +1,7 @@
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
 const { access, fail } = require('../property-team/access');
-const { listedSql } = require('../properties/permit-compliance');
+const { ownerActiveSql } = require('../properties/property-availability');
 const { publicRoomSql } = require('../rooms/room-visibility');
 
 const pageSize = 10;
@@ -104,8 +104,8 @@ async function publicReviews(db, kind, id, skip) {
     ? `SELECT r.id FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id
        WHERE r.id=$1 AND ${publicRoomSql()}
          AND (r.room_type<>'transient' OR COALESCE(r.nightly_rate_cents,0)>0)
-         AND bh.status='approved' AND ${listedSql()}`
-    : `SELECT bh.id FROM boarding_houses bh WHERE bh.id=$1 AND bh.status='approved' AND ${listedSql()}`;
+         AND bh.status='approved' AND ${ownerActiveSql()}`
+    : `SELECT bh.id FROM boarding_houses bh WHERE bh.id=$1 AND bh.status='approved' AND ${ownerActiveSql()}`;
   const { rows } = await db.query(`
     WITH scope AS (${scope}), published AS (
       SELECT rv.id, rv.${rating} AS rating, rv.comment, rv.stay_type,

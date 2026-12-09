@@ -143,13 +143,11 @@ const review = (s, decision = 'approve', extra = {}) =>
   );
 const compliance = () => require('../../src/features/properties/permit-compliance');
 const house = async () => (await query('SELECT * FROM boarding_houses WHERE id=1')).rows[0];
-const makeRoomsPubliclyEligible = () => query('UPDATE boarding_houses SET permit_verified_year=$1 WHERE id=1',[year]);
 const addRoomPhoto = (roomId) => query(
   "INSERT INTO images(owner_id,room_id,image_type,file_url) VALUES(7,$1,'room',$2)",
   [roomId, `/uploads/room/${roomId}.webp`],
 );
 test('owner room visibility hides discovery and new requests while preserving booking history',async()=>{
-  await makeRoomsPubliclyEligible();
   assert.equal((await request('GET','/rooms',undefined,1,'tenant')).body.length,1);
   const booking=await application();assert.equal(booking.status,201,JSON.stringify(booking.body));
   const hide=await request('PUT','/rooms/1',{isPublic:false});
@@ -170,14 +168,12 @@ test('owner room visibility hides discovery and new requests while preserving bo
   assert.deepEqual((await request('GET','/rooms')).body,[],'Public cannot bypass property approval');
 });
 test('only the owning account can change visibility and visibility must be a boolean',async()=>{
-  await makeRoomsPubliclyEligible();
   assert.equal((await request('PUT','/rooms/1',{isPublic:false},8,'owner')).status,403);
   assert.equal((await request('PUT','/rooms/1',{isPublic:false},1,'tenant')).status,403);
   for(const isPublic of ['false',0,null,{},[]])assert.equal((await request('PUT','/rooms/1',{isPublic})).status,400);
   assert.equal((await query('SELECT is_public FROM rooms WHERE id=1')).rows[0].is_public,true);
 });
 test('hidden rooms do not accept waitlists or send availability alerts until republished',async()=>{
-  await makeRoomsPubliclyEligible();
   const keys=['RESEND_API_KEY','INVITATION_EMAIL_FROM','APP_PUBLIC_URL'],old=keys.map(key=>process.env[key]);
   Object.assign(process.env,{RESEND_API_KEY:'test-only',INVITATION_EMAIL_FROM:'Test <test@example.test>',APP_PUBLIC_URL:'https://example.test'});
   try{
@@ -192,7 +188,7 @@ test('hidden rooms do not accept waitlists or send availability alerts until rep
   }finally{keys.forEach((key,index)=>{if(old[index]===undefined)delete process.env[key];else process.env[key]=old[index];});}
 });
 test('new monthly listings persist explicit visibility and legacy updates preserve it',async()=>{
-  await makeRoomsPubliclyEligible();await query("SELECT setval(pg_get_serial_sequence('rooms','id'),100)");
+  await query("SELECT setval(pg_get_serial_sequence('rooms','id'),100)");
   for(const withReservation of [false,true]){
     const created=await request('POST','/rooms',{boardingHouseId:1,roomNumber:'Hidden'+withReservation,roomType:'bedspace',monthlyRate:1500,capacity:3,isPublic:false,...(withReservation?{reservationFee:500}: {})});
     assert.equal(created.status,201,JSON.stringify(created.body));assert.equal(created.body.is_public,false);
@@ -209,7 +205,7 @@ test('new monthly listings persist explicit visibility and legacy updates preser
   }
 });
 test('transient visibility is persisted and hidden stays cannot be quoted or requested',async()=>{
-  await makeRoomsPubliclyEligible();await query("SELECT setval(pg_get_serial_sequence('rooms','id'),100)");
+  await query("SELECT setval(pg_get_serial_sequence('rooms','id'),100)");
   const created=await request('POST','/rooms',{boardingHouseId:1,roomNumber:'T1',roomType:'transient',nightlyRate:500,capacity:2,isPublic:false});
   assert.equal(created.status,201,JSON.stringify(created.body));assert.equal(created.body.is_public,false);
   const id=created.body.id,url=`/rooms/${id}/availability?checkIn=${year+1}-02-01&arrivalTime=12%3A00&stayDays=1`;
@@ -247,72 +243,62 @@ test('annual expiry uses December 31 and changes validity at the Manila year bou
   assert.equal(compliance().state(p, false, `${year}-12-31`).status, 'expiring');
   assert.equal(compliance().state(p, false, `${year + 1}-01-01`).status, 'expired');
 });
-test('expired properties are hidden from all public room and property discovery endpoints', async () => {
+test('admins can approve a permit-free property before owners add and publish rooms', async () => {
+  await query("SELECT setval(pg_get_serial_sequence('boarding_houses','id'),100), setval(pg_get_serial_sequence('rooms','id'),100)");
+  const created = await request('POST', '/properties', {
+    name: 'New property without permit', addressLine: 'Test street',
+    barangay: 'Estancia', propertyImages: [photo],
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const propertyId = Number(created.body.id);
+  assert.equal(created.body.status, 'pending');
+  assert.equal(created.body.permit_verified_year, null);
+  const room = { boardingHouseId: propertyId, roomNumber: '201', roomType: 'single', monthlyRate: 1500, isPublic: false };
+  const statusRoute = '/properties/manage/' + propertyId + '/status';
+  const approval = { status: 'approved', expectedStatus: 'pending', confirmChange: true };
+  assert.equal((await request('POST', '/rooms', room)).status, 403);
+  assert.equal((await request('POST', statusRoute, approval)).status, 403);
+  assert.equal((await request('GET', '/properties/' + propertyId)).status, 404);
+  const approved = await request('POST', statusRoute, approval, 9, 'admin');
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  assert.equal(approved.body.status, 'approved');
+  assert.equal(approved.body.permit_verified_year, null);
+  assert.equal((await request('POST', '/rooms', room, 8)).status, 403);
+  const added = await request('POST', '/rooms', room);
+  assert.equal(added.status, 201, JSON.stringify(added.body));
+  const roomRoute = '/rooms/' + added.body.id;
+  assert.equal((await request('PUT', roomRoute, { isPublic: true })).status, 400);
+  await addRoomPhoto(added.body.id);
+  assert.equal((await request('PUT', roomRoute, { isPublic: true })).status, 200);
+  assert.equal((await request('GET', roomRoute)).status, 200);
+});
+test('approved properties and rooms stay visible with an expired permit', async () => {
   for (const url of ['/rooms', '/properties', '/properties/discover']) {
     const r = await request('GET', url);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body, []);
+    assert.equal(r.body.length, 1);
   }
-  assert.equal((await request('GET', '/rooms/1')).status, 404);
-  assert.equal((await request('GET', '/properties/1')).status, 404);
-});
-test('owners retain their property inventory and can see an expired status', async () => {
-  const r = await request('GET', '/properties/mine');
-  assert.equal(r.status, 200);
-  assert.equal(r.body[0].permit_status, 'expired');
-  assert.equal(r.body[0].status, 'approved');
+  assert.equal((await request('GET', '/rooms/1')).status, 200);
+  assert.equal((await request('GET', '/properties/1')).status, 200);
+  assert.equal((await request('GET', '/properties/mine')).body[0].status, 'approved');
   const detail = await request('GET', '/properties/1/permit');
-  assert.equal(detail.body.can_accept_new_requests, false);
+  assert.equal(detail.body.can_accept_new_requests, true);
   assert.equal(detail.body.status, 'expired');
 });
-test('expired permits block new bookings, visit requests and manual tenancies', async () => {
-  assert.equal((await application()).status, 409);
-  assert.equal(
-    (
-      await request(
-        'POST',
-        '/visits',
-        { roomId: 1, preferredVisitDate: `${year + 1}-02-01`, preferredVisitTime: '14:00' },
-        1,
-        'tenant',
-      )
-    ).status,
-    409,
-  );
+test('an expired permit does not block visits, bookings or existing-tenant lease setup', async () => {
+  const date = (year + 1) + '-02-01';
+  const visit = await request('POST', '/visits', { roomId: 1, preferredVisitDate: date, preferredVisitTime: '14:00' }, 1, 'tenant');
+  assert.equal(visit.status, 201, JSON.stringify(visit.body));
+  assert.equal((await request('PATCH', '/visits/status', { ids: [Number(visit.body.id)], status: 'approved' })).status, 200);
+  const booking = await application();
+  assert.equal(booking.status, 201, JSON.stringify(booking.body));
+  assert.equal((await request('PUT', '/bookings/' + booking.body.id, { status: 'confirmed' })).status, 200);
+  await query("INSERT INTO users(id,full_name,email,password_hash,role) VALUES(2,'Other tenant','other-tenant@example.test','test-only','tenant')");
   const lease = await request('POST', '/leases', {
-    roomId: 1,
-    tenantEmail: 'tenant@example.test',
-    startDate: `${year + 1}-02-01`,
-    monthlyRate: 1500,
-    depositMonths: 0,
-    termsConfirmed: true,
+    roomId: 1, tenantEmail: 'other-tenant@example.test', startDate: date,
+    monthlyRate: 1500, depositMonths: 0, termsConfirmed: true,
   });
-  assert.equal(lease.status, 409, JSON.stringify(lease.body));
-  assert.equal((await query('SELECT * FROM bookings')).rowCount, 0);
-});
-test('old pending booking and visit approvals cannot bypass an expired permit', async () => {
-  const b = (
-    await query(
-      "INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,monthly_rate,status) VALUES('BK-PERMIT',1,1,$1,1500,'pending') RETURNING id",
-      [`${year + 1}-02-01`],
-    )
-  ).rows[0];
-  assert.equal((await request('PUT', '/bookings/' + b.id, { status: 'confirmed' })).status, 409);
-  const v = (
-    await query(
-      "INSERT INTO visit_requests(room_id,tenant_id,preferred_visit_date,preferred_visit_time) VALUES(1,1,$1,'14:00') RETURNING id",
-      [`${year + 1}-02-01`],
-    )
-  ).rows[0];
-  assert.equal(
-    (await request('PATCH', '/visits/status', { ids: [Number(v.id)], status: 'approved' })).status,
-    409,
-  );
-  assert.equal(
-    (await request('PATCH', '/visits/status', { ids: [Number(v.id)], status: 'declined' })).status,
-    200,
-    'Owners must still resolve old pending requests.',
-  );
+  assert.equal(lease.status, 201, JSON.stringify(lease.body));
 });
 test('only the owner can submit, documents remain private, and incomplete or oversized photos are rejected', async () => {
   assert.equal((await submit({}, 8)).status, 404);
@@ -326,7 +312,7 @@ test('only the owner can submit, documents remain private, and incomplete or ove
   );
   assert.equal((await submit({ permitDetails: details(year - 1) })).status, 400);
 });
-test('a submission waits for admin review, preserves the expired listing restriction, and supports safe retries', async () => {
+test('an optional permit submission waits for admin review and supports safe retries', async () => {
   const key = randomUUID(),
     r = await submit({ clientRequestId: key });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -336,9 +322,9 @@ test('a submission waits for admin review, preserves the expired listing restric
   assert.equal(retry.body.id, r.body.id);
   assert.equal((await submit()).status, 409);
   assert.equal((await query('SELECT * FROM property_permit_submissions')).rowCount, 1);
-  assert.equal((await application()).status, 409);
-  const list = await request('GET', '/properties/mine');
-  assert.equal(list.body[0].permit_renewal_pending, true);
+  assert.equal((await application()).status, 201);
+  const detail = await request('GET', '/properties/1/permit');
+  assert.equal(detail.body.renewal_status, 'under_review');
 });
 test('owner self-approval and unchecked or stale admin decisions cannot activate a permit', async () => {
   const s = await pending();
@@ -356,7 +342,7 @@ test('owner self-approval and unchecked or stale admin decisions cannot activate
   assert.equal((await review(s, 'approve', { expectedRevision: 3 })).status, 409);
   assert.equal((await house()).permit_verified_year, year - 1);
 });
-test('verified current renewal restores listing eligibility and preserves prior documents and leases', async () => {
+test('verified optional renewal preserves prior documents and keeps listings available', async () => {
   const s = await pending();
   const r = await review(s);
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -388,7 +374,7 @@ test('a correction request retains the previous accepted permit and lets the own
   assert.equal((await submit()).status, 200);
   assert.equal((await query('SELECT * FROM property_permit_submissions')).rowCount, 2);
 });
-test('generic photo edits and admin activation cannot bypass permit review', async () => {
+test('the dedicated admin approval action is independent of private permit documents', async () => {
   assert.equal((await request('PUT', '/properties/1', { permitImages: [photo] })).status, 409);
   assert.equal(
     (await request('PUT', '/properties/1', { status: 'approved' }, 9, 'admin')).status,
@@ -401,60 +387,21 @@ test('generic photo edits and admin activation cannot bypass permit review', asy
     9,
     'admin',
   );
-  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await house()).permit_verified_year, year - 1);
 });
-test('permit reminders use role-specific instructions and stay deduplicated', async () => {
-  await query('UPDATE boarding_houses SET permit_verified_year=$1 WHERE id=1', [year]);
-  for (const day of [`${year}-12-01`, `${year}-12-17`, `${year}-12-24`, `${year + 1}-01-01`]) {
-    await compliance().tick({ query, connect }, day);
-    await compliance().tick({ query, connect }, day);
-  }
-  const notices = (await query('SELECT recipient_id,event_key,message,target FROM account_notifications')).rows;
-  assert.equal(notices.length, 8);
-  for (const [stage, days] of [['30', 30], ['14', 14], ['7', 7]]) {
-    const key = `permit:1:${year}:${stage}`;
-    const prefix = `Test property: permit expires in ${days} days (${year}-12-31).`;
-    assert.equal(
-      notices.find(row => Number(row.recipient_id) === 7 && row.event_key === key)?.message,
-      prefix + ' Upload the renewal for review.',
-    );
-    const admin = notices.find(row => Number(row.recipient_id) === 9 && row.event_key === key);
-    assert.equal(admin?.message, prefix + " Review the owner's renewal when submitted.");
-    assert.deepEqual(admin.target, { type: 'property', recordId: 1 });
-  }
-  const expired = notices.find(row => Number(row.recipient_id) === 9 && row.event_key.endsWith(':expired'));
-  assert.equal(expired?.message, `Test property: permit expired on ${year}-12-31. New bookings and visits are paused. Review the owner's renewal when submitted.`);
-  assert.equal(
-    (await query("SELECT * FROM property_permit_events WHERE action LIKE 'reminder_%'")).rowCount,
-    4,
-  );
-});
-test('admin inbox fixes old permit reminder wording while preserving its read state', async () => {
-  const message = `Test property: permit expires in 29 days (${year}-12-31). Upload the renewal for review.`;
-  const { rows: stored } = await query(
-    `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target,read_at)
-     VALUES (9,$1,'property',1,$2,'{"type":"property","recordId":1}',NOW()),
-            (7,$1,'property',1,$2,'{"type":"property","recordId":1}',NULL),
-            (9,'permit-submission:99','property',1,'Test property: permit renewal ready for review.',
-             '{"type":"property","recordId":1}',NULL)
-     RETURNING id,recipient_id,created_at`,
-    [`permit:1:${year}:30`, message],
+test('old permit notices stay archived and are hidden from property notifications', async () => {
+  await query(
+    "INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target) VALUES (9,'permit:1:2026:30','property',1,'Old reminder',$1), (7,'permit:1:missing:missing','property',1,'Old reminder',$1), (9,'permit-submission:99','property',1,'Old renewal review',$1), (7,'property-team:retained','property',1,'Other property notice',$1)",
+    [JSON.stringify({ type: 'property', recordId: 1 })],
   );
   const adminResponse = await request('GET', '/notifications', null, 9, 'admin');
   assert.equal(adminResponse.status, 200);
-  const adminReminder = adminResponse.body.find(row => row.id === Number(stored[0].id));
-  assert.equal(adminReminder?.message, `Test property: permit expires in 29 days (${year}-12-31). Review the owner's renewal when submitted.`);
-  assert.equal(adminReminder.read, true);
-  assert.equal(adminReminder.createdAt, stored[0].created_at.toISOString());
-  assert.equal(adminReminder.tab, 'properties');
-  assert.deepEqual(adminReminder.target, { type: 'property', recordId: 1 });
-  assert.equal(adminResponse.body.find(row => row.id === Number(stored[2].id))?.message,
-    'Test property: permit renewal ready for review.');
-
+  assert.deepEqual(adminResponse.body, []);
   const ownerResponse = await request('GET', '/notifications');
   assert.equal(ownerResponse.status, 200);
-  assert.equal(ownerResponse.body.find(row => row.id === Number(stored[1].id))?.message, message);
-  assert.equal((await query('SELECT count(*)::int AS count FROM account_notifications')).rows[0].count, 3);
+  assert.deepEqual(ownerResponse.body.map(row => row.message), ['Other property notice']);
+  assert.equal((await query('SELECT count(*)::int AS count FROM account_notifications')).rows[0].count, 4);
 });
 test('advance renewal preserves the current-year permit across the year boundary', async () => {
   await query('UPDATE boarding_houses SET permit_verified_year=$1 WHERE id=1', [year]);
@@ -467,7 +414,7 @@ test('advance renewal preserves the current-year permit across the year boundary
   assert(compliance().current(p, `${year + 1}-01-01`));
   assert(!compliance().current(p, `${year + 2}-01-01`));
 });
-test('expiry never changes accepted bookings, active leases, payments or access to their records', async () => {
+test('expired historic permits leave accepted bookings, active leases and payments accessible', async () => {
   const b = (
     await query(
       "INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,monthly_rate,status) VALUES('BK-EXISTING',1,1,$1,1500,'confirmed') RETURNING id",
@@ -482,7 +429,6 @@ test('expiry never changes accepted bookings, active leases, payments or access 
     "INSERT INTO payments(booking_id,amount,payment_for,payment_method,payment_status,submitted_by_role) VALUES($1,1500,'rent','cash','paid','owner')",
     [b.id],
   );
-  await compliance().tick({ query, connect });
   assert.equal((await query('SELECT status FROM bookings')).rows[0].status, 'confirmed');
   assert.equal((await query('SELECT status FROM leases')).rows[0].status, 'active');
   assert.equal((await query('SELECT payment_status FROM payments')).rows[0].payment_status, 'paid');

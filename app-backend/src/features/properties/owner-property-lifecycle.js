@@ -1,6 +1,5 @@
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
-const { current } = require('./permit-compliance');
 const { propertyLinksQuery } = require('./admin-properties.routes');
 
 const validId = value => /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value)) && Number(value) > 0;
@@ -45,9 +44,9 @@ module.exports = function ownerPropertyLifecycle(db) {
       const property = (await client.query('SELECT * FROM boarding_houses WHERE id=$1 AND owner_id=$2 FOR UPDATE',[Number(req.params.id),req.user.sub])).rows[0];
       if (!property) { await client.query('ROLLBACK'); return res.status(404).json({message:'Property not found in your account.'}); }
       if (property.status !== expectedStatus || paused(property) !== expectedOwnerDeactivated) { await client.query('ROLLBACK'); return conflict(res,property); }
-      if (active && (property.status !== 'approved' || !current(property))) {
+      if (active && property.status !== 'approved') {
         await client.query('ROLLBACK');
-        return res.status(409).json({message:property.status !== 'approved' ? 'Admin approval is required before reactivating this property.' : 'A verified current permit is required before reactivating this property.'});
+        return res.status(409).json({message:'Admin approval is required before reactivating this property.'});
       }
       const updated = (await client.query('UPDATE boarding_houses SET owner_deactivated=$1,owner_deactivated_at=CASE WHEN $1 THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$2 AND owner_id=$3 RETURNING *',[!active,property.id,req.user.sub])).rows[0];
       await client.query('COMMIT'); res.json(updated);

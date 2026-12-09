@@ -1,4 +1,4 @@
-const {listedSql:eligibleSql}=require('./permit-compliance');
+const { ownerActiveSql }=require('./property-availability');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, isHouseOwner, isAdmin } = require('../../shared/http-helpers');
@@ -22,7 +22,7 @@ router.get('/', async (req, res) => {
       (minRate!==undefined&&minRate!==''&&maxRate!==undefined&&maxRate!==''&&cents(minRate)>cents(maxRate)))
     return res.status(400).json({message:'Choose a valid minimum and maximum monthly rate.'});
   const values = [];
-  const filters = ["bh.status = 'approved'",eligibleSql()];
+  const filters = ["bh.status = 'approved'",ownerActiveSql()];
   if (barangay) {
     values.push(barangay);
     filters.push(`bh.barangay = $${values.length}`);
@@ -54,7 +54,7 @@ router.get('/mine', authenticateToken, authorize('boarding_houses:read_own'), as
       'SELECT * FROM boarding_houses WHERE owner_id = $1 ORDER BY created_at DESC',
       [req.user.sub],
     );
-    res.json(await require('./permit-compliance').annotate(result.rows,db));
+    res.json(result.rows);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -71,7 +71,7 @@ router.get('/manage', authenticateToken, authorize('users:manage'), async (req, 
        FROM boarding_houses bh JOIN users u ON u.id = bh.owner_id
        ORDER BY bh.created_at DESC`,
     );
-    res.json(await require('./permit-compliance').annotate(result.rows,db));
+    res.json(result.rows);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -81,7 +81,7 @@ router.get('/:id', async (req, res) => {
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ message: 'Invalid boarding house id.' });
   try {
-    const result = await db.query(`SELECT id,name,description,address_line,barangay,municipality,province,latitude,longitude,rules,property_images,status,created_at FROM boarding_houses WHERE id = $1 AND status = $2 AND ${eligibleSql('boarding_houses')}`, [
+    const result = await db.query(`SELECT id,name,description,address_line,barangay,municipality,province,latitude,longitude,rules,property_images,status,created_at FROM boarding_houses WHERE id = $1 AND status = $2 AND ${ownerActiveSql('boarding_houses')}`, [
       id,
       'approved',
     ]);
@@ -108,16 +108,19 @@ router.post('/', authenticateToken, authorize('boarding_houses:create'), async (
     email,
     rules,
     permitImages,
+    permitDetails,
   } = req.body;
   if (!name || !addressLine || !barangay)
     return res.status(400).json({ message: 'name, addressLine, and barangay are required.' });
-  let details;
-  try { details = validatePermitDetails(req.body.permitDetails); }
-  catch (error) { return res.status(400).json({ message: error.message }); }
-  let listingPhotos, documents;
+  let details = null;
+  let documents = [];
+  let listingPhotos;
   try {
+    if (permitDetails != null || (permitImages != null && !(Array.isArray(permitImages) && !permitImages.length))) {
+      details = validatePermitDetails(permitDetails);
+      documents = await validatePhotos(permitImages, "Mayor's Permit photos");
+    }
     listingPhotos = await validatePhotos(req.body.propertyImages, 'Property photos');
-    documents = await validatePhotos(permitImages, "Mayor's Permit photos");
   } catch (error) { return res.status(error.status ?? 400).json({ message:error.message }); }
   let client;
   try {
@@ -139,13 +142,13 @@ router.post('/', authenticateToken, authorize('boarding_houses:create'), async (
         contactNumber || null,
         email || null,
         typeof rules === 'string' ? rules.trim() || null : null,
-        JSON.stringify(permitImages),
-        JSON.stringify(details),
+        JSON.stringify(documents),
+        details && JSON.stringify(details),
         JSON.stringify(listingPhotos),
       ],
     );
     const property = result.rows[0];
-    await syncPhotos(client, req.user.sub, property.id, documents, 'permit');
+    if (documents.length) await syncPhotos(client, req.user.sub, property.id, documents, 'permit');
     await syncPhotos(client, req.user.sub, property.id, listingPhotos, 'property');
     await client.query('DELETE FROM property_drafts WHERE owner_id=$1', [req.user.sub]);
     await client.query('COMMIT');
@@ -178,7 +181,7 @@ router.put('/:id', authenticateToken, authorize('boarding_houses:update_own'), a
     status,
     permitImages,
   } = req.body;
-  if(isAdmin(req.user)&&req.body.status!==undefined)return res.status(409).json({message:'Use the property status action after reviewing its current permit.'});
+  if(isAdmin(req.user)&&req.body.status!==undefined)return res.status(409).json({message:'Use the property status action to approve or suspend this property.'});
   const { propertyImages } = req.body;
   const updatingPhotos = permitImages !== undefined || propertyImages !== undefined;
   let client;

@@ -1,5 +1,5 @@
-const PRIVACY_VERSION = '2026-11-13.1';
-const TERMS_VERSION = '2026-11-13.1';
+const PRIVACY_VERSION = '2026-12-09.1';
+const TERMS_VERSION = '2026-12-09.1';
 const IDENTITY_VERSION = '2026-11-13.1';
 const CONTACT_EMAIL = 'corelink.bhms@gmail.com';
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });

@@ -2267,7 +2267,7 @@ async function main() {
               assert.deepEqual(overflowingCards,[],`All ${tab} ${view} contents must fit at ${width}x${height}`);
               if (tab === 'rooms') await checkRoomText(`${view} cards ${width}x${height}`);
               if(tab==='properties'){
-                if(propertyViewsOnly)assert(await evaluate(`new Set([...document.querySelectorAll('.owner-property-permit')].map(badge=>getComputedStyle(badge).backgroundColor)).size>=3`),'Required, under-review and valid permits must have distinct badge colors');
+                if(propertyViewsOnly)assert(await evaluate("!document.querySelector('.owner-property-permit')"),"Owner property cards show approval without permit badges");
                 const propertyButtons=await evaluate(`[...document.querySelectorAll('.owner-property-card')].map(card=>({count:card.querySelectorAll('.owner-property-card-actions button').length,heights:[...card.querySelectorAll('.owner-property-card-actions button')].map(button=>button.getBoundingClientRect().height),extra:!!card.querySelector('.property-edit-action,.owner-property-delete')}))`);
                 if(propertyButtons.some(card=>card.count!==2||card.extra||card.heights.some(height=>height<43.9)))await screenshot('owner-property-buttons-debug');
                 assert(propertyButtons.every(card=>card.count===2&&!card.extra&&card.heights.every(height=>height>=43.9)),'Property cards must show just one primary action and a usable More button: '+JSON.stringify({width,view,buttons:propertyButtons.slice(0,2)}));

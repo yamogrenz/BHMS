@@ -1,11 +1,12 @@
 const assert=require('node:assert/strict');
+const {PRIVACY_VERSION,TERMS_VERSION}=require('../../src/features/legal/legal-policy');
 let records=[];
 function response(endpoint,request){
   if(endpoint==='/api/auth/sessions')return [{id:'privacy-device',current:true,user_agent:'Privacy test browser'}];
   if(endpoint==='/api/legal/acknowledgments'){
     if(request.method==='POST'){
       assert.deepEqual(JSON.parse(request.postData),{legal:require('../helpers/legal-fixture').acknowledgment()});
-      records=['privacy_notice','terms_of_use'].map(document_kind=>({document_kind,document_version:'2026-11-13.1',acknowledged_at:'2026-11-13T00:00:00Z'}));
+      records=['privacy_notice','terms_of_use'].map(document_kind=>({document_kind,document_version:document_kind==='privacy_notice'?PRIVACY_VERSION:TERMS_VERSION,acknowledged_at:'2026-11-13T00:00:00Z'}));
     }return records;
   }
 }
@@ -15,7 +16,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   const reader=async(selector,kind,label,escape=false)=>{
     const address=await evaluate('location.href');const before=(await send('Target.getTargets')).targetInfos.filter(t=>t.type==='page').length;
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);await ready('.legal-popup[open]');
-    assert(await evaluate(`(()=>{const d=document.querySelector('.legal-popup'),r=d.getBoundingClientRect(),body=d.querySelector('.legal-popup-body');return d.matches(':modal')&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&d.scrollWidth<=d.clientWidth+1&&body.scrollHeight>body.clientHeight&&d.querySelector('h2').textContent===${JSON.stringify(kind==='privacy'?'Privacy Notice':'Terms of Use')}&&d.textContent.includes('corelink.bhms@gmail.com')&&d.textContent.includes('2026-11-13.1')&&document.activeElement===d.querySelector('.legal-popup-close');})()`),label+' popup content, focus and bounds');
+    assert(await evaluate(`(()=>{const d=document.querySelector('.legal-popup'),r=d.getBoundingClientRect(),body=d.querySelector('.legal-popup-body');return d.matches(':modal')&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&d.scrollWidth<=d.clientWidth+1&&body.scrollHeight>body.clientHeight&&d.querySelector('h2').textContent===${JSON.stringify(kind==='privacy'?'Privacy Notice':'Terms of Use')}&&d.textContent.includes('corelink.bhms@gmail.com')&&d.textContent.includes(${JSON.stringify(kind==='privacy'?PRIVACY_VERSION:TERMS_VERSION)})&&document.activeElement===d.querySelector('.legal-popup-close');})()`),label+' popup content, focus and bounds');
     assert.equal(await evaluate('location.href'),address);assert.equal((await send('Target.getTargets')).targetInfos.filter(t=>t.type==='page').length,before,'Legal reader must not open another tab');
     await check(label+' popup '+width);checks++;
     if(label==='Profile tenant privacy'||label==='Acknowledgments owner privacy')await screenshot('legal-popup-'+label.toLowerCase().replaceAll(' ','-')+'-'+width);
@@ -29,7 +30,13 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   for(const route of ['/privacy','/terms']){
     await send('Page.navigate',{url:origin+route});await ready('app-legal-document h1');
     assert(await evaluate(`location.pathname===${JSON.stringify(route)}&&document.querySelector('h1').textContent===${JSON.stringify(route==='/privacy'?'Privacy Notice':'Terms of Use')}&&document.querySelector('.legal-content').textContent.includes('corelink.bhms@gmail.com')`));
-    assert(await evaluate(`document.documentElement.scrollWidth<=innerWidth+1`));await check('Public '+route+' '+width);checks++;
+    const version = route === '/privacy' ? PRIVACY_VERSION : TERMS_VERSION;
+    const latestClause = route === '/privacy'
+      ? 'Administrators review property submissions before owners can add rooms.'
+      : 'Owners remain responsible for obtaining and maintaining permits required by applicable laws and ordinances';
+    assert((await evaluate("document.querySelector('.legal-version').textContent")).includes(version));
+    assert((await evaluate("document.querySelector('.legal-content').textContent")).includes(latestClause));
+    assert(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"));await check('Public '+route+' '+width);checks++;
     if(route==='/privacy')await screenshot('privacy-notice-'+width);
   }
   for(const role of ['tenant','owner']){
@@ -71,7 +78,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
     assert(await evaluate(`document.querySelector('app-account-privacy').textContent.includes('Terms of Use accepted')&&!document.querySelector('app-account-privacy input')`));
     await check('Account legal acknowledgment '+role+' '+width);checks++;
     if(role==='tenant')await screenshot('privacy-account-'+width);
-    assert(await evaluate(`document.querySelector('app-account-privacy').textContent.includes('Version 2026-11-13.1')&&!document.querySelector('.toolbar-panel')`));
+    assert(await evaluate(`document.querySelector('app-account-privacy').textContent.includes('Version '+${JSON.stringify(PRIVACY_VERSION)})&&!document.querySelector('.toolbar-panel')`));
     await evaluate(`document.querySelector('[aria-label="Back to privacy and terms options"]').click()`);await ready('.toolbar-legal:not(.toolbar-security)[open]');
     assert(await evaluate(`document.activeElement===document.querySelector('[data-acknowledgments]')&&!document.querySelector('.acknowledgments-dialog')`));
   }

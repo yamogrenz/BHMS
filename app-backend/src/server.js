@@ -7,7 +7,6 @@ let stopWorker;
 let stopOwnerMail;
 let stopAuthMail;
 let stopReservations;
-let stopPermits;
 let server;
 let closing = false;
 function startApi() {
@@ -27,9 +26,6 @@ function startApi() {
     }
     console.log(`Server running on port ${port}`);
     require('./shared/system-logger').configure(require('./config/database'));
-    stopPermits = require("./features/properties/permit-compliance").start(
-      require("./config/database"),
-    );
     stopReservations =
       require("./features/bookings/reservation-payments").start(
         require("./config/database"),
@@ -71,7 +67,6 @@ function shutdown() {
   stopOwnerMail?.();
   stopAuthMail?.();
   stopReservations?.();
-  stopPermits?.();
   const finish = () =>
     require("./config/database")
       .end()

@@ -7,7 +7,7 @@ process.env.JWT_SECRET = 'room-creation-tests-only';
 let queries, insertError, approved, owns;
 const query = async (sql, values) => {
   queries.push({ sql, values });
-  if (sql.startsWith('SELECT status')) return { rowCount:1, rows:[{ status:approved ? 'approved' : 'pending' }] };
+  if (sql.startsWith('INSERT') && !approved) return { rowCount:0, rows:[] };
   if (sql.startsWith('INSERT') || sql.startsWith('UPDATE')) {
     if (insertError) throw insertError;
     return { rowCount:1, rows:[{ id:10, boarding_house_id:values[0], room_number:values[1] }] };
@@ -44,9 +44,9 @@ for (const method of ['POST','PUT']) test(`returns a safe field-specific conflic
 for (const number of ['', '  ', 'x'.repeat(51), {}]) test(`rejects an invalid room number ${JSON.stringify(number)}`,async () => {
   assert.equal((await send({ ...room,roomNumber:number })).status,400); assert.equal(queries.length,0);
 });
-test('keeps ownership and property approval checks before creation',async () => {
+test('requires ownership and inserts only while the property is approved',async () => {
   owns = false; assert.equal((await send()).status,403); assert.equal(queries.length,0);
-  owns = true; approved = false; assert.equal((await send()).status,403); assert(!queries.some(q => q.sql.startsWith('INSERT')));
+  owns = true; approved = false; assert.equal((await send()).status,403); assert.match(queries[0].sql,/WHERE id=\$1 AND status='approved' FOR SHARE/);
 });
 test('does not expose database details for unexpected creation failures',async () => {
   insertError = new Error('Sensitive database details'); const response = await send(); assert.equal(response.status,500); assert.deepEqual(await response.json(),{ message:'Could not add the room. Please try again.' });

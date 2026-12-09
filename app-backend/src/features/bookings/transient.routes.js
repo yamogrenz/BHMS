@@ -205,7 +205,6 @@ for (const action of ['check-in', 'check-out'])
         if (
           b.status !== 'confirmed' ||
           b.property_status !== 'approved' ||
-          b.permit_current === false ||
           today < stays.day(b.move_in_date) ||
           (today >= stays.day(b.move_out_date) && !b.tenant_scheduled) ||
           (b.tenant_scheduled &&

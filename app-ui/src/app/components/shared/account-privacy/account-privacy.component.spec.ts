@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { AuthSessionService } from '../../../services/auth-session.service';
 import { AccountPrivacyComponent } from './account-privacy.component';
-import { legalAcknowledgment } from '../../../services/legal-policy';
+import { legalAcknowledgment, PRIVACY_NOTICE_VERSION, TERMS_OF_USE_VERSION } from '../../../services/legal-policy';
 describe('Account privacy acknowledgments', () => {
   const token = signal('token-one'),
     user = signal({ id: 1 });
@@ -51,12 +51,12 @@ describe('Account privacy acknowledgments', () => {
     r.flush([
       {
         document_kind: 'privacy_notice',
-        document_version: '2026-11-13.1',
+        document_version: PRIVACY_NOTICE_VERSION,
         acknowledged_at: '2026-11-13T00:00:00Z',
       },
       {
         document_kind: 'terms_of_use',
-        document_version: '2026-11-13.1',
+        document_version: TERMS_OF_USE_VERSION,
         acknowledged_at: '2026-11-13T00:00:00Z',
       },
     ]);
@@ -72,18 +72,18 @@ describe('Account privacy acknowledgments', () => {
     http.expectOne(api).flush([
       {
         document_kind: 'privacy_notice',
-        document_version: '2026-11-13.1',
+        document_version: PRIVACY_NOTICE_VERSION,
         acknowledged_at: '2026-11-13T00:00:00Z',
       },
       {
         document_kind: 'terms_of_use',
-        document_version: 'old-version',
+        document_version: '2026-11-13.1',
         acknowledged_at: '2026-10-13T00:00:00Z',
       },
     ]);
     await f.whenStable();
-    expect(f.nativeElement.textContent).toContain('Version old-version');
     expect(f.nativeElement.textContent).toContain('Version 2026-11-13.1');
+    expect(f.nativeElement.textContent).toContain('Version ' + PRIVACY_NOTICE_VERSION);
     expect(f.nativeElement.textContent).toContain('Not yet accepted');
     expect(f.componentInstance.privacy).toBe(true);
     expect(f.componentInstance.terms).toBe(false);
@@ -114,7 +114,7 @@ describe('Account privacy acknowledgments', () => {
     old.flush([
       {
         document_kind: 'privacy_notice',
-        document_version: '2026-11-13.1',
+        document_version: PRIVACY_NOTICE_VERSION,
         acknowledged_at: '2026-11-13',
       },
     ]);

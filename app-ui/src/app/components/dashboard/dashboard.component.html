@@ -35,7 +35,7 @@
               </div>
             </fieldset>
 
-              <label class="room-visibility-choice"><span>Listing visibility</span><select name="newRoomVisibility" [(ngModel)]="roomForm.isPublic" aria-describedby="newRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="newRoomVisibility-hint">{{roomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':'Public listings need at least one room photo, property approval and a valid permit.'}}</small></label>
+              <label class="room-visibility-choice"><span>Listing visibility</span><select name="newRoomVisibility" [(ngModel)]="roomForm.isPublic" aria-describedby="newRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="newRoomVisibility-hint">{{roomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':'Public listings need at least one room photo, property approval.'}}</small></label>
               <label class="room-create-description">Description <span class="room-field-optional">Optional</span><textarea name="roomDescription" [(ngModel)]="roomForm.description" rows="2" placeholder="Features, furnishings, and useful details..."></textarea></label>
 
             } @else if(roomCreateStep()===2){
@@ -283,7 +283,7 @@
                   <label>Room type<select name="editRoomType" [(ngModel)]="editRoomForm.roomType" (ngModelChange)="onEditRoomTypeChange()" [disabled]="editingRoom()?.room_type==='transient'" required><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option></select></label>
                   <label>{{editRoomForm.roomType==='transient'?'Maximum guests':'Capacity (slots)'}}<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="editRoomForm.capacity" required /></label>
                   <label>Status<select name="editRoomStatus" [(ngModel)]="editRoomForm.status" required><option value="available">Available</option><option value="occupied">Occupied</option><option value="maintenance">Maintenance</option><option value="unavailable">Unavailable</option></select></label>
-                  <label class="room-visibility-choice"><span>Listing visibility</span><select name="editRoomVisibility" [(ngModel)]="editRoomForm.isPublic" aria-describedby="editRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="editRoomVisibility-hint">{{editRoomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':room.is_public === false ? 'Keep or add at least one room photo to make this listing public.' : 'Shown when property approval and permit requirements are met.'}}</small></label>
+                  <label class="room-visibility-choice"><span>Listing visibility</span><select name="editRoomVisibility" [(ngModel)]="editRoomForm.isPublic" aria-describedby="editRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="editRoomVisibility-hint">{{editRoomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':room.is_public === false ? 'Keep or add at least one room photo to make this listing public.' : 'Shown when the property is approved.'}}</small></label>
                   <label class="room-editor-description">Description <span class="room-field-optional">Optional</span><textarea name="editRoomDescription" [(ngModel)]="editRoomForm.description" rows="2" placeholder="Room features and amenities"></textarea></label>
                 </div>
               </fieldset>
@@ -360,7 +360,7 @@
   </div>
 }
 @if(ownerPropertyAvailabilityChange();as action){
-  <app-action-confirmation [title]="action.active?'Reactivate this property?':'Deactivate this property?'" [description]="action.active?'Make this property and its rooms available to new tenants again. Admin approval and a current verified permit are required.':'Hide this property and its rooms from browsing and stop new booking and visit requests. Existing bookings, leases, payments and history stay accessible.'" [records]="[action.property.name]" [confirmLabel]="action.active?'Reactivate property':'Deactivate property'" [busy]="changingOwnerPropertyAvailability()" [error]="ownerPropertyAvailabilityError()" (confirmed)="confirmOwnerPropertyAvailability()" (cancelled)="closeOwnerPropertyAvailability()"/>
+  <app-action-confirmation [title]="action.active?'Reactivate this property?':'Deactivate this property?'" [description]="action.active?'Make this property and its rooms available to new tenants again. Admin approval is required.':'Hide this property and its rooms from browsing and stop new booking and visit requests. Existing bookings, leases, payments and history stay accessible.'" [records]="[action.property.name]" [confirmLabel]="action.active?'Reactivate property':'Deactivate property'" [busy]="changingOwnerPropertyAvailability()" [error]="ownerPropertyAvailabilityError()" (confirmed)="confirmOwnerPropertyAvailability()" (cancelled)="closeOwnerPropertyAvailability()"/>
 }
 
 @if (roomPendingDelete(); as room) {
@@ -453,7 +453,6 @@
           <button class="admin-property-details-close" type="button" aria-label="Close property details" (click)="closeDetails()">&#215;</button>
         </header>
         <div class="admin-property-details-body" role="region" aria-label="Property information and photos" tabindex="0">@if(property.owner_deactivated){<p class="owner-property-availability-note">Deactivated by the owner. Rooms are hidden from new tenants; existing records remain accessible.</p>}
-          @if(property.permit_workflow_enabled){<app-permit-renewal [propertyId]="property.id" [openUpload]="propertyPermitUpload()" (changed)="load()"/>}
           <div class="admin-property-statistics"><span><strong>{{ propertyRoomCount(property) }}</strong>Rooms</span><span><strong>{{ propertyAvailableRoomCount(property) }}</strong>Available rooms</span><span><strong>{{ propertyPendingBookingCount(property) }}</strong>Pending bookings</span></div>
           <div class="admin-property-overview">
             <section class="property-detail-information"><h3>Property information</h3><dl class="admin-property-information">
@@ -473,9 +472,8 @@
           </div>
           <section class="admin-property-text-section property-detail-about"><h3>About this property</h3><p>{{ property.description || 'No description provided.' }}</p></section>
           <details class="property-detail-disclosure"><summary>House rules</summary><p>{{ property.rules || 'No property rules provided.' }}</p></details>
-          <details class="property-permit-documents property-detail-disclosure"><summary>Permit documents <span>Private</span></summary><p>Only you and KALIrent administrators can view these documents.</p><app-permit-details [details]="property.permit_details"/>@if(property.permit_images?.length){<app-room-photos [photos]="property.permit_images" [allowLocalPreviews]="true" kind="property" label="Mayor's Permit"/>}</details>
         </div>
-        @if(user.role === 'owner'){<footer class="admin-property-details-footer owner-property-actions"><button class="mini" type="button" (click)="requestOwnerPropertyAvailability(property)">{{property.owner_deactivated?'Reactivate property':'Deactivate property'}}</button><button class="mini" type="button" (click)="closeDetails(false); updateProperty(property)">Edit property</button><button class="primary" type="button" (click)="closeDetails(false); managePropertyRooms(property)">Manage rooms</button></footer>}
+        @if(user.role === 'owner'){<footer class="admin-property-details-footer owner-property-actions"><button class="mini" type="button" (click)="requestOwnerPropertyAvailability(property)">{{property.owner_deactivated?'Reactivate property':'Deactivate property'}}</button><button class="mini" type="button" (click)="closeDetails(false); updateProperty(property)">Edit property</button>@if(property.status === 'approved'){<button class="primary" type="button" (click)="closeDetails(false); managePropertyRooms(property)">Manage rooms</button>}</footer>}
       }
       @if (selectedRoom(); as room) {
         <div class="room-detail-heading">
@@ -531,11 +529,6 @@
           <p class="admin-property-review-eyebrow">PROPERTY RECORD</p><div class="admin-property-review-title-line"><h2 id="admin-property-details-title">{{ property.name }}</h2><span class="badge" [attr.data-status]="property.status">{{ adminPropertyStatusLabel(property) }}</span></div>
           <div class="admin-property-review-subline">
             <p class="property-detail-location">{{ property.barangay }}, {{ property.municipality }}, {{ property.province }}</p>
-            @if (property.permit_workflow_enabled) {
-              <button class="admin-property-permit-jump property-permit-label" type="button" [attr.data-status]="property.permit_renewal_pending ? 'under_review' : property.permit_status || 'needs_verification'" aria-controls="admin-property-permit-section" [attr.aria-label]="'Review permit: ' + permitLabel(property)" (click)="jumpToAdminPropertyPermit()">
-                <span>Permit: {{ permitLabel(property) }}</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
-              </button>
-            }
           </div>
         </div>
         <button type="button" class="admin-property-details-close" aria-label="Close property details" (click)="closeDetails()">&times;</button>
@@ -566,12 +559,6 @@
           @else {<section class="admin-property-text-section property-detail-about"><h3>About this property</h3><p>{{ description }}</p></section>}
         }
         <details class="property-detail-disclosure"><summary>House rules</summary><p>{{ property.rules || 'No property rules provided.' }}</p></details>
-        @if (property.permit_workflow_enabled || property.permit_details || property.permit_images?.length) {
-          <section id="admin-property-permit-section" class="admin-property-permit-section" tabindex="-1" aria-label="Permit compliance and review">
-            @if (property.permit_workflow_enabled) {<app-permit-renewal [propertyId]="property.id" [compact]="true" (changed)="load()"/>}
-            @else {<details class="property-permit-documents property-detail-disclosure"><summary>Permit documents <span>Private</span></summary><p>Only the owner and KALIrent administrators can view these documents.</p><app-permit-details [details]="property.permit_details"/>@if(property.permit_images?.length){<app-room-photos [photos]="property.permit_images" [allowLocalPreviews]="true" kind="property" label="Mayor's Permit"/>}</details>}
-          </section>
-        }
       </div>
       <footer class="admin-property-details-footer"><div class="admin-property-detail-actions">@if (property.status === 'pending') { <button class="mini admin-property-reject" type="button" (click)="requestAdminPropertyAction(property,'reject',$event)">Reject</button><button class="primary" type="button" (click)="requestAdminPropertyAction(property,'approve',$event)">Approve</button> }<button class="mini admin-property-more" type="button" aria-label="More property actions" aria-haspopup="menu" (click)="openAdminPropertyMenu($event,property)">⋯</button></div></footer>
 
@@ -586,7 +573,7 @@
 }
 @if (adminPropertyAction(); as action) {
   @if(action.kind === 'approve' || action.kind === 'reject') {
-    <app-action-confirmation [title]="adminPropertyActionTitle(action.kind)" [description]="action.kind === 'approve' ? 'Tenants can find this property and request rooms.' : 'The property will stay hidden from tenant searches.'" [records]="[action.property.name, adminPropertyLocation(action.property)]" [destructive]="action.kind === 'reject'" [confirmLabel]="action.kind === 'approve' ? 'Approve' : 'Reject'" [busy]="savingAdminProperty()" [error]="adminPropertyError()" (confirmed)="confirmAdminPropertyAction()" (cancelled)="cancelAdminPropertyAction()" />
+    <app-action-confirmation [title]="adminPropertyActionTitle(action.kind)" [description]="action.kind === 'approve' ? 'The owner can add rooms to this property after approval.' : 'The property will stay hidden from tenant searches.'" [records]="[action.property.name, adminPropertyLocation(action.property)]" [destructive]="action.kind === 'reject'" [confirmLabel]="action.kind === 'approve' ? 'Approve' : 'Reject'" [busy]="savingAdminProperty()" [error]="adminPropertyError()" (confirmed)="confirmAdminPropertyAction()" (cancelled)="cancelAdminPropertyAction()" />
   } @else {
   <div class="details-overlay admin-property-action-overlay" (click)="$event.stopPropagation()"><section class="details-modal admin-property-action-dialog confirmation-card" [class.confirmation-positive]="action.kind === 'activate'" role="dialog" aria-modal="true" aria-labelledby="admin-property-action-title" [attr.aria-busy]="savingAdminProperty() || checkingAdminProperty()" tabindex="-1" (click)="$event.stopPropagation()">
     <h2 id="admin-property-action-title">{{ action.kind === 'delete' && adminPropertyDeleteCheck()?.canDelete === false ? 'Cannot Delete Property' : adminPropertyActionTitle(action.kind) }}</h2>
@@ -702,7 +689,7 @@
       <section class="page-grid properties-page">
         <article class="content-card" [class.admin-properties-card]="user.role === 'admin'" [class.owner-inventory-card]="user.role === 'owner'">
           <div class="dashboard-record-heading card-heading">
-            <div class="property-page-heading">@if(user.role==='admin'){<span class="admin-properties-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h12v17M16 9h4v12M2 21h20M8 8h4M8 12h4M8 16h4"/></svg></span>}<div><h3>{{ user.role === 'admin' ? 'All properties' : 'My properties' }}</h3><p>{{ user.role === 'owner' ? 'Review permits and manage your properties.' : 'Review listings, permits and room availability.' }}</p></div></div>
+            <div class="property-page-heading">@if(user.role==='admin'){<span class="admin-properties-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V4h12v17M16 9h4v12M2 21h20M8 8h4M8 12h4M8 16h4"/></svg></span>}<div><h3>{{ user.role === 'admin' ? 'All properties' : 'My properties' }}</h3><p>{{ user.role === 'owner' ? 'Manage your properties and check their approval status.' : 'Review property submissions and room availability.' }}</p></div></div>
             @if (user.role === 'owner') {
               <div class="owner-inventory-actions">
                 <div class="owner-view-toggle" role="group" aria-label="Property record view">
@@ -718,20 +705,20 @@
               <button type="button" aria-label="List view" title="List view" [attr.aria-pressed]="adminPropertyView()==='list'" (click)="setAdminPropertyView('list')"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5h10M7 10h10M7 15h10M3 5h.5M3 10h.5M3 15h.5"/></svg></button>
             </div>
           }
-          @if(user.role==='admin'){ <app-responsive-filters [hasActiveFilters]="adminPropertyStatusFilter !== 'all' || adminPropertyBarangayFilter !== 'all' || adminPermitFilter !== 'all'" [iconOnly]="true" [inlineSearch]="true" [searchQuery]="adminPropertySearchQuery" (searchQueryChange)="adminPropertySearchQuery=$event; onAdminPropertyFiltersChanged()" searchPlaceholder="Search property, owner, or location…" searchInputId="admin-properties-search" title="Property filters" [searchable]="true" [summary]="filterSummary('properties')" (resetRequested)="resetFilters('properties')">
+          @if(user.role==='admin'){ <app-responsive-filters [hasActiveFilters]="adminPropertyStatusFilter !== 'all' || adminPropertyBarangayFilter !== 'all'" [iconOnly]="true" [inlineSearch]="true" [searchQuery]="adminPropertySearchQuery" (searchQueryChange)="adminPropertySearchQuery=$event; onAdminPropertyFiltersChanged()" searchPlaceholder="Search property, owner, or location…" searchInputId="admin-properties-search" title="Property filters" [searchable]="true" [summary]="filterSummary('properties')" (resetRequested)="resetFilters('properties')">
                 <div class="admin-property-filter-layout">
 
                   <label class="admin-property-filter">Status<select id="admin-properties-status" [(ngModel)]="adminPropertyStatusFilter" (ngModelChange)="onAdminPropertyFiltersChanged()"><option value="all">All statuses</option><option value="pending">Pending review</option><option value="approved">Active</option><option value="suspended">Inactive</option></select></label>
-                  <label class="admin-property-filter">Permit<select id="admin-properties-permit" [(ngModel)]="adminPermitFilter" (ngModelChange)="onAdminPropertyFiltersChanged()"><option value="all">All permits</option><option value="under_review">Renewal under review</option><option value="expired">Expired</option><option value="expiring">Expiring soon</option><option value="needs_verification">Verification needed</option><option value="valid">Valid</option></select></label><label class="admin-property-filter">Barangay<select id="admin-properties-barangay" [(ngModel)]="adminPropertyBarangayFilter" (ngModelChange)="onAdminPropertyFiltersChanged()"><option value="all">All barangays</option>@for (location of adminPropertyBarangays(); track location.value) { <option [value]="location.value">{{ location.label }}</option> }</select></label>
+                  <label class="admin-property-filter">Barangay<select id="admin-properties-barangay" [(ngModel)]="adminPropertyBarangayFilter" (ngModelChange)="onAdminPropertyFiltersChanged()"><option value="all">All barangays</option>@for (location of adminPropertyBarangays(); track location.value) { <option [value]="location.value">{{ location.label }}</option> }</select></label>
                 </div>
               </app-responsive-filters> }</div>
           @if (user.role === 'admin') {
 
-            <div class="admin-property-results" role="status" aria-live="polite"><span>{{ filteredAdminProperties().length }} of {{ properties().length }} properties</span>@if (adminPropertySearchQuery || adminPropertyStatusFilter !== 'all' || adminPropertyBarangayFilter !== 'all' || adminPermitFilter !== 'all') { <button type="button" class="admin-property-reset" (click)="resetFilters('properties')">Reset filters</button> }</div>
+            <div class="admin-property-results" role="status" aria-live="polite"><span>{{ filteredAdminProperties().length }} of {{ properties().length }} properties</span>@if (adminPropertySearchQuery || adminPropertyStatusFilter !== 'all' || adminPropertyBarangayFilter !== 'all') { <button type="button" class="admin-property-reset" (click)="resetFilters('properties')">Reset filters</button> }</div>
           }
           <div class="property-list property-card-grid" [class.owner-property-records]="user.role === 'owner'" [class.admin-properties-grid]="user.role === 'admin'" [class.admin-properties-list]="user.role === 'admin' && adminPropertyView() === 'list'" [class.owner-property-list-view]="user.role === 'owner' && ownerPropertyView() === 'list'" [attr.data-view]="user.role === 'admin' ? adminPropertyView() : user.role === 'owner' ? ownerPropertyView() : null" [attr.role]="user.role === 'owner' || user.role === 'admin' ? 'region' : null" [attr.aria-label]="user.role === 'owner' || user.role === 'admin' ? 'Property records. Scroll to see more properties.' : null" [attr.tabindex]="user.role === 'owner' || user.role === 'admin' ? 0 : null" (scroll)="closeAdminPropertyMenu()">
             @if (user.role === 'admin' && adminPropertyView() === 'list') {
-              <div class="admin-property-list-heading" aria-hidden="true"><span>Property</span><span>Owner</span><span>Permit</span><span>Rooms &amp; bookings</span><span>Actions</span></div>
+              <div class="admin-property-list-heading" aria-hidden="true"><span>Property</span><span>Owner</span><span>Rooms &amp; bookings</span><span>Actions</span></div>
             }
             @for (property of user.role === 'admin' ? filteredAdminProperties() : properties(); track property.id) {
               @if (user.role === 'admin') {
@@ -741,12 +728,6 @@
                     <div class="admin-property-owner">
                       <app-profile-avatar [name]="property.owner_name" [photo]="property.owner_profile_image" [size]="30" />
                       <div class="admin-property-owner-copy"><strong [title]="property.owner_name || 'Not provided'">{{ property.owner_name || 'Not provided' }}</strong><small [title]="property.owner_email || 'No email recorded'">{{ property.owner_email || 'No email recorded' }}</small></div>
-                    </div>
-                    <div class="admin-property-compliance" aria-label="Permit status">
-                      <span class="admin-property-cell-label">Permit</span>
-                      @if (property.permit_workflow_enabled) {
-                        <span class="property-permit-label" [attr.data-status]="property.permit_renewal_pending ? 'under_review' : property.permit_status" [title]="'Permit: ' + permitLabel(property)">{{ permitLabel(property) }}</span>
-                      } @else { <span class="admin-property-untracked">Not tracked</span> }
                     </div>
                     <div class="admin-property-card-statistics" aria-label="Rooms and pending bookings">
                       <span><strong>{{ property.room_count ?? '—' }}</strong><small>Rooms</small></span>
@@ -760,12 +741,12 @@
                   } @else {
                     <div class="admin-property-card-header"><div class="admin-property-card-photo">@if (propertyImageSrc(property); as photo) { @if (!failedAdminPropertyImages().has(photo)) { <img [src]="photo" [alt]="property.name + ' property photo'" loading="lazy" (error)="markAdminPropertyImageFailed(photo)" /> } @else { <span aria-hidden="true">⌂</span> } } @else { <span aria-hidden="true">⌂</span> }</div><div class="admin-property-card-summary"><strong>{{ property.name }} @if (property.status === 'pending' && activity.isNew('property', +property.id)) { <span class="record-new-badge" title="New pending property">New</span> }</strong><p>{{ adminPropertyLocation(property) }}</p><span class="badge" [attr.data-status]="property.status">{{ adminPropertyStatusLabel(property) }}</span></div><button type="button" class="mini admin-property-more" [attr.aria-label]="'More actions for ' + property.name" aria-haspopup="menu" [attr.aria-expanded]="adminPropertyMenu()?.property?.id === property.id" (click)="openAdminPropertyMenu($event,property)">⋯</button></div>
                   <div class="admin-property-owner" aria-label="Property owner"><app-profile-avatar [name]="property.owner_name" [photo]="property.owner_profile_image" [size]="30" /><div class="admin-property-owner-copy"><strong [title]="property.owner_name || 'Not provided'">{{ property.owner_name || 'Not provided' }}</strong>@if(property.owner_email){<small [title]="property.owner_email">{{ property.owner_email }}</small>}</div></div>
-                  @if(property.permit_workflow_enabled){<span class="property-permit-label" [attr.data-status]="property.permit_renewal_pending ? 'under_review' : property.permit_status">Permit: {{permitLabel(property)}}</span>}<div class="admin-property-card-statistics" aria-label="Rooms and pending bookings"><span><strong>{{ property.room_count ?? '—' }}</strong><small>Rooms</small></span><span class="has-availability"><strong>{{ property.available_room_count ?? '—' }}</strong><small>Available</small></span><span class="has-pending"><strong>{{ property.pending_booking_count ?? '—' }}</strong><small>Bookings</small></span></div>
+                  <div class="admin-property-card-statistics" aria-label="Rooms and pending bookings"><span><strong>{{ property.room_count ?? '—' }}</strong><small>Rooms</small></span><span class="has-availability"><strong>{{ property.available_room_count ?? '—' }}</strong><small>Available</small></span><span class="has-pending"><strong>{{ property.pending_booking_count ?? '—' }}</strong><small>Bookings</small></span></div>
                   @if (property.status === 'pending') { <div class="admin-property-card-footer" (click)="$event.stopPropagation()"> <div class="admin-property-review-actions"><button class="mini admin-property-reject" type="button" (click)="requestAdminPropertyAction(property,'reject',$event)">Reject</button><button class="mini admin-property-approve" type="button" (click)="requestAdminPropertyAction(property,'approve',$event)">Approve</button></div></div> }
                   }
                 </article>
               } @else {
-                <app-owner-property-card [property]="property" [photo]="propertyImageSrc(property)" [roomCount]="propertyRoomCount(property)" [view]="ownerPropertyView()" (opened)="viewProperty($event.property,$event.event,$event.uploadPermit)" (editRequested)="updateProperty($event)" (deleteRequested)="deleteProperty($event)" (availabilityRequested)="requestOwnerPropertyAvailability($event)" (roomsRequested)="managePropertyRooms($event)" />
+                <app-owner-property-card [property]="property" [photo]="propertyImageSrc(property)" [roomCount]="propertyRoomCount(property)" [view]="ownerPropertyView()" (opened)="viewProperty($event.property,$event.event)" (editRequested)="updateProperty($event)" (deleteRequested)="deleteProperty($event)" (availabilityRequested)="requestOwnerPropertyAvailability($event)" (roomsRequested)="managePropertyRooms($event)" />
               }
             } @empty {
               @if (user.role === 'admin' && properties().length) {

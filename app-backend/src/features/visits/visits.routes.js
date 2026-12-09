@@ -1,5 +1,5 @@
 const {publicRoomSql}=require('../rooms/room-visibility');
-const {listedSql:eligibleSql}=require('../properties/permit-compliance');
+const { ownerActiveSql }=require('../properties/property-availability');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, getRoomWithOwner, isAdmin } = require('../../shared/http-helpers');
@@ -116,7 +116,7 @@ router.patch('/status', authenticateToken, authorize('bookings:update_for_own_ho
       `UPDATE visit_requests vr SET status=$1
        FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id
        WHERE vr.room_id=r.id AND vr.id=ANY($2::bigint[]) AND vr.status='pending'
-         AND ($3::boolean OR bh.owner_id=$4) AND ($1<>'approved' OR (bh.status='approved' AND ${eligibleSql()}))
+         AND ($3::boolean OR bh.owner_id=$4) AND ($1<>'approved' OR (bh.status='approved' AND ${ownerActiveSql()}))
        RETURNING vr.*`,
       [status, ids, isAdmin(req.user), req.user.sub],
     );
@@ -169,7 +169,6 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
   try {
     const room = await getRoomWithOwner(roomId);
     if(room?.property_owner_deactivated)return res.status(409).json({message:'This property is deactivated and is not accepting new visit requests.'});
-    if(room?.permit_current===false)return res.status(409).json({message:'Visits are paused until the property has a verified current permit.'});
     if (!room || room.is_public===false || room.boarding_house_status !== 'approved' || room.status !== 'available') {
       return res.status(400).json({ message: 'This room is not available for a visit request.' });
     }
@@ -178,7 +177,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     const result = await db.query(
       `INSERT INTO visit_requests(room_id, tenant_id, preferred_visit_date, preferred_visit_time, message)
        SELECT $1, $2, $3, $4, $5
-       WHERE EXISTS(SELECT 1 FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()} AND ${publicRoomSql()}) AND NOT EXISTS (
+       WHERE EXISTS(SELECT 1 FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 AND bh.status='approved' AND ${ownerActiveSql()} AND ${publicRoomSql()}) AND NOT EXISTS (
          SELECT 1 FROM visit_requests WHERE room_id=$1 AND tenant_id=$2 AND status='pending'
        )
        RETURNING *`,

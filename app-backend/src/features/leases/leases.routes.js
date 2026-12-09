@@ -1,4 +1,3 @@
-const {eligibleSql}=require('../properties/permit-compliance');
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
 const { db, isAdmin } = require('../../shared/http-helpers');
@@ -95,13 +94,12 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     client = await db.connect();
     await client.query('BEGIN');
     await lockEmail(client,tenantEmail.trim().toLowerCase());
-    const room = (await client.query(`SELECT r.*,bh.status AS property_status,${eligibleSql()} AS permit_current FROM rooms r
+    const room = (await client.query(`SELECT r.*,bh.status AS property_status FROM rooms r
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       WHERE r.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,bh`, [Number(roomId), req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
     if (!room) return await reject(404, 'Room not found in your properties.');
     if(room.room_type==='transient')return await reject(409,'Use a transient booking with check-in and check-out dates. Transient rooms do not create monthly leases.');
-    if(room.permit_current===false)return await reject(409,'Verify the property permit before adding a new tenancy. Existing leases remain accessible.');
     if (room.property_status !== 'approved' || room.status !== 'available')
       return await reject(409, 'Choose an available room in an approved property.');
     if (Number(numberOfOccupants) > Number(room.capacity))
@@ -246,7 +244,7 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
     await client.query('BEGIN');
     const lease = (await client.query(`SELECT l.*,to_char(l.start_date,'YYYY-MM-DD') AS start_day,
       to_char(b.move_in_date,'YYYY-MM-DD') AS booking_start_day,b.status AS booking_status,b.number_of_occupants,
-      r.status AS room_status,r.capacity,bh.status AS property_status,${eligibleSql()} AS permit_current,u.is_active AS tenant_active,u.role AS tenant_role
+      r.status AS room_status,r.capacity,bh.status AS property_status,u.is_active AS tenant_active,u.role AS tenant_role
       FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       JOIN bookings b ON b.id=l.booking_id JOIN users u ON u.id=l.tenant_id
       WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh,u`, [id, req.user.sub])).rows[0];
@@ -254,7 +252,6 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
     if (!lease) return await reject(404, 'Lease not found in your properties.');
     if (lease.status !== 'ended' || lease.booking_status !== 'completed')
       return await reject(409, 'Only ended leases with a completed booking can be reactivated. Refresh the record first.');
-    if(lease.permit_current===false)return await reject(409,'Verify the property permit before reactivating this tenancy.');
     if (lease.room_status !== 'available' || lease.property_status !== 'approved')
       return await reject(409, 'The room must be available and its property approved before reactivation.');
     if (!lease.tenant_active || lease.tenant_role !== 'tenant')

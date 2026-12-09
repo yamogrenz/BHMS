@@ -2,7 +2,7 @@ const receiving=require('../payments/receiving-accounts');
 const { cents } = require('../payments/payment-fields');
 const { validDate } = require('../leases/lease-billing');
 const { manilaToday } = require('../payments/rent-reminders');
-const {listedSql:eligibleSql} = require('../properties/permit-compliance');
+const { ownerActiveSql } = require('../properties/property-availability');
 const { paymentWindow, deadlineSql } = require('./transient-payment-window');
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const day = (value) =>
@@ -91,7 +91,7 @@ async function create(req, res, db) {
     await client.query('BEGIN');
     const room = (
       await client.query(
-        `SELECT r.*,bh.status AS property_status,${eligibleSql()} AS permit_current FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 FOR UPDATE OF r,bh`,
+        `SELECT r.*,bh.status AS property_status,${ownerActiveSql()} AS property_active FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 FOR UPDATE OF r,bh`,
         [body.roomId],
       )
     ).rows[0];
@@ -101,7 +101,7 @@ async function create(req, res, db) {
       room.room_type !== 'transient' ||
       room.status !== 'available' ||
       room.property_status !== 'approved' ||
-      room.permit_current === false
+      room.property_active === false
     )
       throw fail('This room is unavailable.', 409);
     const settings = roomSettings({}, room);
@@ -181,7 +181,7 @@ async function accept(client, b, user) {
     throw fail('This stay can no longer be accepted. Refresh the request.', 409);
   const inventory = (
     await client.query(
-      `SELECT r.status,r.capacity,bh.status AS property_status,${eligibleSql()} AS permit_current FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1`,
+      `SELECT r.status,r.capacity,bh.status AS property_status,${ownerActiveSql()} AS property_active FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1`,
       [b.room_id],
     )
   ).rows[0];
@@ -189,9 +189,9 @@ async function accept(client, b, user) {
     !inventory ||
     inventory.status !== 'available' ||
     inventory.property_status !== 'approved' ||
-    !inventory.permit_current
+    !inventory.property_active
   )
-    throw fail('Choose an available room in a property with a current verified permit.', 409);
+    throw fail('Choose an available room in an active, approved property.', 409);
   if (Number(b.number_of_occupants) > Number(inventory.capacity))
     throw fail(
       'This request exceeds the current maximum guests. Keep it pending or request different dates or guests.',
@@ -265,7 +265,6 @@ async function confirmDeposit(client, b, p, user) {
     b.status === 'cancelled' &&
     b.reservation_refund_policy === 'non_refundable' &&
     b.property_status === 'approved' &&
-    b.permit_current !== false &&
     room?.status === 'available' &&
     day(b.move_in_date) >= manilaToday() &&
     (
@@ -292,7 +291,6 @@ async function confirmDeposit(client, b, p, user) {
   if (
     late ||
     b.property_status !== 'approved' ||
-    b.permit_current === false ||
     room?.status !== 'available' ||
     (b.tenant_scheduled
       ? require('./transient-schedule').timestamp(b.move_out_date, b.check_out_time) <= Date.now()
@@ -346,7 +344,6 @@ async function cancel(client, b, user, note) {
   const forfeit =
     !manager &&
     b.property_status === 'approved' &&
-    b.permit_current !== false &&
     room?.status === 'available' &&
     b.reservation_refund_policy === 'non_refundable' &&
     deposit

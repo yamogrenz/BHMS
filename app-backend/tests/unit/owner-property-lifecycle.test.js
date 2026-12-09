@@ -28,7 +28,15 @@ test('requires explicit confirmation and rejects stale state',async()=>{assert.e
 test('other owners and tenants cannot inspect or modify a property',async()=>{for(const url of ['/owner/1/deletion-check']){assert.equal((await request(url,'GET',undefined,'owner',8)).status,404);assert.equal((await request(url,'GET',undefined,'tenant')).status,403);}assert.equal((await request('/1','DELETE',confirmation,'owner',8)).status,404);assert(!queries.some(q=>q.sql.startsWith('DELETE')));});
 const availability=(active,expectedOwnerDeactivated=false)=>({active,expectedStatus:'approved',expectedOwnerDeactivated,confirmChange:true});
 test('deactivation only changes owner availability and preserves administrative status and all records',async()=>{counts.rooms=5;counts.payments=3;const res=await request('/owner/1/availability','POST',availability(false));assert.equal(res.status,200);const body=await res.json();assert.equal(body.owner_deactivated,true);assert.equal(body.status,'approved');assert(!queries.some(q=>q.sql.startsWith('DELETE')));const write=queries.find(q=>q.sql.startsWith('UPDATE'));assert(!/SET status=/.test(write.sql));assert.deepEqual(write.values,[true,1,7]);});
-test('reactivation requires current permit and cannot undo admin suspension',async()=>{property.owner_deactivated=true;property.status='suspended';assert.equal((await request('/owner/1/availability','POST',{...availability(true,true),expectedStatus:'suspended'})).status,409);property.status='approved';property.permit_verified_year=2000;assert.equal((await request('/owner/1/availability','POST',availability(true,true))).status,409);assert(!queries.some(q=>q.sql.startsWith('UPDATE')));});
-test('reactivates an owner-paused approved property without changing admin status',async()=>{property.owner_deactivated=true;const res=await request('/owner/1/availability','POST',availability(true,true));assert.equal(res.status,200);assert.equal((await res.json()).owner_deactivated,false);assert.equal(property.status,'approved');});
+test('reactivation requires admin approval even when the owner paused the property',async()=>{
+  property.owner_deactivated=true;
+  property.status='suspended';
+  assert.equal((await request('/owner/1/availability','POST',{...availability(true,true),expectedStatus:'suspended'})).status,409);
+  assert(!queries.some(q=>q.sql.startsWith('UPDATE')));
+});
+test('reactivates an owner-paused approved property with an expired permit',async()=>{property.permit_verified_year=2000;property.owner_deactivated=true;const res=await request('/owner/1/availability','POST',availability(true,true));assert.equal(res.status,200);assert.equal((await res.json()).owner_deactivated,false);assert.equal(property.status,'approved');});
 test('foreign key failures are safe and never leak SQL details',async()=>{failure='DELETE FROM boarding_houses';const res=await request('/1','DELETE',confirmation);assert.equal(res.status,409);assert(!JSON.stringify(await res.json()).includes('Private SQL'));assert.equal(queries.at(-1).sql,'ROLLBACK');assert.equal(released,1);});
-test('listing eligibility respects owner pause while existing payment permit eligibility stays independent',()=>{const {listedSql,eligibleSql,state}=require('../../src/features/properties/permit-compliance');assert.match(listedSql(),/owner_deactivated/);assert(!eligibleSql().includes('owner_deactivated'));assert.equal(state({...property,owner_deactivated:true}).can_accept_new_requests,false);});
+test('public listing availability respects owner deactivation',()=>{
+  const {ownerActiveSql}=require('../../src/features/properties/property-availability');
+  assert.match(ownerActiveSql(),/owner_deactivated/);
+});

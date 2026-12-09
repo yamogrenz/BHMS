@@ -47,17 +47,16 @@ export function tutorialGuides(role: 'owner' | 'tenant'): TutorialGuide[] {
       s('Upload your ID','Read Document privacy and give consent to enable uploads. Add a clear photo of your own government-issued ID with the name, photo and edges visible.','Your government-issued ID'),
       s('Submit for review','Confirm the details and submit your application. Check for approval or correction requests before setting up a property.','Submit for review'),
     ]},
-    {id:'property',title:'Add a property and permit',description:'Submit a complete property for review.',destination:'properties',feature:'Properties',steps:[
+    {id:'property',title:'Add a property',description:'Submit a complete property for review.',destination:'properties',feature:'Properties',steps:[
       s('Enter property details','Select Add property. Enter location, contact details, property rules and listing photos.','Add property'),
-      s('Save or continue','Use Save draft to continue later, or proceed to Mayor’s Permit when the required details are complete.','Next: Mayor’s Permit'),
-      s('Upload the permit','Upload readable permit photos and match the fields to your document. Check the year and displayed expiry date.','Mayor’s Permit'),
-      s('Follow the review','Submit for approval and check the property and permit statuses. Provide corrections or a current permit when requested.','Submit for approval','Public visibility also depends on approval, a valid verified permit and listing settings.'),
+      s('Save or submit','Use Save draft to continue later, or select Submit for approval when the required details and listing photos are complete.','Submit for approval'),
+      s('Check approval','Open the property in Properties to check its status. After an admin approves it, choose Manage rooms.','Manage rooms'),
     ]},
     {id:'rooms',title:'Add rooms and set visibility',description:'Publish clear pricing and room information.',destination:'rooms',feature:'Rooms',steps:[
       s('Enter room details and visibility','Select Add room. Choose an approved property, then enter the room number, type and capacity. Under Listing visibility, choose Public for browsing or Hidden for your inventory.','Listing visibility'),
       s('Set pricing and terms','Enter the monthly or daily rate. Review deposits, reservation payment, payment window and cancellation policy.','Pricing'),
       s('Review photos and save','In Photos & review, use Choose room photos to add at least one photo for a public listing. You can save a hidden room without photos. Check the summary, then select Add room.','Choose room photos'),
-      s('Publish a hidden room','In Rooms, edit the room. Keep or upload at least one room photo before saving it as Public. The property also needs approval and a valid verified permit to appear in browsing.','Listing visibility','Hiding a room keeps its existing bookings and leases accessible.'),
+      s('Publish a hidden room','In Rooms, edit the room. Keep or upload at least one room photo before saving it as Public. The property also needs admin approval to appear in browsing.','Listing visibility','Hiding a room keeps its existing bookings and leases accessible.'),
     ]},
     {id:'managers',title:'Invite a property manager',description:'Give a manager access to a specific property.',destination:'property-team',feature:'Property team & access',steps:[
       s('Open the property team','From Profile, open Property team & access. Select the property you want to share, then open Team and select Invite manager.','Invite manager'),

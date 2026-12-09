@@ -1,5 +1,5 @@
 const {publicRoomSql,validVisibility,publicationCondition,roomPhotoRequired}=require('./room-visibility');
-const {listedSql:eligibleSql}=require('../properties/permit-compliance');
+const { ownerActiveSql }=require('../properties/property-availability');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, isHouseOwner, getRoomWithOwner, isAdmin } = require('../../shared/http-helpers');
@@ -28,7 +28,7 @@ router.get('/', async (req, res) => {
        JOIN boarding_houses bh ON bh.id=r.boarding_house_id
        ${occupancyJoin}
        LEFT JOIN images i ON i.room_id=r.id AND i.image_type='room'
-       WHERE bh.status='approved' AND ${eligibleSql()} AND ${publicRoomSql()} AND (r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0) ${boardingHouseId ? 'AND r.boarding_house_id=$1' : ''}
+       WHERE bh.status='approved' AND ${ownerActiveSql()} AND ${publicRoomSql()} AND (r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0) ${boardingHouseId ? 'AND r.boarding_house_id=$1' : ''}
        GROUP BY r.id, bh.name, bh.rules, bh.owner_id, bh.address_line, bh.barangay, bh.municipality, bh.province, occupancy.leased_occupants,occupancy.held_occupants
        ORDER BY r.monthly_rate`,
       boardingHouseId ? [boardingHouseId] : [],
@@ -72,7 +72,7 @@ router.get('/:id', async (req, res) => {
   if (!id) return res.status(400).json({ message: 'Invalid room id.' });
   try {
     const r = await db.query(
-      `SELECT r.*, ${occupancyFields} FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id ${occupancyJoin} WHERE r.id=$1 AND bh.status='approved' AND ${eligibleSql()} AND ${publicRoomSql()} AND (r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0)`,
+      `SELECT r.*, ${occupancyFields} FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id ${occupancyJoin} WHERE r.id=$1 AND bh.status='approved' AND ${ownerActiveSql()} AND ${publicRoomSql()} AND (r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0)`,
       [id],
     );
     if (!r.rowCount) return res.status(404).json({ message: 'Room not found.' });
@@ -115,15 +115,8 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
   try {
     if (!(await isHouseOwner(req.user, boardingHouseId)))
       return res.status(403).json({ message: 'Not your boarding house.' });
-    const house = await db.query('SELECT status FROM boarding_houses WHERE id = $1', [
-      boardingHouseId,
-    ]);
-    if (!house.rowCount || house.rows[0].status !== 'approved')
-      return res
-        .status(403)
-        .json({ message: 'This property must be approved by an admin before rooms can be added.' });
     const r = await db.query(
-      `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,capacity,gender_preference,is_furnished,status,deposit_months,is_public${req.body.reservationFee!==undefined?',reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours':''}) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,FALSE${req.body.reservationFee!==undefined?',$12,$13,$14,$15':''}) RETURNING *`,
+      `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,capacity,gender_preference,is_furnished,status,deposit_months,is_public${req.body.reservationFee!==undefined?',reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours':''}) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,FALSE${req.body.reservationFee!==undefined?',$12,$13,$14,$15':''} FROM boarding_houses WHERE id=$1 AND status='approved' FOR SHARE RETURNING *`,
       [
         boardingHouseId,
         roomNumber,
@@ -139,6 +132,10 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
         ...(req.body.reservationFee!==undefined?[reservation.fee,reservation.policy,reservation.note,reservation.hours]:[]),
       ],
     );
+    if (!r.rowCount)
+      return res.status(403).json({
+        message: 'This property must be approved by an admin before rooms can be added.',
+      });
     res.status(201).json(r.rows[0]);
   } catch (e) {
     if (duplicateRoomNumber(e)) return roomNumberConflict(res);

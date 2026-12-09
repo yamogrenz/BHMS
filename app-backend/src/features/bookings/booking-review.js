@@ -1,4 +1,4 @@
-const {listedSql:eligibleSql}=require('../properties/permit-compliance');
+const { ownerActiveSql }=require('../properties/property-availability');
 const { positiveId } = require('../payments/payment-fields');
 const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const unleasedReservationSlots = require('../rooms/unleased-reservations');
@@ -22,7 +22,7 @@ module.exports = db => async (req, res) => {
       WHERE m.property_id=bh.id AND m.owner_id=bh.owner_id AND m.manager_id=$2 AND m.revoked_at IS NULL
       AND (m.expires_at IS NULL OR m.expires_at>NOW()) AND 'review_bookings'=ANY(m.permissions)))`:'($3::boolean OR bh.owner_id=$2)';
     // Keep the existing room/property inventory lock order for every reviewer.
-    const room=(await client.query(`SELECT r.id,${eligibleSql()} AS permit_current FROM rooms r JOIN bookings b ON b.room_id=r.id
+    const room=(await client.query(`SELECT r.id,${ownerActiveSql()} AS property_active FROM rooms r JOIN bookings b ON b.room_id=r.id
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ${permitted}
       FOR UPDATE OF r,bh`,values)).rows[0];
     if(!room)return await reject(404,'Booking not found in your permitted properties.');
@@ -35,7 +35,7 @@ module.exports = db => async (req, res) => {
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ${permitted}
       FOR UPDATE OF b`,values)).rows[0];
     if(!booking || Number(booking.room_id)!==Number(room.id) || booking.status!=='pending')return await reject(409,'This booking changed before the action was saved. Refresh the record before continuing.');
-    if(status==='confirmed'&&room.permit_current===false)return await reject(409,'This property is not accepting new bookings. Check its availability and current permit.');
+    if(status==='confirmed'&&room.property_active===false)return await reject(409,'This property is not accepting new bookings. Check its availability.');
     if(booking.stay_type==='transient'){
       let row;
       if(status==='confirmed')row=await require('./transient-stays').accept(client,booking,req.user);

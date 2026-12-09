@@ -1,5 +1,4 @@
 const receiving=require('../payments/receiving-accounts');
-const {eligibleSql}=require('../properties/permit-compliance');
 const { fail } = require('./reservation-rules');
 const { firstRentDueDate } = require('../leases/rent-schedule');
 const { manilaToday } = require('../payments/rent-reminders');
@@ -46,7 +45,7 @@ async function lock(client, id, user) {
   if (!room) throw fail('Booking not found in your account.', 404);
   const booking = (
     await client.query(
-      `SELECT b.*,bh.owner_id,bh.status AS property_status,${eligibleSql()} AS permit_current,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,to_char(b.move_in_date,'YYYY-MM-DD') AS move_in_date FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 FOR UPDATE OF b`,
+      `SELECT b.*,bh.owner_id,bh.status AS property_status,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,to_char(b.move_in_date,'YYYY-MM-DD') AS move_in_date FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 FOR UPDATE OF b`,
       [id],
     )
   ).rows[0];
@@ -102,7 +101,6 @@ async function confirmLocked(client, b, payment, user) {
     const tenantCancelled =
       b.status === 'cancelled' &&
       b.property_status === 'approved' &&
-      b.permit_current !== false &&
       b.reservation_refund_policy === 'non_refundable' &&
       (
         await client.query(
@@ -147,7 +145,7 @@ async function confirmLocked(client, b, payment, user) {
   if (
     !inventory ||
     inventory.status !== 'available' ||
-    b.property_status !== 'approved' || b.permit_current===false ||
+    b.property_status !== 'approved' ||
     b.move_in_date < manilaToday() ||
     reserved === null ||
     Number(available.leased_occupants) + Number(available.held_occupants) + reserved >

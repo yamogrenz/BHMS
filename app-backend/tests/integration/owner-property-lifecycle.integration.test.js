@@ -31,12 +31,11 @@ test('a cascading room FK cannot bypass owner property deletion protection',asyn
 test('deactivation preserves room, booking and payment rows while hiding discovery',async()=>{
  await query('INSERT INTO rooms VALUES(10,1);INSERT INTO bookings VALUES(20,10);INSERT INTO payments VALUES(30,20)');
  const res=await request('/owner/1/availability','POST',{active:false,expectedStatus:'approved',expectedOwnerDeactivated:false,confirmChange:true});assert.equal(res.status,200);assert.equal((await res.json()).status,'approved');
- const {listedSql,eligibleSql}=require('../../src/features/properties/permit-compliance');
- assert.equal((await query(`SELECT * FROM boarding_houses bh WHERE bh.status='approved' AND ${listedSql()}`)).rowCount,0);
- assert.equal((await query(`SELECT * FROM boarding_houses bh WHERE ${eligibleSql()}`)).rowCount,1,'existing reservation/payment permit checks remain usable');
+ const {ownerActiveSql}=require('../../src/features/properties/property-availability');
+ assert.equal((await query(`SELECT * FROM boarding_houses bh WHERE bh.status='approved' AND ${ownerActiveSql()}`)).rowCount,0);
  for(const table of ['rooms','bookings','payments'])assert.equal((await query('SELECT * FROM '+table)).rowCount,1);
  assert.equal((await request('/owner/1/availability','POST',{active:true,expectedStatus:'approved',expectedOwnerDeactivated:true,confirmChange:true})).status,200);
- assert.equal((await query(`SELECT * FROM boarding_houses bh WHERE ${listedSql()}`)).rowCount,1);
+ assert.equal((await query(`SELECT * FROM boarding_houses bh WHERE ${ownerActiveSql()}`)).rowCount,1);
 });
 test('permit history blocks an otherwise empty property',async()=>{await query('INSERT INTO property_permit_events VALUES(1,1)');assert.equal((await request('/1','DELETE',deletion)).status,409);assert.equal((await query('SELECT * FROM property_permit_events')).rowCount,1);});
 test('checks rooms again after waiting for a concurrent transaction on the parent',async()=>{

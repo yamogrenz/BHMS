@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 import {
+  LEGAL_DOCUMENT_REVISION_DATE,
   PRIVACY_CONTACT,
   PRIVACY_NOTICE_VERSION,
   TERMS_OF_USE_VERSION,
@@ -19,5 +20,6 @@ export class LegalDocumentComponent {
   readonly title = this.privacy ? 'Privacy Notice' : 'Terms of Use';
   readonly version = this.privacy ? PRIVACY_NOTICE_VERSION : TERMS_OF_USE_VERSION;
   readonly sections = this.privacy ? PRIVACY_SECTIONS : TERMS_SECTIONS;
+  readonly revisionDate = LEGAL_DOCUMENT_REVISION_DATE;
   readonly contact = PRIVACY_CONTACT;
 }

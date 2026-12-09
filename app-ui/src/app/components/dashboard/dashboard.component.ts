@@ -8,13 +8,11 @@ import {OwnerPropertyCardComponent} from './properties/owner-property-card/owner
 import {RoomPricePipe} from '../../services/room-price.pipe';
 import { preparePhoto, photoDataUrl, photoSelectionError, photoPreparationError } from '../../services/photo-preparation';
 import { bookingApprovalIssue as capacityIssue } from './bookings/booking-capacity';
-import {PermitRenewalComponent} from './properties/permit-renewal/permit-renewal.component';
 import { ActionConfirmationComponent } from './shared/action-confirmation/action-confirmation.component';
 import { MessageOwnerComponent } from '../shared/message-owner/message-owner.component';
 import { ownerMessageFor, tenantMessageFor, type OwnerMessageRequest, type RecordMessageRequest } from '../shared/message-owner/owner-message';
 import { TenantBrowseComponent } from '../tenant-browse/tenant-browse.component';
 import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
-import { PermitDetailsComponent } from './properties/permit-details.component';
 import { PropertyCreateComponent } from './properties/property-create/property-create.component';
 import { SupportComponent } from './support/support.component';
 import { SupportService } from '../../services/support.service';
@@ -110,7 +108,7 @@ import type { RentReminder } from './payments/rent-reminder';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [StaffReviewsComponent, SystemLogsComponent, LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,PermitRenewalComponent,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PermitDetailsComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
+  imports: [StaffReviewsComponent, SystemLogsComponent, LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: [
     './rooms/room-visibility.css','./shared/dialog-actions.css', '../../app.css','../../app-section-2.css','../../app-section-3.css', './visits/visit-requests.css', './layout/dashboard-header.css', './rooms/styles/room-deletion.css', './payments/tenant-payments/tenant-payments-layout.css', './payments/owner-payments.css', './payments/owner-payment-columns.css','./payments/owner-payments-refresh.css','./payments/owner-payment-metrics-compact.css', './overview/owner/owner-overview-layout.css', './overview/tenant/tenant-overview-layout.css', './layout/dashboard-docked-header.css', './visits/styles/tenant-visit-list.css','./visits/styles/tenant-visit-archive.css', './shared/owner-records-refresh.css','./leases/styles/owner-lease-details-refresh.css','./properties/styles/admin-properties-refresh.css','./properties/styles/admin-property-review-refresh.css','./users/styles/admin-users-refresh.css','./users/styles/account-details-refresh.css'],
@@ -392,8 +390,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   userVerificationFilter = 'all';
   userAccountFilter = 'all';
   adminPropertySearchQuery = '';
-  adminPropertyStatusFilter = 'all';adminPermitFilter='all';
-  permitLabel(p:Property):string{return p.permit_renewal_pending?'Under review':({expired:'Expired',expiring:'Expiring soon',valid:'Valid',needs_verification:'Verification needed',not_yet_valid:'Not yet valid'} as Record<string,string>)[p.permit_status||'']||'Verification needed';}
+  adminPropertyStatusFilter = 'all';
   adminPropertyBarangayFilter = 'all';
   readonly leases = signal<Lease[]>([]);
   readonly selectedLease = signal<Lease | null>(null);
@@ -420,7 +417,6 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   leaseEndDate = '';
   readonly showConfirmed = signal(false);
   readonly selectedProperty = signal<Property | null>(null);
-  readonly propertyPermitUpload = signal(false);
   readonly adminPropertyMenu = signal<{ property:Property;top:number;left:number } | null>(null);
   readonly adminPropertyAction = signal<{ property:Property;kind:AdminPropertyActionKind } | null>(null);
   readonly adminPropertyDeleteCheck = signal<AdminPropertyDeletionCheck | null>(null);
@@ -614,7 +610,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.adminOverviewVersion++; this.adminOverviewRequest = 0; this.adminOverviewApplied = { users:0,properties:0 }; this.adminOverviewSources.set({ users:'loading',properties:'loading' }); this.adminOverviewRefreshing.set(false); this.adminOverviewUpdatedAt.set(null);
       this.ownerOverviewSources.set({});
       this.adminPropertyMutationVersion++; this.adminPropertyMenu.set(null); this.adminPropertyAction.set(null); this.adminPropertyDeleteCheck.set(null); this.savingAdminProperty.set(false); this.checkingAdminProperty.set(false); this.adminPropertyError.set(''); this.adminPropertyDeleteAcknowledged = false; this.selectedProperty.set(null);
-      this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = this.adminPermitFilter = 'all';
+      this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = 'all';
       if (this.adminPropertyTimer) clearTimeout(this.adminPropertyTimer);
       this.selectedAccount.set(null); this.selectedDocument.set(null); this.failedAccountImages.set(new Set()); this.documentPreviewFailed.set(false);
       if (this.accountDetailsTimer) clearTimeout(this.accountDetailsTimer);
@@ -869,7 +865,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (kind === 'leases') { this.leasePropertyFilter = this.leaseStatusFilter = 'all'; this.leaseSearchQuery = this.leaseStartDate = this.leaseEndDate = ''; }
     if (kind === 'payments') { this.paymentSearch = ''; this.paymentStatusFilter = this.ownerPaymentType = 'all'; this.paymentPropertyFilter = this.paymentMethodFilter = this.paymentRoomFilter = 'all'; this.paymentMonth = ''; this.paymentLease.set(null); }
     if (kind === 'users') { this.userRoleFilter = this.userVerificationFilter = this.userAccountFilter = 'all'; this.userSearchQuery = ''; this.onUserFiltersChanged(); }
-    if (kind === 'properties') { this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = this.adminPermitFilter = 'all'; this.onAdminPropertyFiltersChanged(); }
+    if (kind === 'properties') { this.adminPropertySearchQuery = ''; this.adminPropertyStatusFilter = this.adminPropertyBarangayFilter = 'all'; this.onAdminPropertyFiltersChanged(); }
   }
   filteredOwnerBookings(): Booking[] {
     const query = this.bookingSearchQuery.trim().toLowerCase();
@@ -1798,7 +1794,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   onPropertyCreated(): void {
     this.showAddPropertyCard.set(false);
-    this.showNotice('Property submitted. It will remain hidden until an admin approves it.', true, 'properties');
+    this.showNotice('Property submitted. You can add rooms after an admin approves it.', true, 'properties');
     this.load();
   }
   propertyStatus(property: Property, status: 'approved' | 'suspended'): void {
@@ -2326,27 +2322,14 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (event.target !== event.currentTarget || !['Enter',' '].includes(event.key)) return;
     event.preventDefault(); this.viewProperty(property,event);
   }
-  propertyPermitAction(property: Property): string | null {
-    if (!property.permit_workflow_enabled || property.permit_renewal_pending) return null;
-    if (!property.permit_status || property.permit_status === 'needs_verification') return 'Upload current permit';
-    if (property.permit_status === 'expired') return 'Upload renewal';
-    if (property.permit_status === 'expiring') return 'Renew permit';
-    return null;
-  }
-  viewProperty(property:Property,event?:Event,uploadPermit=false): void {
-    this.propertyPermitUpload.set(uploadPermit);
+  viewProperty(property:Property,event?:Event): void {
     if (this.user.role === 'admin') this.activity.open('property', Number(property.id));
     if (this.user.role === 'owner') this.ownerRoomDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.selectedRoom.set(null); this.propertyPhotoIndex.set(0); this.selectedProperty.set(property);
     if (this.user.role === 'owner') this.focusRoomDetailsControl('.owner-property-details .admin-property-details-close');
     if (this.user.role === 'admin') { this.adminPropertyDetailsTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement instanceof HTMLElement ? document.activeElement : undefined; this.closeAdminPropertyMenu(); this.focusAdminPropertyControl('.admin-property-details-close'); }
   }
-  jumpToAdminPropertyPermit(): void {
-    const section = document.querySelector<HTMLElement>('.admin-property-review #admin-property-permit-section');
-    if (!section) return;
-    section.focus({ preventScroll: true });
-    section.scrollIntoView?.({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  }
+
   adminPropertyBarangays(): { value:string;label:string }[] {
     const locations = new Map<string,string>();
     for (const property of this.properties()) {
@@ -2361,7 +2344,6 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const query = this.adminPropertySearchQuery.trim().toLocaleLowerCase();
     return this.properties().filter(property =>
       (this.adminPropertyStatusFilter === 'all' || property.status === this.adminPropertyStatusFilter) &&
-      (this.adminPermitFilter==='all'||this.adminPermitFilter==='under_review'&&property.permit_renewal_pending||property.permit_status===this.adminPermitFilter) &&
       (this.adminPropertyBarangayFilter === 'all' || property.barangay?.trim().toLocaleLowerCase() === this.adminPropertyBarangayFilter) &&
       (!query || [property.name,property.owner_name,property.owner_email,property.email,property.contact_number,this.adminPropertyLocation(property)].some(value => value?.toLocaleLowerCase().includes(query)))
     );

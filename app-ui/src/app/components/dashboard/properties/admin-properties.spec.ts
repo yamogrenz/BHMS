@@ -16,21 +16,6 @@ describe('Admin property management',() => {
     dashboard = TestBed.runInInjectionContext(() => new DashboardComponent()); dashboard.user = { id:9,role:'admin',full_name:'Admin',email:'admin@example.com' }; dashboard.token = 'admin-token'; dashboard.properties.set([property,{ ...property,id:2,name:'Other House' }]); http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); vi.useRealTimers(); });
-  it('prioritizes upload only for properties that need an owner action', () => {
-    const managed = { ...property, permit_workflow_enabled: true };
-    expect(dashboard.propertyPermitAction(property)).toBeNull();
-    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'needs_verification' })).toBe('Upload current permit');
-    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'expired' })).toBe('Upload renewal');
-    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'expiring' })).toBe('Renew permit');
-    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'valid' })).toBeNull();
-    expect(dashboard.propertyPermitAction({ ...managed, permit_status: 'expired', permit_renewal_pending: true })).toBeNull();
-    dashboard.user = { ...dashboard.user, role: 'owner' };
-    dashboard.viewProperty(managed, undefined, true);
-    expect(dashboard.selectedProperty()).toEqual(managed);
-    expect(dashboard.propertyPermitUpload()).toBe(true);
-    dashboard.viewProperty(managed);
-    expect(dashboard.propertyPermitUpload()).toBe(false);
-  });
   it('searches property, owner, email and location without changing source records',() => {
     for (const query of [' COZY HOUSE ','real OWNER','OWNER@EXAMPLE.COM','main street','Kalibo','Aklan']) {
       dashboard.adminPropertySearchQuery = query;

@@ -1,5 +1,6 @@
-export const PRIVACY_NOTICE_VERSION = '2026-11-13.1';
-export const TERMS_OF_USE_VERSION = '2026-11-13.1';
+export const PRIVACY_NOTICE_VERSION = '2026-12-09.1';
+export const TERMS_OF_USE_VERSION = '2026-12-09.1';
+export const LEGAL_DOCUMENT_REVISION_DATE = 'December 9, 2026';
 export const IDENTITY_CONSENT_VERSION = '2026-11-13.1';
 export const PRIVACY_CONTACT = 'corelink.bhms@gmail.com';
 export interface LegalAcknowledgment {
@@ -40,7 +41,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     title: 'Information we collect',
     paragraphs: [
       'Account information includes your name, email, Philippine mobile number, role, optional profile photo, password hash, email-verification records and your privacy/terms acknowledgment history.',
-      'Owners and managers provide identity and, where applicable, authorization documents for administrator verification. Property applications and permit renewals include permit details, document photos, addresses, room information and listing photos.',
+      'Owners and managers provide identity and, where applicable, authorization documents for administrator verification. For property and room listings, we collect property details, addresses, contact details, room information and listing photos.',
       'Rental records include visit requests, bookings, accepted reservation and cancellation terms, leases, payment details, receipt images, payment acknowledgments, refund records, utility charges and maintenance reports. Messages and support requests may include text, photos and videos.',
       'Security records include session/device information, browser information, request/network information used for security and rate limiting, and authentication/audit events. The application uses session cookies and browser storage for sign-in, preferences and activity indicators.',
     ],
@@ -50,7 +51,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     title: 'Why we use it',
     paragraphs: [
       'We use necessary account and rental information to provide account access, directory and booking functions, manage tenancies, reconcile payments, answer support requests and send operational verification, invitation and account/rental notifications.',
-      'We use security and audit information to prevent misuse, protect accounts and investigate incidents. Listing eligibility uses property approval, permit validity and room availability; owners or administrators review booking requests.',
+      'We use security and audit information to prevent misuse, protect accounts and investigate incidents. Administrators review property submissions before owners can add rooms. Public listings depend on property approval, property availability and room listing settings. Owners or administrators review booking requests.',
       'Processing may rely on steps you request before a contract, performing an agreement, applicable legal obligations or legitimate interests assessed against your rights. Some records, such as government-issued identifiers, need a lawful basis applicable to sensitive information. We request specific permission before collecting owner identity-verification documents. If a use relies on consent, you may contact us to withdraw it; we will explain any separate lawful basis requiring continued retention or use.',
       'We do not ask you to consent to optional marketing as part of registration. A new optional use requiring consent must have a separate choice.',
     ],
@@ -61,7 +62,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     paragraphs: [
       'Approved property/room listing information and listing photos can appear in the public directory. Do not put IDs, receipts, private contact details or unrelated personal information in public listing descriptions or photos.',
       'Tenants and the relevant property owner can access the booking, lease, payment and maintenance information needed for their tenancy. Direct messages and attachments are ordinarily available to conversation participants. Support conversations are available to the requester and authorized administrators; internal support notes are restricted to administrators.',
-      'Owner identity and authorization documents are restricted to the applicant and authorized administrators. Permit documents are used for property verification rather than as public listing photos. Authorized administrators may access records to perform their duties and investigate problems.',
+      'Owner identity and authorization documents are restricted to the applicant and authorized administrators. Previously submitted permit details and document photos remain private. Within KALIrent, access is limited to the property owner and authorized administrators. Authorized administrators may access records to perform their duties and investigate problems.',
       'Hosting, database/storage and transactional-email providers may process information needed to run the system. External payment services handle transfers made to an owner; KALIrent records payment evidence and owner verification and does not itself transfer those funds. We may disclose information when required by law or necessary to establish or defend lawful claims.',
     ],
   },
@@ -70,6 +71,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     title: 'Retention and deletion',
     paragraphs: [
       'We retain operational records for active accounts, ongoing tenancies, payment reconciliation, unresolved support matters and disputes, and applicable legal obligations. Closing an account does not necessarily erase linked lease, payment or audit history. Contact us to request deletion or ask which records are retained and why; we will assess each request against the purpose and lawful retention requirements.',
+      'Previous permit records are kept as part of the property review history. Retention depends on whether they are needed for the original review, an unresolved dispute or an applicable legal obligation. You may contact us to ask about a record or request deletion.',
       'Authentication events are scheduled for cleanup after 90 days and expired sessions after 30 days. Verification and recovery challenges have limited validity and expired authentication records are cleaned up by background tasks. Cleanup depends on the scheduled tasks running.',
       'Replacing an owner verification document removes its previous live copy; review events keep decisions and reasons. Copies may remain in protected backups until those backups are retired under the recovery/retention process. Administrators must review backup retention and access as part of operation.',
     ],
@@ -95,7 +97,7 @@ export const PRIVACY_SECTIONS: LegalSection[] = [
     id: 'updates',
     title: 'Notice updates',
     paragraphs: [
-      'The version and effective date are shown on this page. We will communicate material changes through the system or operational account contact channels. A notice update does not itself create consent to an unrelated new purpose. Any new consent-based use requires an appropriate separate choice.',
+      'The version and revision date are shown on this page. We will notify affected users of material changes before they take effect through the system or operational account contact channels. A notice update does not itself create consent to an unrelated new purpose. Any new consent-based use requires an appropriate separate choice.',
     ],
   },
 ];
@@ -133,7 +135,7 @@ export const TERMS_SECTIONS: LegalSection[] = [
     id: 'owners',
     title: 'Owner and tenant responsibilities',
     paragraphs: [
-      'Owners are responsible for accurate listings, current required permits, their rental services, agreed payment/refund obligations and responding to tenant concerns. Tenants must provide accurate requests and follow their accepted agreements. System review and a listing badge do not replace your own checks or government processes.',
+      'Owners may submit a property without uploading a Mayor\'s Permit. A KALIrent administrator must approve the property before the owner can add rooms. This approval applies only to the platform. Owners remain responsible for obtaining and maintaining permits required by applicable laws and ordinances, keeping listings accurate, providing rental services, meeting agreed payment/refund obligations and responding to tenant concerns. Tenants must provide accurate requests and follow their accepted agreements.',
     ],
   },
   {

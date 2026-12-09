@@ -20,7 +20,7 @@ async function preview(client, b, user) {
   const pending = payments.some(p => p.payment_status === 'pending' && (transient || p.payment_for === 'reservation'));
   const deposit = paid.find(p => p.payment_for === 'reservation');
   const refundable = manager || b.reservation_refund_policy === 'refundable' ||
-    (transient && (b.property_status !== 'approved' || b.permit_current === false || room.status !== 'available'));
+    (transient && (b.property_status !== 'approved' || room.status !== 'available'));
   const retained = refundable ? 0 : transient ? (deposit ? cents(deposit.amount) : 0) : paidCents;
   const refund = paidCents-retained;
   let blocked = !['pending','awaiting_payment','payment_review','confirmed'].includes(b.status)

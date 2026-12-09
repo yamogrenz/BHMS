@@ -1,4 +1,4 @@
-const {listedSql:eligibleSql}=require('../properties/permit-compliance');
+const { ownerActiveSql }=require('../properties/property-availability');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const {
@@ -101,7 +101,6 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     if(room?.is_public===false)return res.status(409).json({message:'This room is hidden and is not accepting new booking requests.'});
     if(room?.room_type==='transient')return require('./transient-stays').create(req,res,db);
     if(Number(numberOfOccupants)!==1||!['number','string'].includes(typeof numberOfOccupants))return res.status(400).json({message:'Each monthly booking is for one tenant only.'});
-    if(room?.permit_current===false)return res.status(409).json({message:'This property needs a verified current permit before new bookings can be accepted.'});
     if (!room || room.boarding_house_status !== 'approved' || room.status !== 'available')
       return res.status(400).json({ message: 'Room is not available for booking.' });
     if (!Number.isInteger(Number(numberOfOccupants)) || Number(numberOfOccupants) < 1 || Number(numberOfOccupants) > room.capacity)
@@ -124,9 +123,9 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     const reject = async (code, message) => { await client.query('ROLLBACK'); return res.status(code).json({ message }); };
     // Share the inventory lock with confirmation so a request cannot slip into
     // the queue halfway through confirming and declining its competitors.
-    const lockedRoom = (await client.query(`SELECT r.*,bh.status AS boarding_house_status,${eligibleSql()} AS permit_current FROM rooms r
+    const lockedRoom = (await client.query(`SELECT r.*,bh.status AS boarding_house_status,${ownerActiveSql()} AS property_active FROM rooms r
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE r.id=$1 FOR UPDATE OF r,bh`, [Number(roomId)])).rows[0];
-    if(lockedRoom?.permit_current===false)return await reject(409,'This property is not accepting new bookings. Check its availability and current permit.');
+    if(lockedRoom?.property_active===false)return await reject(409,'This property is not accepting new bookings. Check its availability.');
     if (!lockedRoom || lockedRoom.is_public===false || lockedRoom.boarding_house_status !== 'approved' || lockedRoom.status !== 'available')
       return await reject(409, 'Room is not available for booking.');
     if(!require('./reservation-rules').accepted(req.body,lockedRoom))return await reject(409,'Reservation payment terms changed. Reopen the room and accept its current amount and cancellation policy.');

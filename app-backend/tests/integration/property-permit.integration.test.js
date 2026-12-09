@@ -78,3 +78,30 @@ test('editing listing photos does not remove or expose permit images',async()=>{
   const result=await response.json();assert.deepEqual(result.permit_images,[photo]);assert.deepEqual(result.property_images,[photo]);
   assert.equal((await client.query("SELECT COUNT(*)::int AS n FROM images WHERE image_type='permit'")).rows[0].n,1);
 });
+
+test('creates a pending property without a permit and requires admin approval before public access', async () => {
+  await client.query(`ALTER TABLE boarding_houses
+    ADD COLUMN permit_workflow_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN permit_verified_year INTEGER`);
+  const { permitImages, permitDetails, ...listing } = body;
+  const response = await request('/properties', 'POST', {
+    ...listing, status: 'approved', permit_workflow_enabled: false,
+  });
+  assert.equal(response.status, 201);
+  const saved = await response.json();
+  assert.equal(saved.status, 'pending');
+  assert.equal(saved.permit_workflow_enabled, true);
+  assert.equal(saved.permit_details, null);
+  assert.deepEqual(saved.permit_images, []);
+  assert.deepEqual(saved.property_images, [photo]);
+  assert.deepEqual((await client.query('SELECT image_type FROM images WHERE property_id=$1', [saved.id])).rows, [
+    { image_type: 'property' },
+  ]);
+  assert.equal((await fetch(origin + '/properties/' + saved.id)).status, 404);
+  const approval = await request('/properties/manage/' + saved.id + '/status', 'POST', {
+    status: 'approved', expectedStatus: 'pending', confirmChange: true,
+  }, 'admin');
+  assert.equal(approval.status, 200);
+  assert.equal((await approval.json()).permit_verified_year, null);
+  assert.equal((await fetch(origin + '/properties/' + saved.id)).status, 200);
+});

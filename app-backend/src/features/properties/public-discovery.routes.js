@@ -1,4 +1,4 @@
-const {listedSql:eligibleSql}=require('./permit-compliance');
+const { ownerActiveSql }=require('./property-availability');
 const express = require('express');
 
 // This projection intentionally excludes permits, owner contact details and identity documents.
@@ -12,7 +12,7 @@ module.exports = (db) => {
                COALESCE((SELECT array_agg(a.name ORDER BY a.name)
                  FROM boarding_house_amenities bha JOIN amenities a ON a.id=bha.amenity_id
                  WHERE bha.boarding_house_id=bh.id), ARRAY[]::text[]) AS amenities
-        FROM boarding_houses bh WHERE bh.status='approved' AND ${eligibleSql()}
+        FROM boarding_houses bh WHERE bh.status='approved' AND ${ownerActiveSql()}
         ORDER BY bh.name, bh.id`);
       res.json(result.rows);
     } catch (_error) {
