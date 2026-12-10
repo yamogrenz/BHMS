@@ -10,6 +10,8 @@ export interface Property {
   municipality: string;
   province: string;
   status: string;
+  rejection_reason?: string | null;
+  review_revision?: number;
   owner_name?: string;
   owner_profile_image?: string | null;
   owner_email?: string;

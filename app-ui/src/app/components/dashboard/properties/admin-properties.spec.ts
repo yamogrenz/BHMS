@@ -65,10 +65,21 @@ describe('Admin property management',() => {
   });
   it('requires confirmation, prevents duplicate saves and preserves photos and counts on deactivation',() => {
     dashboard.viewProperty(property); dashboard.requestAdminPropertyAction(property,'deactivate'); expect(dashboard.selectedProperty()).toBeNull(); expect(http.match(() => true)).toHaveLength(0); dashboard.confirmAdminPropertyAction(); dashboard.confirmAdminPropertyAction(); dashboard.cancelAdminPropertyAction(); expect(dashboard.adminPropertyAction()).not.toBeNull();
-    const req = http.expectOne(api+'/status'); expect(req.request.body).toEqual({ status:'suspended',expectedStatus:'approved',confirmChange:true }); req.flush({ id:1,status:'suspended' }); expect(dashboard.properties()[0]).toEqual({ ...property,status:'suspended' }); expect(dashboard.adminPropertyStatusLabel(dashboard.properties()[0])).toBe('Inactive'); expect(dashboard.savingAdminProperty()).toBe(false); expect(dashboard.adminPropertyAction()).toBeNull();
+    const req = http.expectOne(api+'/status'); expect(req.request.body).toEqual({ status:'suspended',expectedStatus:'approved',expectedReviewRevision:0,confirmChange:true }); req.flush({ id:1,status:'suspended' }); expect(dashboard.properties()[0]).toEqual({ ...property,status:'suspended' }); expect(dashboard.adminPropertyStatusLabel(dashboard.properties()[0])).toBe('Inactive'); expect(dashboard.savingAdminProperty()).toBe(false); expect(dashboard.adminPropertyAction()).toBeNull();
   });
-  for (const [kind,from,to] of [['approve','pending','approved'],['reject','pending','suspended'],['activate','suspended','approved']] as const) it(`confirms ${kind} with the expected current status`,() => {
-    dashboard.requestAdminPropertyAction({ ...property,status:from },kind); dashboard.confirmAdminPropertyAction(); const req = http.expectOne(api+'/status'); expect(req.request.body).toEqual({ status:to,expectedStatus:from,confirmChange:true }); req.flush({ ...property,status:to }); expect(dashboard.properties()[0].status).toBe(to);
+  for (const [kind,from,to] of [['approve','pending','approved'],['activate','suspended','approved']] as const) it(`confirms ${kind} with the expected current status`,() => {
+    dashboard.requestAdminPropertyAction({ ...property,status:from },kind); dashboard.confirmAdminPropertyAction(); const req = http.expectOne(api+'/status'); expect(req.request.body).toEqual({ status:to,expectedStatus:from,expectedReviewRevision:0,confirmChange:true }); req.flush({ ...property,status:to }); expect(dashboard.properties()[0].status).toBe(to);
+  });
+  it('requires owner-facing feedback before rejecting a pending property', () => {
+    dashboard.requestAdminPropertyAction({ ...property, status:'pending', review_revision:2 },'reject');
+    dashboard.confirmAdminPropertyAction();
+    http.expectNone(api+'/status');
+    dashboard.adminPropertyRejectionReason.set('  Add a clearer entrance photo.  ');
+    dashboard.confirmAdminPropertyAction();
+    const request = http.expectOne(api+'/status');
+    expect(request.request.body).toEqual({ status:'rejected', expectedStatus:'pending', expectedReviewRevision:2, confirmChange:true, rejectionReason:'Add a clearer entrance photo.' });
+    request.flush({ id:1, status:'rejected', rejection_reason:'Add a clearer entrance photo.', review_revision:3 });
+    expect(dashboard.adminPropertyStatusLabel(dashboard.properties()[0])).toBe('Rejected');
   });
   it('cancels a status action without sending a write',() => {
     dashboard.requestAdminPropertyAction(property,'deactivate'); dashboard.cancelAdminPropertyAction(); dashboard.confirmAdminPropertyAction(); expect(dashboard.adminPropertyAction()).toBeNull(); expect(http.match(() => true)).toHaveLength(0); expect(dashboard.properties()[0]).toEqual(property);

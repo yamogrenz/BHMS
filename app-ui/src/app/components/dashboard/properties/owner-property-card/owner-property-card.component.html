@@ -7,6 +7,7 @@
     <p class="owner-property-location" [title]="location()">{{location() || 'Address not provided'}}</p>
     <div class="owner-property-badges">@if(property().owner_deactivated){<span class="owner-property-paused">Deactivated</span>}<span class="owner-property-approval" [attr.data-status]="property().status">{{approvalLabel()}}</span></div>
     <p class="owner-property-room-count">{{roomCount()}} {{roomCount()===1?'room':'rooms'}}</p>
+    @if(property().status==='rejected'){<p class="owner-property-next-note">Review the reason, then edit and resubmit.</p>}
     @if(property().status==='pending'){<p class="owner-property-next-note">Add rooms after an admin approves this property.</p>}
     @if(property().owner_deactivated){<p class="owner-property-next-note">Hidden from new tenants. Existing records are preserved.</p>}
   </div>

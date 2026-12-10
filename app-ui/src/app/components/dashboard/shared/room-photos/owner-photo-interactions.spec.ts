@@ -1,5 +1,3 @@
-import { By } from '@angular/platform-browser';
-import { PermitRenewalComponent } from '../../properties/permit-renewal/permit-renewal.component';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -28,21 +26,16 @@ describe('Owner clickable photos in cards and editors', () => {
     if(showModal)Object.defineProperty(HTMLDialogElement.prototype,'showModal',showModal);else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');
     if(close)Object.defineProperty(HTMLDialogElement.prototype,'close',close);else Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
   });
-  it('puts admin permit review last and provides a keyboard-accessible header shortcut',async()=>{
+  it('shows admin property details without loading permit review',async()=>{
     fixture.componentRef.setInput('user',{id:1,role:'admin',full_name:'Admin',email:'admin@example.com'});fixture.detectChanges();
     const managed={...property,owner_name:'Jamie Owner',owner_email:'owner@example.com',email:'owner@example.com',permit_workflow_enabled:true,permit_status:'needs_verification'};
     dashboard.viewProperty(managed);await settle();
-    fixture.debugElement.query(By.directive(PermitRenewalComponent)).componentInstance.record.set({property_id:1,property_name:property.name,property_status:'approved',revision:0,status:'needs_verification',renewal_status:null,expires_on:null,days_remaining:null,can_accept_new_requests:false,can_review:true,permit_details:null,submissions:[],history:[]});await settle();
     const card=root.querySelector<HTMLElement>('.admin-property-review')!,body=card.querySelector('.admin-property-details-body')!;
-    const section=card.querySelector<HTMLElement>('#admin-property-permit-section')!;
     expect(body.firstElementChild?.classList.contains('admin-property-statistics')).toBe(true);
-    expect(body.lastElementChild).toBe(section);expect(section.querySelector('app-permit-renewal')).not.toBeNull();
+    expect(card.querySelector('app-permit-renewal, .admin-property-permit-jump')).toBeNull();
     expect(card.querySelector('.admin-property-owner-contact')?.textContent).toContain('Jamie Owner');
     expect(card.querySelector('.admin-property-owner-contact')?.textContent).toContain('owner@example.com');
     expect(card.querySelector('.admin-property-business-email')).toBeNull();expect(card.querySelector('.property-detail-about')).toBeNull();
-    const scroll=vi.fn();section.scrollIntoView=scroll;
-    card.querySelector<HTMLButtonElement>('.admin-property-permit-jump')!.click();
-    expect(document.activeElement).toBe(section);expect(scroll).toHaveBeenCalledOnce();
     expect(dashboard.selectedProperty()?.id).toBe(1);TestBed.inject(HttpTestingController).expectNone(request=>request.method!=='GET');
   });
   it('browses all enlarged admin property photos and returns to property details',async()=>{
@@ -61,13 +54,12 @@ describe('Owner clickable photos in cards and editors', () => {
     expect(root.querySelector('.admin-property-review')?.hasAttribute('inert')).toBe(false);
     expect(document.activeElement).toBe(root.querySelector('.admin-property-review .admin-property-photo-open'));
   });
-  it('keeps long descriptions collapsed and legacy permit documents accessible at the bottom',async()=>{
+  it('keeps long descriptions collapsed and historical permit photos out of the listing gallery',async()=>{
     fixture.componentRef.setInput('user',{id:1,role:'admin',full_name:'Admin',email:'admin@example.com'});fixture.detectChanges();
     dashboard.viewProperty({...property,description:'A long property description. '.repeat(20),permit_images:['/uploads/permit.jpg']});await settle();
     const card=root.querySelector('.admin-property-review')!,description=card.querySelector<HTMLDetailsElement>('.property-detail-about')!;
     expect(description.open).toBe(false);description.querySelector<HTMLElement>('summary')!.click();expect(description.open).toBe(true);
-    expect(card.querySelector('.admin-property-details-body')?.lastElementChild?.id).toBe('admin-property-permit-section');
-    expect(card.querySelector('.property-permit-documents')).not.toBeNull();
+    expect(card.querySelector('img[src*="permit.jpg"], .property-permit-documents')).toBeNull();
     expect(card.querySelector('.admin-property-permit-jump')).toBeNull();
   });
   it.each(['grid','list'] as const)('opens full property and room details first when their %s record photos are clicked',async(view)=>{

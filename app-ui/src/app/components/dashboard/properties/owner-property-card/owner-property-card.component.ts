@@ -29,6 +29,7 @@ export class OwnerPropertyCardComponent {
   readonly location=computed(()=>[this.property().address_line,this.property().barangay,this.property().municipality,this.property().province].filter(Boolean).join(', '));
   readonly primary=computed(()=>{
     const p=this.property();
+    if(p.status==='rejected')return {kind:'status',label:'Review feedback',tone:'neutral'};
     if(p.owner_deactivated)return {kind:'reactivate',label:'Reactivate property',tone:'primary'};
     return p.status==='approved'?{kind:'rooms',label:'Manage rooms',tone:'primary'}:{kind:'status',label:'View status',tone:'neutral'};
   });

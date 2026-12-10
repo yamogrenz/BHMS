@@ -2,7 +2,12 @@ const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db } = require('../../shared/http-helpers');
 const router = express.Router();
-const statuses = ['pending', 'approved', 'suspended'];
+const statuses = ['pending', 'approved', 'rejected', 'suspended'];
+const reviewTransitions = {
+  pending: ['approved', 'rejected'],
+  approved: ['suspended'],
+  suspended: ['approved'],
+};
 const propertyId = (value) =>
   /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) && Number(value) > 0
     ? Number(value)
@@ -50,23 +55,27 @@ router.get(
 
 router.post('/:id/status', authenticateToken, authorize('users:manage'), async (req, res) => {
   const id = propertyId(req.params.id);
-  const { status, expectedStatus, confirmChange } = req.body || {};
+  const { status, expectedStatus, expectedReviewRevision = 0, confirmChange, rejectionReason } = req.body || {};
+  const reason = typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
   if (
     !id ||
-    !['approved', 'suspended'].includes(status) ||
     !statuses.includes(expectedStatus) ||
+    !reviewTransitions[expectedStatus]?.includes(status) ||
+    !Number.isSafeInteger(expectedReviewRevision) || expectedReviewRevision < 0 ||
     confirmChange !== true
   )
     return res
       .status(400)
       .json({ message: 'Choose a valid property status and explicitly confirm the change.' });
+  if (status === 'rejected' && (reason.length < 5 || reason.length > 500))
+    return res.status(400).json({ message: 'Enter a reason for the owner (5–500 characters).' });
   let client;
   try {
     client = await db.connect();
     await client.query('BEGIN');
     const property = (
       await client.query(
-        'SELECT id,owner_id,name,status FROM boarding_houses WHERE id=$1 FOR UPDATE',
+        'SELECT id,owner_id,name,status,review_revision FROM boarding_houses WHERE id=$1 FOR UPDATE',
         [id],
       )
     ).rows[0];
@@ -74,7 +83,7 @@ router.post('/:id/status', authenticateToken, authorize('users:manage'), async (
       await client.query('ROLLBACK');
       return res.status(404).json({ message: 'Property no longer exists. Refresh the list.' });
     }
-    if (property.status !== expectedStatus) {
+    if (property.status !== expectedStatus || Number(property.review_revision ?? 0) !== expectedReviewRevision) {
       await client.query('ROLLBACK');
       return res
         .status(409)
@@ -84,9 +93,11 @@ router.post('/:id/status', authenticateToken, authorize('users:manage'), async (
         });
     }
     const updated = (
-      await client.query('UPDATE boarding_houses SET status=$1 WHERE id=$2 RETURNING *', [
+      await client.query(`UPDATE boarding_houses SET status=$1,rejection_reason=$3,
+        review_revision=review_revision+1,updated_at=NOW() WHERE id=$2 RETURNING *`, [
         status,
         id,
+        status === 'rejected' ? reason : null,
       ])
     ).rows[0];
     await client.query('COMMIT');

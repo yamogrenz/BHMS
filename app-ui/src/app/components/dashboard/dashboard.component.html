@@ -212,15 +212,16 @@
 @if (user.role === 'owner' || user.role === 'admin') { @defer (when ownerPhotos()) { <app-room-photos #ownerPhotoViewer [viewerOnly]="true" [photos]="ownerPhotos()?.photos" [label]="ownerPhotos()?.label || 'Photos'" [kind]="ownerPhotos()?.kind || 'room'" [allowLocalPreviews]="ownerPhotos()?.previews || false" (viewerClosed)="ownerPhotos.set(null)" /> } }
 @if (editorDecision(); as decision) {
   @defer (on immediate) {
-    <app-editor-confirmation [decision]="decision" [name]="decision.editor === 'property' ? (editingProperty()?.name || 'Property') : 'Room ' + (editingRoom()?.room_number || '')" [changes]="editorChanges(decision.editor)" [busy]="decision.editor === 'property' ? savingProperty() : savingRoom()" [description]="decision.editor === 'room' && savingRoom() ? (roomPhotoUploadProgress().total ? 'Saving photos ' + roomPhotoUploadProgress().completed + ' / ' + roomPhotoUploadProgress().total + '. Keep this window open until saving finishes.' : 'Saving room details...') : ''" (confirmed)="confirmEditorDecision()" (cancelled)="cancelEditorDecision()" />
+    <app-editor-confirmation [decision]="decision" [title]="decision.editor === 'property' && decision.action === 'save' && editingProperty()?.status === 'rejected' ? 'Resubmit property?' : ''" [confirmLabel]="decision.editor === 'property' && decision.action === 'save' && editingProperty()?.status === 'rejected' ? 'Resubmit for review' : ''" [name]="decision.editor === 'property' ? (editingProperty()?.name || 'Property') : 'Room ' + (editingRoom()?.room_number || '')" [changes]="editorChanges(decision.editor)" [busy]="decision.editor === 'property' ? savingProperty() : savingRoom()" [description]="decision.editor === 'room' && savingRoom() ? (roomPhotoUploadProgress().total ? 'Saving photos ' + roomPhotoUploadProgress().completed + ' / ' + roomPhotoUploadProgress().total + '. Keep this window open until saving finishes.' : 'Saving room details...') : decision.editor === 'property' && decision.action === 'save' && editingProperty()?.status === 'rejected' ? 'Your updated property will return to the admin review queue.' : ''" (confirmed)="confirmEditorDecision()" (cancelled)="cancelEditorDecision()" />
   }
 }
 @if (editingProperty(); as property) {
   <div class="details-overlay property-editor-overlay" (click)="$event.stopPropagation()">
     <section class="details-modal property-editor property-edit-card" role="dialog" aria-modal="true" aria-labelledby="property-edit-title" (click)="$event.stopPropagation()">
-      <header class="property-editor-heading"><div><p class="eyebrow">EDIT PROPERTY</p><h2 id="property-edit-title">{{ property.name }}</h2><p class="property-editor-intro">Update your listing, rules and photos. Changes apply after saving.</p></div><button class="modal-close" type="button" aria-label="Close property editor" [disabled]="savingProperty()" (click)="closePropertyEditor()">×</button></header>
+      <header class="property-editor-heading"><div><p class="eyebrow">EDIT PROPERTY</p><h2 id="property-edit-title">{{ property.name }}</h2><p class="property-editor-intro">{{ property.status === 'rejected' ? 'Address the admin feedback, then resubmit the property for review.' : 'Update your listing, rules and photos. Changes apply after saving.' }}</p></div><button class="modal-close" type="button" aria-label="Close property editor" [disabled]="savingProperty()" (click)="closePropertyEditor()">×</button></header>
       <form class="property-edit-form" (ngSubmit)="requestPropertySave()">
         <div class="property-editor-body" role="region" aria-label="Editable property information and photos" tabindex="0">
+        @if(property.status === 'rejected' && property.rejection_reason){<div class="owner-property-availability-note"><strong>Admin feedback</strong><p>{{ property.rejection_reason }}</p></div>}
         <fieldset class="property-edit-layout" [disabled]="savingProperty() || readingPropertyPhotos() || confirmingPropertySave()">
           <div class="property-edit-fields">
             <section class="property-edit-section"><h3>Listing details</h3>
@@ -237,7 +238,7 @@
           </div>
           <section class="property-edit-section property-photo-editor" aria-label="Property photo management">
             <div class="property-photo-heading"><h3>Property photos</h3><span>{{ editPropertyPhotos().length }}/5</span></div>
-            <p>The first photo is your cover. Remove a photo to replace it, or add more below. Keep at least one photo for property verification.</p>
+            <p>The first photo is your cover. Remove a photo to replace it, or add more below. Keep at least one photo for property review.</p>
             <div class="property-edit-photo-grid">
               @for (photo of editPropertyPhotos(); track $index; let index = $index) {
                 <figure><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge property photo ' + (index + 1)" (click)="openOwnerPhotos(editPropertyPhotos(), property.name, 'property', index, $event, true)"><img [src]="toImageUrl(photo)" [alt]="'Property photo ' + (index + 1)" /><span class="owner-photo-hint">View larger ↗</span></button>@if (index === 0) { <span class="property-cover-label">Cover photo</span> }@if(index > 0){<button type="button" class="mini property-photo-cover" (click)="setEditPropertyCover(index)">Make cover</button>}<button type="button" class="property-photo-remove" [attr.aria-label]="'Remove property photo ' + (index + 1)" (click)="removeEditPropertyPhoto(index)">Remove</button></figure>
@@ -250,7 +251,7 @@
         </div>
         @if (readingPropertyPhotos()) { <p class="property-editor-status" role="status">Preparing photo previews…</p> }
         @if (propertyEditorError()) { <p class="property-editor-error" role="alert">{{ propertyEditorError() }}</p> }
-        <div class="modal-actions property-editor-footer"><span>{{ propertyHasChanges() ? 'You have unsaved changes.' : 'No unsaved changes.' }}</span><button class="mini" type="button" [disabled]="savingProperty()" (click)="closePropertyEditor()">Cancel</button><button class="primary" type="submit" [disabled]="!propertyHasChanges() || savingProperty() || readingPropertyPhotos() || !!editorDecision()">Save changes</button></div>
+        <div class="modal-actions property-editor-footer"><span>{{ propertyHasChanges() ? 'You have unsaved changes.' : 'No unsaved changes.' }}</span><button class="mini" type="button" [disabled]="savingProperty()" (click)="closePropertyEditor()">Cancel</button><button class="primary" type="submit" [disabled]="!canSubmitPropertyEdit() || savingProperty() || readingPropertyPhotos() || !!editorDecision()">{{ property.status === 'rejected' ? 'Save and resubmit' : 'Save changes' }}</button></div>
       </form>
     </section>
   </div>
@@ -453,6 +454,7 @@
           <button class="admin-property-details-close" type="button" aria-label="Close property details" (click)="closeDetails()">&#215;</button>
         </header>
         <div class="admin-property-details-body" role="region" aria-label="Property information and photos" tabindex="0">@if(property.owner_deactivated){<p class="owner-property-availability-note">Deactivated by the owner. Rooms are hidden from new tenants; existing records remain accessible.</p>}
+          @if(property.status === 'rejected' && property.rejection_reason){<div class="owner-property-availability-note"><strong>Admin feedback</strong><p>{{ property.rejection_reason }}</p><p>Edit the property and resubmit it for review.</p></div>}
           <div class="admin-property-statistics"><span><strong>{{ propertyRoomCount(property) }}</strong>Rooms</span><span><strong>{{ propertyAvailableRoomCount(property) }}</strong>Available rooms</span><span><strong>{{ propertyPendingBookingCount(property) }}</strong>Pending bookings</span></div>
           <div class="admin-property-overview">
             <section class="property-detail-information"><h3>Property information</h3><dl class="admin-property-information">
@@ -473,7 +475,7 @@
           <section class="admin-property-text-section property-detail-about"><h3>About this property</h3><p>{{ property.description || 'No description provided.' }}</p></section>
           <details class="property-detail-disclosure"><summary>House rules</summary><p>{{ property.rules || 'No property rules provided.' }}</p></details>
         </div>
-        @if(user.role === 'owner'){<footer class="admin-property-details-footer owner-property-actions"><button class="mini" type="button" (click)="requestOwnerPropertyAvailability(property)">{{property.owner_deactivated?'Reactivate property':'Deactivate property'}}</button><button class="mini" type="button" (click)="closeDetails(false); updateProperty(property)">Edit property</button>@if(property.status === 'approved'){<button class="primary" type="button" (click)="closeDetails(false); managePropertyRooms(property)">Manage rooms</button>}</footer>}
+        @if(user.role === 'owner'){<footer class="admin-property-details-footer owner-property-actions"><button class="mini" type="button" (click)="requestOwnerPropertyAvailability(property)">{{property.owner_deactivated?'Reactivate property':'Deactivate property'}}</button><button class="mini" type="button" (click)="closeDetails(false); updateProperty(property)">{{ property.status === 'rejected' ? 'Edit and resubmit' : 'Edit property' }}</button>@if(property.status === 'approved'){<button class="primary" type="button" (click)="closeDetails(false); managePropertyRooms(property)">Manage rooms</button>}</footer>}
       }
       @if (selectedRoom(); as room) {
         <div class="room-detail-heading">
@@ -534,6 +536,7 @@
         <button type="button" class="admin-property-details-close" aria-label="Close property details" (click)="closeDetails()">&times;</button>
       </header>
       <div class="admin-property-details-body" tabindex="0" role="region" aria-label="Property information and photos" (scroll)="closeAdminPropertyMenu()">
+        @if(property.status === 'rejected' && property.rejection_reason){<div class="owner-property-availability-note"><strong>Rejection reason</strong><p>{{ property.rejection_reason }}</p></div>}
         <div class="admin-property-statistics" aria-label="Room and booking totals"><span><strong>{{ property.room_count ?? '—' }}</strong>Rooms</span><span><strong>{{ property.available_room_count ?? '—' }}</strong>Available</span><span><strong>{{ property.pending_booking_count ?? '—' }}</strong>Pending bookings</span></div>
         <div class="admin-property-overview">
           <section class="property-detail-information" aria-labelledby="admin-property-information-title">
@@ -566,14 +569,18 @@
   </div>
 } }
 @if (adminPropertyMenu(); as menu) {
-  <div class="admin-property-menu" role="menu" aria-label="Property actions" [style.top.px]="menu.top" [style.left.px]="menu.left" (click)="$event.stopPropagation()" (keydown)="onAdminPropertyMenuKeydown($event)"><button type="button" role="menuitem" class="admin-property-toggle-status" (click)="requestAdminPropertyAction(menu.property,menu.property.status === 'suspended' ? 'activate' : 'deactivate')">{{ menu.property.status === 'suspended' ? 'Activate property' : 'Deactivate property' }}</button><button type="button" role="menuitem" class="admin-property-delete" (click)="requestAdminPropertyAction(menu.property,'delete')">Delete property</button></div>
+  <div class="admin-property-menu" role="menu" aria-label="Property actions" [style.top.px]="menu.top" [style.left.px]="menu.left" (click)="$event.stopPropagation()" (keydown)="onAdminPropertyMenuKeydown($event)">@if(menu.property.status === 'approved' || menu.property.status === 'suspended'){<button type="button" role="menuitem" class="admin-property-toggle-status" (click)="requestAdminPropertyAction(menu.property,menu.property.status === 'suspended' ? 'activate' : 'deactivate')">{{ menu.property.status === 'suspended' ? 'Activate property' : 'Deactivate property' }}</button>}<button type="button" role="menuitem" class="admin-property-delete" (click)="requestAdminPropertyAction(menu.property,'delete')">Delete property</button></div>
 }
 @if (requestReview(); as review) {
   <app-action-confirmation [title]="requestReviewTitle()" [description]="requestReviewDescription()" [records]="review.records" [destructive]="review.status === 'declined' || review.status === 'rejected'" [confirmLabel]="review.status === 'declined' || review.status === 'rejected' ? 'Decline' : review.kind==='booking' ? 'Accept request' : 'Approve'" [disabled]="review.kind==='booking' && review.status==='rejected' && requestDeclineReason().trim().length<5" [busy]="savingRequestReview()" [error]="requestReviewError()" (confirmed)="confirmRequestReview()" (cancelled)="cancelRequestReview()">@if(review.kind==='booking' && review.status==='rejected'){<label class="booking-decline-reason">Reason for declining<textarea maxlength="500" rows="3" [ngModel]="requestDeclineReason()" (ngModelChange)="requestDeclineReason.set($event)" placeholder="Explain why this request cannot be accepted."></textarea><small>Shared with the tenant · 5–500 characters</small></label>}</app-action-confirmation>
 }
 @if (adminPropertyAction(); as action) {
   @if(action.kind === 'approve' || action.kind === 'reject') {
-    <app-action-confirmation [title]="adminPropertyActionTitle(action.kind)" [description]="action.kind === 'approve' ? 'The owner can add rooms to this property after approval.' : 'The property will stay hidden from tenant searches.'" [records]="[action.property.name, adminPropertyLocation(action.property)]" [destructive]="action.kind === 'reject'" [confirmLabel]="action.kind === 'approve' ? 'Approve' : 'Reject'" [busy]="savingAdminProperty()" [error]="adminPropertyError()" (confirmed)="confirmAdminPropertyAction()" (cancelled)="cancelAdminPropertyAction()" />
+    <app-action-confirmation [title]="adminPropertyActionTitle(action.kind)" [description]="action.kind === 'approve' ? 'The owner can add rooms to this property after approval.' : 'The owner can make changes and resubmit the property.'" [records]="[action.property.name, adminPropertyLocation(action.property)]" [destructive]="action.kind === 'reject'" [confirmLabel]="action.kind === 'approve' ? 'Approve' : 'Reject'" [disabled]="action.kind === 'reject' && (adminPropertyRejectionReason().trim().length < 5 || adminPropertyRejectionReason().trim().length > 500)" [busy]="savingAdminProperty()" [error]="adminPropertyError()" (confirmed)="confirmAdminPropertyAction()" (cancelled)="cancelAdminPropertyAction()">
+      @if(action.kind === 'reject'){
+        <label class="booking-decline-reason">Reason for rejection<textarea maxlength="500" rows="3" [ngModel]="adminPropertyRejectionReason()" (ngModelChange)="adminPropertyRejectionReason.set($event)" [disabled]="savingAdminProperty()" placeholder="Tell the owner what to correct."></textarea><small>Shared with the owner. Use 5 to 500 characters.</small></label>
+      }
+    </app-action-confirmation>
   } @else {
   <div class="details-overlay admin-property-action-overlay" (click)="$event.stopPropagation()"><section class="details-modal admin-property-action-dialog confirmation-card" [class.confirmation-positive]="action.kind === 'activate'" role="dialog" aria-modal="true" aria-labelledby="admin-property-action-title" [attr.aria-busy]="savingAdminProperty() || checkingAdminProperty()" tabindex="-1" (click)="$event.stopPropagation()">
     <h2 id="admin-property-action-title">{{ action.kind === 'delete' && adminPropertyDeleteCheck()?.canDelete === false ? 'Cannot Delete Property' : adminPropertyActionTitle(action.kind) }}</h2>
@@ -597,7 +604,7 @@
     }
     <div class="admin-property-action-buttons"><button type="button" class="mini admin-property-action-cancel" [disabled]="savingAdminProperty()" (click)="cancelAdminPropertyAction()">Cancel</button>
       @if (action.kind === 'delete' && adminPropertyDeleteCheck()?.canDelete === false) {
-        @if (action.property.status !== 'suspended') { <button type="button" class="primary admin-property-deactivate-instead" [disabled]="savingAdminProperty()" (click)="requestAdminPropertyAction(action.property,'deactivate')">Deactivate instead</button> } @else { <span class="admin-property-already-inactive">Property already inactive</span> }
+        @if (action.property.status === 'approved') { <button type="button" class="primary admin-property-deactivate-instead" [disabled]="savingAdminProperty()" (click)="requestAdminPropertyAction(action.property,'deactivate')">Deactivate instead</button> } @else { <span class="admin-property-already-inactive">Property already inactive</span> }
       } @else {
         <button type="button" class="primary admin-property-action-confirm" [class.destructive]="action.kind === 'delete'" [disabled]="savingAdminProperty() || checkingAdminProperty() || (action.kind === 'delete' && (!adminPropertyDeleteCheck()?.canDelete || !adminPropertyDeleteAcknowledged))" (click)="confirmAdminPropertyAction()">{{ savingAdminProperty() ? 'Saving…' : adminPropertyActionLabel(action.kind) }}</button>
       }
@@ -708,7 +715,7 @@
           @if(user.role==='admin'){ <app-responsive-filters [hasActiveFilters]="adminPropertyStatusFilter !== 'all' || adminPropertyBarangayFilter !== 'all'" [iconOnly]="true" [inlineSearch]="true" [searchQuery]="adminPropertySearchQuery" (searchQueryChange)="adminPropertySearchQuery=$event; onAdminPropertyFiltersChanged()" searchPlaceholder="Search property, owner, or location…" searchInputId="admin-properties-search" title="Property filters" [searchable]="true" [summary]="filterSummary('properties')" (resetRequested)="resetFilters('properties')">
                 <div class="admin-property-filter-layout">
 
-                  <label class="admin-property-filter">Status<select id="admin-properties-status" [(ngModel)]="adminPropertyStatusFilter" (ngModelChange)="onAdminPropertyFiltersChanged()"><option value="all">All statuses</option><option value="pending">Pending review</option><option value="approved">Active</option><option value="suspended">Inactive</option></select></label>
+                  <label class="admin-property-filter">Status<select id="admin-properties-status" [(ngModel)]="adminPropertyStatusFilter" (ngModelChange)="onAdminPropertyFiltersChanged()"><option value="all">All statuses</option><option value="pending">Pending review</option><option value="approved">Active</option><option value="suspended">Inactive</option><option value="rejected">Rejected</option></select></label>
                   <label class="admin-property-filter">Barangay<select id="admin-properties-barangay" [(ngModel)]="adminPropertyBarangayFilter" (ngModelChange)="onAdminPropertyFiltersChanged()"><option value="all">All barangays</option>@for (location of adminPropertyBarangays(); track location.value) { <option [value]="location.value">{{ location.label }}</option> }</select></label>
                 </div>
               </app-responsive-filters> }</div>

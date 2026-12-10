@@ -13,7 +13,7 @@ const query = async (sql, values) => {
   if (sql.includes('jsonb_build_object'))
     return { rows: [{ linked_record_counts: { ...counts } }] };
   if (sql.startsWith('UPDATE boarding_houses'))
-    return { rows: [{ ...property, status: values[0] }] };
+    return { rows: [{ ...property, status: values[0], rejection_reason: values[2], review_revision: 1 }] };
   if (sql.startsWith('DELETE FROM boarding_houses')) return { rows: [{ id: property.id }] };
   if (sql.includes('SELECT bh.*, u.public_id AS owner_public_id, u.full_name'))
     return {
@@ -125,6 +125,9 @@ test('requires explicit confirmation and a known expected status', async () => {
     { ...status, confirmChange: false },
     { ...status, expectedStatus: 'bad' },
     { ...status, status: 'pending' },
+    { ...status, expectedStatus: 'pending' },
+    { ...status, status: 'rejected', expectedStatus: 'pending' },
+    { ...status, expectedReviewRevision: -1 },
   ])
     assert.equal((await request('/manage/1/status', 'POST', body)).status, 400);
   for (const body of [
@@ -138,17 +141,18 @@ test('requires explicit confirmation and a known expected status', async () => {
 });
 for (const [from, to] of [
   ['approved', 'suspended'],
-  ['pending', 'suspended'],
+  ['pending', 'rejected'],
   ['pending', 'approved'],
   ['suspended', 'approved'],
 ])
-  test(`changes only status from ${from} to ${to} in a transaction`, async () => {
+  test(`records the review decision from ${from} to ${to} in a transaction`, async () => {
     property.status = from;
     counts.rooms = 5;
     const response = await request('/manage/1/status', 'POST', {
       ...status,
       status: to,
       expectedStatus: from,
+      ...(to === 'rejected' ? { rejectionReason: '   Please update the entrance photo.  ' } : {}),
     });
     assert.equal(response.status, 200);
     const body = await response.json();
@@ -156,7 +160,7 @@ for (const [from, to] of [
     assert.deepEqual(body.permit_images, property.permit_images);
     assert.equal(queries[0].sql, 'BEGIN');
     assert.match(queries[1].sql, /FOR UPDATE/);
-    assert.deepEqual(queries.find((q) => q.sql.startsWith('UPDATE')).values, [to, 1]);
+    assert.deepEqual(queries.find((q) => q.sql.startsWith('UPDATE')).values, [to, 1, to === 'rejected' ? 'Please update the entrance photo.' : null]);
     assert.equal(queries.at(-1).sql, 'COMMIT');
     assert(!queries.some((q) => q.sql.startsWith('DELETE')));
     assert.equal(released, 1);

@@ -259,7 +259,27 @@ test('admins can approve a permit-free property before owners add and publish ro
   assert.equal((await request('POST', '/rooms', room)).status, 403);
   assert.equal((await request('POST', statusRoute, approval)).status, 403);
   assert.equal((await request('GET', '/properties/' + propertyId)).status, 404);
-  const approved = await request('POST', statusRoute, approval, 9, 'admin');
+  const reason = 'Use a clear photo of the main entrance.';
+  const rejection = await request('POST', statusRoute, { ...approval, status: 'rejected', rejectionReason: reason }, 9, 'admin');
+  assert.equal(rejection.status, 200, JSON.stringify(rejection.body));
+  assert.equal(rejection.body.status, 'rejected');
+  assert.equal(rejection.body.rejection_reason, reason);
+  assert.equal(rejection.body.review_revision, 1);
+  assert.equal((await request('GET', '/properties/mine')).body.find(item => Number(item.id) === propertyId).rejection_reason, reason);
+  assert.equal((await request('GET', '/properties/mine', null, 8)).body.length, 0);
+  assert.equal((await request('GET', '/properties/' + propertyId)).status, 404);
+  assert.equal((await request('POST', '/rooms', room)).status, 403);
+  const correction = { name: 'Updated property', resubmitForReview: true, expectedReviewRevision: 1 };
+  assert.equal((await request('PUT', '/properties/' + propertyId, correction, 8)).status, 403);
+  const resubmitted = await request('PUT', '/properties/' + propertyId, correction);
+  assert.equal(resubmitted.status, 200, JSON.stringify(resubmitted.body));
+  assert.equal(resubmitted.body.status, 'pending');
+  assert.equal(resubmitted.body.rejection_reason, null);
+  assert.equal(resubmitted.body.review_revision, 2);
+  assert.equal(resubmitted.body.name, 'Updated property');
+  assert.equal((await request('PUT', '/properties/' + propertyId, correction)).status, 409);
+  assert.equal((await request('POST', statusRoute, approval, 9, 'admin')).status, 409);
+  const approved = await request('POST', statusRoute, { ...approval, expectedReviewRevision: 2 }, 9, 'admin');
   assert.equal(approved.status, 200, JSON.stringify(approved.body));
   assert.equal(approved.body.status, 'approved');
   assert.equal(approved.body.permit_verified_year, null);
@@ -299,6 +319,22 @@ test('an expired permit does not block visits, bookings or existing-tenant lease
     monthlyRate: 1500, depositMonths: 0, termsConfirmed: true,
   });
   assert.equal(lease.status, 201, JSON.stringify(lease.body));
+});
+test('monthly booking confirmation respects admin suspension for single and bulk review', async () => {
+  const submitted = await application();
+  assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
+  const id = Number(submitted.body.id);
+  await query("UPDATE boarding_houses SET status='suspended' WHERE id=1");
+  assert.equal((await request('PUT', '/bookings/' + id, { status: 'confirmed' })).status, 409);
+  const selection = { confirmAction: true, bookings: [{ id, expectedStatus: 'pending' }] };
+  assert.equal((await request('POST', '/bookings/owner-reviews', { ...selection, status: 'confirmed' })).status, 409);
+  assert.equal((await query('SELECT status FROM bookings WHERE id=$1', [id])).rows[0].status, 'pending');
+  assert.equal((await query('SELECT 1 FROM leases WHERE booking_id=$1', [id])).rowCount, 0);
+  const declined = await request('POST', '/bookings/owner-reviews', {
+    ...selection, status: 'rejected', declineReason: 'The property is temporarily suspended.',
+  });
+  assert.equal(declined.status, 200, JSON.stringify(declined.body));
+  assert.equal((await query('SELECT status FROM bookings WHERE id=$1', [id])).rows[0].status, 'rejected');
 });
 test('only the owner can submit, documents remain private, and incomplete or oversized photos are rejected', async () => {
   assert.equal((await submit({}, 8)).status, 404);
@@ -380,10 +416,11 @@ test('the dedicated admin approval action is independent of private permit docum
     (await request('PUT', '/properties/1', { status: 'approved' }, 9, 'admin')).status,
     409,
   );
+  await query("UPDATE boarding_houses SET status='suspended' WHERE id=1");
   const r = await request(
     'POST',
     '/properties/manage/1/status',
-    { status: 'approved', expectedStatus: 'approved', confirmChange: true },
+    { status: 'approved', expectedStatus: 'suspended', confirmChange: true },
     9,
     'admin',
   );

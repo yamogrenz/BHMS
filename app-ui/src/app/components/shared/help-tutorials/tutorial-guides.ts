@@ -51,6 +51,7 @@ export function tutorialGuides(role: 'owner' | 'tenant'): TutorialGuide[] {
       s('Enter property details','Select Add property. Enter location, contact details, property rules and listing photos.','Add property'),
       s('Save or submit','Use Save draft to continue later, or select Submit for approval when the required details and listing photos are complete.','Submit for approval'),
       s('Check approval','Open the property in Properties to check its status. After an admin approves it, choose Manage rooms.','Manage rooms'),
+      s('Respond to feedback','If the property is rejected, choose Review feedback. Read the admin reason, select Edit and resubmit, and send the corrected listing back for review.','Edit and resubmit'),
     ]},
     {id:'rooms',title:'Add rooms and set visibility',description:'Publish clear pricing and room information.',destination:'rooms',feature:'Rooms',steps:[
       s('Enter room details and visibility','Select Add room. Choose an approved property, then enter the room number, type and capacity. Under Listing visibility, choose Public for browsing or Hidden for your inventory.','Listing visibility'),

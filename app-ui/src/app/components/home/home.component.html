@@ -29,7 +29,7 @@
   </section>
   <section class="section rooms-section" id="rooms" aria-labelledby="rooms-heading">
     <div class="section-heading">
-      <div><h2 id="rooms-heading">Available rooms</h2><p class="room-heading-copy">A preview of rooms in verified Kalibo properties.</p></div>
+      <div><h2 id="rooms-heading">Available rooms</h2><p class="room-heading-copy">A preview of rooms in admin-approved properties in Kalibo.</p></div>
     </div>
     <app-responsive-filters
       title="Room filters"
@@ -64,13 +64,13 @@
     @if (errorMessage) {<p class="home-load-message" role="status">{{ errorMessage }}</p>}
     <div class="home-room-grid" [attr.aria-busy]="loading">
       @for (room of previewRooms(); track room.id) {
-        <article class="home-room-card" tabindex="0" aria-haspopup="dialog" [attr.aria-label]="'View ' + roomTitle(room) + ' at ' + (room.boarding_house_name || 'verified property')" (keydown)="roomKey($event, room)" (click)="openRoomDetails(room)">
+        <article class="home-room-card" tabindex="0" aria-haspopup="dialog" [attr.aria-label]="'View ' + roomTitle(room) + ' at ' + (room.boarding_house_name || 'approved property')" (keydown)="roomKey($event, room)" (click)="openRoomDetails(room)">
           <div class="home-room-photo" [class.is-full]="isFull(room)">
             @if (roomImageSrc(room); as imageSrc) {<img [src]="imageSrc" [alt]="roomTitle(room)" loading="lazy" decoding="async" />} @else {<span class="photo-placeholder" aria-hidden="true">⌂</span><small>Room photo coming soon</small>}
             <b [class.full-badge]="isFull(room)">{{room.room_type==='transient'?'Check dates':isFull(room)?'Full':'Available'}}</b>
           </div>
           <div class="home-room-body">
-            <small class="home-room-property">{{ room.boarding_house_name || 'Verified property' }}</small>
+            <small class="home-room-property">{{ room.boarding_house_name || 'Approved property' }}</small>
             <h3>{{ roomTitle(room) }} <span>· {{ room.room_type | titlecase }}</span></h3>
             <p class="home-room-location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>{{ propertyLocation(room) }}</span></p>
             <p class="home-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>
@@ -154,7 +154,7 @@
 @if (selectedRoom; as room) {
   <app-room-photos #homePhotoViewer [photos]="roomPhotos(room)" [label]="roomTitle(room)" [recordId]="room.id" [viewerOnly]="true" [allowLocalPreviews]="true" />
   <dialog #roomDialog class="public-room-modal" (keydown.escape)="$event.preventDefault(); closeRoomDetails()" aria-labelledby="public-room-title" (cancel)="$event.preventDefault(); closeRoomDetails()" (click)="$event.stopPropagation()">
-    <header class="public-modal-header"><div><p class="eyebrow">ROOM DETAILS</p><h2 id="public-room-title">{{ roomTitle(room) }} <span>· {{ room.room_type | titlecase }}</span></h2><p>{{ room.boarding_house_name || 'Verified property' }}</p></div><button class="modal-close" type="button" aria-label="Close room details" (click)="closeRoomDetails()" autofocus>×</button></header>
+    <header class="public-modal-header"><div><p class="eyebrow">ROOM DETAILS</p><h2 id="public-room-title">{{ roomTitle(room) }} <span>· {{ room.room_type | titlecase }}</span></h2><p>{{ room.boarding_house_name || 'Approved property' }}</p></div><button class="modal-close" type="button" aria-label="Close room details" (click)="closeRoomDetails()" autofocus>×</button></header>
     <div class="public-modal-body">
       @if (roomPhotos(room).length) {<div class="public-gallery"><button class="public-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'View larger photo ' + (roomPhotoIndex + 1) + ' of ' + roomTitle(room)" (click)="homePhotoViewer.openAt(roomPhotoIndex, $event)"><img [src]="roomPhotos(room)[roomPhotoIndex]" [alt]="roomTitle(room) + ', photo ' + (roomPhotoIndex + 1)" /><span class="public-photo-hint">View larger ↗</span></button>@if (roomPhotos(room).length > 1) {<button class="public-gallery-arrow left" type="button" aria-label="Previous room photo" (click)="previousRoomPhoto()">‹</button><button class="public-gallery-arrow right" type="button" aria-label="Next room photo" (click)="nextRoomPhoto()">›</button><span>{{ roomPhotoIndex + 1 }} / {{ roomPhotos(room).length }}</span>}</div>} @else {<div class="public-gallery empty-gallery">No room photos uploaded.</div>}
       <p class="public-room-location">{{ propertyLocation(room) }}</p><p class="public-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>

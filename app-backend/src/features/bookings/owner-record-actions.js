@@ -28,7 +28,7 @@ module.exports = (db, action) => async (req, res) => {
     if(scope.length!==ids.length)return await reject(404,'Some bookings were not found in your properties. Nothing was changed.');
     const roomIds=[...new Set(scope.map(record=>Number(record.room_id)))].sort((a,b)=>a-b);
     await client.query('SELECT id FROM rooms WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE',[roomIds]);
-    const records=(await client.query(`SELECT b.*,${ownerActiveSql()} AS property_active FROM bookings b JOIN rooms r ON r.id=b.room_id
+    const records=(await client.query(`SELECT b.*,bh.status AS property_status,${ownerActiveSql()} AS property_active FROM bookings b JOIN rooms r ON r.id=b.room_id
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=ANY($1::bigint[]) AND bh.owner_id=$2
       ORDER BY b.id FOR UPDATE OF b,bh`,[ids,req.user.sub])).rows;
     if(records.length!==ids.length || records.some(record=>!roomIds.includes(Number(record.room_id)) || record.status!==expected.get(Number(record.id))))
@@ -42,7 +42,7 @@ module.exports = (db, action) => async (req, res) => {
       if(result.rowCount!==ids.length)throw Error('Delete count mismatch');
       await client.query('COMMIT');return res.json({deletedIds:ids});
     }
-    if(status==='confirmed'&&records.some(p=>p.property_active===false))return await reject(409,'These properties are not accepting new bookings. Check their availability.');
+    if(status==='confirmed'&&records.some(p=>p.property_status!=='approved'||p.property_active===false))return await reject(409,'Booking approval requires active, approved properties.');
     if(records.some(record=>record.stay_type==='transient')){
       if(records.length!==1)return await reject(409,'Review transient stays one at a time so their dates and deposit can be checked.');
       const b=records[0];let row;

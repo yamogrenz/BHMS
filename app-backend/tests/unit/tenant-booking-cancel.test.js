@@ -10,7 +10,7 @@ const query = async (sql, values) => {
   if (sql.includes('AS available_slots')) return {rows:[{status:inventoryStatus,available_slots:availableSlots}]};
   if (sql.includes('AS reserved_occupants')) return {rows:[{reserved_occupants:reservedOccupants}]};
   if (sql.startsWith('SELECT 1 FROM leases')) return {rows:existingLease?[{id:31}]:[]};
-  if (sql.startsWith('SELECT r.id')) return {rows:[{id:booking.room_id}]};
+  if (sql.startsWith('SELECT r.id')) return {rows:[{id:booking.room_id,property_status:'approved'}]};
   if (sql.includes('FOR UPDATE')) return { rows: booking ? [booking] : [] };
   if (sql.startsWith('SELECT EXISTS')) return { rows: [{ protected: linked }] };
   if(sql.includes('id<>ALL'))return {rows:[],rowCount:0};

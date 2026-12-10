@@ -423,6 +423,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly checkingAdminProperty = signal(false);
   readonly savingAdminProperty = signal(false);
   readonly adminPropertyError = signal('');
+  readonly adminPropertyRejectionReason = signal('');
   readonly failedAdminPropertyImages = signal<ReadonlySet<string>>(new Set());
   adminPropertyDeleteAcknowledged = false;
   private adminPropertyMutationVersion = 0;
@@ -475,6 +476,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (editor === 'property' ? this.propertyPhotosChanged() || this.readingPropertyPhotos() : this.removedRoomPhotoUrls.length || this.editRoomPhotos.length || this.editRoomPhotoPreviews.length) changes.push('Photos');
     return changes;
   }
+  canSubmitPropertyEdit(): boolean { return this.editingProperty()?.status === 'rejected' || this.propertyHasChanges(); }
   propertyHasChanges(): boolean { return !!this.editingProperty() && this.editorChanges('property').length > 0; }
   legacyRoomDeposit(): boolean { const room=this.editingRoom(); return !!room && depositMonthsFor(room) === null; }
   roomHasChanges(): boolean { return !!this.editingRoom() && this.editorChanges('room').length > 0; }
@@ -2101,13 +2103,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   requestPropertySave(): void {
-    if (!this.propertyHasChanges() || this.savingProperty() || this.readingPropertyPhotos()) return;
+    if (!this.canSubmitPropertyEdit() || this.savingProperty() || this.readingPropertyPhotos()) return;
     this.propertyEditorError.set('');
     if (!this.editPropertyForm.name.trim() || !this.editPropertyForm.addressLine.trim() || !this.editPropertyForm.barangay.trim()) {
       this.propertyEditorError.set('Property name, address, and barangay are required.');
       return;
     }
-    if (this.propertyPhotosChanged() && !this.editPropertyPhotos().length) {
+    if ((this.propertyPhotosChanged() || this.editingProperty()?.status === 'rejected') && !this.editPropertyPhotos().length) {
       this.propertyEditorError.set('Keep at least one property photo before saving.');
       return;
     }
@@ -2166,10 +2168,11 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
 
   savePropertyChanges(): void {
     const property = this.editingProperty();
-    if (!property || !this.propertyHasChanges() || !this.confirmingPropertySave() || this.editorDecision()?.action !== 'save' || this.savingProperty() || this.readingPropertyPhotos()) return;
+    if (!property || !this.canSubmitPropertyEdit() || !this.confirmingPropertySave() || this.editorDecision()?.action !== 'save' || this.savingProperty() || this.readingPropertyPhotos()) return;
     this.requestPropertySave();
     if (this.propertyEditorError()) return;
     this.savingProperty.set(true);
+    const resubmitting = property.status === 'rejected';
     const session = this.editorSessionVersion;
     this.http.put<Property>(
       `${this.api}/boarding-houses/${property.id}`,
@@ -2180,6 +2183,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         name: this.editPropertyForm.name.trim(),
         addressLine: this.editPropertyForm.addressLine.trim(),
         barangay: this.editPropertyForm.barangay.trim(),
+        ...(resubmitting ? { resubmitForReview:true, expectedReviewRevision:property.review_revision ?? 0 } : {}),
         ...(this.propertyPhotosChanged() ? { propertyImages: [...this.editPropertyPhotos()] } : {}),
       },
       { headers: this.headers() },
@@ -2189,7 +2193,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         this.savingProperty.set(false);
         this.properties.update(properties => properties.map(item => item.id === property.id ? updated : item));
         if (this.selectedProperty()?.id === property.id) { this.selectedProperty.set(updated); this.propertyPhotoIndex.set(0); }
-        this.showPropertySuccess('Property changes saved successfully.');
+        this.showPropertySuccess(resubmitting ? 'Property resubmitted for admin review.' : 'Property changes saved successfully.');
         this.closePropertyEditor(true);
         this.load();
       },
@@ -2357,7 +2361,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.adminPropertySearchQuery = ''; this.onAdminPropertyFiltersChanged();
     document.getElementById('admin-properties-search')?.focus();
   }
-  adminPropertyStatusLabel(property:Property): string { return property.status === 'approved' ? 'Active' : property.status === 'suspended' ? 'Inactive' : property.status === 'pending' ? 'Pending review' : property.status; }
+  adminPropertyStatusLabel(property:Property): string { return property.status === 'approved' ? 'Active' : property.status === 'suspended' ? 'Inactive' : property.status === 'pending' ? 'Pending review' : property.status === 'rejected' ? 'Rejected' : property.status; }
   adminPropertyLocation(property:Property): string { return [property.address_line,property.barangay,property.municipality,property.province].filter(Boolean).join(', '); }
   markAdminPropertyImageFailed(url:string): void { this.failedAdminPropertyImages.update(urls => new Set([...urls,url])); }
   openAdminPropertyMenu(event:Event,property:Property): void {
@@ -2382,9 +2386,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   requestAdminPropertyAction(property:Property,kind:AdminPropertyActionKind,event?:Event): void {
     event?.stopPropagation();
     if (this.user.role !== 'admin' || this.savingAdminProperty() || !Number.isSafeInteger(Number(property.id)) || Number(property.id) <= 0) return;
-    if ((['approve','reject'].includes(kind) && property.status !== 'pending') || (kind === 'activate' && property.status !== 'suspended') || (kind === 'deactivate' && property.status === 'suspended')) return;
+    if ((['approve','reject'].includes(kind) && property.status !== 'pending') || (kind === 'activate' && property.status !== 'suspended') || (kind === 'deactivate' && property.status !== 'approved')) return;
     this.adminPropertyActionTrigger = this.selectedProperty() ? this.adminPropertyDetailsTrigger : this.adminPropertyMenu() ? this.adminPropertyMenuTrigger : event?.currentTarget instanceof HTMLElement ? event.currentTarget : this.adminPropertyActionTrigger;
     this.closeAdminPropertyMenu(); this.selectedProperty.set(null); this.selectedRoom.set(null); this.adminPropertyError.set(''); this.adminPropertyDeleteCheck.set(null); this.adminPropertyDeleteAcknowledged = false;
+    this.adminPropertyRejectionReason.set('');
     this.adminPropertyAction.set({ property:{ ...property },kind }); this.checkingAdminProperty.set(kind === 'delete');
     const version = ++this.adminPropertyMutationVersion;
     this.focusAdminPropertyControl('.admin-property-action-cancel');
@@ -2403,16 +2408,18 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   confirmAdminPropertyAction(): void {
     const action = this.adminPropertyAction(); if (this.user.role !== 'admin' || !action || this.savingAdminProperty() || this.checkingAdminProperty()) return;
     if (action.kind === 'delete' && (!this.adminPropertyDeleteCheck()?.canDelete || !this.adminPropertyDeleteAcknowledged)) return;
+    const rejectionReason = this.adminPropertyRejectionReason().trim();
+    if (action.kind === 'reject' && (rejectionReason.length < 5 || rejectionReason.length > 500)) return;
     const version = ++this.adminPropertyMutationVersion; this.savingAdminProperty.set(true); this.adminPropertyError.set('');
     const request = action.kind === 'delete'
       ? this.http.delete<Property>(`${this.api}/boarding-houses/manage/${action.property.id}`,{ headers:this.headers(),body:{ confirmDeletion:true,expectedStatus:action.property.status } })
-      : this.http.post<Property>(`${this.api}/boarding-houses/manage/${action.property.id}/status`,{ status:['approve','activate'].includes(action.kind) ? 'approved' : 'suspended',expectedStatus:action.property.status,confirmChange:true },{ headers:this.headers() });
+      : this.http.post<Property>(`${this.api}/boarding-houses/manage/${action.property.id}/status`,{ status:action.kind === 'reject' ? 'rejected' : action.kind === 'deactivate' ? 'suspended' : 'approved',expectedStatus:action.property.status,expectedReviewRevision:action.property.review_revision ?? 0,confirmChange:true,...(action.kind === 'reject' ? {rejectionReason} : {}) },{ headers:this.headers() });
     request.subscribe({
       next: updated => {
         if (version !== this.adminPropertyMutationVersion) return; this.adminPropertyMutationVersion++; this.savingAdminProperty.set(false);
         this.properties.update(properties => action.kind === 'delete' ? properties.filter(property => String(property.id) !== String(action.property.id)) : properties.map(property => String(property.id) === String(action.property.id) ? { ...property,...updated } : property));
         this.adminPropertyAction.set(null); this.adminPropertyDeleteCheck.set(null); this.adminPropertyDeleteAcknowledged = false;
-        const result = ({ approve:'approved',reject:'rejected and made inactive',activate:'activated',deactivate:'deactivated',delete:'permanently deleted' })[action.kind];
+        const result = ({ approve:'approved',reject:'returned to the owner for changes',activate:'activated',deactivate:'deactivated',delete:'permanently deleted' })[action.kind];
         this.showNotice(`Property ${result}.${action.kind === 'deactivate' ? ' Existing leases and payments are preserved.' : ''}`,false,'properties'); this.focusAdminPropertyTrigger(this.adminPropertyActionTrigger);
       },
       error: error => {
@@ -2850,7 +2857,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (key === 'properties') {
       if (this.user.role === 'admin') this.activity.observe('property', data as Property[]);
       this.properties.update(previous => reconcileRecords(previous, data as Property[], record => record.id));
-      if (this.user.role === 'admin' && this.selectedProperty()) { const latest = this.properties().find(property => String(property.id) === String(this.selectedProperty()!.id)); if (latest) { this.selectedProperty.set(latest); if (this.propertyPhotoIndex() >= this.propertyImageUrls(latest).length) this.propertyPhotoIndex.set(0); } else this.closeDetails(); }
+      if (this.selectedProperty()) { const latest = this.properties().find(property => String(property.id) === String(this.selectedProperty()!.id)); if (latest) { this.selectedProperty.set(latest); if (this.propertyPhotoIndex() >= this.propertyImageUrls(latest).length) this.propertyPhotoIndex.set(0); } else this.closeDetails(); }
     }
     if (key === 'rooms') {
       const rooms = reconcileRecords(this.rooms(), data as Room[], record => record.id);

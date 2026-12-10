@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const create=require('../../src/features/bookings/owner-record-actions');
-const record=(id,status='cancelled')=>({id,status,room_id:3,tenant_id:2,number_of_occupants:1,move_in_date:'2026-10-01',move_out_date:null});
+const record=(id,status='cancelled')=>({id,status,property_status:'approved',room_id:3,tenant_id:2,number_of_occupants:1,move_in_date:'2026-10-01',move_out_date:null});
 async function run(action='delete',options={}) {
   const records=options.records??[record(1),record(2,'rejected')],queries=[];
   const client={release(){queries.push({sql:'RELEASE'});},async query(sql,values){

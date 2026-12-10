@@ -182,21 +182,38 @@ router.put('/:id', authenticateToken, authorize('boarding_houses:update_own'), a
     permitImages,
   } = req.body;
   if(isAdmin(req.user)&&req.body.status!==undefined)return res.status(409).json({message:'Use the property status action to approve or suspend this property.'});
-  const { propertyImages } = req.body;
+  const { propertyImages, resubmitForReview, expectedReviewRevision } = req.body;
+  if (resubmitForReview !== undefined && typeof resubmitForReview !== 'boolean')
+    return res.status(400).json({ message: 'Confirm whether to resubmit the property for review.' });
+  if (resubmitForReview && req.user.role !== 'owner')
+    return res.status(403).json({ message: 'Only the property owner can resubmit it for review.' });
+  if (resubmitForReview && (!Number.isSafeInteger(expectedReviewRevision) || expectedReviewRevision < 0))
+    return res.status(400).json({ message: 'Refresh the property before resubmitting it.' });
   const updatingPhotos = permitImages !== undefined || propertyImages !== undefined;
   let client;
   try {
     let photoOwner;
-    if (updatingPhotos) {
+    if (updatingPhotos || resubmitForReview) {
       client = await db.connect();
       await client.query('BEGIN');
-      const current = await client.query("SELECT owner_id, permit_images, property_images,to_jsonb(boarding_houses)->>'permit_workflow_enabled' AS permit_workflow_enabled FROM boarding_houses WHERE id=$1 FOR UPDATE", [id]);
-      if (!current.rows.length) throw Object.assign(new Error('Property not found.'), { status: 404 });
-      photoOwner = current.rows[0].owner_id;
-      if(current.rows[0].permit_workflow_enabled==='true'&&permitImages!==undefined)throw Object.assign(new Error('Submit permit documents through the permit renewal form so admin review and history are preserved.'),{status:409});
+      const current = (await client.query(`SELECT owner_id,permit_images,property_images,status,name,address_line,barangay,
+        to_jsonb(boarding_houses)->>'permit_workflow_enabled' AS permit_workflow_enabled,
+        to_jsonb(boarding_houses)->>'review_revision' AS review_revision FROM boarding_houses WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+      if (!current) throw Object.assign(new Error('Property not found.'), { status: 404 });
+      photoOwner = current.owner_id;
       if (!isAdmin(req.user) && Number(photoOwner) !== Number(req.user.sub)) throw Object.assign(new Error('You can only update your own boarding house.'), { status: 403 });
-      if (permitImages !== undefined) await validatePhotos(permitImages, 'Permit photos', {existing:current.rows[0].permit_images ?? []});
-      if (propertyImages !== undefined) await validatePhotos(propertyImages, 'Property photos', {existing:current.rows[0].property_images ?? []});
+      if (resubmitForReview) {
+        if (current.status !== 'rejected' || Number(current.review_revision) !== expectedReviewRevision)
+          throw Object.assign(new Error('The property review changed. Refresh before resubmitting.'), { status: 409 });
+        if (![name ?? current.name, addressLine ?? current.address_line, barangay ?? current.barangay]
+          .every(value => typeof value === 'string' && value.trim()))
+          throw Object.assign(new Error('Property name, address, and barangay are required.'), { status: 400 });
+        if (propertyImages === undefined && !current.property_images?.length)
+          throw Object.assign(new Error('Add at least one property photo before resubmitting.'), { status: 400 });
+      }
+      if(current.permit_workflow_enabled==='true'&&permitImages!==undefined)throw Object.assign(new Error('Submit permit documents through the permit renewal form so admin review and history are preserved.'),{status:409});
+      if (permitImages !== undefined) await validatePhotos(permitImages, 'Permit photos', {existing:current.permit_images ?? []});
+      if (propertyImages !== undefined) await validatePhotos(propertyImages, 'Property photos', {existing:current.property_images ?? []});
     }
     const connection = client ?? db;
     const result = await connection.query(
@@ -220,9 +237,14 @@ router.put('/:id', authenticateToken, authorize('boarding_houses:update_own'), a
         propertyImages !== undefined ? JSON.stringify(propertyImages) : null,
       ],
     );
-    if (updatingPhotos) {
+    if (client) {
       if (permitImages !== undefined) await syncPhotos(client, photoOwner, id, permitImages, 'permit');
       if (propertyImages !== undefined) await syncPhotos(client, photoOwner, id, propertyImages, 'property');
+      if (resubmitForReview) {
+        const review = await client.query(`UPDATE boarding_houses SET status='pending',rejection_reason=NULL,
+          review_revision=review_revision+1,updated_at=NOW() WHERE id=$1 RETURNING *`, [id]);
+        result.rows[0] = review.rows[0];
+      }
       await client.query('COMMIT');
     }
     res.json(result.rows[0]);

@@ -82,7 +82,10 @@ test('editing listing photos does not remove or expose permit images',async()=>{
 test('creates a pending property without a permit and requires admin approval before public access', async () => {
   await client.query(`ALTER TABLE boarding_houses
     ADD COLUMN permit_workflow_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    ADD COLUMN permit_verified_year INTEGER`);
+    ADD COLUMN permit_verified_year INTEGER,
+    ADD COLUMN rejection_reason TEXT,
+    ADD COLUMN review_revision INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN updated_at TIMESTAMPTZ DEFAULT NOW()`);
   const { permitImages, permitDetails, ...listing } = body;
   const response = await request('/properties', 'POST', {
     ...listing, status: 'approved', permit_workflow_enabled: false,
