@@ -24,7 +24,7 @@ async function reviewGroup(req, res, record, refund = false) {
     await client.query('BEGIN');
     const items = (
       await client.query(
-        `SELECT p.*,bh.owner_id FROM payments p JOIN bookings b ON b.id=p.booking_id JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE to_jsonb(p)->>'receipt_group_id'=$1 ORDER BY p.id FOR UPDATE OF p`,
+        `SELECT p.*,bh.owner_id FROM payments p JOIN bookings b ON b.id=p.booking_id JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE p.receipt_group_id=$1 ORDER BY p.id FOR UPDATE OF p`,
         [record.receipt_group_id],
       )
     ).rows;

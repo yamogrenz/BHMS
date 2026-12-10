@@ -3,9 +3,8 @@ const { buildReminders, manilaToday } = require('../payments/rent-reminders');
 
 // Called under the recipient's notification lock. Stable keys and the unique
 // recipient/event index make polling and multiple devices safe to repeat.
-async function syncBillingNotifications(client, user) {
+async function syncBillingNotifications(client, user, today = manilaToday()) {
   if (user.role !== 'tenant') return;
-  const today = manilaToday();
   const leases = (await client.query(reminderQuery, [user.sub, today])).rows;
   const reminders = buildReminders(leases, today).filter((reminder) => reminder.can_pay);
   const charges = (

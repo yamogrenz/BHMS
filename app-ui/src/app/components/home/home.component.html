@@ -39,9 +39,9 @@
     >
       <div class="room-filters">
         <label>Room type<select [ngModel]="category" (ngModelChange)="setCategory($event)"><option value="all">All room types</option><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option></select></label>
-        <label>Barangay location<select [(ngModel)]="area"><option value="all">All Kalibo barangays</option>@for (barangay of areas(); track barangay) {<option [value]="barangay">{{ barangay }}</option>}</select></label>
+        <label>Barangay location<select [ngModel]="area" (ngModelChange)="area = $event; filtersChanged()"><option value="all">All Kalibo barangays</option>@for (barangay of areas(); track barangay) {<option [value]="barangay">{{ barangay }}</option>}</select></label>
         <label>Maximum budget
-          <select class="home-budget" [(ngModel)]="budget">
+          <select class="home-budget" [ngModel]="budget" (ngModelChange)="budget = $event; filtersChanged()">
             <option [ngValue]="null">Any budget</option>
             @if (category !== 'transient') {
               <optgroup label="Monthly rent">

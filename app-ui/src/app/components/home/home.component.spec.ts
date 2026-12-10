@@ -32,7 +32,7 @@ describe('Homepage room preview', () => {
   });
   afterEach(() => { fixture.destroy(); http.verify(); vi.restoreAllMocks(); localStorage.removeItem('bhms_rooms_cache'); localStorage.removeItem('bhms_properties_cache'); });
   const root=()=>fixture.nativeElement as HTMLElement;
-  function load() { http.expectOne('http://localhost:5000/api/rooms').flush(rooms); fixture.changeDetectorRef.markForCheck(); fixture.detectChanges(); }
+  function load() { http.expectOne(request => request.url === 'http://localhost:5000/api/rooms').flush(rooms); fixture.changeDetectorRef.markForCheck(); fixture.detectChanges(); }
 
   it('renders at most eight rooms without a preview count label', () => {
     load();
@@ -95,7 +95,8 @@ describe('Homepage room preview', () => {
   it('shows an empty filter state and can reset back to eight rooms', () => {
     load(); fixture.componentInstance.category='single'; fixture.changeDetectorRef.markForCheck(); fixture.detectChanges();
     expect(root().querySelectorAll('.home-room-card')).toHaveLength(0);
-    root().querySelector<HTMLButtonElement>('.empty-state button')!.click(); fixture.changeDetectorRef.markForCheck(); fixture.detectChanges();
+    root().querySelector<HTMLButtonElement>('.empty-state button')!.click();
+    load();
     expect(root().querySelectorAll('.home-room-card')).toHaveLength(8);
   });
   it('keeps photo data out of the bounded browser preview cache', () => {
@@ -108,7 +109,7 @@ describe('Homepage room preview', () => {
     expect(load).not.toThrow(); expect(root().querySelectorAll('.home-room-card')).toHaveLength(8);
   });
   it('ends loading and shows a clear message when the room API fails', () => {
-    http.expectOne('http://localhost:5000/api/rooms').flush({message:'Unavailable'},{status:503,statusText:'Unavailable'}); fixture.changeDetectorRef.markForCheck(); fixture.detectChanges();
+    http.expectOne(request => request.url === 'http://localhost:5000/api/rooms').flush({message:'Unavailable'},{status:503,statusText:'Unavailable'}); fixture.changeDetectorRef.markForCheck(); fixture.detectChanges();
     expect(fixture.componentInstance.loading).toBe(false); expect(root().querySelector('.home-load-message')?.textContent).toContain('temporarily unavailable');
     expect(root().querySelector('.home-explore-button')).not.toBeNull();
   });

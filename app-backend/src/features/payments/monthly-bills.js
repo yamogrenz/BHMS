@@ -134,7 +134,7 @@ async function groupedDetails(database, record) {
     await database.query(
       `SELECT p.id,to_jsonb(p)->>'public_reference' AS public_reference,to_jsonb(p)->>'utility_charge_id' AS utility_charge_id,p.booking_id,p.amount,p.payment_for,to_char(p.rent_month,'YYYY-MM') AS rent_month,
  p.payment_status,p.proof_image,p.reference_number,${details} ${joins}
- WHERE to_jsonb(p)->>'receipt_group_id'=$1 ORDER BY p.id`,
+ WHERE p.receipt_group_id=$1 ORDER BY p.id`,
       [record.receipt_group_id],
     )
   ).rows;

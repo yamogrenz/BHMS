@@ -305,6 +305,45 @@ test('approved properties and rooms stay visible with an expired permit', async 
   assert.equal(detail.body.can_accept_new_requests, true);
   assert.equal(detail.body.status, 'expired');
 });
+test('public prices and paginated searches use only eligible rooms', async () => {
+  await query(`INSERT INTO rooms(id,boarding_house_id,room_number,room_type,capacity,monthly_rate,status,is_public,nightly_rate_cents,description)
+    VALUES (2,1,'102','bedspace',3,100,'available',false,NULL,'Garden view'),
+           (3,1,'103','bedspace',3,1500,'available',true,NULL,'Garden view'),
+           (4,1,'104','transient',3,0,'available',true,75000,'Garden view')`);
+  await addRoomPhoto(3);
+  assert.deepEqual((await request('GET', '/properties?maxRate=500')).body, []);
+  const properties = await request('GET', '/properties');
+  assert.equal(properties.status, 200, JSON.stringify(properties.body));
+  assert.equal(Number(properties.body[0].lowest_monthly_rate), 1500);
+
+  const search = '/rooms?roomType=bedspace&barangay=ESTANCIA&availability=browsable&limit=1';
+  for (const [offset, roomId] of [[0, 1], [1, 3]]) {
+    const { status, body } = await request('GET', `${search}&offset=${offset}`);
+    assert.equal(status, 200, JSON.stringify(body));
+    assert.deepEqual(body.map(room => Number(room.id)), [roomId]);
+  }
+  const { status, body } = await request('GET', '/rooms?q=garden&pricePeriod=day&maxPrice=750&availability=open&limit=8');
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(body.map(room => Number(room.id)), [4]);
+  assert.equal((await request('GET', '/rooms?limit=101')).status, 400);
+});
+
+test('notifications reuse the snapshot until a relevant dashboard topic changes', async () => {
+  const notifications = () => request('GET', '/notifications');
+  const snapshot = async () => (await query('SELECT known FROM notification_snapshots WHERE recipient_id=7')).rows[0].known;
+  const first = await notifications();
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const initial = await snapshot();
+  assert.equal(initial.__poll.role, 'owner');
+  assert.deepEqual(await notifications(), first);
+  assert.deepEqual(await snapshot(), initial);
+  const booking = await application();
+  assert.equal(booking.status, 201, JSON.stringify(booking.body));
+  const updated = await notifications();
+  assert.equal(updated.status, 200, JSON.stringify(updated.body));
+  assert(updated.body.some(alert => alert.target.type === 'booking' && alert.target.recordId === Number(booking.body.id)));
+  assert((await snapshot()).__revision > initial.__revision);
+});
 test('an expired permit does not block visits, bookings or existing-tenant lease setup', async () => {
   const date = (year + 1) + '-02-01';
   const visit = await request('POST', '/visits', { roomId: 1, preferredVisitDate: date, preferredVisitTime: '14:00' }, 1, 'tenant');

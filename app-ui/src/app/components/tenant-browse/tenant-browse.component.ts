@@ -10,11 +10,11 @@ import { PropertyDiscoveryComponent } from './property-discovery.component';
 import { SavedRoomsService } from './saved-rooms.service';
 import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
 import { automaticRefresh } from '../../services/automatic-refresh';
-import { timeout } from 'rxjs';
+import { type Subscription, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 import { CommonModule } from '@angular/common';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, HostListener, Injector, Input, OnChanges, OnDestroy, SimpleChanges, afterNextRender, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -22,6 +22,7 @@ import { Router } from '@angular/router';
 import { ResponsiveFiltersComponent } from '../dashboard/shared/responsive-filters/responsive-filters.component';
 import { requiredDeposit } from '../shared/upfront-costs/deposit-rule';
 import { roomCapacityState } from '../../services/room-capacity';
+import { KALIBO_BARANGAYS } from '../dashboard/shared/kalibo-barangay-select/kalibo-barangay-select.component';
 import { BrowseRoom as Room, browseRoomLocation } from './browse-room';
 import { BrowseRoomDetailsComponent } from './browse-room-details.component';
 import { RoomWaitlistService } from './room-waitlist.service';
@@ -96,21 +97,82 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
   private readonly destroyRef = inject(DestroyRef);
   private hasRoomSnapshot = false;
   private fetchingRooms = false;
+  private roomRequest?: Subscription;
+  private filterTimer?: ReturnType<typeof setTimeout>;
+  private readonly pageSize = 24;
+  readonly page = signal(0);
+  readonly hasNextPage = signal(false);
+
+  private usesPagination(): boolean {
+    return !this.savedOnly && this.browseView === 'rooms';
+  }
+
+  setBrowseView(view: 'rooms' | 'properties'): void {
+    if (view === this.browseView) return;
+    this.browseView = view;
+    this.filtersChanged();
+  }
+
+  filtersChanged(delay = 0): void {
+    if (this.savedOnly) return;
+    clearTimeout(this.filterTimer);
+    this.filterTimer = undefined;
+    this.cancelRoomRequest();
+    this.page.set(0);
+    this.hasNextPage.set(false);
+    this.hasRoomSnapshot = false;
+    this.loading.set(true);
+    if (!delay) {
+      this.load(false);
+      return;
+    }
+    this.filterTimer = setTimeout(() => {
+      this.filterTimer = undefined;
+      this.load(false);
+    }, delay);
+  }
+
+  changePage(step: -1 | 1): void {
+    if (this.loading() || (step === -1 ? this.page() === 0 : !this.hasNextPage())) return;
+    this.cancelRoomRequest();
+    this.page.update(page => page + step);
+    this.hasRoomSnapshot = false;
+    this.loading.set(true);
+    this.load(false);
+  }
+
+  private cancelRoomRequest(): void {
+    this.roomRequest?.unsubscribe();
+    this.fetchingRooms = false;
+  }
   private roomSnapshot = new Set<number>();
   constructor() {
     this.load();
     this.stopAutoRefresh = automaticRefresh(() => this.load());
   }
-  ngOnChanges(changes:SimpleChanges):void{if(changes['token']){if(!sameCredentials(changes['token'].previousValue,this.token))this.messageRoom.set(null);this.waitlist.connect(this.token);this.savedRooms.connect(this.token);}}
+  ngOnChanges(changes:SimpleChanges):void{if(changes['savedOnly'] && this.savedOnly){this.cancelRoomRequest();this.load(false);}if(changes['token']){if(!sameCredentials(changes['token'].previousValue,this.token))this.messageRoom.set(null);this.waitlist.connect(this.token);this.savedRooms.connect(this.token);}}
   ngOnDestroy(): void {
     this.stopAutoRefresh?.();
+    clearTimeout(this.filterTimer);
   }
-  load() {
-    if (this.fetchingRooms) return;
+  load(refreshMembership = true) {
+    if (this.fetchingRooms || this.filterTimer) return;
     this.fetchingRooms = true;
-    this.loading.set(!this.loaded());
-    this.http
-      .get<Room[]>(this.api + '/rooms')
+    this.loading.set(this.loading() || !this.loaded());
+    const paginated = this.usesPagination();
+    let params = new HttpParams();
+    if (paginated) {
+      params = params.set('availability', 'browsable').set('limit', this.pageSize + 1)
+        .set('offset', this.page() * this.pageSize);
+      if (this.query.trim()) params = params.set('q', this.query.trim().slice(0, 120));
+      if (this.roomType) params = params.set('roomType', this.roomType);
+      if (this.barangay) params = params.set('barangay', this.barangay);
+      if (this.maxPrice !== '' && this.maxPrice != null && Number.isFinite(+this.maxPrice) && +this.maxPrice >= 0) {
+        params = params.set('maxPrice', (+this.maxPrice).toFixed(2));
+      }
+    }
+    this.roomRequest = this.http
+      .get<Room[]>(this.api + '/rooms', { params })
       .pipe(timeout(15_000), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (r) => {
@@ -119,12 +181,14 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
           this.loaded.set(true);
           // PostgreSQL BIGSERIAL IDs arrive as strings. Keep UI selection,
           // waitlist membership and response checks on one numeric ID type.
-          const availableRooms = r.map(room=>({...room,id:Number(room.id),
+          this.hasNextPage.set(paginated && r.length > this.pageSize);
+          const results = paginated ? r.slice(0, this.pageSize) : r;
+          const availableRooms = results.map(room=>({...room,id:Number(room.id),
             owner_id:Number.isSafeInteger(Number(room.owner_id)) && Number(room.owner_id)>0 ? Number(room.owner_id) : undefined}))
             .filter(room=>Number.isSafeInteger(room.id) && room.id>0)
             .filter(room=>room.status === 'available' || room.status === 'occupied' && this.isFull(room));
           const nextSnapshot = new Set(availableRooms.map((room) => room.id));
-          if (this.hasRoomSnapshot) {
+          if (!paginated && this.hasRoomSnapshot) {
             const newRoomCount = availableRooms.filter((room) => !this.isFull(room) && !this.roomSnapshot.has(room.id)).length;
             if (newRoomCount) {
               this.notice.set(newRoomCount === 1 ? 'A new room is now available.' : `${newRoomCount} new rooms are now available.`);
@@ -133,14 +197,16 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
           this.hasRoomSnapshot = true;
           this.roomSnapshot = nextSnapshot;
           this.rooms.update(previous => reconcileRecords(previous, availableRooms, room => room.id));
-          this.waitlist.refresh();
-          this.savedRooms.refresh();
+          if (refreshMembership) {
+            this.waitlist.refresh();
+            this.savedRooms.refresh();
+          }
           const selected = this.selected();
           if (selected) {
             const updated = this.rooms().find((room) => room.id === selected.id);
             if (updated) {
               this.selected.set(updated);
-            } else this.closeRoom();
+            } else if (!paginated) this.closeRoom();
           }
         },
         error: () => { this.fetchingRooms = false; this.loading.set(false); this.loaded.set(true); this.notice.set('Could not load rooms. Retrying automatically.'); },
@@ -160,9 +226,17 @@ export class TenantBrowseComponent implements OnDestroy, OnChanges {
     );
   }
   backToDashboard(): void { void this.router.navigate(['/dashboard'], {queryParams: {tab: 'overview'}}); }
-  resetFilters(): void { this.query = ''; this.maxPrice = ''; this.barangay = ''; this.roomType = ''; }
+  resetFilters(): void { this.query = ''; this.maxPrice = ''; this.barangay = ''; this.roomType = ''; this.filtersChanged(); }
   hasFilters(): boolean { return !!(this.query.trim() || this.maxPrice || this.barangay || this.roomType); }
   private barangayKey(value?: string | null): string { return (value || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+  browseBarangays(): string[] {
+    const locations = new Map<string, string>();
+    for (const label of [...this.barangays(), ...KALIBO_BARANGAYS]) {
+      const key = this.barangayKey(label);
+      if (!locations.has(key)) locations.set(key, label);
+    }
+    return [...locations.values()].sort((a, b) => a.localeCompare(b));
+  }
   barangays(): string[] {
     const locations = new Map<string, string>();
     // Preserve the selected option if a background refresh removes its last listing.

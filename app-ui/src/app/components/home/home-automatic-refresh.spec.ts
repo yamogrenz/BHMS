@@ -14,14 +14,21 @@ describe('Homepage automatic room fetching',()=>{
     localStorage.removeItem('bhms_rooms_cache');localStorage.removeItem('bhms_properties_cache');
     TestBed.configureTestingModule({imports:[HomeComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigateByUrl:vi.fn()}}]});
     fixture=TestBed.createComponent(HomeComponent);http=TestBed.inject(HttpTestingController);
-    http.expectOne(api+'/boarding-houses').flush([property]);http.expectOne(api+'/rooms').flush([room]);fixture.detectChanges();
+    http.expectOne(api+'/boarding-houses').flush([property]);http.expectOne(request => request.url === api+'/rooms').flush([room]);fixture.detectChanges();
   });
   afterEach(()=>{fixture.destroy();http.verify();vi.restoreAllMocks();vi.useRealTimers();localStorage.removeItem('bhms_rooms_cache');localStorage.removeItem('bhms_properties_cache');});
-  function complete(){http.expectOne(api+'/boarding-houses').flush([property]);http.expectOne(api+'/rooms').flush([room]);}
+  function complete(){http.expectOne(api+'/boarding-houses').flush([property]);http.expectOne(request => request.url === api+'/rooms').flush([room]);}
   it('updates availability and rates automatically without resetting filters or the page',()=>{
     fixture.componentInstance.category='bedspace';fixture.componentInstance.area='Estancia';
     vi.advanceTimersByTime(5000);
-    http.expectOne(api+'/boarding-houses').flush([property]);http.expectOne(api+'/rooms').flush([{...room,available_slots:0,monthly_rate:2000},{...room,id:2,room_number:'102'}]);fixture.detectChanges();
+    http.expectOne(api+'/boarding-houses').flush([property]);
+    const latest = http.expectOne(request => request.url === api+'/rooms');
+    expect(latest.request.params.get('limit')).toBe('8');
+    expect(latest.request.params.get('availability')).toBe('open');
+    expect(latest.request.params.get('roomType')).toBe('bedspace');
+    expect(latest.request.params.get('barangay')).toBe('Estancia');
+    latest.flush([{...room,available_slots:0,monthly_rate:2000},{...room,id:2,room_number:'102'}]);
+    fixture.detectChanges();
     const cards=fixture.nativeElement.querySelectorAll('.home-room-card');expect(cards).toHaveLength(1);expect(cards[0].textContent).toContain('Room 102');
     expect(fixture.componentInstance.category).toBe('bedspace');expect(fixture.componentInstance.area).toBe('Estancia');expect(fixture.componentInstance.rooms[0].monthly_rate).toBe(2000);
   });

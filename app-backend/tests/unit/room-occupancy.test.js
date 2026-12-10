@@ -46,7 +46,7 @@ for (const endpoint of ['', '/mine', '/10']) test(`room endpoint ${endpoint || '
   assert.match(sql,/reservation_expires_at/);
   // Aggregate leases independently of photos; additional images must not multiply occupants.
   assert.match(sql, /LEFT JOIN LATERAL/);
-  if (endpoint !== '/10') {
+  if (endpoint === '/mine') {
     assert(sql.indexOf('SUM(b.number_of_occupants)') < sql.indexOf('LEFT JOIN images'));
     assert.match(sql, /GROUP BY[^\n]+occupancy.leased_occupants/);
   }
@@ -66,7 +66,6 @@ test('public room cards include property location fields without a separate prop
   const sql=queries[0].sql;
   for(const field of ['address_line','barangay','municipality','province']) {
     assert(sql.slice(0,sql.indexOf('FROM rooms')).includes(`bh.${field}`));
-    assert(sql.slice(sql.indexOf('GROUP BY')).includes(`bh.${field}`));
   }
 });
 test('owner inventory is scoped to the authenticated owner', async () => {

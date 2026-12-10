@@ -15,11 +15,11 @@
 
     <ng-template #browseViewSwitch let-count="count">
       <div class="browse-views" role="group" aria-label="Browse by">
-        <button type="button" [attr.aria-pressed]="browseView==='rooms'" (click)="browseView='rooms'">Rooms</button>
-        <button type="button" [attr.aria-pressed]="browseView==='properties'" (click)="browseView='properties'">Properties</button>
+        <button type="button" [attr.aria-pressed]="browseView==='rooms'" (click)="setBrowseView('rooms')">Rooms</button>
+        <button type="button" [attr.aria-pressed]="browseView==='properties'" (click)="setBrowseView('properties')">Properties</button>
       </div>
       <div class="browse-mobile-mode">
-        <label class="browse-mode-selector"><span class="browse-mode-label">Browse by</span><select aria-label="Browse by" [ngModel]="browseView" (ngModelChange)="browseView=$event"><option value="rooms">Rooms</option><option value="properties">Properties</option></select></label>
+        <label class="browse-mode-selector"><span class="browse-mode-label">Browse by</span><select aria-label="Browse by" [ngModel]="browseView" (ngModelChange)="setBrowseView($event)"><option value="rooms">Rooms</option><option value="properties">Properties</option></select></label>
         <span class="browse-mobile-count" role="status" [attr.aria-label]="count + ' results'">{{count}}</span>
       </div>
     </ng-template>
@@ -48,7 +48,7 @@
         [iconOnly]="true"
         [inlineSearch]="true"
         [searchQuery]="query"
-        (searchQueryChange)="query = $event"
+        (searchQueryChange)="query = $event; filtersChanged(250)"
         searchPlaceholder="Room, property, or keyword…"
         [title]="savedOnly ? 'Saved room filters' : 'Room browsing filters'"
         [summary]="
@@ -62,7 +62,7 @@
       >
         <div class="browse-filter-grid"><p class="browse-filter-help">Room availability is based on current lease occupancy. The owner confirms your requested dates.</p>
           <label>Room type
-            <select class="browse-room-type" [(ngModel)]="roomType">
+            <select class="browse-room-type" [ngModel]="roomType" (ngModelChange)="roomType = $event; filtersChanged()">
               <option value="">All room types</option>
               @for (type of roomTypes; track type) {
                 <option [value]="type">{{ type | titlecase }}</option>
@@ -76,12 +76,12 @@
               min="0"
               inputmode="decimal"
               placeholder="No maximum"
-              [(ngModel)]="maxPrice"
+              [ngModel]="maxPrice" (ngModelChange)="maxPrice = $event; filtersChanged(250)"
           /></label>
           <label
-            >Barangay location<select class="browse-barangay" [(ngModel)]="barangay">
+            >Barangay location<select class="browse-barangay" [ngModel]="barangay" (ngModelChange)="barangay = $event; filtersChanged()">
               <option value="">All barangays</option>
-              @for (location of barangays(); track location) {
+              @for (location of (savedOnly ? barangays() : browseBarangays()); track location) {
                 <option [value]="location">{{ location }}</option>
               }
             </select></label
@@ -224,6 +224,13 @@
 
       }
     </section>
+    @if (!savedOnly && (page() > 0 || hasNextPage())) {
+      <nav class="browse-pagination" aria-label="Room results pages">
+        <button class="browse-clear" type="button" [disabled]="loading() || page() === 0" (click)="changePage(-1)">Previous</button>
+        <span role="status">Page {{page() + 1}}</span>
+        <button class="browse-clear" type="button" [disabled]="loading() || !hasNextPage()" (click)="changePage(1)">Next</button>
+      </nav>
+    }
     }
   </div>
 </main>

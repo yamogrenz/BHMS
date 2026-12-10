@@ -3,10 +3,10 @@ import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-ske
 import {RoomPricePipe} from '../../services/room-price.pipe';
 import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
 import { automaticRefresh } from '../../services/automatic-refresh';
-import { finalize, timeout } from 'rxjs';
+import { finalize, type Subscription, timeout } from 'rxjs';
 import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 import { CommonModule, CurrencyPipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewChild, afterNextRender, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -45,6 +45,9 @@ interface Room {
   status: string;
   description?: string;
   boarding_house_name?: string;
+  barangay?: string;
+  municipality?: string;
+  province?: string;
   image_urls?: string[];
 }
 
@@ -62,7 +65,8 @@ export class HomeComponent {
   private readonly session = inject(AuthSessionService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
-  private refreshing = false;
+  private roomRequest?: Subscription;
+  private refreshingProperties = false;
   private readonly api = 'http://localhost:5000/api';
   @ViewChild('signupDialog') private signupDialog?: ElementRef<HTMLDialogElement>;
   @ViewChild('roomDialog') private roomDialog?: ElementRef<HTMLDialogElement>;
@@ -90,11 +94,13 @@ export class HomeComponent {
     this.destroyRef.onDestroy(automaticRefresh(() => this.load()));
   }
   load(): void {
-    if (this.refreshing) return;
-    this.refreshing = true;
-    let pending = 2;
-    const complete = () => { if (--pending === 0) this.refreshing = false; };
-    this.http.get<Property[]>(`${this.api}/boarding-houses`).pipe(timeout(15_000), finalize(complete), takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.loadProperties();
+    this.loadRooms();
+  }
+  private loadProperties(): void {
+    if (this.refreshingProperties) return;
+    this.refreshingProperties = true;
+    this.http.get<Property[]>(`${this.api}/boarding-houses`).pipe(timeout(15_000), finalize(() => this.refreshingProperties = false), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: data => {
         this.properties = reconcileRecords(this.properties, data, property => property.id);
         this.changeDetector.markForCheck();
@@ -102,18 +108,26 @@ export class HomeComponent {
       },
       error: () => { /* Rooms can still be browsed with their property name and fallback location. */ },
     });
-    this.http.get<Room[]>(`${this.api}/rooms`).pipe(timeout(15_000), finalize(complete), takeUntilDestroyed(this.destroyRef)).subscribe({
+  }
+  private loadRooms(): void {
+    if (this.roomRequest && !this.roomRequest.closed) return;
+    let params = new HttpParams().set('limit', this.previewLimit).set('availability', 'open');
+    if (this.category !== 'all') params = params.set('roomType', this.category);
+    if (this.area !== 'all') params = params.set('barangay', this.area);
+    if (this.budget) params = params.set('maxPrice', this.budget.amount).set('pricePeriod', this.budget.period);
+    const cachePreview = !this.hasActiveFilters();
+    this.roomRequest = this.http.get<Room[]>(`${this.api}/rooms`, { params }).pipe(timeout(15_000), takeUntilDestroyed(this.destroyRef)).subscribe({
       next: data => {
         this.rooms = reconcileRecords(this.rooms, data, room => room.id);
         this.changeDetector.markForCheck();
         this.loading = false;
         this.errorMessage = '';
         if (this.selectedRoom) {
-          this.selectedRoom = this.rooms.find(room => room.id === this.selectedRoom!.id) ?? null;
+          this.selectedRoom = this.rooms.find(room => room.id === this.selectedRoom!.id) ?? this.selectedRoom;
           this.roomPhotoIndex = Math.min(this.roomPhotoIndex, Math.max((this.selectedRoom ? this.roomPhotos(this.selectedRoom).length : 0) - 1, 0));
         }
         // Cache only a small preview. Uploaded photo data can exceed browser storage limits.
-        this.cache('bhms_rooms_cache', data.filter(room => room.status === 'available' && !this.isFull(room)).slice(0, this.previewLimit).map(room => ({ ...room, image_urls: [] })));
+        if (cachePreview) this.cache('bhms_rooms_cache', data.filter(room => room.status === 'available' && !this.isFull(room)).slice(0, this.previewLimit).map(room => ({ ...room, image_urls: [] })));
       },
       error: () => {
         this.loading = false;
@@ -139,7 +153,7 @@ export class HomeComponent {
       }
 
       return this.area === 'all' ||
-        this.properties.find(property => Number(property.id) === Number(room.boarding_house_id))?.barangay?.trim().toLowerCase() === this.area.toLowerCase();
+        (room.barangay ?? this.properties.find(property => Number(property.id) === Number(room.boarding_house_id))?.barangay)?.trim().toLowerCase() === this.area.toLowerCase();
     });
   }
   previewRooms(): Room[] { return this.filteredRooms().slice(0, this.previewLimit); }
@@ -159,6 +173,13 @@ export class HomeComponent {
     if (category !== 'all' && this.budget && (category === 'transient') !== (this.budget.period === 'day')) {
       this.budget = null;
     }
+    this.filtersChanged();
+  }
+
+  filtersChanged(): void {
+    this.roomRequest?.unsubscribe();
+    this.loading = true;
+    this.loadRooms();
   }
 
   hasActiveFilters(): boolean {
@@ -169,12 +190,13 @@ export class HomeComponent {
     this.category = 'all';
     this.area = 'all';
     this.budget = null;
+    this.filtersChanged();
   }
   roomTitle(room: Room): string { return /^room\b/i.test(room.room_number) ? room.room_number : `Room ${room.room_number}`; }
   isFull(room: Room): boolean { return roomCapacityState(room).available === 0; }
   propertyLocation(room: Room): string {
     const property = this.properties.find(item => Number(item.id) === Number(room.boarding_house_id));
-    return property ? [property.barangay, property.municipality, property.province].filter(Boolean).join(', ') || 'Kalibo, Aklan' : 'Kalibo, Aklan';
+    return [room.barangay ?? property?.barangay, room.municipality ?? property?.municipality, room.province ?? property?.province].filter(Boolean).join(', ') || 'Kalibo, Aklan';
   }
   roomImageSrc(room: Room): string | null { return this.roomPhotos(room)[0] ?? null; }
   roomPhotos(room: Room): string[] { return (room.image_urls ?? []).map(image => image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`); }

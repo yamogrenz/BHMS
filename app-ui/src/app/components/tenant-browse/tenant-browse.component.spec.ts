@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { BookingSchedulePickerComponent } from '../shared/booking-schedule-picker/booking-schedule-picker.component';
+import { KALIBO_BARANGAYS } from '../dashboard/shared/kalibo-barangay-select/kalibo-barangay-select.component';
 import { TenantBrowseComponent } from './tenant-browse.component';
 import { MessagingService } from '../../services/messaging.service';
 
@@ -26,13 +27,43 @@ describe('Tenant room browsing', () => {
     TestBed.configureTestingModule({imports:[TenantBrowseComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:ReviewsApi,useValue:{listing:()=>of({summary:{average:null,count:0},records:[],hasMore:false})}},
       {provide:Router,useValue:{navigate}}, {provide:MessagingService,useValue:{}}]});
   });
-  afterEach(() => { TestBed.inject(HttpTestingController).verify(); vi.useRealTimers(); });
+  afterEach(() => { TestBed.inject(HttpTestingController).verify({ignoreCancelled:true}); vi.useRealTimers(); });
   function setup() {
     const fixture = TestBed.createComponent(TenantBrowseComponent), http = TestBed.inject(HttpTestingController);
-    fixture.componentRef.setInput('token','tenant-test'); http.expectOne(api+'/rooms').flush(rooms); fixture.detectChanges();
+    fixture.componentRef.setInput('token','tenant-test'); http.expectOne(request => request.url === api+'/rooms').flush(rooms); fixture.detectChanges();
     http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});fixture.detectChanges();
     return {fixture,http,component:fixture.componentInstance,root:fixture.nativeElement as HTMLElement};
   }
+  it('loads a bounded page, detects more results, and resets the offset when filters change', () => {
+    const {fixture, http, component} = setup();
+    component.load(false);
+    const first = http.expectOne(request => request.url === api + '/rooms');
+    expect(first.request.params.get('limit')).toBe('25');
+    expect(first.request.params.get('offset')).toBe('0');
+    first.flush(Array.from({length: 25}, (_, index) => ({...rooms[0], id: index + 1})));
+    expect(component.rooms()).toHaveLength(24);
+    expect(component.hasNextPage()).toBe(true);
+    const runningRefresh = () => http.expectOne(request => request.url === api + '/rooms');
+    component.load();
+    const old = runningRefresh();
+    component.changePage(1);
+    expect(old.cancelled).toBe(true);
+    const next = runningRefresh();
+    expect(next.request.params.get('offset')).toBe('24');
+    next.flush([{...rooms[0], id: 25}]);
+    expect(component.hasNextPage()).toBe(false);
+
+    component.query = 'Garden';
+    component.roomType = 'single';
+    component.filtersChanged(250);
+    vi.advanceTimersByTime(250);
+    const filtered = runningRefresh();
+    expect(filtered.request.params.get('offset')).toBe('0');
+    expect(filtered.request.params.get('q')).toBe('Garden');
+    expect(filtered.request.params.get('roomType')).toBe('single');
+    filtered.flush([rooms[0]]);
+    fixture.destroy();
+  });
   it('switches between room and property views without changing saved-room mode',()=>{
     const {fixture,http,component,root}=setup();
     root.querySelectorAll<HTMLButtonElement>('.browse-views button')[1].click();fixture.detectChanges();
@@ -137,7 +168,8 @@ describe('Tenant room browsing', () => {
     const {fixture,component,root}=setup();component.rooms.update(records=>records.map((record,index)=>({...record,barangay:[' Tigayon ','poblacion','TIGAYON'][index]})));
     fixture.changeDetectorRef.markForCheck();fixture.detectChanges();
     const select=root.querySelector<HTMLSelectElement>('.browse-barangay')!;
-    expect([...select.options].map(option=>option.textContent)).toEqual(['All barangays','poblacion','Tigayon']);
+    const labels = [...select.options].map(option => option.textContent.trim().toLowerCase());
+    expect(labels).toEqual(['all barangays', ...KALIBO_BARANGAYS.map(label => label.toLowerCase())]);
     expect(root.textContent).not.toContain('Tenant restriction');select.value='Tigayon';select.dispatchEvent(new Event('change'));fixture.detectChanges();
     expect(component.filtered().map(record=>record.id)).toEqual([1,3]);expect(component.hasFilters()).toBe(true);fixture.destroy();
   });
@@ -150,7 +182,7 @@ describe('Tenant room browsing', () => {
   });
   it('keeps the chosen barangay when automatic refresh removes the last matching room', () => {
     const {fixture,http,component}=setup();component.barangay='Poblacion';component.load();
-    http.expectOne(api+'/rooms').flush([{...rooms[0],barangay:'Tigayon'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});
+    http.expectOne(request => request.url === api+'/rooms').flush([{...rooms[0],barangay:'Tigayon'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});
     expect(component.barangay).toBe('Poblacion');expect(component.barangays()).toEqual(['Poblacion','Tigayon']);expect(component.filtered()).toHaveLength(0);fixture.destroy();
   });
   it('shows accurate deposits and estimates in the compact card summary',()=>{
@@ -279,8 +311,8 @@ describe('Tenant room browsing', () => {
   });
   it('preserves the five-second refresh and stops polling after navigating away', () => {
     const {fixture,http,component} = setup(); vi.advanceTimersByTime(5000);
-    http.expectOne(api+'/rooms').flush([{...rooms[0],available_slots:0}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); fixture.detectChanges();
-    expect(component.isFull(component.rooms()[0])).toBe(true); fixture.destroy(); vi.advanceTimersByTime(10000); http.expectNone(api+'/rooms');
+    http.expectOne(request => request.url === api+'/rooms').flush([{...rooms[0],available_slots:0}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); fixture.detectChanges();
+    expect(component.isFull(component.rooms()[0])).toBe(true); fixture.destroy(); vi.advanceTimersByTime(10000); http.expectNone(request => request.url === api+'/rooms');
   });
   it('automatically removes both bottom-right messages after ten seconds without leaving the waitlist',()=>{
     const {fixture,root,component,http}=setup();vi.spyOn(component,'load').mockImplementation(()=>{});
@@ -291,10 +323,10 @@ describe('Tenant room browsing', () => {
   it('does not overlap refresh requests or hide the existing cards while updating', () => {
     const {fixture,http,component,root}=setup(); component.load(); component.load(); fixture.detectChanges();
     expect(root.querySelectorAll('.room-card')).toHaveLength(3); expect(root.querySelector('.room-grid')?.getAttribute('aria-busy')).toBe('false');
-    http.expectOne(api+'/rooms').flush(rooms);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); expect(component.loading()).toBe(false); fixture.destroy();
+    http.expectOne(request => request.url === api+'/rooms').flush(rooms);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); expect(component.loading()).toBe(false); fixture.destroy();
   });
   it('shows a retryable loading error and distinct filtered empty state', () => {
-    const {fixture,http,component,root}=setup(); component.load(); http.expectOne(api+'/rooms').flush({}, {status:503,statusText:'Unavailable'}); fixture.detectChanges();
+    const {fixture,http,component,root}=setup(); component.load(); http.expectOne(request => request.url === api+'/rooms').flush({}, {status:503,statusText:'Unavailable'}); fixture.detectChanges();
     expect(component.loading()).toBe(false); expect(root.querySelector('.browse-feedback-notice[role="status"]')?.textContent).toContain('Could not load rooms');
     root.querySelector<HTMLButtonElement>('.browse-feedback-notice button')!.click(); fixture.detectChanges(); expect(component.notice()).toBe('');
     component.query='no-such-room'; fixture.changeDetectorRef.markForCheck(); fixture.detectChanges(); expect(root.querySelector('.browse-empty h3')?.textContent?.trim()).toBe('No matching rooms');
@@ -302,17 +334,17 @@ describe('Tenant room browsing', () => {
   });
   it('prevents submission when polling shows the selected booking room has become full', () => {
     const {fixture,http,component}=setup(); component.book(rooms[0]); component.moveInDate='2026-11-01'; component.leaseDurationType='open_ended'; component.houseRulesAccepted=true;
-    component.load(); http.expectOne(api+'/rooms').flush([{...rooms[0],available_slots:0}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); component.submitBooking();
+    component.load(); http.expectOne(request => request.url === api+'/rooms').flush([{...rooms[0],available_slots:0}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]}); component.submitBooking();
     http.expectNone(api+'/bookings'); expect(component.bookingError).toContain('currently full'); fixture.detectChanges(); expect(fixture.nativeElement.querySelector('[role="alertdialog"]')?.textContent).toContain('currently full'); expect(component.notice()).toBe(''); fixture.destroy();
   });
   it('keeps occupied full listings visible, without allowing visits, and joins the persisted waitlist',()=>{
-    const {fixture,http,component,root}=setup();component.load();http.expectOne(api+'/rooms').flush([{...rooms[1],status:'occupied'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});fixture.detectChanges();
+    const {fixture,http,component,root}=setup();component.load();http.expectOne(request => request.url === api+'/rooms').flush([{...rooms[1],status:'occupied'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:[]});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});fixture.detectChanges();
     expect(root.querySelectorAll('.room-card')).toHaveLength(1);component.requestVisit(component.rooms()[0]);expect(component.visitRoom()).toBeNull();
     root.querySelector<HTMLButtonElement>('.waitlist')!.click();const request=http.expectOne(api+'/rooms/2/waitlist');expect(request.request.body).toEqual({consent:true});expect(request.request.headers.get('Authorization')).toBe('Bearer tenant-test');request.flush({roomId:2,joined:true});fixture.detectChanges();
     expect(root.querySelector('.waitlist')?.textContent).toContain('Leave waitlist');expect(component.selected()).toBeNull();fixture.destroy();
   });
   it('normalizes live API string IDs for membership, duplicate-click protection and room refreshes',()=>{
-    const {fixture,http,component,root}=setup();component.load();http.expectOne(api+'/rooms').flush([{...rooms[1],id:'2',owner_id:'9'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:['2']});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});fixture.detectChanges();
+    const {fixture,http,component,root}=setup();component.load();http.expectOne(request => request.url === api+'/rooms').flush([{...rooms[1],id:'2',owner_id:'9'}]);http.expectOne(api+'/rooms/waitlist/mine').flush({roomIds:['2']});http.expectOne(api+'/rooms/saved').flush({roomIds:[]});fixture.detectChanges();
     expect(component.rooms()[0].id).toBe(2);expect(component.rooms()[0].owner_id).toBe(9);expect(root.querySelector('.waitlist')?.textContent).toContain('Leave waitlist');
     root.querySelector<HTMLButtonElement>('.waitlist')!.click();const request=http.expectOne(api+'/rooms/2/waitlist');expect(request.request.method).toBe('DELETE');request.flush({roomId:2,joined:false});fixture.detectChanges();
     expect(root.querySelector('.waitlist')?.textContent).toContain('Notify me');expect(root.querySelector('.browse-feedback-stack')?.closest('main')).toBeNull();expect(root.querySelector('main .browse-feedback-notice')).toBeNull();fixture.destroy();

@@ -14,24 +14,54 @@ const duplicateRoomNumber = (error) => error.code === '23505' && error.constrain
 const roomNumberConflict = (res) => res.status(409).json({ code: 'DUPLICATE_ROOM_NUMBER', field: 'roomNumber', message: 'This property already has a room with that room number. Choose a different room number or edit the existing room.' });
 
 router.get('/', async (req, res) => {
-  const { boardingHouseId } = req.query;
+  const { boardingHouseId, limit, offset, q, roomType, barangay, maxPrice, pricePeriod, availability } = req.query;
   if (boardingHouseId !== undefined && !idParam(boardingHouseId))
     return res.status(400).json({ message: 'Choose a valid property.' });
+  const pageSize = limit === undefined ? null : idParam(limit);
+  if ((limit !== undefined && (!pageSize || pageSize > 100)) ||
+      (offset !== undefined && (!pageSize || (offset !== '0' && !idParam(offset)))) ||
+      [q, roomType, barangay].some(value => value !== undefined && (typeof value !== 'string' || value.length > 120)) ||
+      (maxPrice !== undefined && (typeof maxPrice !== 'string' || !Number.isSafeInteger(cents(maxPrice)) || cents(maxPrice) < 0)) ||
+      (pricePeriod !== undefined && !['day','month'].includes(pricePeriod)) ||
+      (availability !== undefined && !['open','browsable'].includes(availability)))
+    return res.status(400).json({ message: 'Choose valid room filters and page size.' });
+
+  const values = [];
+  const bind = value => '$' + values.push(value);
+  const filters = ["bh.status='approved'", ownerActiveSql(), publicRoomSql(),
+    "(r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0)"];
+  const nightly = "COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)";
+  if (boardingHouseId) filters.push(`r.boarding_house_id=${bind(boardingHouseId)}`);
+  if (roomType?.trim()) filters.push(`r.room_type=${bind(roomType.trim().toLowerCase())}`);
+  if (barangay?.trim()) filters.push(`lower(regexp_replace(btrim(bh.barangay),'[[:space:]]+',' ','g'))=${bind(barangay.trim().replace(/\s+/g, ' ').toLowerCase())}`);
+  if (q?.trim()) filters.push(`strpos(lower(concat_ws(' ',r.room_number,r.room_type,bh.name,r.description,
+    concat_ws(', ',NULLIF(btrim(bh.address_line),''),NULLIF(btrim(bh.barangay),''),NULLIF(btrim(bh.municipality),''),NULLIF(btrim(bh.province),'')))),${bind(q.trim().toLowerCase())})>0`);
+  if (pricePeriod) filters.push(pricePeriod === 'day' ? "r.room_type='transient'" : "r.room_type IS DISTINCT FROM 'transient'");
+  if (maxPrice !== undefined) filters.push(`(CASE WHEN r.room_type='transient' THEN ${nightly} ELSE r.monthly_rate*100 END)<=${bind(cents(maxPrice))}`);
+  const slots = '(r.capacity-COALESCE(occupancy.leased_occupants,0)-COALESCE(occupancy.held_occupants,0))';
+  if (availability === 'open') filters.push(`r.status='available' AND (r.room_type='transient' OR ${slots}>0)`);
+  if (availability === 'browsable') filters.push(`(r.status='available' OR (r.status='occupied' AND r.room_type IS DISTINCT FROM 'transient' AND ${slots}<=0))`);
+  const page = pageSize ? `LIMIT ${bind(pageSize)} OFFSET ${bind(Number(offset ?? 0))}` : '';
+
   try {
     const r = await db.query(
-      `SELECT r.*, ${occupancyFields}, bh.name AS boarding_house_name, bh.rules AS property_rules, bh.owner_id,
-              (SELECT public_id FROM users WHERE id=bh.owner_id) AS owner_public_id,
-              bh.address_line, bh.barangay, bh.municipality, bh.province,
-              COALESCE(array_agg(i.file_url ORDER BY i.created_at DESC, i.id DESC)
-                FILTER (WHERE i.file_url IS NOT NULL), ARRAY[]::text[]) AS image_urls
-       FROM rooms r
-       JOIN boarding_houses bh ON bh.id=r.boarding_house_id
-       ${occupancyJoin}
-       LEFT JOIN images i ON i.room_id=r.id AND i.image_type='room'
-       WHERE bh.status='approved' AND ${ownerActiveSql()} AND ${publicRoomSql()} AND (r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0) ${boardingHouseId ? 'AND r.boarding_house_id=$1' : ''}
-       GROUP BY r.id, bh.name, bh.rules, bh.owner_id, bh.address_line, bh.barangay, bh.municipality, bh.province, occupancy.leased_occupants,occupancy.held_occupants
-       ORDER BY r.monthly_rate`,
-      boardingHouseId ? [boardingHouseId] : [],
+      `WITH room_page AS (
+         SELECT r.*, ${occupancyFields}, bh.name AS boarding_house_name, bh.rules AS property_rules, bh.owner_id,
+                (SELECT public_id FROM users WHERE id=bh.owner_id) AS owner_public_id,
+                bh.address_line, bh.barangay, bh.municipality, bh.province
+         FROM rooms r
+         JOIN boarding_houses bh ON bh.id=r.boarding_house_id
+         ${occupancyJoin}
+         WHERE ${filters.join(' AND ')}
+         ORDER BY r.monthly_rate,r.id ${page}
+       )
+       SELECT room_page.*, ARRAY(
+         SELECT i.file_url FROM images i
+         WHERE i.room_id=room_page.id AND i.image_type='room' AND i.file_url IS NOT NULL
+         ORDER BY i.created_at DESC,i.id DESC
+       ) AS image_urls
+       FROM room_page ORDER BY monthly_rate,id`,
+      values,
     );
     res.json(r.rows);
   } catch (e) {

@@ -35,7 +35,7 @@ describe('Room capacity across public and tenant views', () => {
   it('hides fully occupied home rooms and keeps available card and detail ratios', () => {
     const fixture = TestBed.createComponent(HomeComponent), http = TestBed.inject(HttpTestingController);
     http.expectOne('http://localhost:5000/api/boarding-houses').flush([]);
-    http.expectOne('http://localhost:5000/api/rooms').flush([fullRoom, { ...fullRoom, id:12, available_slots:undefined }, room]);
+    http.expectOne(request => request.url === 'http://localhost:5000/api/rooms').flush([fullRoom, { ...fullRoom, id:12, available_slots:undefined }, room]);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const cards = root.querySelectorAll('.home-room-card');
@@ -50,7 +50,7 @@ describe('Room capacity across public and tenant views', () => {
 
   it('shows tenant card and detail ratios and refreshes the open detail snapshot', () => {
     const fixture = TestBed.createComponent(TenantBrowseComponent), http = TestBed.inject(HttpTestingController);
-    http.expectOne('http://localhost:5000/api/rooms').flush([room, fullRoom]); fixture.detectChanges();
+    http.expectOne(request => request.url === 'http://localhost:5000/api/rooms').flush([room, fullRoom]); fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('.room-card .browse-capacity')[0].textContent).toContain('5'); expect(root.querySelectorAll('.room-card .photo')[0].textContent).toContain('4 slots open');
     expect(root.querySelectorAll('.room-card .browse-capacity')[1].textContent).toContain('5'); expect(root.querySelectorAll('.room-card .book')[1].textContent).toContain('Fully Booked');
@@ -58,7 +58,7 @@ describe('Room capacity across public and tenant views', () => {
     http.expectOne('http://localhost:5000/api/reviews/rooms/10?page=1').flush({ summary: { average: null, count: 0 }, records: [], hasMore: false });
     expect(root.querySelector('.detail-stats .room-capacity-value')?.textContent).toContain('4 / 5');
     fixture.componentInstance.load();
-    http.expectOne('http://localhost:5000/api/rooms').flush([{ ...room, available_slots: 1, leased_occupants: 4 }]);
+    http.expectOne(request => request.url === 'http://localhost:5000/api/rooms').flush([{ ...room, available_slots: 1, leased_occupants: 4 }]);
     fixture.detectChanges();
     expect(root.querySelector('.detail-stats .room-capacity-value')?.textContent).toContain('1 / 5');
     expect(fixture.componentInstance.selected()?.leased_occupants).toBe(4);
@@ -66,7 +66,7 @@ describe('Room capacity across public and tenant views', () => {
   });
   it('books for exactly one tenant without an occupant input',()=>{
     const fixture=TestBed.createComponent(TenantBrowseComponent),http=TestBed.inject(HttpTestingController);
-    http.expectOne('http://localhost:5000/api/rooms').flush([room]);
+    http.expectOne(request => request.url === 'http://localhost:5000/api/rooms').flush([room]);
     const component=fixture.componentInstance;component.book(room);fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[name="occupants"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('1 tenant');

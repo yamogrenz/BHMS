@@ -1,4 +1,5 @@
 const { ownerActiveSql }=require('./property-availability');
+const { publicRoomSql } = require('../rooms/room-visibility');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, isHouseOwner, isAdmin } = require('../../shared/http-helpers');
@@ -39,6 +40,7 @@ router.get('/', async (req, res) => {
     const result = await db.query(
       `SELECT bh.id,bh.name,bh.description,bh.address_line,bh.barangay,bh.municipality,bh.province,bh.latitude,bh.longitude,bh.rules,bh.property_images,bh.status,bh.created_at, MIN(r.monthly_rate) AS lowest_monthly_rate
        FROM boarding_houses bh LEFT JOIN rooms r ON r.boarding_house_id = bh.id
+         AND ${publicRoomSql()} AND to_jsonb(r)->>'room_type' IS DISTINCT FROM 'transient'
        WHERE ${filters.join(' AND ')} GROUP BY bh.id ORDER BY bh.created_at DESC`,
       values,
     );
