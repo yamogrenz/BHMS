@@ -222,20 +222,17 @@ h1 {
   font-size: .75rem;
 }
 
-.check {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin-top: 14px;
-  line-height: 1.45;
-}
-
-.check input {
-  flex: 0 0 auto;
-  inline-size: 18px;
-  block-size: 18px;
-  margin: 2px 0 0;
-  accent-color: #146e65;
+.success-mark {
+  display: grid;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-bottom: 12px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e0f2e9;
+  color: #145e57;
+  font-size: 1.5rem;
+  font-weight: 700;
 }
 
 .error {

@@ -21,7 +21,7 @@
   } @else {
     @if (session.ownerOnboarding()) { <section class="callout"><strong>Complete your identity verification</strong><p>Review the invitation below and choose Verify manager identity. Upload your own government ID and the owner’s signed authorization. After administrator approval, return here to accept the invitation.</p><a routerLink="/owner-onboarding">Continue verification ↗</a></section> }
     @if (!tenant && invitations.length) {
-      <section class="panel"><h2>Invitations for your email</h2><div class="invites">@for (invite of invitations; track invite.id) {<article class="invitation"><div><strong>{{ invite['name'] }}</strong><p class="muted">Invited by {{ invite['owner_name'] }} · Link expires {{ date(invite['expires_at']) }}</p></div><button type="button" (click)="open('accept', invite)">Review access</button></article>}</div></section>
+      <section class="panel"><h2>Manager invitations</h2><div class="invites">@for (invite of invitations; track invite.id) {<article class="invitation"><div><strong>{{ invite['name'] }}</strong><p class="muted">Invited by {{ invite['owner_name'] }} · Link expires {{ date(invite['expires_at']) }}</p></div><button type="button" (click)="open('accept', invite)">Review invitation</button></article>}</div></section>
     }
     @if (loading() && !properties.length) {<app-loading-skeleton variant="cards" label="Loading your property workspace" [rows]="3" />}
     @if (!loading() && !properties.length && !session.ownerOnboarding()) {
@@ -89,7 +89,11 @@
       <p class="callout compact">Managers use their own verified identity. Only you can change receiving accounts, contracts, permits, refunds or property access.</p>
       <label class="check"><input type="checkbox" [(ngModel)]="authorized"><span>I authorize this person to perform the selected actions for this property.</span></label>
     } @else if (mode === 'accept') {
-      <h3>{{ selected?.['name'] }}</h3><p>Owner: <strong>{{ selected?.['owner_name'] }}</strong></p><p class="muted">Access ends: {{ date(selected?.['access_expires_at']) }}</p><ul>@for (permission of selected?.['permissions']; track permission) {<li>{{ capabilities[permission] || label(permission) }}</li>}</ul><p class="callout compact">Use your own account. The property remains owned by {{ selected?.['owner_name'] }}. The owner can revoke your access at any time.</p><label class="check"><input type="checkbox" [(ngModel)]="authorized"><span>I accept these property permissions and confirm I am authorized by this owner.</span></label>
+      <h3>{{ selected?.['name'] }}</h3>
+      <p>Invited by <strong>{{ selected?.['owner_name'] }}</strong></p>
+      <p class="muted">Access ends {{ selected?.['access_expires_at'] ? date(selected?.['access_expires_at']) : 'when the owner revokes it' }}.</p>
+      <ul>@for (permission of selected?.['permissions']; track permission) {<li>{{ capabilities[permission] || label(permission) }}</li>}</ul>
+      <p class="callout compact">{{ session.ownerOnboarding() ? 'Complete manager verification before accepting access.' : 'By accepting, you agree to manage this property using the permissions listed above.' }}</p>
     } @else if (mode === 'revoke' || mode === 'revoke-invite') {
       <p>Remove access for <strong>{{ selected?.['email'] }}</strong> at {{ property?.name }}?</p><p class="muted">Existing leases, payments, messages and activity history stay intact. A new invitation is needed to grant access again.</p>
     } @else if (mode === 'conversation') {
@@ -117,8 +121,8 @@
         [ngTemplateOutletContext]="{ disabled: busy() }" />
     }
     @if (mode === 'invite' || mode === 'permissions') {<button class="primary" type="button" [disabled]="busy() || !authorized || !selectedPermissions.length || (mode === 'invite' && !email.includes('@'))" (click)="saveAccess()">{{ busy() ? 'Saving…' : mode === 'invite' ? 'Send invitation' : 'Save permissions' }}</button>}
-    @if (mode === 'accept' && session.ownerOnboarding() && !tenant) {<button class="primary" type="button" [disabled]="busy()" (click)="prepareVerification(selected!)">{{ busy() ? 'Preparing…' : 'Verify manager identity' }}</button>}
-    @if (mode === 'accept' && !session.ownerOnboarding()) {<button class="primary" type="button" [disabled]="busy() || !authorized || tenant" (click)="acceptInvitation(selected!)">{{ busy() ? 'Accepting…' : 'Accept access' }}</button>}
+    @if (mode === 'accept' && session.ownerOnboarding() && !tenant) {<button class="primary" type="button" [disabled]="busy()" (click)="prepareVerification(selected!)">{{ busy() ? 'Preparing…' : 'Open verification' }}</button>}
+    @if (mode === 'accept' && !session.ownerOnboarding()) {<button class="primary" type="button" [disabled]="busy() || tenant" (click)="acceptInvitation(selected!)">{{ busy() ? 'Accepting…' : 'Accept invitation' }}</button>}
     @if (mode === 'revoke') {<button class="danger" type="button" [disabled]="busy()" (click)="mutate('PATCH', '/' + propertyId + '/members/' + selected?.id, {revoke: true})">Revoke manager access</button>}
     @if (mode === 'revoke-invite') {<button class="danger" type="button" [disabled]="busy()" (click)="mutate('DELETE', '/' + propertyId + '/invitations/' + selected?.id)">Revoke invitation</button>}
     @if (mode === 'conversation') {<button class="primary" type="button" [disabled]="busy() || !contactId" (click)="createThread()">Start conversation</button>}

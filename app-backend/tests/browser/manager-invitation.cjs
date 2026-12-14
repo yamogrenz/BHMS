@@ -8,7 +8,7 @@ const token = 'b'.repeat(43);
 const invite = { id: '11111111-1111-4111-8111-111111111111', email: 'manager@example.test', property_id: 8,
   name: 'River House', owner_name: 'Property Owner', permissions: ['rooms','messages'], expires_at: new Date(Date.now()+86400000).toISOString(), access_expires_at: null };
 const owner = { id: 1, email: 'owner@example.test', role: 'owner', full_name: 'Property Owner', owner_verification_status: 'approved', email_verified_at: new Date().toISOString() };
-const manager = { ...owner, id: 2, email: invite.email, full_name: 'Invited Manager' };
+const manager = { ...owner, id: 2, email: invite.email, full_name: 'Invited Manager', account_type: 'manager' };
 const tenant = { ...manager, role: 'tenant' };
 const app = express(), assets = path.resolve('../app-ui/dist/app-ui/browser'), output = path.resolve('artifacts/manager-invitation');
 fs.mkdirSync(output,{recursive:true});
@@ -74,11 +74,18 @@ async function run() {
       await driver.click('app-manager-invitation button.primary'); await driver.ready('app-signup input[type="email"]');
       assert.equal(current,null); checks.push(width+': signed-in owner explicitly switches into manager signup');
       current=manager; writes=[];
-      await driver.navigate(origin+'/manager-invitation#invitation='+token); await driver.ready('app-manager-invitation .check');
-      assert(await driver.evaluate('document.querySelector("app-manager-invitation button.primary").disabled'));
+      await driver.navigate(origin+'/manager-invitation#invitation='+token); await driver.ready('app-manager-invitation button.primary');
+      assert.equal(await driver.evaluate('document.querySelector("app-manager-invitation button.primary").textContent.trim()'), 'Accept invitation');
       await invitationFits(); await screenshot(width+'-manager-accept');
-      await driver.click('app-manager-invitation input[type="checkbox"]'); await driver.click('app-manager-invitation button.primary');
-      await driver.ready('app-property-team .scope'); assert.deepEqual(writes,['accepted']); checks.push(width+': matching approved manager reviews and accepts scoped property access');
+      await driver.click('app-manager-invitation button.primary');
+      await driver.ready('app-manager-invitation a.primary');
+      assert.equal(await driver.evaluate('document.querySelector(".decision-copy h2").textContent'), 'Invitation accepted');
+      assert.equal(await driver.evaluate('sessionStorage.getItem("kalirent_manager_invitation")'), null);
+      await invitationFits(); await screenshot(width+'-manager-confirmation');
+      await driver.click('app-manager-invitation a.primary');
+      await driver.ready('app-property-team .scope');
+      assert.equal(await driver.evaluate('new URLSearchParams(location.search).get("property")'), '8');
+      assert.deepEqual(writes,['accepted']); checks.push(width+': matching approved manager accepts, sees confirmation, and opens the assigned property');
     }
     current = tenant;
     invite.permissions = ['rooms', 'edit_rooms', 'bookings', 'review_bookings', 'visits', 'manage_visits',

@@ -126,7 +126,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     const dialog = this.dialog?.nativeElement;
     if (dialog?.open) dialog.close();
   }
-  async initialize() {
+  async initialize(desired = Number(this.route.snapshot.queryParamMap.get('property'))) {
     this.loading.set(true);
     try {
       if (!this.tenant) {
@@ -137,7 +137,6 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
       if (!this.session.ownerOnboarding()) {
         this.properties = await this.request<Property[]>('GET', '/properties');
         this.propertiesLoaded.set(true);
-        const desired = Number(this.route.snapshot.queryParamMap.get('property'));
         this.propertyId = this.properties.find(p => Number(p.id) === desired)?.id || this.properties[0]?.id || 0;
         this.section = this.sections[0] || 'rooms';
         await this.refresh();
@@ -233,22 +232,35 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     await this.mutate(this.mode === 'invite' ? 'POST' : 'PATCH', `/${this.propertyId}/${this.mode === 'invite' ? 'invitations' : 'members/' + this.selected?.id}`, payload);
   }
   async prepareVerification(row: RecordRow) {
-    if (this.busy()) return;
+    const user = this.session.user();
+    if (this.busy() || user?.role !== 'owner') return;
     this.busy.set(true);
     try {
-      await this.request('POST', '/invitations/prepare', {invitationId:row.id});
+      if (user.email_verified_at && user.account_type !== 'manager' &&
+          ['draft', 'changes_requested'].includes(user.owner_application_status || '')) {
+        await this.request('POST', '/invitations/prepare', { invitationId: row.id });
+      }
       this.busy.set(false); this.close();
       await this.router.navigateByUrl('/owner-onboarding');
     } catch (error) { this.fail(error); } finally { this.busy.set(false); }
   }
   async acceptInvitation(row: RecordRow) {
-    if (this.busy()) return;
+    if (this.busy() || this.session.user()?.role !== 'owner' || this.session.ownerOnboarding()) return;
     this.busy.set(true);
     try {
       const result = await this.request<{ propertyId: number }>('POST', '/invitations/accept', { invitationId: row.id });
       this.invitationToken = ''; try { sessionStorage.removeItem('kalirent_manager_invitation'); } catch { /* Storage is optional. */ }
-      this.busy.set(false); this.close(); await this.initialize();
-      this.propertyId = result.propertyId; await this.chooseProperty(); this.flash('Manager access accepted. Your assigned property is ready.');
+      this.busy.set(false);
+      this.close();
+      this.page = 1;
+      this.threadId = 0;
+      this.replyTargetId.set(null);
+      this.messages = [];
+      this.records = [];
+      await this.initialize(result.propertyId);
+      if (Number(this.property?.id) === Number(result.propertyId)) {
+        this.flash('Invitation accepted. You’re now managing ' + this.property!.name + '.');
+      }
     } catch (error) { this.fail(error); } finally { this.busy.set(false); }
   }
   async saveRecord() {

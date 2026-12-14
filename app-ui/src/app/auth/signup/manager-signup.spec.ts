@@ -8,8 +8,19 @@ import { AuthSessionService } from '../../services/auth-session.service';
 
 describe('Invitation-only manager signup',()=>{
  const token='a'.repeat(43);
- beforeEach(()=>sessionStorage.clear());
- afterEach(()=>{TestBed.inject(HttpTestingController).verify();TestBed.resetTestingModule();sessionStorage.clear();});
+ beforeEach(() => {
+  sessionStorage.clear();
+  history.replaceState({}, '', '/');
+ });
+ afterEach(() => {
+  try {
+   TestBed.inject(HttpTestingController).verify();
+  } finally {
+   TestBed.resetTestingModule();
+   sessionStorage.clear();
+   history.replaceState({}, '', '/');
+  }
+ });
  function signup(){
   TestBed.configureTestingModule({imports:[SignupComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:ActivatedRoute,useValue:{snapshot:{fragment:'invitation='+token}}},{provide:Router,useValue:{navigateByUrl:vi.fn()}}]});
   return TestBed.createComponent(SignupComponent);

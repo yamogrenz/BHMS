@@ -1,5 +1,7 @@
 @let invite = invitation();
 @let role = session.user()?.role;
+@let step = verificationStep;
+@let propertyId = acceptedPropertyId();
 <main class="invitation-page" aria-labelledby="invitation-title" [attr.aria-busy]="loading() || busy()">
   <header class="overview">
     <a class="brand" routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
@@ -10,7 +12,9 @@
           <span class="property-label">Invited by {{ invite.owner_name }}</span>
           <h2>{{ invite.name }}</h2>
           <p>{{ invite.email }}</p>
-          <small>Link expires <time [attr.datetime]="invite.expires_at">{{ invite.expires_at | date:'mediumDate' }}</time></small>
+          @if (!propertyId) {
+            <small>Link expires <time [attr.datetime]="invite.expires_at">{{ invite.expires_at | date:'mediumDate' }}</time></small>
+          }
         </div>
       }
     </div>
@@ -21,15 +25,24 @@
       @if (loading()) {
         <app-loading-skeleton variant="cards" label="Checking your manager invitation" [rows]="1" />
       }
-      @if (invite) {
+      @if (propertyId && invite) {
+        <div class="decision-copy">
+          <span class="success-mark" aria-hidden="true">✓</span>
+          <h2 #confirmationHeading tabindex="-1">Invitation accepted</h2>
+          <p>You’re now a manager for <strong>{{ invite.name }}</strong>. Open the property workspace to see what you can manage.</p>
+        </div>
+        <div class="decision-actions">
+          <a class="button primary" routerLink="/property-team" [queryParams]="{ property: propertyId }" [replaceUrl]="true">Open property workspace</a>
+        </div>
+      } @else if (invite) {
         @if (!session.isAuthenticated()) {
           <div class="decision-copy">
             <h2>Set up your manager account</h2>
-            <p>Use the invited email to manage this property with the owner's permission.</p>
+            <p>Create an account with the invited email, or sign in if you already have one.</p>
           </div>
           <div class="decision-actions">
             <a class="button primary" routerLink="/auth/signup" [fragment]="'invitation=' + token">Create manager account</a>
-            <a class="button secondary" routerLink="/auth/login">Sign in to accept invitation</a>
+            <a class="button secondary" routerLink="/auth/login">Sign in</a>
           </div>
         } @else if (!matchingAccount) {
           <div class="decision-copy">
@@ -57,22 +70,39 @@
               <button class="button secondary" type="button" (click)="leaveInvitation('/dashboard?tab=support')">Contact KALIrent Support</button>
             }
           </div>
-        } @else if (session.ownerOnboarding()) {
+        } @else if (step) {
           <div class="decision-copy">
-            <h2>Verify your manager identity</h2>
-            <p>Upload your government-issued ID and the owner's signed authorization. You can accept access once an administrator approves your verification.</p>
+            @switch (step) {
+              @case ('email') {
+                <h2>Verify your email</h2>
+                <p>Confirm your email address first. Then you can complete manager verification.</p>
+              }
+              @case ('review') {
+                <h2>Verification in review</h2>
+                <p>Your documents are with KALIrent. Once approved, return to this invitation to accept access.</p>
+              }
+              @case ('decision') {
+                <h2>Review your verification decision</h2>
+                <p>Open your application to read the administrator’s feedback and get help.</p>
+              }
+              @default {
+                <h2>Complete manager verification</h2>
+                <p>Submit your government-issued ID and the property owner’s signed authorization. After approval, you can accept the invitation.</p>
+              }
+            }
           </div>
           <div class="decision-actions">
-            <button class="button primary" type="button" [disabled]="busy()" (click)="continueInvitation()">{{ busy() ? 'Preparing verification…' : 'Continue manager verification' }}</button>
-            <a class="button secondary" routerLink="/owner-onboarding">View verification status</a>
+            <button class="button primary" type="button" [disabled]="busy()" (click)="continueInvitation()">
+              {{ busy() ? 'Opening verification…' : step === 'email' ? 'Verify email' : step === 'review' || step === 'decision' ? 'View verification status' : 'Continue verification' }}
+            </button>
           </div>
         } @else {
           <div class="decision-copy">
-            <h2>Review your assigned access</h2>
-            <label class="check"><input type="checkbox" [(ngModel)]="accepted" [disabled]="busy()" />I accept the property permissions for this invitation.</label>
+            <h2>Accept your manager invitation</h2>
+            <p>By accepting, you agree to manage {{ invite.name }} using the permissions assigned by the property owner.</p>
           </div>
           <div class="decision-actions">
-            <button class="button primary" type="button" [disabled]="busy() || !accepted" (click)="continueInvitation()">{{ busy() ? 'Accepting invitation…' : 'Accept manager invitation' }}</button>
+            <button class="button primary" type="button" [disabled]="busy()" (click)="continueInvitation()">{{ busy() ? 'Accepting invitation…' : 'Accept invitation' }}</button>
           </div>
         }
         <button class="access-trigger" type="button" aria-haspopup="dialog" (click)="permissionsDialog.showModal()">
@@ -96,7 +126,18 @@
           </div>
         </dialog>
       }
-      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      @if (error()) {
+        <p class="error" role="alert">{{ error() }}</p>
+        @if (!invite && role === 'owner') {
+          <div class="decision-actions">
+            @if (session.ownerOnboarding()) {
+              <button class="button secondary" type="button" (click)="leaveInvitation('/owner-onboarding')">View your verification</button>
+            } @else {
+              <button class="button secondary" type="button" (click)="leaveInvitation('/property-team')">Go to property workspace</button>
+            }
+          </div>
+        }
+      }
     </div>
   </section>
 </main>

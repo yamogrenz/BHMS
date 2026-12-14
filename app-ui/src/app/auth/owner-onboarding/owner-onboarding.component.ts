@@ -60,6 +60,13 @@ export class OwnerOnboardingComponent {
         this.applicantType() !== this.application()?.applicantType),
   );
   readonly applicantType = signal<'owner' | 'manager'>('owner');
+  get hasManagerInvitation() {
+    try {
+      return /^[A-Za-z0-9_-]{43}$/.test(sessionStorage.getItem('kalirent_manager_invitation') || '');
+    } catch {
+      return false;
+    }
+  }
   readonly editable = computed(
     () =>
       ['draft', 'changes_requested'].includes(this.application()?.status || '') &&

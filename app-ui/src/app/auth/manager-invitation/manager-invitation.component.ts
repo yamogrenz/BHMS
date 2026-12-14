@@ -1,8 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthSessionService } from '../../services/auth-session.service';
@@ -15,7 +14,7 @@ interface ManagerInvitation {
 }
 @Component({
   selector: 'app-manager-invitation',
-  imports: [CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, BrandLogoComponent],
+  imports: [CommonModule, RouterLink, LoadingSkeletonComponent, BrandLogoComponent],
   templateUrl: './manager-invitation.component.html',
   styleUrl: './manager-invitation.component.css',
 })
@@ -30,7 +29,9 @@ export class ManagerInvitationComponent implements OnInit {
   readonly error = signal('');
   readonly invitation = signal<ManagerInvitation | null>(null);
   token = '';
-  accepted = false;
+  readonly acceptedPropertyId = signal<number | null>(null);
+  private readonly injector = inject(Injector);
+  private readonly confirmationHeading = viewChild<ElementRef<HTMLHeadingElement>>('confirmationHeading');
   private readonly labels: Record<string, string> = {
     rooms: 'View rooms', edit_rooms: 'Edit room details and visibility', bookings: 'View booking requests',
     review_bookings: 'Accept and decline bookings', visits: 'View visit requests', manage_visits: 'Approve and decline visits',
@@ -39,6 +40,15 @@ export class ManagerInvitationComponent implements OnInit {
   };
   get matchingAccount() {
     return !!this.invitation() && this.session.user()?.email?.trim().toLowerCase() === this.invitation()!.email.toLowerCase();
+  }
+  get verificationStep() {
+    const user = this.session.user();
+    if (user?.role !== 'owner') return null;
+    if (!user.email_verified_at) return 'email';
+    if (!this.session.ownerOnboarding()) return null;
+    if (user.owner_application_status === 'pending') return 'review';
+    if (user.owner_application_status === 'rejected') return 'decision';
+    return user.account_type === 'manager' ? 'documents' : 'prepare';
   }
   permissionLabel(permission: string) { return this.labels[permission] || permission.replaceAll('_', ' '); }
   ngOnInit() {
@@ -69,7 +79,7 @@ export class ManagerInvitationComponent implements OnInit {
     } catch (error) { this.error.set((error as Error).message || 'Could not switch accounts. Try again.'); }
     finally { this.busy.set(false); }
   }
-  leaveInvitation(destination: '/dashboard' | '/dashboard?tab=support') {
+  leaveInvitation(destination: '/dashboard' | '/dashboard?tab=support' | '/property-team' | '/owner-onboarding') {
     this.clearSavedInvitation();
     return this.router.navigateByUrl(destination, { replaceUrl: true });
   }
@@ -79,21 +89,33 @@ export class ManagerInvitationComponent implements OnInit {
   }
 
   async continueInvitation() {
-    if (this.busy() || !this.matchingAccount || this.session.user()?.role !== 'owner' || !this.invitation()) return;
-    if (!this.session.ownerOnboarding() && !this.accepted) return;
-    this.busy.set(true); this.error.set('');
-    const verification = this.session.ownerOnboarding();
+    const invite = this.invitation();
+    if (this.busy() || this.acceptedPropertyId() || !invite || !this.matchingAccount || this.session.user()?.role !== 'owner') return;
+    const step = this.verificationStep;
+    this.busy.set(true);
+    this.error.set('');
     try {
-      const result = await firstValueFrom(this.http.post<{ propertyId?: number }>(
-        'http://localhost:5000/api/property-team/invitations/' + (verification ? 'prepare' : 'accept'),
-        { token: this.token }, { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.session.token() }) },
-      ).pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
-      if (verification) await this.router.navigateByUrl('/owner-onboarding');
-      else {
-        this.clearSavedInvitation();
-        await this.router.navigate(['/property-team'], { queryParams: { property: result.propertyId }, replaceUrl: true });
+      if (step) {
+        if (step === 'prepare') {
+          await firstValueFrom(this.http.post(
+            'http://localhost:5000/api/property-team/invitations/prepare', { token: this.token },
+            { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.session.token() }) },
+          ).pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
+        }
+        await this.router.navigateByUrl('/owner-onboarding');
+        return;
       }
-    } catch (error: any) { this.error.set(error.error?.message || 'Could not continue. Try again.'); }
-    finally { this.busy.set(false); }
+      const result = await firstValueFrom(this.http.post<{ propertyId: number }>(
+        'http://localhost:5000/api/property-team/invitations/accept', { token: this.token },
+        { headers: new HttpHeaders({ Authorization: 'Bearer ' + this.session.token() }) },
+      ).pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
+      this.clearSavedInvitation();
+      this.acceptedPropertyId.set(result.propertyId);
+      afterNextRender(() => this.confirmationHeading()?.nativeElement.focus(), { injector: this.injector });
+    } catch (error: any) {
+      this.error.set(error.error?.message || 'Could not continue. Try again.');
+    } finally {
+      this.busy.set(false);
+    }
   }
 }

@@ -16,7 +16,7 @@
         @if (!historyView() && application()?.status === 'approved') {
           <p>Your account is verified. You can review your application and its updates here.</p>
         } @else if (!historyView()) {
-          <p>Complete your verification to start managing properties.</p>
+          <p>{{ applicantType() === 'manager' ? 'Verify your identity to accept your property invitation.' : 'Complete your verification to start managing properties.' }}</p>
         }</div></div>
 
     </section>
@@ -51,7 +51,7 @@
         <li [class.done]="a.user.email_verified_at" [class.current]="!a.user.email_verified_at" [attr.aria-current]="!a.user.email_verified_at ? 'step' : null"><span>1</span>Verify email</li>
         <li [class.done]="['pending', 'approved', 'rejected'].includes(a.status)" [class.current]="editable()" [attr.aria-current]="editable() ? 'step' : null"><span>2</span>Identity details</li>
         <li [class.done]="a.status === 'approved'" [class.current]="['pending', 'rejected'].includes(a.status)" [attr.aria-current]="['pending', 'rejected'].includes(a.status) ? 'step' : null"><span>3</span>Admin review</li>
-        <li [class.current]="a.status === 'approved'" [attr.aria-current]="a.status === 'approved' ? 'step' : null"><span>4</span>{{ applicantType() === 'manager' ? 'Open property team' : 'Set up property' }}</li>
+        <li [class.current]="a.status === 'approved'" [attr.aria-current]="a.status === 'approved' ? 'step' : null"><span>4</span>{{ applicantType() === 'manager' ? 'Accept invitation' : 'Set up property' }}</li>
       </ol>
       <div class="application-grid">
         <section class="panel application-panel" aria-label="Owner verification form" [attr.aria-busy]="busy()">
@@ -116,8 +116,12 @@
               }
               @if (a.status === 'pending') {
                 <p class="status-copy">
-                  Your application is with our administrators. You can view your documents and
-                  contact KALIrent Support while you wait.
+                  @if (applicantType() === 'manager') {
+                    Your documents are under review. After approval, return here or open the invitation email to accept property access.
+                  } @else {
+                    Your application is with our administrators. You can view your documents and
+                    contact KALIrent Support while you wait.
+                  }
                 </p>
               }
               @if (a.status === 'rejected') {
@@ -129,14 +133,26 @@
               @if (a.status === 'approved') {
                 <div class="approved">
                   @if (applicantType() === 'manager') {
-                    <strong>Your manager account is ready.</strong>
-                    <p>Open Property team &amp; access to accept your invitation or view your assigned properties.</p>
-                    <a routerLink="/property-team">Open Property team &amp; access →</a>
+                    <strong>Manager verification approved</strong>
+                    @if (hasManagerInvitation) {
+                      <p>Accept the owner’s invitation to open your property workspace.</p>
+                      <a routerLink="/manager-invitation">Review manager invitation →</a>
+                    } @else {
+                      <p>Review pending invitations or open a property you already manage.</p>
+                      <a routerLink="/property-team">Open property workspace →</a>
+                    }
                   } @else {
                     <strong>Your owner account is ready.</strong>
                     <p>Submit your property details and listing photos for admin review. Once the property is approved, you can add rooms.</p>
                     <button class="primary" (click)="continue()">Continue to property setup →</button>
                   }
+                </div>
+              }
+              @if (applicantType() === 'owner' && editable() && hasManagerInvitation) {
+                <div class="approved">
+                  <strong>Joining as a manager?</strong>
+                  <p>Continue from your invitation to submit your manager documents.</p>
+                  <a routerLink="/manager-invitation">Return to manager invitation →</a>
                 </div>
               }
               <div class="applicant-role"><span>Your role</span><strong>{{ applicantType() === 'manager' ? 'Invited property manager' : 'Property owner' }}</strong><small>{{ applicantType() === 'manager' ? 'Verify your own ID and the owner’s signed authorization.' : 'Managers join through an invitation from a property owner.' }}</small></div>
@@ -165,10 +181,9 @@
                   />
                 }
               </div>
-              @if (applicantType() === 'manager') {
-                <p class="document-permission-hint">After verification, accept the property owner’s email invitation in <a routerLink="/property-team">Property team &amp; access</a>. Only assigned properties and permissions become available. The property owner’s ID is not required for this application. If additional verification is needed, KALIrent will coordinate directly with the owner before requesting their ID and permission.</p>
+              @if (applicantType() === 'manager' && editable()) {
+                <p class="document-permission-hint">The property owner’s ID is not required. Submit your ID and the owner’s signed authorization.</p>
               }
-
             </div>
           }
                         @if (editable()) {
@@ -230,14 +245,9 @@
                 </div>
               }
             </dl>
-            <p>
-              @if (applicantType() === 'manager') {
-                After approval, open <a routerLink="/property-team">Property team &amp; access</a> to accept the owner’s invitation.
-              } @else {
-                After account approval, submit your property for review.
-              }
-              Need help? Open KALIrent Support above.
-            </p>
+            @if (applicantType() === 'owner') {
+              <p>After account approval, submit your property for review. Need help? Open KALIrent Support above.</p>
+            }
           </section>
           <section class="panel photo" aria-label="Optional profile photo">
             <div class="aside-heading"><span class="section-icon purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m3 16 5-4 4 4 4-5 5 5"/></svg></span><h2>Profile photo <small>Optional</small></h2></div>
