@@ -171,10 +171,10 @@ export function rentMilestones(
 export function upcomingVisitRequests(visits: readonly VisitRequest[], now: Date): VisitRequest[] {
   const today = manilaDay(now);
   return visits.filter((visit) => {
-    const date = day(visit.preferred_visit_date);
+    const date = day(visit.confirmed_visit_date ?? visit.preferred_visit_date);
     if (!['pending', 'approved'].includes(visit.status) || !validDay(date) || date < today)
       return false;
-    const time = visit.preferred_visit_time?.slice(0, 5);
+    const time = (visit.confirmed_visit_time ?? visit.preferred_visit_time)?.slice(0, 5);
     return (
       !time ||
       !/^\d{2}:\d{2}$/.test(time) ||
@@ -192,7 +192,7 @@ export function tenantMilestones(
   const today = manilaDay(now),
     rows = rentMilestones(leases, reminders, today);
   for (const visit of upcomingVisitRequests(visits, now)) {
-    const date = day(visit.preferred_visit_date);
+    const date = day(visit.confirmed_visit_date ?? visit.preferred_visit_date);
     const approved = visit.status === 'approved';
     rows.push({
       id: `visit:${visit.id}`,

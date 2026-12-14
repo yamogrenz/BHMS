@@ -101,7 +101,7 @@ export function tutorialGuides(role: 'owner' | 'tenant'): TutorialGuide[] {
 export function quickTour(role: 'owner' | 'tenant'): TutorialGuide {
   const tour: TutorialGuide = {id:'quick-tour',title:'Your quick tour',description:'Get to know your workspace.',destination:'overview',feature:'Overview',steps: role === 'owner' ? [
     s('Start with your overview','See collections, room capacity and requests that need attention.','Overview'),
-    s('Set up your listings','Complete owner verification, add a property and permit, then add rooms. Include at least one photo for each room you list publicly.','Properties and Rooms'),
+    s('Set up your listings','Complete owner verification, submit a property for admin approval, then add rooms after the property is approved. Include at least one photo for each room you list publicly.','Properties and Rooms'),
     s('Manage requests and payments','Review visits and bookings. Configure Receiving accounts in Payments before requesting money.','Bookings and Payments'),
     s('Find help anytime','Reopen these guides from Profile > Help & tutorials. Use KALIrent Support for platform questions.','Help & tutorials'),
   ] : [

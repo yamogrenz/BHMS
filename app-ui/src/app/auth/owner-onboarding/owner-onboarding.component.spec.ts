@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { OwnerOnboardingComponent } from './owner-onboarding.component';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { OwnerApplication } from './owner-onboarding.service';
@@ -129,6 +129,36 @@ describe('Owner application flow', () => {
     expect(f.nativeElement.textContent).toContain('Under review');
     expect(f.nativeElement.querySelector('app-owner-document input')).toBeNull();
     f.destroy();
+  });
+  it('opens a dedicated verification record for approved owners', async () => {
+    TestBed.inject(ActivatedRoute).snapshot.fragment = 'verification-history';
+    const fixture = TestBed.createComponent(OwnerOnboardingComponent);
+    const application = state('approved', true);
+    requests.expectOne(api).flush({
+      ...application,
+      user: { ...application.user, owner_verification_status: 'approved' },
+      history: [{ status: 'approved', created_at: '2026-12-13T00:00:00Z', reason: 'Identity confirmed.' }],
+    });
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.record-decision h2')?.textContent).toContain(application.user.full_name);
+    expect(root.querySelector('.decision-status')?.textContent).toContain('Verified');
+    expect(root.textContent).not.toContain('Sign out');
+    expect(root.textContent).not.toContain('KALIrent Support');
+    expect(root.querySelector('nav.tabs')).toBeNull();
+    expect(root.querySelector('.record-timeline')?.textContent).toContain('Identity confirmed.');
+    expect(root.querySelector('a[href="/dashboard"]')).not.toBeNull();
+    expect(root.querySelector('app-owner-document, .steps, .photo')).toBeNull();
+    fixture.destroy();
+  });
+  it('shows the verified manager decision even when no events are available', async () => {
+    TestBed.inject(ActivatedRoute).snapshot.fragment = 'verification-history';
+    const fixture = TestBed.createComponent(OwnerOnboardingComponent);
+    requests.expectOne(api).flush({ ...state('approved', true), applicantType: 'manager' });
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Property manager');
+    expect(fixture.nativeElement.textContent).toContain('No dated updates available.');
+    fixture.destroy();
   });
   it('discards local changes without altering the saved record', () => {
     const f = TestBed.createComponent(OwnerOnboardingComponent),

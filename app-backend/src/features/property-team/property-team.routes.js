@@ -12,6 +12,7 @@ const {
 } = require('../invitations/invitation-mail');
 const { consume } = require('../../shared/persistent-rate-limit');
 const { revise, revisionFields, messageContext, replyTarget, changedMessages } = require('../messages/message-revisions');
+const { conflictMessage, concurrentUpdateMessage, isScheduleConflict, scheduleFields } = require('../visits/visit-scheduling');
 const id = (value) =>
   /^[1-9][0-9]{0,14}$/.test(String(value)) && Number.isSafeInteger(Number(value));
 function expiry(value) {
@@ -362,7 +363,11 @@ module.exports = function propertyTeam(db) {
   const lists = {
     rooms: `SELECT r.id,r.room_number,r.room_type,r.description,r.capacity,r.status,r.is_public,r.monthly_rate,r.nightly_rate_cents FROM rooms r WHERE r.boarding_house_id=$1 ORDER BY r.room_number,r.id`,
     bookings: `SELECT b.id,b.booking_reference,b.status,b.move_in_date,b.move_out_date,b.number_of_occupants,b.monthly_rate,b.stay_type,b.reservation_state,b.reservation_fee_cents,b.reservation_hold_hours,b.decline_reason,r.room_number,u.full_name AS tenant_name,b.notes FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN users u ON u.id=b.tenant_id WHERE r.boarding_house_id=$1 ORDER BY b.created_at DESC,b.id DESC`,
-    visits: `SELECT v.id,v.status,v.preferred_visit_date,v.preferred_visit_time,v.message,v.created_at,r.room_number,u.full_name AS tenant_name FROM visit_requests v JOIN rooms r ON r.id=v.room_id JOIN users u ON u.id=v.tenant_id WHERE r.boarding_house_id=$1 ORDER BY v.created_at DESC,v.id DESC`,
+    visits: `SELECT v.id,v.status,to_char(v.preferred_visit_date,'YYYY-MM-DD') AS preferred_visit_date,
+      v.preferred_visit_time,v.message,v.created_at,v.visit_proposal_id,r.room_number,u.full_name AS tenant_name,
+      ${scheduleFields('v', 'bh', '$3::bigint')}
+      FROM visit_requests v JOIN rooms r ON r.id=v.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
+      JOIN users u ON u.id=v.tenant_id WHERE r.boarding_house_id=$1 ORDER BY v.created_at DESC,v.id DESC`,
     maintenance: `SELECT m.id,m.public_reference,m.title,m.description,m.status,m.priority,m.version,m.owner_response,m.scheduled_at,m.created_at,r.room_number,u.full_name AS tenant_name FROM maintenance_requests m JOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.tenant_id WHERE r.boarding_house_id=$1 ORDER BY m.created_at DESC,m.id DESC`,
     leases: `SELECT l.id,l.public_reference,l.status,l.start_date,l.end_date,l.monthly_rate,r.room_number,u.full_name AS tenant_name FROM leases l JOIN rooms r ON r.id=l.room_id JOIN users u ON u.id=l.tenant_id WHERE r.boarding_house_id=$1 ORDER BY l.created_at DESC,l.id DESC`,
     payments: `SELECT p.id,p.public_reference,p.amount,p.payment_for,p.payment_method,p.payment_status,p.created_at,r.room_number,u.full_name AS tenant_name FROM payments p JOIN bookings b ON b.id=p.booking_id JOIN rooms r ON r.id=b.room_id JOIN users u ON u.id=b.tenant_id WHERE r.boarding_house_id=$1 ORDER BY p.created_at DESC,p.id DESC`,
@@ -379,6 +384,7 @@ module.exports = function propertyTeam(db) {
         await db.query(lists[req.params.kind] + ' LIMIT 51 OFFSET $2', [
           req.params.propertyId,
           (page - 1) * 50,
+          ...(req.params.kind === 'visits' ? [req.user.sub] : []),
         ])
       ).rows;
       return { records: rows.slice(0, 50), hasMore: rows.length > 50, page };
@@ -448,16 +454,29 @@ module.exports = function propertyTeam(db) {
     '/:propertyId/visits/:recordId',
     route((req) =>
       transaction(db, async (client) => {
-        await access(client, req.params.propertyId, req.user, 'manage_visits', true);
+        const property = await access(client, req.params.propertyId, req.user, 'manage_visits', true);
         if (!id(req.params.recordId) || !['approved', 'declined'].includes(req.body?.status))
           throw fail(400, 'Choose approve or decline.');
-        const row = (
-          await client.query(
-            `UPDATE visit_requests v SET status=$3 FROM rooms r WHERE v.id=$1 AND v.room_id=r.id AND r.boarding_house_id=$2 AND v.status='pending' RETURNING v.id`,
-            [req.params.recordId, req.params.propertyId, req.body.status],
-          )
-        ).rows[0];
-        if (!row) throw fail(409, 'The visit is not pending or does not belong to this property.');
+        const approved = req.body.status === 'approved';
+        if (approved && (property.status !== 'approved' || property.owner_deactivated)) {
+          throw fail(409, 'This property is unavailable for visits.');
+        }
+        let row;
+        try {
+          ({ rows: [row] } = await client.query(
+            `UPDATE visit_requests v SET status=$3,visit_host_id=$4 FROM rooms r
+             WHERE v.id=$1 AND v.room_id=r.id AND r.boarding_house_id=$2 AND v.status='pending'
+               AND ($3<>'approved' OR (v.visit_proposal_id IS NULL
+                 AND ((v.preferred_visit_date+v.preferred_visit_time) AT TIME ZONE 'Asia/Manila') > NOW()))
+             RETURNING v.id`,
+            [req.params.recordId, req.params.propertyId, req.body.status, approved ? req.user.sub : null],
+          ));
+        } catch (error) {
+          if (isScheduleConflict(error)) throw fail(409, conflictMessage);
+          if (error.code === '40P01') throw fail(409, concurrentUpdateMessage);
+          throw error;
+        }
+        if (!row) throw fail(409, 'No eligible pending visit could be updated. Check the visit time and any outstanding proposal.');
         await event(
           client,
           req.params.propertyId,

@@ -4,6 +4,7 @@ const { authenticateToken } = require('../../shared/auth');
 const router = express.Router();
 const { syncBillingNotifications } = require('./billing-notifications');
 const { manilaToday } = require('../payments/rent-reminders');
+const { formatLegacyVisitResponses } = require('../visits/visit-notification-text');
 
 const sourceTopics = { booking:'bookings', visit:'visits', payment:'payments', lease:'leases', maintenance:'maintenance', user:'users', property:'properties' };
 const kindsByRole = { owner:['booking','visit','payment','maintenance'], tenant:['booking','visit','payment','lease','maintenance'], admin:['user','property'] };
@@ -170,10 +171,11 @@ router.get('/', async (req, res) => {
     }
     const rows = (
       await client.query(
-        "SELECT id,message,target,created_at,read_at FROM account_notifications WHERE recipient_id=$1 AND event_key !~ '^permit(:|-submission:|-review:)' ORDER BY created_at DESC,id DESC LIMIT 100",
+        "SELECT id,message,target,created_at,read_at,event_key FROM account_notifications WHERE recipient_id=$1 AND event_key !~ '^permit(:|-submission:|-review:)' ORDER BY created_at DESC,id DESC LIMIT 100",
         [req.user.sub],
       )
     ).rows;
+    if (user.role === 'owner') await formatLegacyVisitResponses(client, user.sub, rows);
     await client.query('COMMIT');
     res.set('Cache-Control', 'no-store').json(
       rows.map((row) => ({

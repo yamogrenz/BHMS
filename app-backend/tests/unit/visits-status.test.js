@@ -104,7 +104,8 @@ test('deletes only selected owned visits that are declined, cancelled, or approv
   assert.match(queries[0].sql, /bh\.owner_id=\$3/);
   assert.match(queries[0].sql, /vr\.status IN \('declined','cancelled'\)/);
   assert.match(queries[0].sql, /vr\.status='approved'/);
-  assert.match(queries[0].sql, /\(\(vr\.preferred_visit_date \+ vr\.preferred_visit_time\) AT TIME ZONE 'Asia\/Manila'\)\s*<= NOW\(\) - INTERVAL '24 hours'/);
+  assert.match(queries[0].sql, /COALESCE\(vr\.confirmed_visit_at, vr\.preferred_visit_date \+ vr\.preferred_visit_time\)/);
+  assert.match(queries[0].sql, /<= NOW\(\) - INTERVAL '24 hours'/);
   assert.doesNotMatch(queries[0].sql, /status='pending'/);
 });
 test('reports a conflict instead of success when no selected owned request was deleted', async () => {

@@ -84,10 +84,10 @@
 .owner-visits-card .visit-row-actions .visit-delete { background:#fff4f4; border-color:#e6cbd0; color:#a53343; }
 .owner-visits-card .visit-row-actions .visit-delete:hover:not(:disabled) { background:#fbe6e8; border-color:#d7aaaf; }
 
-/* A single Delete action fills the available row on desktop and mobile. */
-.owner-visits-card .visit-row-actions > .visit-delete:only-child { flex:1; width:100%; grid-column:1 / -1; }
+/* A single action fills the available row on desktop and mobile. */
+.owner-visits-card .visit-row-actions > button:only-child { flex:1; width:100%; grid-column:1 / -1; }
 @media(max-width:700px) {
-  .owner-visits-card .visit-mobile-card .visit-row-actions > .visit-delete:only-child { min-height:44px; }
+  .owner-visits-card .visit-mobile-card .visit-row-actions > button:only-child { min-height:44px; }
 }
 
 /* Match the shared decision dialogs with one warning and two clear actions. */
@@ -106,3 +106,5 @@ body .details-modal.delete-visit-confirmation .modal-actions button.mini.visit-d
 .delete-visit-confirmation button:hover:not(:disabled) { filter:brightness(.94); }
 .delete-visit-confirmation button:focus-visible { outline:3px solid #6bb8a6; outline-offset:2px; }
 .delete-visit-confirmation button:disabled { opacity:.6; cursor:wait; }
+
+.visit-schedule-flag { display: block; color: #854a15; font-weight: 650; }

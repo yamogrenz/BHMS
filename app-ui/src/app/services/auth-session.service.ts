@@ -16,6 +16,11 @@ const time = (seconds?: number) => typeof seconds === 'number' && Number.isFinit
 const RETURN_PAGE = 'kalirent_return_page';
 const SIGN_OUT = 'kalirent_signed_out';
 
+export function ownerVerificationComplete(user: User): boolean {
+  return user.role === 'owner' && user.owner_verification_status === 'approved' &&
+    (!user.owner_onboarding_required || !!user.email_verified_at);
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthSessionService {
   private readonly router = inject(Router);
@@ -45,8 +50,7 @@ export class AuthSessionService {
   readonly isAuthenticated = computed(() => Boolean(this.token() && this.user()));
   readonly ownerOnboarding = computed(() => {
     const u = this.user();
-    return u?.role === 'owner' && (u.owner_verification_status !== 'approved' ||
-      (u.owner_onboarding_required && !u.email_verified_at));
+    return u?.role === 'owner' && !ownerVerificationComplete(u);
   });
 
   constructor() {

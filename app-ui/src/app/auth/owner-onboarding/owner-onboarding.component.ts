@@ -3,7 +3,7 @@ import { IDENTITY_CONSENT_VERSION } from '../../services/legal-policy';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BrandLogoComponent } from '../../components/brand-logo/brand-logo.component';
 import { ProfileAvatarComponent } from '../../components/shared/profile-avatar/profile-avatar.component';
@@ -15,9 +15,10 @@ import { automaticRefresh } from '../../services/automatic-refresh';
 import { transientMessage } from '../../services/transient-message';
 import { OwnerApplication, OwnerOnboardingService } from './owner-onboarding.service';
 import { OwnerDocumentComponent } from './owner-document.component';
+import { VerificationRecordComponent, verificationStatusLabel } from './verification-record.component';
 @Component({
   selector: 'app-owner-onboarding',
-  imports: [LoadingSkeletonComponent, 
+  imports: [VerificationRecordComponent, LoadingSkeletonComponent,
     CommonModule,
     FormsModule,
     RouterLink,
@@ -37,7 +38,9 @@ export class OwnerOnboardingComponent {
   readonly support = inject(SupportService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
+  readonly historyRequested = inject(ActivatedRoute).snapshot?.fragment === 'verification-history';
   readonly application = signal<OwnerApplication | null>(null);
+  readonly historyView = computed(() => this.historyRequested && (!this.application() || this.application()?.status === 'approved'));
   readonly busy = signal(false);
   readonly documentReads=signal(new Set<string>());
   readonly documentReading=computed(()=>this.documentReads().size>0);
@@ -261,15 +264,5 @@ export class OwnerOnboardingComponent {
       event.returnValue = '';
     }
   }
-  label(status: string) {
-    return status === 'pending'
-      ? 'Under review'
-      : status === 'changes_requested'
-        ? 'Changes requested'
-        : status === 'approved'
-          ? 'Approved'
-          : status === 'rejected'
-            ? 'Not approved'
-            : 'Draft';
-  }
+  readonly label = verificationStatusLabel;
 }

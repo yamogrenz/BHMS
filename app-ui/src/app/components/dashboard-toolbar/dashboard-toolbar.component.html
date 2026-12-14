@@ -298,15 +298,23 @@
               <p class="toolbar-email">{{ user.email }}</p>
             </div>
           </div>
-          <span class="toolbar-role role-pill" [attr.data-role]="accountRole(user)">{{
-            accountRole(user) | titlecase
-          }}</span>
+          @let role = accountRole(user);
+          @let verified = ownerVerificationComplete(user);
+          <div class="toolbar-profile-status">
+            <span class="toolbar-role role-pill" [attr.data-role]="role">
+              {{ verified ? 'Verified ' + role : (role | titlecase) }}
+            </span>
+            @if (verified) {
+              <button type="button" class="toolbar-verification-history" aria-haspopup="dialog"
+                (click)="historyOpen.set(true)">View verification history</button>
+            }
+          </div>
           <button class="toolbar-account-action" type="button" (click)="openTab('overview')">
             Dashboard overview
           </button>
-          @if (user.role === 'owner') {
+          @if (user.role === 'owner' && !verified) {
             <button class="toolbar-account-action" type="button" (click)="openOwnerApplication()">
-              {{ accountRole(user) === 'manager' ? 'Manager verification' : 'Owner verification' }}
+              {{ role === 'manager' ? 'Manager verification' : 'Owner verification' }}
             </button>
           }
           @if (user.role === 'owner') {
@@ -405,6 +413,10 @@
 
 @if (user.role === 'owner' || user.role === 'tenant') {
   <app-help-tutorials [user]="user" (destinationRequested)="tutorialDestination($event)" (dismissed)="focusAccount()" />
+}
+
+@if (historyOpen() && ownerVerificationComplete(user)) {
+  <app-verification-history-dialog (dismissed)="closeHistory()" />
 }
 
 @if (photoEditorOpen()) {

@@ -1,28 +1,36 @@
-<main class="onboarding" [class.support-view]="tab() === 'support'">
+<main class="onboarding" [class.history-view]="historyView()" [class.support-view]="tab() === 'support' && !historyView()">
   <header class="topbar">
     <a routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
-    <div>
-      <span>{{ session.user()?.full_name }}</span
-      ><button (click)="signOut()" [disabled]="busy() || photoBusy()">Sign out</button>
-    </div>
+    @if (historyView()) {
+      <a class="dashboard-return" routerLink="/dashboard">&larr; Back to dashboard</a>
+    } @else {
+      <div>
+        <span>{{ session.user()?.full_name }}</span>
+        <button (click)="signOut()" [disabled]="busy() || photoBusy()">Sign out</button>
+      </div>
+    }
   </header>
   <div class="workspace-header">
     <section class="heading" aria-labelledby="onboarding-title">
-      <div class="setup-title"><span class="section-icon green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span><div><h1 id="onboarding-title">Owner setup</h1><p>Complete your verification to start managing properties.</p></div></div>
+      <div class="setup-title"><span class="section-icon green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span><div><h1 id="onboarding-title">{{ historyView() ? 'Verification history' : applicantType() === 'manager' ? 'Manager setup' : 'Owner setup' }}</h1>
+        @if (!historyView() && application()?.status === 'approved') {
+          <p>Your account is verified. You can review your application and its updates here.</p>
+        } @else if (!historyView()) {
+          <p>Complete your verification to start managing properties.</p>
+        }</div></div>
 
     </section>
-  <nav class="tabs" aria-label="Owner onboarding">
-    <button [class.active]="tab() === 'application'" [attr.aria-pressed]="tab() === 'application'" [disabled]="photoBusy()" (click)="tab.set('application')">
-      My application</button
-    ><button [class.active]="tab() === 'support'" [attr.aria-pressed]="tab() === 'support'" [disabled]="photoBusy()" (click)="tab.set('support')">
-      KALIrent Support
-      @if (support.unread()) {
-        <b>{{ support.unread() }}</b>
-      }
-    </button>
-  </nav>
+    @if (!historyView()) {
+      <nav class="tabs" aria-label="Owner onboarding">
+        <button [class.active]="tab() === 'application'" [attr.aria-pressed]="tab() === 'application'" [disabled]="photoBusy()" (click)="tab.set('application')">My application</button>
+        <button [class.active]="tab() === 'support'" [attr.aria-pressed]="tab() === 'support'" [disabled]="photoBusy()" (click)="tab.set('support')">
+          KALIrent Support
+          @if (support.unread()) { <b>{{ support.unread() }}</b> }
+        </button>
+      </nav>
+    }
   </div>
-  @if (tab() === 'support') {
+  @if (!historyView() && tab() === 'support') {
     <app-customer-support />
   } @else {
     @if (error()) {
@@ -36,11 +44,14 @@
       </p>
     }
     @if (application(); as a) {
+      @if (historyView()) {
+        <app-verification-record [application]="a" />
+      } @else {
       <ol class="steps" aria-label="Application progress">
         <li [class.done]="a.user.email_verified_at" [class.current]="!a.user.email_verified_at" [attr.aria-current]="!a.user.email_verified_at ? 'step' : null"><span>1</span>Verify email</li>
         <li [class.done]="['pending', 'approved', 'rejected'].includes(a.status)" [class.current]="editable()" [attr.aria-current]="editable() ? 'step' : null"><span>2</span>Identity details</li>
         <li [class.done]="a.status === 'approved'" [class.current]="['pending', 'rejected'].includes(a.status)" [attr.aria-current]="['pending', 'rejected'].includes(a.status) ? 'step' : null"><span>3</span>Admin review</li>
-        <li [class.current]="a.status === 'approved'" [attr.aria-current]="a.status === 'approved' ? 'step' : null"><span>4</span>Set up property</li>
+        <li [class.current]="a.status === 'approved'" [attr.aria-current]="a.status === 'approved' ? 'step' : null"><span>4</span>{{ applicantType() === 'manager' ? 'Open property team' : 'Set up property' }}</li>
       </ol>
       <div class="application-grid">
         <section class="panel application-panel" aria-label="Owner verification form" [attr.aria-busy]="busy()">
@@ -117,12 +128,15 @@
               }
               @if (a.status === 'approved') {
                 <div class="approved">
-                  <strong>Your owner account is ready.</strong>
-                  <p>
-                    Add your property, its permit, and rooms next. Each property needs separate
-                    approval before it appears in browsing.
-                  </p>
-                  <button class="primary" (click)="continue()">Continue to property setup →</button>
+                  @if (applicantType() === 'manager') {
+                    <strong>Your manager account is ready.</strong>
+                    <p>Open Property team &amp; access to accept your invitation or view your assigned properties.</p>
+                    <a routerLink="/property-team">Open Property team &amp; access →</a>
+                  } @else {
+                    <strong>Your owner account is ready.</strong>
+                    <p>Submit your property details and listing photos for admin review. Once the property is approved, you can add rooms.</p>
+                    <button class="primary" (click)="continue()">Continue to property setup →</button>
+                  }
                 </div>
               }
               <div class="applicant-role"><span>Your role</span><strong>{{ applicantType() === 'manager' ? 'Invited property manager' : 'Property owner' }}</strong><small>{{ applicantType() === 'manager' ? 'Verify your own ID and the owner’s signed authorization.' : 'Managers join through an invitation from a property owner.' }}</small></div>
@@ -160,7 +174,7 @@
                         @if (editable()) {
                 <div class="verification-bottom" aria-label="Review and submit application">
                 <p class="help">
-                  Use a clear, readable photo. Add property permits after account approval.
+                  Use a clear, readable photo.
                 </p>
                 <label class="check"
                   ><input type="checkbox" [(ngModel)]="accepted" [disabled]="busy()" />I confirm
@@ -217,7 +231,12 @@
               }
             </dl>
             <p>
-              @if(applicantType()==='manager'){After approval, open <a routerLink="/property-team">Property team &amp; access</a> and accept the owner’s invitation. The owner adds the property and permit.} @else {After approval, add your property and its permit.} Need help? Open KALIrent Support above.
+              @if (applicantType() === 'manager') {
+                After approval, open <a routerLink="/property-team">Property team &amp; access</a> to accept the owner’s invitation.
+              } @else {
+                After account approval, submit your property for review.
+              }
+              Need help? Open KALIrent Support above.
             </p>
           </section>
           <section class="panel photo" aria-label="Optional profile photo">
@@ -259,6 +278,7 @@
           }
         </aside>
       </div>
+      }
     } @else {
       <app-loading-skeleton variant="details" label="Loading your application…" [rows]="3" />
     }

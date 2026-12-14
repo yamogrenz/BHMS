@@ -4,7 +4,10 @@ import type { VisitRequest } from './visit-request';
 export function ownerCanDeleteVisit(visit: VisitRequest, now = Date.now()): boolean {
   if (visit.status === 'declined' || visit.status === 'cancelled') return true;
   if (visit.status !== 'approved') return false;
-  const date = visit.preferred_visit_date, time = visit.preferred_visit_time;
+  if (visit.proposed_visit_date && visit.proposed_visit_time &&
+      Date.parse(visit.proposed_visit_date + 'T' + visit.proposed_visit_time + '+08:00') > now) return false;
+  const date = visit.confirmed_visit_date ?? visit.preferred_visit_date;
+  const time = visit.confirmed_visit_time ?? visit.preferred_visit_time;
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !time || !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,6})?)?$/.test(time)) return false;
   const calendar = new Date(date + 'T00:00:00Z');
   if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 10) !== date) return false;

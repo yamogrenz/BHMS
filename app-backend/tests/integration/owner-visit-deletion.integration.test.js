@@ -14,7 +14,8 @@ before(async () => {
     CREATE TEMP TABLE boarding_houses(id BIGINT PRIMARY KEY,owner_id BIGINT);
     CREATE TEMP TABLE rooms(id BIGINT PRIMARY KEY,boarding_house_id BIGINT REFERENCES boarding_houses(id));
     CREATE TEMP TABLE visit_requests(id BIGINT PRIMARY KEY,room_id BIGINT REFERENCES rooms(id),
-      status TEXT,preferred_visit_date DATE,preferred_visit_time TIME);
+      status TEXT,preferred_visit_date DATE,preferred_visit_time TIME,
+      confirmed_visit_at TIMESTAMP,proposed_visit_at TIMESTAMP);
   `);
   const tables = await client.query("SELECT relpersistence FROM pg_class WHERE oid=ANY(ARRAY['boarding_houses'::regclass,'rooms'::regclass,'visit_requests'::regclass])");
   assert(tables.rows.every(row => row.relpersistence === 't'));
@@ -33,7 +34,7 @@ beforeEach(async () => {
   await client.query(`SET LOCAL TIME ZONE 'America/New_York';
     INSERT INTO boarding_houses VALUES(1,7),(2,8);
     INSERT INTO rooms VALUES(1,1),(2,2);
-    INSERT INTO visit_requests
+    INSERT INTO visit_requests(id,room_id,status,preferred_visit_date,preferred_visit_time)
       SELECT id,room_id,status,scheduled::date,scheduled::time FROM (VALUES
         (1,1,'declined',NULL::timestamp),
         (2,1,'cancelled',NULL::timestamp),

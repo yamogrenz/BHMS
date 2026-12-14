@@ -4,7 +4,7 @@ import { MessageRevision, applyMessageRevision } from '../../services/message-re
 import { StaffReviewsComponent } from '../reviews/staff-reviews.component';
 import { BACKGROUND_REFRESH } from '../../services/background-refresh';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpHeaders, HttpContext } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -16,9 +16,10 @@ interface Property { id: number; name: string; owner_name: string; relationship:
 interface RecordRow { [key: string]: any; id: number; }
 interface TeamMessage extends MessageRevision { mine: boolean; sender_name: string; sender_role: string; created_at: string; }
 interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordRow[]; }
+import { VisitScheduleComponent } from '../dashboard/visits/visit-schedule.component';
 @Component({
   selector: 'app-property-team', standalone: true,
-  imports: [MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
+  imports: [VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
   templateUrl: './property-team.component.html', styleUrl: './property-team.component.css',
 })
 export class PropertyTeamComponent implements OnInit, OnDestroy {
@@ -27,6 +28,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
+  readonly visitSchedule = viewChild(VisitScheduleComponent);
   @ViewChild('dialog') dialog?: ElementRef<HTMLDialogElement>;
   readonly loading = signal(false);
   readonly propertiesLoaded = signal(false);

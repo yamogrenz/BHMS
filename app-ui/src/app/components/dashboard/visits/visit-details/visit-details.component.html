@@ -1,4 +1,7 @@
 @let record = currentVisit();
+@let visitDate = record.confirmed_visit_date || record.preferred_visit_date;
+@let visitTime = record.confirmed_visit_time || record.preferred_visit_time;
+@let mayPropose = owner() && (record.status === 'pending' || (record.status === 'approved' && !canDelete()));
 <div class="details-overlay visit-details-overlay" [class.owner-visit-details-overlay]="owner()" [attr.inert]="inactive() || editing() ? '' : null" [attr.aria-hidden]="inactive() || editing() ? 'true' : null" (click)="$event.stopPropagation()">
   <section class="details-modal visit-details-modal" [class.owner-visit-details]="owner()" [class.tenant-visit-details]="!owner()" role="dialog" aria-modal="true" aria-labelledby="visit-details-title" (click)="$event.stopPropagation()">
     <header class="visit-detail-header" [class.has-header-message]="!owner() || !!record.tenant_id">
@@ -9,27 +12,35 @@
     </header>
     <div class="visit-detail-body" role="region" aria-label="Visit request information" tabindex="0">
       <div class="booking-detail-grid">
-        <span class="visit-detail-date"><small>Preferred visit date</small><strong>{{ record.preferred_visit_date ? (record.preferred_visit_date | date:'mediumDate') : 'Not specified' }}</strong></span>
-        <span class="visit-detail-time"><small>Preferred visit time</small><strong>{{ record.preferred_visit_time ? (('2000-01-01T' + record.preferred_visit_time) | date:'h:mm a') : 'Not specified' }}</strong></span>
+        <span class="visit-detail-date"><small>{{ record.status === 'approved' ? 'Confirmed date' : 'Preferred visit date' }}</small><strong>{{ visitDate ? (visitDate | date:'mediumDate') : 'Not specified' }}</strong></span>
+        <span class="visit-detail-time"><small>{{ record.status === 'approved' ? 'Confirmed time (PHT)' : 'Preferred visit time (PHT)' }}</small><strong>{{ visitTime ? (('2000-01-01T' + visitTime) | date:'h:mm a') : 'Not specified' }}</strong></span>
         @if(owner()){<span class="visit-detail-property"><small>Property</small><strong>{{ record.boarding_house_name }}</strong></span><span class="visit-detail-room"><small>Room</small><strong>{{ record.room_type | titlecase }} · {{ roomName() }}</strong></span>}
         @if (!owner()) { <span class="visit-detail-owner"><small>Property owner</small><span class="person-name-line"><app-profile-avatar [name]="record.owner_name" [photo]="record.owner_profile_image" [size]="36" /><strong>{{ record.owner_name || 'Property owner' }}</strong></span><em>{{ record.owner_email || 'Email not provided' }}</em></span> }
         <span class="visit-detail-received"><small>Request received</small><strong>{{ record.created_at | date:'medium' }}</strong></span>
         @if (!owner()) { <span class="visit-detail-status"><small>Status</small><strong>{{ record.status | titlecase }}</strong></span> }
       </div>
+      @if (record.status === 'pending' || record.status === 'approved') {
+        <app-visit-schedule [visit]="record" [token]="token()" [host]="owner()" [canPropose]="mayPropose" (changed)="changed.emit()" />
+      }
       @if (record.message) { <section class="booking-notes"><strong>{{ owner() ? 'Tenant message' : 'Your message' }}</strong><p>{{ record.message || 'No additional message was provided.' }}</p></section> }
       @if (owner()) {
-        @if (record.status === 'approved' && !canDelete()) { <p class="visit-detail-hint">Delete becomes available 24 hours after the preferred visit time.</p> }
+        @if (record.status === 'approved' && !canDelete()) { <p class="visit-detail-hint">Delete becomes available 24 hours after the confirmed visit time.</p> }
       }
       @if (!owner() && record.status === 'approved') { <p class="visit-detail-hint">Your visit is approved. Keep the scheduled date and time for your viewing.</p> }
       @if(record.room_image_urls?.length){<details class="visit-detail-photos" [class.owner-visit-photos]="owner()"><summary>Room photos · {{record.room_image_urls?.length}}</summary><div><app-room-photos [photos]="record.room_image_urls" [label]="roomName()" [recordId]="record.id" /></div></details>}
     </div>
-    @if (owner() ? (record.status === 'pending' || canDelete()) : (record.status === 'pending' || record.status === 'declined' || record.status === 'cancelled' || visitCanArchive(record) || visitIsArchived(record))) {
+    @if (owner() ? (mayPropose || canDelete()) : (record.status === 'pending' || record.status === 'declined' || record.status === 'cancelled' || visitCanArchive(record) || visitIsArchived(record))) {
     <footer class="visit-detail-footer">
       @if (owner()) {
+        @if (mayPropose) {
+          <div class="visit-proposal-action"><ng-container
+            [ngTemplateOutlet]="visitSchedule()?.proposalAction() ?? null"
+            [ngTemplateOutletContext]="{ disabled: busy() }" /></div>
+        }
         @if (canDelete()) { <div class="booking-detail-actions visit-detail-delete-actions"><button class="mini visit-danger visit-delete-action" type="button" [disabled]="busy()" (click)="deleteRequested.emit()">Delete request</button></div> }
-        @if (record.status === 'pending') { <div class="booking-detail-actions visit-detail-decision-actions"><button class="mini approve" type="button" [disabled]="busy()" (click)="statusRequested.emit('approved')">Approve visit</button><button class="mini reject" type="button" [disabled]="busy()" (click)="statusRequested.emit('declined')">Decline visit</button></div> }
+        @if (record.status === 'pending') { <div class="booking-detail-actions visit-detail-decision-actions"><button class="mini approve" type="button" [disabled]="busy() || !!record.visit_proposal_id || !!record.schedule_conflict" (click)="statusRequested.emit('approved')">Approve visit</button><button class="mini reject" type="button" [disabled]="busy()" (click)="statusRequested.emit('declined')">Decline visit</button></div> }
       } @else {
-        @if (record.status === 'pending') { <button class="mini visit-edit-action" type="button" [disabled]="busy()" (click)="editing.set(true)">Edit request</button><button class="mini visit-danger visit-cancel-action" type="button" [disabled]="busy()" (click)="cancelRequested.emit()">Cancel request</button> }
+        @if (record.status === 'pending') { @if (!record.visit_proposal_id) { <button class="mini visit-edit-action" type="button" [disabled]="busy()" (click)="editing.set(true)">Edit request</button> }<button class="mini visit-danger visit-cancel-action" type="button" [disabled]="busy()" (click)="cancelRequested.emit()">Cancel request</button> }
         @if(visitCanArchive(record) || visitIsArchived(record)){<button class="mini visit-archive-action" type="button" [disabled]="busy()" (click)="archiveRequested.emit(!visitIsArchived(record))">{{visitIsArchived(record)?'Restore visit':'Archive visit'}}</button>}
         @if (record.status === 'declined' || record.status === 'cancelled') { <button class="mini visit-danger visit-delete-action" type="button" [disabled]="busy()" (click)="deleteRequested.emit()">Delete request</button> }
       }

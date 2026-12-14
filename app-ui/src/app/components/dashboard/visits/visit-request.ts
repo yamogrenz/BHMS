@@ -9,5 +9,8 @@ export interface VisitRequest {
   boarding_house_id?: number; boarding_house_name: string; tenant_name?: string; tenant_email?: string;
   owner_id?: number; owner_name?: string; owner_email?: string; status: string; created_at: string;
   preferred_visit_date?: string; preferred_visit_time?: string; message?: string;
+  confirmed_visit_date?: string | null; confirmed_visit_time?: string | null;
+  proposed_visit_date?: string | null; proposed_visit_time?: string | null;
+  visit_proposal_id?: string | null; schedule_conflict?: boolean;
   room_image_urls?: string[];
 }

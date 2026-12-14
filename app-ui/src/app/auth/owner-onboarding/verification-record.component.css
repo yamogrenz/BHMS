@@ -1,0 +1,21 @@
+:host { display: block; color: #203c43; }
+h2, p { margin: 0; }
+p { font-size: .875rem; line-height: 1.5; color: #536c72; }
+.verification-record { overflow-wrap: anywhere; border: 1px solid #d6e4df; border-radius: 12px; background: white; }
+.record-decision { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1rem; border-radius: 12px 12px 0 0; background: #edf6f2; }
+.record-decision h2 { font-size: 1rem; }
+.record-decision p { color: #49635c; }
+.decision-status { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .6rem; border-radius: 1rem; background: #d4ebdf; color: #205d49; font-size: .8rem; font-weight: 650; white-space: nowrap; }
+.record-events { padding: 1rem; }
+.record-timeline { list-style: none; padding: 0; margin: 0; }
+.record-timeline li { position: relative; padding: 0 0 1rem 1.35rem; }
+.record-timeline li:last-child { padding-bottom: 0; }
+.record-timeline li::before { content: ""; position: absolute; inset-inline-start: 2px; top: .35rem; width: .65rem; height: .65rem; border-radius: 50%; background: #79968e; }
+.record-timeline li:first-child::before { background: #187568; }
+.record-timeline li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: calc(1px + .325rem); top: 1rem; bottom: -.35rem; width: 2px; background: #d5e4de; }
+.event-heading { display: flex; justify-content: space-between; gap: .2rem 1rem; flex-wrap: wrap; align-items: baseline; }
+.event-heading time { color: #516a70; font-size: .8rem; }
+.record-timeline p { margin-top: .25rem; white-space: pre-line; }
+@media (max-width: 400px) {
+  .event-heading { gap: .1rem .65rem; }
+}

@@ -244,7 +244,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   requestReviewDescription(): string {
     const review=this.requestReview();if(!review)return '';
     if(review.status==='confirmed'){const b=this.bookings().find(b=>Number(b.id)===review.ids[0]);return b?.reservation_fee_cents?(b.stay_type==='transient'?'Temporarily holds the whole room for the requested dates.':'Temporarily holds one spot.')+' Payment is due after acceptance; the booking is confirmed after funds are verified. Other requests stay pending.':'Confirms the booking and creates a lease. No reservation payment is required. Other requests stay pending.';}
-    if(review.status==='approved')return 'Tenants will see their visits as approved.';
+    if (review.status === 'approved') return 'Confirms 30-minute visits. If selected times overlap, review the requests individually.';
     return 'Tenants will see their requests as declined.';
   }
   cancelRequestReview(): void {if(!this.savingRequestReview()){this.requestReview.set(null);this.requestReviewError.set('');}}
@@ -259,9 +259,14 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     action.subscribe({next:result=>{
       if(version!==this.requestReviewVersion||!sameCredentials(token,this.token))return;
       if(review.kind==='visit'&&Array.isArray(result)){
-        const changed=new Map(result.map(visit=>[Number(visit.id),visit.status]));
-        this.visitRequests.update(rows=>rows.map(row=>changed.has(row.id)?{...row,status:changed.get(row.id)!}:row));
-        this.selectedVisitRequest.update(row=>row&&changed.has(row.id)?{...row,status:changed.get(row.id)!}:row);this.resetVisitSelection();
+        const changed = new Map(result.map(visit => [Number(visit.id), {
+          status: visit.status,
+          confirmed_visit_date: visit.confirmed_visit_date,
+          confirmed_visit_time: visit.confirmed_visit_time,
+          visit_proposal_id: visit.visit_proposal_id,
+        }]));
+        this.visitRequests.update(rows => rows.map(row => changed.has(row.id) ? {...row, ...changed.get(row.id)} : row));
+        this.selectedVisitRequest.update(row => row && changed.has(row.id) ? {...row, ...changed.get(row.id)} : row);this.resetVisitSelection();
       } else if(review.kind==='booking'){
         const actualStatus=!Array.isArray(result)&&result.status?result.status:review.status;
         this.bookings.update(rows=>rows.map(row=>row.id===review.ids[0]?{...row,...(!Array.isArray(result)?result:{}),status:actualStatus}:row));
@@ -273,6 +278,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     },error:error=>{
       if(version!==this.requestReviewVersion||!sameCredentials(token,this.token))return;
       this.savingRequestReview.set(false);this.requestReviewError.set(error.error?.message??'Could not save this decision. Please try again.');
+      if (error.error?.code === 'VISIT_TIME_CONFLICT') this.load();
     }});
   }
   private ownerMessageTrigger?: HTMLElement;
@@ -933,8 +939,10 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   visitRoomName(visit: VisitRequest): string { return /^(room|bedspace)\b/i.test(visit.room_number)?visit.room_number:'Room '+visit.room_number; }
   visitDateTime(visit: VisitRequest): string {
-    return visit.preferred_visit_date && visit.preferred_visit_time
-      ? `${visit.preferred_visit_date.slice(0, 10)}T${visit.preferred_visit_time}`
+    const date = visit.confirmed_visit_date ?? visit.preferred_visit_date;
+    const time = visit.confirmed_visit_time ?? visit.preferred_visit_time;
+    return date && time
+      ? `${date.slice(0, 10)}T${time}`
       : visit.created_at;
   }
   visitInitials(visit: VisitRequest): string {
@@ -970,7 +978,11 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   updateVisitStatus(ids: number[], status: 'approved' | 'declined'): void {
     if(!['owner','admin'].includes(this.user.role)||this.savingRequestReview()||this.updatingVisits()||this.deletingVisits()||!ids.length||ids.length>100)return;
-    const eligible=this.visitRequests().filter(row=>ids.includes(Number(row.id))&&row.status==='pending');
+    const eligible = this.visitRequests().filter(row => ids.includes(Number(row.id)) && row.status === 'pending');
+    if (status === 'approved' && eligible.some(row => row.schedule_conflict || row.visit_proposal_id)) {
+      this.showNotice('Review the selected visits with a schedule conflict or a proposed time.', true, 'visits');
+      return;
+    }
     if(!eligible.length)return;
     this.requestReviewError.set('');this.requestReview.set({kind:'visit',ids:eligible.map(row=>Number(row.id)),status,records:eligible.map(row=>(row.tenant_name||'Tenant')+' · '+(row.boarding_house_name||'Property')+' · '+(/^(room|bedspace)\b/i.test(row.room_number)?row.room_number:'Room '+row.room_number))});
   }

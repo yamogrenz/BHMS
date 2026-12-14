@@ -3,7 +3,8 @@ const { positiveId } = require('../payments/payment-fields');
 // Approved visits remain visible through their scheduled time and a 24-hour buffer.
 const eligibleSql = (alias = 'vr') => `(${alias}.status IN ('declined','cancelled') OR (
   ${alias}.status='approved' AND
-  ((${alias}.preferred_visit_date+${alias}.preferred_visit_time) AT TIME ZONE 'Asia/Manila') <= NOW()-INTERVAL '24 hours'
+  (COALESCE(${alias}.confirmed_visit_at,${alias}.preferred_visit_date+${alias}.preferred_visit_time) AT TIME ZONE 'Asia/Manila') <= NOW()-INTERVAL '24 hours'
+  AND (${alias}.proposed_visit_at IS NULL OR (${alias}.proposed_visit_at AT TIME ZONE 'Asia/Manila') <= NOW())
 )) IS TRUE`;
 
 const handler = (db) => async (req, res) => {

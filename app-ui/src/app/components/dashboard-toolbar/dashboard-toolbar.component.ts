@@ -12,7 +12,7 @@ import {
 import { ProfileAvatarComponent } from '../shared/profile-avatar/profile-avatar.component';
 import { backendUrl } from '../../services/backend-origin.interceptor';
 import { ProfilePhotoEditorComponent } from '../shared/profile-photo-editor/profile-photo-editor.component';
-import { AuthSessionService } from '../../services/auth-session.service';
+import { AuthSessionService, ownerVerificationComplete } from '../../services/auth-session.service';
 import { CommonModule } from '@angular/common';
 import {
   Component,
@@ -31,6 +31,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { VerificationHistoryDialogComponent } from '../../auth/owner-onboarding/verification-history-dialog.component';
 import { Router } from '@angular/router';
 import { User } from '../../models';
 import { accountRole } from '../../account-role';
@@ -71,6 +72,7 @@ export interface DashboardAlert {
     AccountPrivacyComponent,
     ProfileAvatarComponent,
     CommonModule,
+    VerificationHistoryDialogComponent,
     ProfilePhotoEditorComponent,
   ],
   templateUrl: './dashboard-toolbar.component.html',
@@ -78,6 +80,7 @@ export interface DashboardAlert {
 })
 export class DashboardToolbarComponent implements OnChanges {
   readonly accountRole = accountRole;
+  readonly ownerVerificationComplete = ownerVerificationComplete;
   readonly messaging = inject(MessagingService);
   readonly tutorials = viewChild(HelpTutorialsComponent);
   openTutorials(): void {
@@ -115,6 +118,11 @@ export class DashboardToolbarComponent implements OnChanges {
   private readonly readIds = signal(new Set<number>());
   readonly alertFilter = signal<'all' | 'unread'>('all');
   photoFailed = false;
+  readonly historyOpen = signal(false);
+  closeHistory(): void {
+    this.historyOpen.set(false);
+    this.focusProfileOption('.toolbar-verification-history');
+  }
   readonly signOutOpen = signal(false);
   readonly securityOpen = signal(false);
   readonly securityDialog = viewChild<ElementRef<HTMLDialogElement>>('securityDialog');
@@ -149,7 +157,7 @@ export class DashboardToolbarComponent implements OnChanges {
   }
   private focusProfileOption(selector: string): void {
     afterNextRender(
-      () => this.profilePanel()?.nativeElement.querySelector<HTMLButtonElement>(selector)?.focus(),
+      () => this.profilePanel()?.nativeElement.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true }),
       { injector: this.popupInjector },
     );
   }
@@ -226,6 +234,7 @@ export class DashboardToolbarComponent implements OnChanges {
   }
   ngOnChanges(changes: SimpleChanges): void {
     const previous = changes['user']?.previousValue as User | undefined;
+    if ((previous && previous.id !== this.user.id) || !ownerVerificationComplete(this.user)) this.historyOpen.set(false);
     if (previous?.profile_image !== this.user.profile_image) this.photoFailed = false;
     if (previous && (previous.id !== this.user.id || previous.role !== this.user.role)) {
       this.readIds.set(new Set());

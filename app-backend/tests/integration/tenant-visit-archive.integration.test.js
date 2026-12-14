@@ -37,6 +37,7 @@ before(async () => {
   );
   await query(migration);
   await query(migration); // Additive migration is safe to retry outside the ledger.
+  await query(fs.readFileSync(path.join(__dirname, '../../database/migrations/20261214-visit-scheduling.sql'), 'utf8'));
   require('../../src/shared/http-helpers').db = { query, connect };
   process.env.JWT_SECRET = 'visit-archive-integration-only';
   const app = express();
@@ -53,13 +54,15 @@ beforeEach(async () => {
   );
   await query(`INSERT INTO users(id,full_name,email,role) VALUES(1,'Tenant','tenant@example.test','tenant'),(2,'Other tenant','other@example.test','tenant'),(7,'Owner','owner@example.test','owner'),(9,'Admin','admin@example.test','admin');
  INSERT INTO boarding_houses VALUES(1,7,'Test house');INSERT INTO rooms VALUES(1,1,'101','bedspace');
+ ALTER TABLE visit_requests DISABLE TRIGGER visit_schedule_check;
  INSERT INTO visit_requests(id,room_id,tenant_id,status,preferred_visit_date,preferred_visit_time)
  SELECT id,1,tenant,status,schedule::date,schedule::time FROM (VALUES
  (1,1,'declined',NULL::timestamp),(2,1,'cancelled',NULL::timestamp),(3,1,'pending',NULL::timestamp),
  (4,1,'approved',(NOW() AT TIME ZONE 'Asia/Manila')-INTERVAL '25 hours'),
  (5,1,'approved',(NOW() AT TIME ZONE 'Asia/Manila')+INTERVAL '1 day'),
  (6,2,'declined',NULL::timestamp),(7,1,'approved',NULL::timestamp),
- (8,1,'approved',(NOW() AT TIME ZONE 'Asia/Manila')-INTERVAL '23 hours')) AS fixtures(id,tenant,status,schedule);`);
+ (8,1,'approved',(NOW() AT TIME ZONE 'Asia/Manila')-INTERVAL '23 hours')) AS fixtures(id,tenant,status,schedule);
+ ALTER TABLE visit_requests ENABLE TRIGGER visit_schedule_check;`);
 });
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));

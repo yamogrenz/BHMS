@@ -1,0 +1,29 @@
+@let a = application();
+<div class="verification-record">
+  <header class="record-decision">
+    <div>
+      <h2>{{ a.user.full_name }}</h2>
+      <p>{{ a.applicantType === 'manager' ? 'Property manager' : 'Property owner' }}</p>
+    </div>
+    <span class="decision-status">@if (a.status === 'approved') { <span aria-hidden="true">&#10003;</span> } {{ a.status === 'approved' ? 'Verified' : label(a.status) }}</span>
+  </header>
+  <section class="record-events" aria-label="Application updates">
+    @if (a.history.length) {
+      <ol class="record-timeline">
+        @for (item of a.history; track $index) {
+          <li>
+            <div class="event-heading">
+              <strong>{{ label(item.status) }}</strong>
+              <time [attr.datetime]="item.created_at">{{ item.created_at | date: 'mediumDate' }} &middot; {{ item.created_at | date: 'shortTime' }}</time>
+            </div>
+            @if (item.reason) { <p>{{ item.reason }}</p> }
+          </li>
+        }
+      </ol>
+    } @else {
+      @if (a.reviewedAt) { <p>Reviewed <time [attr.datetime]="a.reviewedAt">{{ a.reviewedAt | date: 'mediumDate' }}</time></p> }
+      @if (a.submittedAt) { <p>Submitted <time [attr.datetime]="a.submittedAt">{{ a.submittedAt | date: 'mediumDate' }}</time></p> }
+      @if (!a.reviewedAt && !a.submittedAt) { <p>No dated updates available.</p> }
+    }
+  </section>
+</div>

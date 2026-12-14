@@ -5,11 +5,15 @@ import { VisitDetailsComponent } from './visit-details.component';
 
 describe('Compact tenant visit details', () => {
   const show = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'showModal'), close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'close');
+  const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
   beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
     Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute('open','');}});
     Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute('open');}});
   });
   afterEach(() => {
+    if (scrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
     if(show)Object.defineProperty(HTMLDialogElement.prototype,'showModal',show);else Reflect.deleteProperty(HTMLDialogElement.prototype,'showModal');
     if(close)Object.defineProperty(HTMLDialogElement.prototype,'close',close);else Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
   });
@@ -86,5 +90,136 @@ describe('Compact tenant visit details', () => {
     expect(!!dialog.querySelector('.visit-delete-action')).toBe(deletable);
     expect(!!dialog.querySelector('.visit-detail-decision-actions')).toBe(status==='pending');
     if(deletable){const deleted=vi.fn();fixture.componentInstance.deleteRequested.subscribe(deleted);dialog.querySelector<HTMLButtonElement>('.visit-delete-action')!.click();expect(deleted).toHaveBeenCalledOnce();fixture.componentRef.setInput('busy',true);fixture.detectChanges();expect(dialog.querySelector<HTMLButtonElement>('.visit-delete-action')!.disabled).toBe(true);}
+  });
+  it('offers alternate scheduling for a blocked owner and requires tenant acceptance', async () => {
+    const fixture = TestBed.createComponent(VisitDetailsComponent);
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
+    fixture.componentRef.setInput('visit', { ...visit, schedule_conflict: true });
+    fixture.componentRef.setInput('owner', true);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+    expect(root.textContent).toContain('Time already booked');
+    expect(root.querySelector<HTMLButtonElement>('.visit-detail-decision-actions .approve')?.disabled).toBe(true);
+    const propose = root.querySelector<HTMLButtonElement>('.visit-detail-footer .propose-time-action')!;
+    expect(propose.textContent).toContain('Propose another time');
+    propose.click();
+    await fixture.whenStable();
+    const proposalDialog = root.querySelector<HTMLDialogElement>('.proposal-dialog')!;
+    expect(proposalDialog.open).toBe(true);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    proposalDialog.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    await fixture.whenStable();
+    expect(root.querySelector('.proposal-dialog')).toBeNull();
+    expect(document.activeElement).toBe(propose);
+    propose.click();
+    await fixture.whenStable();
+    expect(root.querySelector<HTMLDialogElement>('.proposal-dialog')?.open).toBe(true);
+    const dateTrigger = root.querySelector<HTMLButtonElement>('.proposal-dialog .date-trigger')!;
+    const timeTrigger = root.querySelector<HTMLButtonElement>('.time-trigger')!;
+    expect(document.activeElement).toBe(dateTrigger);
+    expect(propose.getAttribute('aria-expanded')).toBe('true');
+    const submit = root.querySelector<HTMLButtonElement>('app-visit-schedule button[type=submit]')!;
+    expect(submit.disabled).toBe(true);
+
+    dateTrigger.click();
+    await fixture.whenStable();
+    const picker = root.querySelector<HTMLDialogElement>('app-booking-schedule-picker dialog')!;
+    expect(picker.open).toBe(true);
+    const day = picker.querySelector<HTMLButtonElement>('.schedule-day')!;
+    const date = day.dataset['date'];
+    day.click();
+    picker.querySelector<HTMLButtonElement>('.schedule-done')!.click();
+    expect(document.activeElement).toBe(dateTrigger);
+    expect(root.querySelector<HTMLDialogElement>('.proposal-dialog')?.open).toBe(true);
+
+    timeTrigger.click();
+    await fixture.whenStable();
+    picker.querySelector<HTMLButtonElement>('.schedule-hour')!.click();
+    picker.querySelectorAll<HTMLButtonElement>('.schedule-period')[1].click();
+    picker.querySelector<HTMLButtonElement>('.schedule-done')!.click();
+    await fixture.whenStable();
+    expect(timeTrigger.textContent).toContain('1:00 PM');
+    expect(submit.disabled).toBe(false);
+    root.querySelector('app-visit-schedule form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    const sent = http.expectOne('http://localhost:5000/api/visits/1/proposal');
+    expect(sent.request.body).toEqual({ date, time: '13:00' });
+    sent.flush({
+      message: 'This time overlaps a confirmed visit. Choose another time.',
+      suggestion: { date, time: '13:30', minutesLater: 30 },
+    }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    const alert = root.querySelector('.proposal-dialog [role=alert]')!;
+    expect(alert.textContent).toContain('1:30 PM');
+    expect(alert.textContent).toContain('30 minutes later');
+    root.querySelector<HTMLButtonElement>('.proposal-feedback button')!.click();
+    await fixture.whenStable();
+    expect(timeTrigger.textContent).toContain('1:30 PM');
+    http.expectNone('http://localhost:5000/api/visits/1/proposal');
+    root.querySelector('app-visit-schedule form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    const retried = http.expectOne('http://localhost:5000/api/visits/1/proposal');
+    expect(retried.request.body).toEqual({ date, time: '13:30' });
+    retried.flush({ message: 'New time sent to the tenant.' });
+    await fixture.whenStable();
+    expect(root.querySelector('.proposal-dialog')).toBeNull();
+    expect(document.activeElement).toBe(propose);
+    fixture.componentRef.setInput('owner', false);
+    fixture.componentRef.setInput('visit', { ...visit, visit_proposal_id: 'offer', proposed_visit_date: '2099-12-31', proposed_visit_time: '13:00:00' });
+    await fixture.whenStable();
+    expect(root.querySelector('.visit-edit-action')).toBeNull();
+    root.querySelector<HTMLButtonElement>('app-visit-schedule .proposal .primary')!.click();
+    await fixture.whenStable();
+    const route = 'http://localhost:5000/api/visits/mine/1/proposal';
+    http.expectNone(route);
+    const confirmation = root.querySelector<HTMLDialogElement>('app-action-confirmation dialog[open]')!;
+    expect(confirmation.textContent).toContain('Accept this visit time?');
+    expect(confirmation.textContent).toContain('Dec 31, 2099 · 1:00 PM PHT');
+    confirmation.querySelector<HTMLButtonElement>('.action-confirm')!.click();
+    const accepted = http.expectOne(route);
+    expect(accepted.request.body).toEqual({ proposalId: 'offer', accept: true });
+    accepted.flush({ message: 'Visit time confirmed.' });
+    await fixture.whenStable();
+    expect(changed).toHaveBeenCalledTimes(2);
+    http.verify();
+  });
+  it('confirms declining a proposal and prevents a response to a replaced offer', async () => {
+    const fixture = TestBed.createComponent(VisitDetailsComponent);
+    const offeredVisit = { ...visit, status: 'approved', visit_proposal_id: 'first', proposed_visit_date: '2099-12-31', proposed_visit_time: '13:00:00' };
+    fixture.componentRef.setInput('visit', offeredVisit);
+    await fixture.whenStable();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+    const route = 'http://localhost:5000/api/visits/mine/1/proposal';
+    const decline = root.querySelector<HTMLButtonElement>('app-visit-schedule .proposal .actions button')!;
+    decline.click();
+    await fixture.whenStable();
+    let dialog = root.querySelector<HTMLDialogElement>('app-action-confirmation dialog[open]')!;
+    expect(dialog.textContent).toContain('Decline this visit time?');
+    expect(dialog.textContent).toContain('Your current visit stays scheduled.');
+    expect(dialog.textContent).toContain('Dec 31, 2099 · 1:00 PM PHT');
+
+    fixture.componentRef.setInput('visit', { ...offeredVisit, visit_proposal_id: 'replacement' });
+    await fixture.whenStable();
+    expect(dialog.querySelector<HTMLButtonElement>('.action-confirm')?.disabled).toBe(true);
+    expect(dialog.textContent).toContain('The proposed time changed.');
+    dialog.querySelector<HTMLButtonElement>('.action-cancel')!.click();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(decline);
+    http.expectNone(route);
+
+    decline.click();
+    await fixture.whenStable();
+    dialog = root.querySelector<HTMLDialogElement>('app-action-confirmation dialog[open]')!;
+    dialog.querySelector<HTMLButtonElement>('.action-confirm')!.click();
+    const rejected = http.expectOne(route);
+    expect(rejected.request.body).toEqual({ proposalId: 'replacement', accept: false });
+    rejected.flush({ message: 'Proposed time declined.' });
+    await fixture.whenStable();
+    expect(root.querySelector('app-action-confirmation')).toBeNull();
+    expect(root.textContent).toContain('Proposed time declined.');
+    http.verify();
   });
 });

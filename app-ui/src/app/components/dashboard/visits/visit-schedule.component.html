@@ -1,0 +1,97 @@
+@let record = visit();
+@if (record.schedule_conflict && host()) {
+  <p class="conflict">{{ record.status === 'approved' ? 'Overlapping confirmed visits' : 'Time already booked' }}</p>
+}
+@if (record.visit_proposal_id && record.proposed_visit_date && record.proposed_visit_time) {
+  <div class="proposal">
+    <strong>Proposed visit</strong>
+    <p>{{ record.proposed_visit_date | date:'mediumDate' }} · {{ ('2000-01-01T' + record.proposed_visit_time) | date:'h:mm a' }} PHT</p>
+    @if (host()) {
+      <small>Waiting for the tenant to respond.</small>
+    } @else {
+      @if (record.status === 'approved') { <small>Your current visit stays scheduled until you accept a new time.</small> }
+      <div class="actions">
+        <button #declineTime type="button" aria-haspopup="dialog" [disabled]="busy()" (click)="reviewResponse(false, declineTime)">Decline new time</button>
+        <button #acceptTime class="primary" type="button" aria-haspopup="dialog" [disabled]="busy()" (click)="reviewResponse(true, acceptTime)">Accept new time</button>
+      </div>
+    }
+  </div>
+}
+@if (canPropose() && editing() && (record.status === 'pending' || record.status === 'approved')) {
+  <dialog #proposalDialog class="proposal-dialog" aria-labelledby="visit-proposal-title"
+    (keydown.escape)="$event.preventDefault(); $event.stopPropagation(); cancelProposal()" (cancel)="$event.preventDefault(); cancelProposal()"
+    (click)="$event.stopPropagation()">
+    <form (submit)="propose($event)" [attr.aria-busy]="busy()">
+      <header class="proposal-heading">
+        <h2 id="visit-proposal-title">{{ record.visit_proposal_id ? 'Replace proposed time' : 'Propose another time' }}</h2>
+      </header>
+      <div class="proposal-fields">
+        <div class="fields">
+          <div class="field">
+            <span>Date</span>
+            <button #dateTrigger type="button" class="schedule-trigger date-trigger" aria-haspopup="dialog" [disabled]="busy()"
+              [attr.aria-label]="date() ? 'Change proposed date, ' + (date() | date:'mediumDate') : 'Choose proposed date'"
+              (click)="schedulePicker.open('date', date(), $event)">
+              {{ date() ? (date() | date:'mediumDate') : 'Choose date' }}
+            </button>
+          </div>
+          <div class="field">
+            <span>Time (PHT)</span>
+            <button type="button" class="schedule-trigger time-trigger" aria-haspopup="dialog" [disabled]="busy()"
+              [attr.aria-label]="time() ? 'Change proposed time, ' + (('2000-01-01T' + time()) | date:'h:mm a') : 'Choose proposed time'"
+              (click)="schedulePicker.open('time', time(), $event)">
+              {{ time() ? (('2000-01-01T' + time()) | date:'h:mm a') : 'Choose time' }}
+            </button>
+          </div>
+        </div>
+        <p class="proposal-rule">Visits last 30 minutes. Choose a future time with room for the full visit.</p>
+        @if (error()) {
+          <div class="conflict proposal-feedback">
+            <div role="alert">
+              <p>{{ error() }}</p>
+              @if (suggestion(); as next) {
+                <p>Next available <strong>{{ next.date | date:'mediumDate' }}, {{ ('2000-01-01T' + next.time) | date:'h:mm a' }} PHT</strong>
+                  ({{ next.minutesLater }} {{ next.minutesLater === 1 ? 'minute' : 'minutes' }} later).</p>
+              }
+            </div>
+            @if (suggestion()) {
+              <button type="button" [disabled]="busy()" (click)="useSuggestedTime()">Use this time</button>
+            }
+          </div>
+        }
+      </div>
+      <app-booking-schedule-picker #schedulePicker label="proposed visit" (picked)="pick($event)" />
+      <footer class="proposal-actions">
+        <button type="button" [disabled]="busy()" (click)="cancelProposal()">Cancel</button>
+        <button class="primary" type="submit" [disabled]="busy() || !date() || !time()">Send proposed time</button>
+      </footer>
+    </form>
+  </dialog>
+}
+
+<ng-template #proposalAction let-disabled="disabled">
+  @if (canPropose() && (visit().status === 'pending' || visit().status === 'approved')) {
+    <button #proposalTrigger type="button" class="propose-time-action" aria-haspopup="dialog"
+      [class.primary]="visit().status === 'approved' || visit().schedule_conflict || !!visit().visit_proposal_id"
+      [attr.aria-expanded]="editing()" [disabled]="disabled || busy()" (click)="openProposal(proposalTrigger)">
+      <span class="propose-time-icon" aria-hidden="true"></span>
+      {{ visit().visit_proposal_id ? 'Replace proposed time' : 'Propose another time' }}
+    </button>
+  }
+</ng-template>
+@if (response(); as decision) {
+  <app-action-confirmation
+    [title]="decision.accept ? 'Accept this visit time?' : 'Decline this visit time?'"
+    [description]="decision.accept
+      ? 'This will become your confirmed visit schedule. The property team will be notified.'
+      : decision.alreadyConfirmed
+        ? 'Your current visit stays scheduled. The property team will be notified.'
+        : 'Your visit request stays pending. The property team will be notified.'"
+    [records]="[(decision.date | date:'mediumDate') + ' · ' + (('2000-01-01T' + decision.time) | date:'h:mm a') + ' PHT']"
+    [confirmLabel]="decision.accept ? 'Accept new time' : 'Decline new time'"
+    [destructive]="!decision.accept" [busy]="busy()" [disabled]="!responseIsCurrent()"
+    [error]="responseIsCurrent() ? error() : 'The proposed time changed. Close this confirmation and review the latest proposal.'"
+    (confirmed)="confirmResponse()" (cancelled)="cancelResponse()" />
+}
+@if (error() && !editing() && !response()) { <p class="conflict" role="alert">{{ error() }}</p> }
+@if (notice()) { <p role="status">{{ notice() }}</p> }

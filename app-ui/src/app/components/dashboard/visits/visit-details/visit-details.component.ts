@@ -5,10 +5,11 @@ import { Component, ElementRef, afterNextRender, computed, effect, input, output
 import type { VisitRequest } from '../visit-request';
 import { ownerCanDeleteVisit } from '../visit-deletion';
 import { VisitRequestEditorComponent } from '../visit-request-editor/visit-request-editor.component';
+import { VisitScheduleComponent } from '../visit-schedule.component';
 import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
 
 @Component({
-  selector: 'app-visit-details', imports: [ProfileAvatarComponent,CommonModule, VisitRequestEditorComponent, RoomPhotosComponent],
+  selector: 'app-visit-details', imports: [VisitScheduleComponent, ProfileAvatarComponent,CommonModule, VisitRequestEditorComponent, RoomPhotosComponent],
   templateUrl: './visit-details.component.html', styleUrls: ['./visit-details.component.css','./tenant-visit-details-refresh.css','./owner-visit-refresh.css','../../shared/detail-header-actions.css'],
 })
 export class VisitDetailsComponent {
@@ -32,6 +33,7 @@ export class VisitDetailsComponent {
     const visit = this.visit(), saved = this.savedVisit();
     return saved?.id === visit.id ? {...visit, preferred_visit_date:saved.preferred_visit_date, preferred_visit_time:saved.preferred_visit_time, message:saved.message} : visit;
   });
+  readonly visitSchedule = viewChild(VisitScheduleComponent);
   private readonly closeControl = viewChild<ElementRef<HTMLButtonElement>>('closeControl');
   constructor() {
     afterNextRender(() => this.closeControl()?.nativeElement.focus());
