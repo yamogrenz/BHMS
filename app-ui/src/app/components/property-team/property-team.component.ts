@@ -15,6 +15,8 @@ import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-ske
 
 import { ActionConfirmationComponent } from '../dashboard/shared/action-confirmation/action-confirmation.component';
 import { SupportComponent } from '../dashboard/support/support.component';
+import { RoomPhotosComponent } from '../dashboard/shared/room-photos/room-photos.component';
+import { roomCapacityState } from '../../services/room-capacity';
 import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 import { accountRole } from '../../account-role';
 
@@ -25,7 +27,7 @@ interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordR
 import { VisitScheduleComponent } from '../dashboard/visits/visit-schedule.component';
 @Component({
   selector: 'app-property-team', standalone: true,
-  imports: [BrandLogoComponent, VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
+  imports: [BrandLogoComponent, RoomPhotosComponent, VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
   templateUrl: './property-team.component.html', styleUrls: ['./property-team.component.css', './property-team-layout.css'],
 })
 export class PropertyTeamComponent implements OnInit, OnDestroy {
@@ -132,6 +134,16 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   get tenant() { return this.session.user()?.role === 'tenant'; }
   can(permission: string) { return !!this.property?.permissions.includes(permission); }
   label(value: string) { return value.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()); }
+  roomAvailability(row: RecordRow): string {
+    const { total, available } = roomCapacityState({
+      capacity: row['capacity'],
+      available_slots: row['available_slots'],
+      leased_occupants: row['leased_occupants'],
+    });
+    if (row['room_type'] === 'transient') return total === null ? 'Whole room' : `Up to ${total} ${total === 1 ? 'guest' : 'guests'}`;
+    if (available === null || total === null) return 'Availability updating';
+    return `${available} of ${total} slots available`;
+  }
   money(value: unknown) { return Number(value || 0).toLocaleString('en-PH', { style: 'currency', currency: 'PHP' }); }
   date(value: unknown) { return value ? new Date(String(value)).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : 'No expiry'; }
   private request<T>(method: string, path: string, body?: unknown) {

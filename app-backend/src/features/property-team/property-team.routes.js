@@ -3,6 +3,7 @@ const { randomBytes } = require('node:crypto');
 const { authenticateToken } = require('../../shared/auth');
 const { capabilities, permissions, eligible, access, owner, event, fail } = require('./access');
 const { publicationCondition, roomPhotoRequiredMessage } = require('../rooms/room-visibility');
+const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const {
   tokenHash,
   validToken,
@@ -381,7 +382,13 @@ module.exports = function propertyTeam(db) {
     return (await db.query('SELECT ' + counters.join(', '), [grant.id])).rows[0];
   }));
   const lists = {
-    rooms: `SELECT r.id,r.room_number,r.room_type,r.description,r.capacity,r.status,r.is_public,r.monthly_rate,r.nightly_rate_cents FROM rooms r WHERE r.boarding_house_id=$1`,
+    rooms: `SELECT r.id,r.room_number,r.room_type,r.description,r.capacity,r.status,r.is_public,
+      r.monthly_rate,r.nightly_rate_cents,${occupancyFields},
+      ARRAY(
+        SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' AND i.file_url IS NOT NULL
+        ORDER BY i.created_at DESC,i.id DESC
+      ) AS image_urls
+      FROM rooms r ${occupancyJoin} WHERE r.boarding_house_id=$1`,
     bookings: `SELECT b.id,b.booking_reference,b.status,b.move_in_date,b.move_out_date,b.number_of_occupants,b.monthly_rate,b.stay_type,b.reservation_state,b.reservation_fee_cents,b.reservation_hold_hours,b.decline_reason,r.room_number,u.full_name AS tenant_name,b.notes FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN users u ON u.id=b.tenant_id WHERE r.boarding_house_id=$1`,
     visits: `SELECT v.id,v.status,to_char(v.preferred_visit_date,'YYYY-MM-DD') AS preferred_visit_date,
       v.preferred_visit_time,v.message,v.created_at,v.visit_proposal_id,r.room_number,u.full_name AS tenant_name,

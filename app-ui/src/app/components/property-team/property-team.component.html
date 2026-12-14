@@ -144,18 +144,23 @@
                 @if (records.length) {
                   <div class="record-columns" aria-hidden="true">
                     <span>Room</span><span>Status</span>
-                    <span>{{ section === 'rooms' ? 'Listing' : section === 'payments' ? 'Amount' : section === 'maintenance' ? 'Priority' : section === 'visits' ? 'Visit date and time' : section === 'bookings' ? 'Move-in date' : 'Start date' }}</span>
+                    <span>{{ section === 'rooms' ? 'Availability and listing' : section === 'payments' ? 'Amount' : section === 'maintenance' ? 'Priority' : section === 'visits' ? 'Visit date and time' : section === 'bookings' ? 'Move-in date' : 'Start date' }}</span>
                     <span></span>
                   </div>
                 }
                 @for (row of records; track row.id) {
                   <button class="record" type="button" (click)="open('record', row)">
-                    <span class="record-summary">
-                      <strong>Room {{ row['room_number'] }}</strong>
-                      @if (row['title'] || row['tenant_name'] || row['room_type']; as summary) {
-                        <span>{{ row['room_type'] && section === 'rooms' ? label(summary) : summary }}</span>
+                    <span class="record-identity">
+                      @if (section === 'rooms') {
+                        <app-room-photos [photos]="row['image_urls']" [recordId]="row.id" [preview]="true" />
                       }
-                      @if (row['public_reference'] || row['booking_reference']; as ref) { <small>{{ ref }}</small> }
+                      <span class="record-summary">
+                        <strong>Room {{ row['room_number'] }}</strong>
+                        @if (row['title'] || row['tenant_name'] || row['room_type']; as summary) {
+                          <span>{{ row['room_type'] && section === 'rooms' ? label(summary) : summary }}</span>
+                        }
+                        @if (row['public_reference'] || row['booking_reference']; as ref) { <small>{{ ref }}</small> }
+                      </span>
                     </span>
                     <span class="record-status"><span class="badge" [class.pending]="row['status'] === 'pending'">{{ label(row['payment_status'] || row['status'] || 'Recorded') }}</span></span>
                     <span class="record-info">
@@ -172,7 +177,10 @@
                           </span>
                           @if (row['schedule_conflict']) { <small>Schedule conflict</small> }
                         }
-                        @case ('rooms') { <span>{{ row['is_public'] ? 'Public listing' : 'Hidden listing' }}</span> }
+                        @case ('rooms') {
+                          <strong class="room-availability">{{ roomAvailability(row) }}</strong>
+                          <small>{{ row['is_public'] ? 'Public listing' : 'Hidden listing' }}</small>
+                        }
                       }
                     </span>
                     <span class="record-action">{{ section === 'bookings' && row['status'] === 'pending' && can('review_bookings') ? 'Review request' : 'View details' }} <span aria-hidden="true">›</span></span>
@@ -229,7 +237,11 @@
       <label for="contact">Tenant<select id="contact" [(ngModel)]="contactId"><option [ngValue]="0" disabled>Choose a tenant</option>@for (contact of contacts; track contact.id) {<option [ngValue]="contact.id">{{ contact['full_name'] }}</option>}</select></label><p class="muted">Only tenants with a booking, visit or lease at this property are listed. Authorized team members can read this conversation.</p>
     } @else if (mode === 'record' && selected) {
       <div class="record-banner"><div><h3>Room {{ selected['room_number'] }}</h3><span>{{ selected['tenant_name'] || selected['room_type'] }}</span></div><span class="badge">{{ label(selected['payment_status'] || selected['status']) }}</span></div>
-      <dl class="facts">@for (key of ['booking_reference','public_reference','move_in_date','move_out_date','preferred_visit_date','preferred_visit_time','confirmed_visit_date','confirmed_visit_time','start_date','end_date','monthly_rate','nightly_rate_cents','amount','capacity','number_of_occupants','payment_for','payment_method','reservation_state','reservation_fee_cents','reservation_hold_hours','priority']; track key) {@if (selected[key] !== undefined && selected[key] !== null) {<div><dt>{{ key === 'reservation_fee_cents' ? 'Reservation payment' : key === 'nightly_rate_cents' ? 'Daily room price' : key === 'reservation_hold_hours' ? 'Payment window (hours)' : label(key) }}</dt><dd>{{ key.endsWith('_cents') ? money(selected[key] / 100) : ['monthly_rate','amount'].includes(key) ? money(selected[key]) : selected[key] }}</dd></div>}}</dl>
+      @if (section === 'rooms') {
+        <p class="room-availability record-room-availability">{{ roomAvailability(selected) }}</p>
+        <app-room-photos [photos]="selected['image_urls']" [recordId]="selected.id" [label]="'Room ' + selected['room_number']" />
+      }
+      <dl class="facts">@for (key of ['booking_reference','public_reference','move_in_date','move_out_date','preferred_visit_date','preferred_visit_time','confirmed_visit_date','confirmed_visit_time','start_date','end_date','monthly_rate','nightly_rate_cents','amount','number_of_occupants','payment_for','payment_method','reservation_state','reservation_fee_cents','reservation_hold_hours','priority']; track key) {@if (selected[key] !== undefined && selected[key] !== null) {<div><dt>{{ key === 'reservation_fee_cents' ? 'Reservation payment' : key === 'nightly_rate_cents' ? 'Daily room price' : key === 'reservation_hold_hours' ? 'Payment window (hours)' : label(key) }}</dt><dd>{{ key.endsWith('_cents') ? money(selected[key] / 100) : ['monthly_rate','amount'].includes(key) ? money(selected[key]) : selected[key] }}</dd></div>}}</dl>
       @for (key of ['title','description','notes','message','owner_response','decline_reason']; track key) {@if (selected[key]) {<div class="text-block"><strong>{{ label(key) }}</strong><p>{{ selected[key] }}</p></div>}}
       @if (section === 'rooms' && can('edit_rooms')) {<fieldset><legend>Edit listing</legend><label for="room-description">Description<textarea id="room-description" [(ngModel)]="description" maxlength="4000" rows="3"></textarea></label><label class="check"><input type="checkbox" [(ngModel)]="isPublic"><span>Show this room in public browsing when eligible</span></label><p class="muted">Pricing, capacity and room photos are controlled by the owner.</p></fieldset>}
       @if (section === 'maintenance') {<button type="button" (click)="showPhotos()">View attached photos</button><div class="photos">@for (photo of photos; track photo.id) {<img [src]="photo['data_url']" alt="Maintenance request attachment">}</div>@if (can('manage_maintenance') && ['pending','in_progress'].includes(selected['status'])) {<fieldset><legend>Respond to request</legend><label for="maintenance-status">Next status<select id="maintenance-status" [(ngModel)]="maintenanceStatus"><option value="in_progress">In progress</option><option value="resolved">Resolved</option>@if (selected['status'] === 'pending') {<option value="declined">Declined</option>}</select></label><label for="maintenance-note">Response<textarea id="maintenance-note" [(ngModel)]="reason" maxlength="1000" rows="3" placeholder="Describe the next step or repair update"></textarea></label></fieldset>}}

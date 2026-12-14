@@ -255,6 +255,8 @@ test(
       assert.equal(today.records[0].tenant_name, 'SecondTenant');
       const rooms = await ok('GET', `/${a.id}/records/rooms`, manager);
       assert.equal(rooms.records.length, 1);
+      assert.equal(rooms.records[0].available_slots, 5);
+      assert.deepEqual(rooms.records[0].image_urls, []);
       for (const kind of ['bookings', 'visits', 'maintenance', 'leases', 'payments'])
         await ok('GET', `/${a.id}/records/${kind}`, manager);
       assert.equal((await request('GET', `/${b.id}/records/rooms`, manager)).status, 403);
@@ -299,10 +301,21 @@ test(
         ).status,
         404,
       );
+      await pool.query('UPDATE bookings SET number_of_occupants=2 WHERE id=$1', [first.id]);
       await ok('POST', `/${a.id}/bookings/${first.id}/review`, manager, { status: 'confirmed' });
       const lease = (await pool.query('SELECT * FROM leases WHERE booking_id=$1', [first.id]))
         .rows[0];
       assert.equal(Number(lease.owner_id), Number(owner.id));
+      assert.equal(lease.status, 'active');
+      await pool.query(`INSERT INTO images(owner_id,room_id,image_type,file_url) VALUES
+        ($1,$2,'room','/uploads/room/team-first.webp'), ($1,$2,'room','/uploads/room/team-second.webp'),
+        ($1,$2,'other','/uploads/other/team-document.webp'), ($3,$4,'room','/uploads/room/other-property.webp')`,
+        [owner.id, roomA.id, other.id, roomB.id]);
+      const occupiedRooms = await ok('GET', `/${a.id}/records/rooms`, manager);
+      assert.equal(occupiedRooms.records.length, 1);
+      assert.equal(occupiedRooms.records[0].leased_occupants, 2);
+      assert.equal(occupiedRooms.records[0].available_slots, 3);
+      assert.deepEqual(occupiedRooms.records[0].image_urls, ['/uploads/room/team-second.webp', '/uploads/room/team-first.webp']);
       assert.equal(
         (await pool.query('SELECT status FROM bookings WHERE id=$1', [second.id])).rows[0].status,
         'pending',

@@ -49,11 +49,16 @@ app.use('/api', (req,res) => {
     const secondPage = req.query.page === '2';
     const records = Array.from({ length: secondPage ? 3 : 50 }, (_, index) => ({
       id: (secondPage ? 51 : 1) + index, room_number: (secondPage ? 151 : 101) + index,
-      room_type: 'bedspace', status: 'available', is_public: index % 2 === 0,
+      room_type: 'bedspace', status: 'available', is_public: index % 2 === 0, capacity: 5,
+      available_slots: index === 0 ? 3 : 5,
+      image_urls: index === 0 ? ['/uploads/room/manager-preview.png'] : [],
     }));
     return res.json({ records, hasMore: !secondPage });
   }
   res.status(404).json({message:'Unexpected test request: '+req.path});
+});
+app.get('/uploads/room/manager-preview.png', (_req, res) => {
+  res.type('png').send(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGmEAAAAASUVORK5CYII=', 'base64'));
 });
 app.use(express.static(assets));
 app.get('/{*path}',(_req,res)=>res.sendFile(path.join(assets,'index.html')));
@@ -187,6 +192,13 @@ async function run() {
       await driver.evaluate(`Array.from(document.querySelectorAll('.tabs button')).find(button => button.textContent.trim() === 'Rooms').click()`);
       await driver.ready('.record-card .pagination button:last-child:enabled');
       assert.equal(await driver.evaluate('document.querySelectorAll(".records .record").length'), 50);
+      assert.match(await driver.evaluate('document.querySelector(".record .room-availability").textContent'), /3 of 5 slots available/);
+      await driver.ready('.record .room-photo-preview img');
+      assert(await driver.evaluate(`(async () => {
+        const preview = document.querySelector('.record .room-photo-preview img');
+        await preview.decode();
+        return preview.naturalWidth > 0;
+      })()`));
       assert(await driver.evaluate(`(() => {
         const list = document.querySelector('.records');
         list.scrollTop = 600;
@@ -206,6 +218,15 @@ async function run() {
       await driver.click('.records .record');
       await driver.ready('app-property-team > dialog[open] .record-banner');
       assert.match(await driver.evaluate('document.querySelector(".record-banner").textContent'), /Room 151/);
+      assert.match(await driver.evaluate('document.querySelector(".record-room-availability").textContent'), /3 of 5 slots available/);
+      await driver.click('.room-photo-gallery .photo-open');
+      await driver.ready('.room-photo-viewer[open] img');
+      assert(await driver.evaluate(`(async () => {
+        const photo = document.querySelector('.room-photo-viewer[open] img');
+        await photo.decode();
+        return photo.naturalWidth > 0;
+      })()`));
+      await driver.click('.room-photo-viewer .photo-viewer-close');
       await driver.click('app-property-team > dialog[open] .dialog-head .close');
 
       const logoutCount = requests.filter(request => request === '/auth/logout').length;
@@ -221,7 +242,7 @@ async function run() {
       await driver.ready('app-login input[type=email]');
       assert.equal(requests.filter(request => request === '/auth/logout').length, logoutCount + 1);
       assert.equal(current, null);
-      checks.push(width+': Room records scroll inside the dashboard, pagination stays visible, and record details open');
+      checks.push(width+': Room photos and available slots are visible in the paginated list and room details');
       checks.push(width+': My access overlays the current card, Support stays in the workspace, and sign-out requires confirmation');
     }
     current = null; multipleProperties = true;

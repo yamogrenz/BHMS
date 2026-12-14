@@ -126,6 +126,16 @@
   outline: 2px solid #65a99d;
   outline-offset: -2px;
 }
+.record-identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.record-room-availability {
+  margin: 12px 0 8px;
+  font-weight: 700;
+}
 .record-summary,
 .record-info {
   display: grid;
