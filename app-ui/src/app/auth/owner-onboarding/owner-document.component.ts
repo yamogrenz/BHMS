@@ -194,6 +194,8 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
         border-color: #d3e4de;
       }
       .verification-card header {
+        min-height: 36px;
+        padding: 7px 10px;
         background: #eef6f3;
       }
       .verification-card header strong {
@@ -208,13 +210,17 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
         color: #196752;
       }
       .verification-card .document-guidance {
-        padding: 10px 12px 4px;
+        padding: 6px 10px 2px;
         background: #fff;
         font-size: 12px;
       }
+      .verification-card .preview {
+        height: 76px;
+        padding: 4px;
+      }
       .verification-card footer {
         margin-top: auto;
-        padding: 10px 12px 12px;
+        padding: 6px 10px 8px;
       }
       .verification-card .upload {
         min-height: 44px;

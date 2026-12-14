@@ -61,13 +61,13 @@
               <h2>
                 {{ !a.user.email_verified_at ? 'Verify your email' : manager ? (editable() ? 'Documents for review' : 'Verification status') : 'Identity verification' }}
               </h2>
-              <p [hidden]="manager && a.user.email_verified_at && !editable()">
-                {{
-                  a.user.email_verified_at
-                    ? (manager ? (editable() ? 'Accepted formats are JPG, PNG and WebP.' : '') : 'Private documents. Reviewed by KALIrent administrators.')
-                    : 'Confirm your email before uploading identity documents.'
-                }}
-              </p>
+              @if (!a.user.email_verified_at) {
+                <p>Confirm your email before uploading identity documents.</p>
+              } @else if (!manager) {
+                <p>Private documents. Reviewed by KALIrent administrators.</p>
+              } @else if (editable()) {
+                <p class="manager-verified">✓ Email verified <span>· {{ a.user.email }}</span></p>
+              }
             </div>
             <span class="status" [attr.data-status]="a.status">{{ label(a.status) }}</span>
           </header>
@@ -108,7 +108,7 @@
             </div>
           } @else {
             <div class="identity">
-              @if (!manager || editable()) {
+              @if (!manager) {
                 <div class="verified">✓ Email verified · {{ a.user.email }}</div>
               }
               @if (a.reason) {
@@ -192,7 +192,10 @@
                 }
                 <ng-container [ngTemplateOutlet]="documentCards" />
                 @if (manager) {
-                  <p class="manager-document-note">The property owner’s ID is not required.</p>
+                  <ul class="manager-document-note" aria-label="Document requirements">
+                    <li>JPG, PNG or WebP</li>
+                    <li>The property owner’s ID is not required.</li>
+                  </ul>
                 }
               } @else if (a.documents.length) {
                 <details class="submitted-documents">
@@ -215,7 +218,7 @@
                 </label>
                 <footer class="form-actions">
                   @if (dirty()) {
-                    <button (click)="discard.set(true)" [disabled]="busy()">Discard changes</button>
+                    <button class="discard-draft" (click)="discard.set(true)" [disabled]="busy()">Discard changes</button>
                   }
                   <button (click)="save()" [disabled]="busy() || documentReading() || !dirty()">Save draft</button
                   ><button
@@ -242,13 +245,15 @@
               }
         </section>
         @if (manager) {
-          <ng-container [ngTemplateOutlet]="applicationUpdates" />
-          <details class="panel manager-account">
-            <summary>Account details and profile photo</summary>
-            <div class="manager-account-content">
-              <ng-container [ngTemplateOutlet]="accountPanels" />
-            </div>
-          </details>
+          <aside class="manager-details" aria-label="Account and application details">
+            <ng-container [ngTemplateOutlet]="applicationUpdates" />
+            <details class="panel manager-account">
+              <summary>Account details and profile photo</summary>
+              <div class="manager-account-content">
+                <ng-container [ngTemplateOutlet]="accountPanels" />
+              </div>
+            </details>
+          </aside>
         } @else {
           <aside class="aside">
             <ng-container [ngTemplateOutlet]="accountPanels" />

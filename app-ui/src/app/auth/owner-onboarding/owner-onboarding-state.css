@@ -14,8 +14,8 @@
 .onboarding.manager-setup:not(.support-view):not(.history-view) {
   display: block;
   height: auto;
-  max-width: 960px;
-  padding-bottom: 24px;
+  max-width: 1160px;
+  padding-bottom: 16px;
 }
 
 .manager-setup .application-grid {
@@ -26,8 +26,8 @@
 
 .manager-setup .identity {
   display: grid;
-  gap: 12px;
-  padding: clamp(12px, 2vw, 20px);
+  gap: 9px;
+  padding: 12px;
   overflow: visible;
 }
 
@@ -53,12 +53,32 @@
   color: #196752;
 }
 
+.manager-verified {
+  overflow-wrap: anywhere;
+}
+
+.manager-setup .identity-consent-note {
+  padding: 9px 10px;
+}
+
+.manager-setup .identity-consent-note p {
+  margin: 4px 0 6px;
+}
+
 .manager-document-note {
-  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  margin: 0;
+  padding-inline-start: 0;
+  list-style-position: inside;
+  color: #506d66;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .manager-setup .verification-bottom {
-  padding: 12px clamp(12px, 2vw, 20px);
+  padding: 9px 12px;
 }
 
 .manager-setup .verification-bottom .help {
@@ -85,6 +105,13 @@
 
 .manager-next:hover {
   background: #0d554e;
+}
+
+.manager-details {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 8px;
 }
 
 .manager-setup .history {
@@ -119,8 +146,95 @@
   grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 }
 
+@media (min-width: 900px) and (min-height: 420px) {
+  .onboarding.manager-setup:not(.support-view):not(.history-view) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-block: 8px;
+  }
+
+  .manager-setup > :is(.topbar, .workspace-header, .steps, .error) {
+    flex-shrink: 0;
+  }
+
+  .manager-setup .application-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(212px, 26%);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .manager-setup .application-panel {
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  .manager-setup .application-panel > header,
+  .manager-setup .verification-bottom {
+    flex-shrink: 0;
+  }
+
+  .manager-setup :is(.identity, .email-box, .manager-details) {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .manager-setup .identity,
+  .manager-setup .email-box {
+    flex: 1 1 auto;
+  }
+
+  .manager-setup .identity {
+    align-content: start;
+  }
+
+  .manager-details > .panel {
+    min-height: min-content;
+  }
+}
+
 @media (max-width: 600px) {
+  .manager-setup .workspace-header {
+    padding-block: 6px;
+  }
+
+  .manager-setup .tabs {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .manager-setup .tabs button {
+    flex: 1;
+  }
+
+  .manager-setup .steps span {
+    width: 20px;
+    height: 20px;
+  }
+
+  .manager-setup .identity {
+    padding: 9px;
+    gap: 8px;
+  }
+
+  .manager-setup .form-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 6px;
+  }
+
   .manager-setup .form-actions .primary {
-    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .manager-setup .form-actions .discard-draft {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }

@@ -56,6 +56,19 @@ async function invitationFits() {
   })()`);
   assert.deepEqual(sizes, { documentFits: true, usesViewport: true, actionsVisible: true });
 }
+async function desktopVerificationFits() {
+  const sizes = await driver.evaluate(`(() => {
+    const page = document.querySelector('.manager-setup');
+    const footer = document.querySelector('.verification-bottom').getBoundingClientRect();
+    return {
+      pageFits: document.documentElement.scrollHeight <= innerHeight + 1,
+      usesViewport: Math.abs(page.getBoundingClientRect().height - innerHeight) < 1,
+      footerVisible: footer.top >= 0 && footer.bottom <= innerHeight + 1,
+    };
+  })()`);
+  assert.deepEqual(sizes, { pageFits: true, usesViewport: true, footerVisible: true });
+  await fits();
+}
 async function run() {
   const checks=[];
   try {
@@ -117,6 +130,53 @@ async function run() {
       await driver.ready('app-property-team .scope');
       assert.equal(await driver.evaluate('new URLSearchParams(location.search).get("property")'), '8');
       assert.deepEqual(writes,['accepted']); checks.push(width+': matching approved manager accepts, sees confirmation, and opens the assigned property');
+    }
+    current = {
+      ...manager,
+      owner_onboarding_required: true,
+      owner_verification_status: 'pending',
+      owner_application_status: 'draft',
+    };
+    for (const [width, height] of [[1536, 728], [1366, 600], [1024, 500], [320, 568]]) {
+      const desktop = width >= 900;
+      await driver.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: !desktop });
+      await driver.navigate(origin+'/owner-onboarding');
+      await driver.ready('.manager-setup .upload-progress');
+      if (desktop) await desktopVerificationFits();
+      await driver.click('.identity-consent-note input');
+      await driver.evaluate(`(async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 120;
+        canvas.height = 80;
+        canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve));
+        for (const input of document.querySelectorAll('app-owner-document input[type=file]')) {
+          const transfer = new DataTransfer();
+          transfer.items.add(new File([blob], 'test-document.png', { type: 'image/png' }));
+          input.files = transfer.files;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      })()`);
+      await driver.ready('.manager-setup .upload-progress.complete');
+      await driver.click('.verification-bottom input');
+      assert(await driver.evaluate('!document.querySelector(".verification-bottom .primary").disabled'));
+      if (desktop) {
+        await desktopVerificationFits();
+        await driver.click('.manager-account summary');
+        await desktopVerificationFits();
+      } else {
+        await fits();
+        assert(await driver.evaluate(`(() => {
+          const [first, second] = document.querySelectorAll('app-owner-document');
+          const [discard, save, submit] = document.querySelectorAll('.form-actions button');
+          return second.getBoundingClientRect().top >= first.getBoundingClientRect().bottom &&
+            save.getBoundingClientRect().top === submit.getBoundingClientRect().top &&
+            discard.getBoundingClientRect().bottom <= save.getBoundingClientRect().top;
+        })()`));
+      }
+      await driver.click('.verification-bottom .primary');
+      await driver.ready('app-editor-confirmation dialog[open]');
+      checks.push(`${width}x${height}: manager verification keeps both uploads and submission accessible`);
     }
     current = tenant;
     invite.permissions = ['rooms', 'edit_rooms', 'bookings', 'review_bookings', 'visits', 'manage_visits',
