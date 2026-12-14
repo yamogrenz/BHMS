@@ -19,6 +19,7 @@ app.use('/api', (req,res) => {
   if (req.path === '/auth/session') return current ? res.json({user:current,accessToken:'browser-fixture'}) : res.status(401).json({message:'Sign in'});
   if (req.path === '/auth/login') { current = manager; return res.json({user:manager,accessToken:'browser-fixture'}); }
   if (req.path === '/auth/logout') { current = null; return res.json({message:'Signed out'}); }
+  if (req.path === '/support' || req.path === '/support/related-records') return res.json([]);
   if (req.path === '/auth/owner-onboarding') {
     return res.json({
       user: current,
@@ -84,7 +85,7 @@ async function run() {
   try {
     server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
     const origin='http://kalirent.test:'+server.address().port;
-    driver=await browserDriver();
+    driver=await browserDriver({secureOrigin:origin});
     for (const width of [1440,390]) {
       await driver.send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:900,deviceScaleFactor:1,mobile:width===390});
       current=null; requests=[];
@@ -148,6 +149,48 @@ async function run() {
       assert.match(await driver.evaluate('document.querySelector(".records").textContent'), /Test Tenant/);
       assert.equal(await driver.evaluate('new URLSearchParams(location.search).get("property")'), '8');
       assert.deepEqual(writes,['accepted']); checks.push(width+': matching approved manager accepts, sees confirmation, and opens the assigned property');
+
+      const recordList = '.records .record';
+      const cardTop = await driver.evaluate('document.querySelector(".panel:has(> .records)").getBoundingClientRect().top');
+      await driver.click('.access-panel summary');
+      await driver.ready('.access-panel[open] .access-content');
+      assert(await driver.evaluate(`(() => {
+        const overlay = document.querySelector('.access-content');
+        const box = overlay.getBoundingClientRect();
+        const record = document.querySelector('.panel:has(> .records)').getBoundingClientRect();
+        const y = Math.max(record.top, box.top) + 2;
+        return Math.abs(document.querySelector('.access-panel').getBoundingClientRect().width - box.width) < 1
+          && y < Math.min(record.bottom, box.bottom)
+          && overlay.contains(document.elementFromPoint(box.left + 15, y));
+      })()`));
+      assert.equal(await driver.evaluate('document.querySelector(".panel:has(> .records)").getBoundingClientRect().top'), cardTop);
+      await fits();
+      await driver.click('.manager-actions a');
+      await driver.ready('app-customer-support .support-header');
+      assert.equal(await driver.evaluate('location.pathname + location.search'), '/property-team?property=8&tab=support');
+      assert.equal(await driver.evaluate('!!document.querySelector(".tabs, .support-workspace .support-hint")'), false);
+      await fits();
+      await driver.click('.support-header .support-primary');
+      await driver.ready('.support-create[open]');
+      await driver.click('.support-create .support-x');
+      await driver.click('.manager-actions a');
+      await driver.ready(recordList);
+      assert.equal(await driver.evaluate('location.pathname + location.search'), '/property-team?property=8');
+
+      const logoutCount = requests.filter(request => request === '/auth/logout').length;
+      await driver.click('.manager-actions button');
+      await driver.ready('app-action-confirmation dialog[open]');
+      assert.equal(await driver.evaluate('document.querySelector("app-action-confirmation h2").textContent'), 'Sign out?');
+      await driver.click('app-action-confirmation .action-cancel');
+      assert.equal(requests.filter(request => request === '/auth/logout').length, logoutCount);
+      assert.equal(current, manager);
+      await driver.click('.manager-actions button');
+      await driver.ready('app-action-confirmation dialog[open]');
+      await driver.click('app-action-confirmation .action-confirm');
+      await driver.ready('app-login input[type=email]');
+      assert.equal(requests.filter(request => request === '/auth/logout').length, logoutCount + 1);
+      assert.equal(current, null);
+      checks.push(width+': My access overlays the current card, Support stays in the workspace, and sign-out requires confirmation');
     }
     current = null; multipleProperties = true;
     await driver.navigate(origin+'/auth/login');

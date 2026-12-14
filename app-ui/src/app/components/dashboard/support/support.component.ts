@@ -9,6 +9,7 @@ import { MessageVideoUploadComponent } from '../../shared/message-video/message-
 import { MessageVideoPlayerComponent } from '../../shared/message-video/message-video-player.component';
 import { MessageVideo } from '../../../services/message-media.service';
 import { ActionConfirmationComponent } from '../shared/action-confirmation/action-confirmation.component';
+import { accountRole } from '../../../account-role';
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, ElementRef, Injector, Input, OnChanges, Output, EventEmitter, effect, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -25,6 +26,10 @@ export class SupportComponent implements OnChanges {
   readonly support=inject(SupportService);readonly activity=inject(RecordActivityService);
   private readonly destroyRef=inject(DestroyRef);private readonly injector=inject(Injector);
   @Input() threadOnly=false;
+  readonly manager = computed(() => {
+    const user = this.support.session.user();
+    return !!user && accountRole(user) === 'manager';
+  });
   @Output() readonly conversationClosed=new EventEmitter<void>();
   readonly stateDialog=viewChild<ElementRef<HTMLDialogElement>>('stateDialog');
   @Input() requestedRecord:{id:number;sequence:number}|null=null;

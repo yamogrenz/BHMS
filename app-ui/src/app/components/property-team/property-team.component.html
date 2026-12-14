@@ -4,22 +4,31 @@
     @if (tenant) {
       <a routerLink="/dashboard" [queryParams]="{ tab: 'messages' }">Back to messages &#8599;</a>
     } @else if (managerAccount && !session.ownerOnboarding()) {
-      <div class="actions"><a routerLink="/dashboard" [queryParams]="{ tab: 'support' }">KALIrent Support</a>
-        <button type="button" (click)="session.logout()">Sign out</button></div>
+      <div class="actions manager-actions">
+        <a [routerLink]="[]" queryParamsHandling="merge" [queryParams]="{ tab: supportOpen ? null : 'support' }">
+          {{ supportOpen ? 'Back to workspace' : 'KALIrent Support' }}
+        </a>
+        <button type="button" (click)="closeAccess(); signOutOpen.set(true)">Sign out</button>
+      </div>
     } @else {
       <a [routerLink]="session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard'">Back to {{ session.ownerOnboarding() ? 'verification' : 'dashboard' }} &#8599;</a>
     }
   </header>
-  <div class="heading">
-    <div>
-      <h1>{{ tenant ? 'Property team messages' : managerAccount || property?.relationship === 'manager' ? 'Manager workspace' : 'Property team' }}</h1>
-      @if (tenant) { <p class="muted">Message the owner and managers with messaging access.</p> }
+  @if (!supportOpen) {
+    <div class="heading">
+      <div>
+        <h1>{{ tenant ? 'Property team messages' : managerAccount || property?.relationship === 'manager' ? 'Manager workspace' : 'Property team' }}</h1>
+        @if (tenant) { <p class="muted">Message the owner and managers with messaging access.</p> }
+      </div>
     </div>
-
-  </div>
+  }
 
   @if (!session.isAuthenticated()) {
     <section class="panel welcome"><h2>You’re invited to a property team</h2><p>Sign in with the email the property owner invited. New managers create their account through this invitation. Manager registration is available only when an owner invites your email.</p><p class="muted">Use your own government ID and the owner’s signed authorization. Access starts only after administrator verification and your acceptance.</p><div class="actions"><a class="primary button" routerLink="/auth/login">Sign in</a>@if (invitationToken) {<a class="button" routerLink="/auth/signup" [fragment]="'invitation=' + invitationToken">Create manager account</a>} @else {<span class="muted">Open the invitation from your email to create a manager account.</span>}</div></section>
+  } @else if (supportOpen) {
+    <div class="manager-support">
+      <app-customer-support />
+    </div>
   } @else {
     @if (session.ownerOnboarding()) { <section class="callout"><strong>Complete your identity verification</strong><p>Review the invitation below and choose Verify manager identity. Upload your own government ID and the owner’s signed authorization. After administrator approval, return here to accept the invitation.</p><a routerLink="/owner-onboarding">Continue verification ↗</a></section> }
     @if (!tenant && invitations.length) {
@@ -50,10 +59,12 @@
       @if (property) {
         @if (!tenant) { <nav class="tabs" aria-label="Property workspace sections">@for (s of sections; track s) {<button type="button" [class.active]="section === s" [attr.aria-current]="section === s ? 'page' : null" (click)="chooseSection(s)">{{ s === 'team' ? 'Team & access' : label(s) }}</button>}</nav> }
         @if (property.relationship === 'manager') {
-          <details class="access-panel">
-            <summary>My access</summary>
-            <p>{{ property.expires_at ? 'Access ends ' + date(property.expires_at) : 'No expiry date' }}</p>
-            <ul>@for (key of property.permissions; track key) { <li>{{ capabilities[key] || label(key) }}</li> }</ul>
+          <details #accessPanel class="access-panel">
+            <summary (keydown.escape)="closeAccess()">My access</summary>
+            <div class="access-content">
+              <p>{{ property.expires_at ? 'Access ends ' + date(property.expires_at) : 'No expiry date' }}</p>
+              <ul>@for (key of property.permissions; track key) { <li>{{ capabilities[key] || label(key) }}</li> }</ul>
+            </div>
           </details>
         }
         @if (loading()) {<app-loading-skeleton variant="rows" label="Loading property records" [rows]="3" />} @else {
@@ -115,6 +126,16 @@
     }
   }
 </main>
+
+@if (signOutOpen()) {
+  <app-action-confirmation
+    title="Sign out?"
+    description="You’ll need to sign in again."
+    confirmLabel="Sign out"
+    (cancelled)="signOutOpen.set(false)"
+    (confirmed)="confirmSignOut()"
+  />
+}
 
 <dialog #dialog (cancel)="$event.preventDefault()" aria-labelledby="team-dialog-title">
   <div class="dialog-head"><h2 id="team-dialog-title">{{ mode === 'invite' ? 'Invite a property manager' : mode === 'permissions' ? 'Manager permissions' : mode === 'accept' ? 'Review manager access' : mode === 'record' ? label(section) + ' details' : mode === 'conversation' ? 'New property team conversation' : 'Revoke access?' }}</h2><button type="button" class="close" aria-label="Close dialog" [disabled]="busy()" (click)="close()">×</button></div>

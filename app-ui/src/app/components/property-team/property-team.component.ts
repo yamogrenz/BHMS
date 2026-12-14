@@ -4,7 +4,8 @@ import { MessageRevision, applyMessageRevision } from '../../services/message-re
 import { StaffReviewsComponent } from '../reviews/staff-reviews.component';
 import { BACKGROUND_REFRESH } from '../../services/background-refresh';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject, signal, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpHeaders, HttpContext } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -12,6 +13,8 @@ import { firstValueFrom } from 'rxjs';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 
+import { ActionConfirmationComponent } from '../dashboard/shared/action-confirmation/action-confirmation.component';
+import { SupportComponent } from '../dashboard/support/support.component';
 import { accountRole } from '../../account-role';
 
 interface Property { id: number; name: string; owner_name: string; relationship: string; permissions: string[]; expires_at?: string; }
@@ -21,7 +24,7 @@ interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordR
 import { VisitScheduleComponent } from '../dashboard/visits/visit-schedule.component';
 @Component({
   selector: 'app-property-team', standalone: true,
-  imports: [VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent],
+  imports: [VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
   templateUrl: './property-team.component.html', styleUrl: './property-team.component.css',
 })
 export class PropertyTeamComponent implements OnInit, OnDestroy {
@@ -29,6 +32,9 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly queryParams = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  private readonly accessPanel = viewChild<ElementRef<HTMLDetailsElement>>('accessPanel');
+  readonly signOutOpen = signal(false);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly visitSchedule = viewChild(VisitScheduleComponent);
   @ViewChild('dialog') dialog?: ElementRef<HTMLDialogElement>;
@@ -94,6 +100,23 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     const user = this.session.user();
     return !!user && accountRole(user) === 'manager';
   }
+  get supportOpen() {
+    return this.managerAccount && !this.session.ownerOnboarding() && this.queryParams().get('tab') === 'support';
+  }
+  @HostListener('document:click', ['$event'])
+  dismissAccessOnOutsideClick(event: MouseEvent): void {
+    const panel = this.accessPanel()?.nativeElement;
+    if (panel?.open && !event.composedPath().includes(panel)) panel.open = false;
+  }
+  closeAccess(): void {
+    const panel = this.accessPanel()?.nativeElement;
+    if (panel) panel.open = false;
+  }
+  confirmSignOut(): void {
+    if (!this.signOutOpen()) return;
+    this.signOutOpen.set(false);
+    void this.session.logout().catch(() => { /* The shared sign-out screen offers retry. */ });
+  }
   get sections() {
     if (!this.property) return [];
     if (this.tenant) return ['messages'];
@@ -158,6 +181,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     finally { this.loading.set(false); }
   }
   async chooseProperty() {
+    this.closeAccess();
     this.generation++; this.page = 1; this.threadId = 0; this.replyTargetId.set(null); this.messages = []; this.records = [];
     this.overview = null; this.filtered = false;
     this.section = this.sections[0] || 'rooms';

@@ -5,7 +5,7 @@ const os = require("node:os");
 const http = require("node:http");
 const { spawn } = require("node:child_process");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function browserDriver({ width = 1366, height = 768, downloads } = {}) {
+async function browserDriver({ width = 1366, height = 768, downloads, secureOrigin } = {}) {
   const profile = fs.mkdtempSync(
     path.join(os.tmpdir(), "kalirent-live-browser-"),
   );
@@ -27,6 +27,7 @@ async function browserDriver({ width = 1366, height = 768, downloads } = {}) {
       "--no-default-browser-check",
       "--no-proxy-server",
       "--host-resolver-rules=MAP kalirent.test 127.0.0.1",
+      ...(secureOrigin ? ["--unsafely-treat-insecure-origin-as-secure=" + secureOrigin] : []),
       ...(process.platform === "linux" ? ["--no-sandbox"] : []),
       "--remote-debugging-address=127.0.0.1",
       "--remote-debugging-port=" + port,

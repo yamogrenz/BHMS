@@ -27,7 +27,7 @@
   } @else {
     <div class="support-summary"><span><strong>{{openCount()}}</strong> Active</span><span><strong>{{support.unread()}}</strong> Unread</span><small>{{filtered().length}} requests · Live updates</small></div>
   }
-  @if (!admin()) {<p class="support-hint">For room repairs, contact your owner through Maintenance.</p>}
+  @if (!admin() && !manager()) {<p class="support-hint">For room repairs, contact your owner through Maintenance.</p>}
   @if (support.error()) {<p class="support-error" role="alert">{{support.error()}}</p>}
   @if (detailLoading()) {<app-loading-skeleton variant="conversation" label="Opening conversation…" [rows]="3" />}
   @if (error()&&!selected()&&!createOpen()) {<p class="support-error" role="alert">{{error()}}</p>}

@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { of } from 'rxjs';
 import { ManagerInvitationComponent } from './manager-invitation.component';
 import { PropertyTeamComponent } from '../../components/property-team/property-team.component';
 import { AuthSessionService } from '../../services/auth-session.service';
@@ -18,8 +19,9 @@ describe('Manager invitation recipient flow', () => {
   });
   afterEach(() => { fixture?.destroy(); fixture = null; TestBed.inject(HttpTestingController).verify(); TestBed.resetTestingModule(); sessionStorage.clear(); history.replaceState({}, '', '/'); });
   function setup(component = ManagerInvitationComponent as any, fragment: string | null = 'invitation=' + token) {
+    const queryParamMap = convertToParamMap({});
     TestBed.configureTestingModule({ imports: [component], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
-      { provide: ActivatedRoute, useValue: { snapshot: { fragment } } },
+      { provide: ActivatedRoute, useValue: { snapshot: { fragment, queryParamMap }, queryParamMap: of(queryParamMap) } },
       { provide: AuthSessionService, useValue: { user: () => current, token: () => 'session-fixture', isAuthenticated: () => !!current, ownerOnboarding: () => pending, logout } },
     ] });
     if (component === PropertyTeamComponent) TestBed.overrideComponent(PropertyTeamComponent, { set: { template: '' } });
