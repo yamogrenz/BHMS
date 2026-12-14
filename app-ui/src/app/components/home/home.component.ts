@@ -14,7 +14,7 @@ import { Router } from '@angular/router';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { ResponsiveFiltersComponent } from '../dashboard/shared/responsive-filters/responsive-filters.component';
 import { RoomCapacityComponent } from '../dashboard/rooms/room-capacity/room-capacity.component';
-import { RoomPhotosComponent } from '../dashboard/shared/room-photos/room-photos.component';
+import { RoomPhotosComponent, roomPhotoUrl } from '../dashboard/shared/room-photos/room-photos.component';
 import { roomCapacityState } from '../../services/room-capacity';
 
 interface RoomBudget {
@@ -199,7 +199,11 @@ export class HomeComponent {
     return [room.barangay ?? property?.barangay, room.municipality ?? property?.municipality, room.province ?? property?.province].filter(Boolean).join(', ') || 'Kalibo, Aklan';
   }
   roomImageSrc(room: Room): string | null { return this.roomPhotos(room)[0] ?? null; }
-  roomPhotos(room: Room): string[] { return (room.image_urls ?? []).map(image => image.startsWith('http') || image.startsWith('data:') ? image : `http://localhost:5000${image}`); }
+  roomPhotos(room: Room): string[] {
+    return (room.image_urls ?? []).map(image =>
+      /^data:image\/(png|jpeg|webp|gif);base64,[a-z\d+/]+={0,2}$/i.test(image) ? image : roomPhotoUrl(image),
+    ).filter((image): image is string => !!image);
+  }
   openRoomDetails(room: Room): void {
     this.roomTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     this.selectedRoom = room;

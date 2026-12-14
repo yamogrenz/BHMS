@@ -27,6 +27,14 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height}) {
     assert(await evaluate(`document.querySelector('#rooms-heading').getBoundingClientRect().bottom < innerHeight`),'The room list heading must be visible below the hero');
   }
   assert(await evaluate(`[...document.querySelectorAll('.home-room-photo')].every(photo => getComputedStyle(photo).aspectRatio === '16 / 9')`),'Room photos must use the same crop across viewports');
+  const photoLoads = selector => evaluate(`(async () => {
+    const img = document.querySelector(${JSON.stringify(selector)});
+    if (!img || new URL(img.src).origin !== location.origin) return false;
+    img.loading = 'eager';
+    try { await img.decode(); return img.naturalWidth > 0; }
+    catch { return false; }
+  })()`);
+  assert(await photoLoads('.home-room-photo img'), 'The homepage thumbnail must load from the website origin');
   if ([1920,390,320].includes(width)) await screenshot(`home-top-${width}`);
   const homeUrl = await evaluate('location.href');
   await evaluate(`document.querySelector('.hero-secondary').click()`);
@@ -119,6 +127,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height}) {
   await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter'});
   await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter'});
   await ready('.public-room-modal[open]');
+  assert(await photoLoads('.public-photo-open img'), 'The room details must load the uploaded photo');
   await check(`home room details ${width}x${height}`); checks++;
   assert(await evaluate(`document.querySelector('.public-room-modal').matches(':modal') && document.querySelector('.public-room-location').textContent.includes('Tigayon')`));
   await evaluate(`document.querySelector('.public-gallery-arrow.right').click()`);
@@ -126,6 +135,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height}) {
   if ([1920,390,320].includes(width)) await screenshot(`home-room-details-${width}`);
   await evaluate(`document.querySelector('.public-photo-open').focus();document.querySelector('.public-photo-open').click()`);
   await ready('.room-photo-viewer[open]');
+  assert(await photoLoads('.photo-viewer-stage img'), 'The enlarged room photo must load');
   assert(await evaluate(`document.querySelector('.room-photo-viewer').matches(':modal') && document.querySelector('.room-photo-viewer header').textContent.includes('Photo 2 of 2') && document.querySelector('.photo-viewer-stage img').src.endsWith('?second')`),'Larger viewer must open the selected detail photo');
   await check(`home larger room photo ${width}x${height}`); checks++;
   assert(await evaluate(`(()=>{const d=document.querySelector('.room-photo-viewer'),r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1;})()`));

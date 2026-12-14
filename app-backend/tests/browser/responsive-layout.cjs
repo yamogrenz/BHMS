@@ -292,7 +292,7 @@ function responseRecords(url,request = {}) {
   if(roomDeleteOnly && (['/api/boarding-houses/mine','/api/rooms/mine'].includes(endpoint)||/^\/api\/rooms\/\d+(\/deletion-check)?$/.test(endpoint)))return roomDeleteScenario.response(endpoint,request);
   if(liveDataOnly&&request.method==='GET'&&['/api/rooms','/api/rooms/mine','/api/boarding-houses','/api/boarding-houses/mine','/api/boarding-houses/manage','/api/users','/api/bookings'].includes(endpoint))return liveDataScenario.response(endpoint);
   if(roomCreateOnly && (['/api/boarding-houses/mine','/api/rooms/mine'].includes(endpoint)||request.method==='POST'&&['/api/rooms','/api/images'].includes(endpoint)||request.method==='PUT'&&/^\/api\/rooms\/\d+$/.test(endpoint)))return roomCreateScenario.response(endpoint,request,tenantPreviewUrl);
-  if(homeOnly && ['/api/boarding-houses','/api/rooms'].includes(endpoint))return homeScenario.response(endpoint,tenantPreviewUrl);
+  if(homeOnly && ['/api/boarding-houses','/api/rooms'].includes(endpoint))return homeScenario.response(endpoint,'/uploads/room/home-preview.png');
   if(endpoint.startsWith('/api/maintenance'))return maintenanceScenario.response(endpoint,request);
   if(endpoint.endsWith('/rooms/waitlist/mine'))return {roomIds:browseWaitlistIds,emailAvailable:true};
   if(/\/rooms\/\d+\/waitlist$/.test(endpoint)){
@@ -471,6 +471,11 @@ async function main() {
   assert(fs.existsSync(path.join(assets, 'index.html')), 'Build app-ui first.');
   fs.mkdirSync(artifacts, { recursive: true });
   const server = http.createServer((req, res) => {
+    if (homeOnly && new URL(req.url, 'http://localhost').pathname === '/uploads/room/home-preview.png') {
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGmEAAAAASUVORK5CYII=', 'base64'));
+      return;
+    }
     if(new URL(req.url,'http://localhost').pathname==='/tenant-preview.svg') {res.writeHead(200,{'Content-Type':'image/svg+xml'});res.end('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect width="160" height="160" fill="#efe6d5"/><path d="M0 112h160v48H0" fill="#c7b49a"/><rect x="94" y="18" width="50" height="60" rx="3" fill="#b6d9dc" stroke="#fff" stroke-width="5"/><rect x="15" y="79" width="110" height="42" rx="6" fill="#658e80"/><rect x="20" y="84" width="35" height="19" rx="5" fill="#fff"/><path d="M15 122v15m110-15v15" stroke="#725e4b" stroke-width="6"/></svg>');return;}
     const requested = path.resolve(assets, '.' + new URL(req.url, 'http://localhost').pathname);
     const file = requested.startsWith(assets + path.sep) && fs.existsSync(requested) && fs.statSync(requested).isFile() ? requested : path.join(assets, 'index.html');
@@ -479,14 +484,17 @@ async function main() {
     fs.createReadStream(file).pipe(res);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  const hostname = homeOnly ? 'kalirent.test' : '127.0.0.1';
+  const origin = `http://${hostname}:${server.address().port}`;
   tenantPreviewUrl=origin+'/tenant-preview.svg';
   const portProbe = http.createServer();
   await new Promise((resolve) => portProbe.listen(0, '127.0.0.1', resolve));
   const debugPort = portProbe.address().port;
   await new Promise((resolve) => portProbe.close(resolve));
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'bhms-responsive-'));
-  const browser = spawn(edge, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+  const browser = spawn(edge, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    ...(homeOnly ? ['--no-proxy-server', '--host-resolver-rules=MAP kalirent.test 127.0.0.1'] : []),
+    `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
   let socket;
   try {
     let targets;
@@ -543,7 +551,7 @@ async function main() {
     await send('DOM.enable'); await send('CSS.enable');
     await send('Runtime.enable');
     await send('Emulation.setFocusEmulationEnabled',{enabled:true});
-    await send('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:5000/*' }] });
+    await send('Fetch.enable', { patterns: [{ urlPattern: homeOnly ? origin + '/api/*' : 'http://localhost:5000/*' }] });
     const evaluate = async (expression) => {
       const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
