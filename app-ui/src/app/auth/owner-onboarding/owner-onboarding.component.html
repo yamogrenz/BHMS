@@ -1,4 +1,5 @@
-<main class="onboarding" [class.history-view]="historyView()" [class.support-view]="tab() === 'support' && !historyView()">
+@let manager = applicantType() === 'manager';
+<main class="onboarding" [class.manager-setup]="manager" [class.history-view]="historyView()" [class.support-view]="tab() === 'support' && !historyView()">
   <header class="topbar">
     <a routerLink="/" aria-label="KALIrent home"><app-brand-logo /></a>
     @if (historyView()) {
@@ -12,16 +13,16 @@
   </header>
   <div class="workspace-header">
     <section class="heading" aria-labelledby="onboarding-title">
-      <div class="setup-title"><span class="section-icon green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span><div><h1 id="onboarding-title">{{ historyView() ? 'Verification history' : applicantType() === 'manager' ? 'Manager setup' : 'Owner setup' }}</h1>
+      <div class="setup-title"><span class="section-icon green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span><div><h1 id="onboarding-title">{{ historyView() ? 'Verification history' : manager ? 'Manager verification' : 'Owner setup' }}</h1>
         @if (!historyView() && application()?.status === 'approved') {
           <p>Your account is verified. You can review your application and its updates here.</p>
         } @else if (!historyView()) {
-          <p>{{ applicantType() === 'manager' ? 'Verify your identity to accept your property invitation.' : 'Complete your verification to start managing properties.' }}</p>
+          <p>{{ manager ? 'Complete verification to accept your property invitation.' : 'Complete your verification to start managing properties.' }}</p>
         }</div></div>
 
     </section>
     @if (!historyView()) {
-      <nav class="tabs" aria-label="Owner onboarding">
+      <nav class="tabs" aria-label="Application navigation">
         <button [class.active]="tab() === 'application'" [attr.aria-pressed]="tab() === 'application'" [disabled]="photoBusy()" (click)="tab.set('application')">My application</button>
         <button [class.active]="tab() === 'support'" [attr.aria-pressed]="tab() === 'support'" [disabled]="photoBusy()" (click)="tab.set('support')">
           KALIrent Support
@@ -49,21 +50,21 @@
       } @else {
       <ol class="steps" aria-label="Application progress">
         <li [class.done]="a.user.email_verified_at" [class.current]="!a.user.email_verified_at" [attr.aria-current]="!a.user.email_verified_at ? 'step' : null"><span>1</span>Verify email</li>
-        <li [class.done]="['pending', 'approved', 'rejected'].includes(a.status)" [class.current]="editable()" [attr.aria-current]="editable() ? 'step' : null"><span>2</span>Identity details</li>
+        <li [class.done]="['pending', 'approved', 'rejected'].includes(a.status)" [class.current]="editable()" [attr.aria-current]="editable() ? 'step' : null"><span>2</span>{{ manager ? 'Upload documents' : 'Identity details' }}</li>
         <li [class.done]="a.status === 'approved'" [class.current]="['pending', 'rejected'].includes(a.status)" [attr.aria-current]="['pending', 'rejected'].includes(a.status) ? 'step' : null"><span>3</span>Admin review</li>
         <li [class.current]="a.status === 'approved'" [attr.aria-current]="a.status === 'approved' ? 'step' : null"><span>4</span>{{ applicantType() === 'manager' ? 'Accept invitation' : 'Set up property' }}</li>
       </ol>
       <div class="application-grid">
-        <section class="panel application-panel" aria-label="Owner verification form" [attr.aria-busy]="busy()">
+        <section class="panel application-panel" [attr.aria-label]="manager ? 'Manager verification' : 'Owner verification form'" [attr.aria-busy]="busy()">
           <header>
             <span class="section-icon green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span><div class="application-title">
               <h2>
-                {{ a.user.email_verified_at ? 'Identity verification' : 'Verify your email' }}
+                {{ !a.user.email_verified_at ? 'Verify your email' : manager ? (editable() ? 'Documents for review' : 'Verification status') : 'Identity verification' }}
               </h2>
-              <p>
+              <p [hidden]="manager && a.user.email_verified_at && !editable()">
                 {{
                   a.user.email_verified_at
-                    ? 'Private documents. Reviewed by KALIrent administrators.'
+                    ? (manager ? (editable() ? 'Accepted formats are JPG, PNG and WebP.' : '') : 'Private documents. Reviewed by KALIrent administrators.')
                     : 'Confirm your email before uploading identity documents.'
                 }}
               </p>
@@ -107,7 +108,9 @@
             </div>
           } @else {
             <div class="identity">
-              <div class="verified">✓ Email verified · {{ a.user.email }}</div>
+              @if (!manager || editable()) {
+                <div class="verified">✓ Email verified · {{ a.user.email }}</div>
+              }
               @if (a.reason) {
                 <div class="feedback" [attr.data-status]="a.status">
                   <strong>Administrator feedback</strong>
@@ -117,7 +120,7 @@
               @if (a.status === 'pending') {
                 <p class="status-copy">
                   @if (applicantType() === 'manager') {
-                    Your documents are under review. After approval, return here or open the invitation email to accept property access.
+                    KALIrent is reviewing your documents. When approved, reopen the owner’s invitation to accept property access.
                   } @else {
                     Your application is with our administrators. You can view your documents and
                     contact KALIrent Support while you wait.
@@ -136,10 +139,10 @@
                     <strong>Manager verification approved</strong>
                     @if (hasManagerInvitation) {
                       <p>Accept the owner’s invitation to open your property workspace.</p>
-                      <a routerLink="/manager-invitation">Review manager invitation →</a>
+                      <a class="manager-next" routerLink="/manager-invitation">Continue to invitation →</a>
                     } @else {
                       <p>Review pending invitations or open a property you already manage.</p>
-                      <a routerLink="/property-team">Open property workspace →</a>
+                      <a class="manager-next" routerLink="/property-team">Open property workspace →</a>
                     }
                   } @else {
                     <strong>Your owner account is ready.</strong>
@@ -155,46 +158,61 @@
                   <a routerLink="/manager-invitation">Return to manager invitation →</a>
                 </div>
               }
-              <div class="applicant-role"><span>Your role</span><strong>{{ applicantType() === 'manager' ? 'Invited property manager' : 'Property owner' }}</strong><small>{{ applicantType() === 'manager' ? 'Verify your own ID and the owner’s signed authorization.' : 'Managers join through an invitation from a property owner.' }}</small></div>
-              <section class="identity-consent-note" aria-labelledby="document-privacy-title"><div class="privacy-heading"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><h3 id="document-privacy-title">Document privacy</h3></div><p>We use your ID and any owner authorization to verify your identity and authority to manage property. Documents stay out of public listings. <a href="/privacy" aria-haspopup="dialog">Privacy Notice</a></p><label><input type="checkbox" [checked]="identityConsent()" (change)="identityConsent.set($any($event.target).checked)" [disabled]="busy() || !!a.identityConsent" /><span>I consent to KALIrent processing my ID and authorization documents for owner identity verification.</span></label>@if(a.identityConsent){<small>Permission recorded {{ a.identityConsent.acknowledgedAt | date:'mediumDate' }}. For withdrawal requests: corelink.bhms@gmail.com.</small>}</section>
-              <div class="document-section-heading"><h3>Upload documents</h3><span>{{applicantType()==='manager'?'2 required':'1 required'}}</span></div>
-              @if(editable() && !identityConsent()){<p class="document-permission-hint">Allow identity verification above to enable uploads.</p>}
-              <div class="document-grid">
-                <app-owner-document [compact]="true"
-                  [label]="applicantType() === 'manager' ? 'Manager’s government-issued ID' : 'Your government-issued ID'"
-                  [description]="applicantType() === 'manager' ? 'Upload your own ID as the manager registering this account. Show the actual ID, with its edges, name and photo visible. A profile photo is not an ID.' : 'Upload a clear photo of your actual ID, with its edges, name and photo visible. A profile photo is not an ID.'"
-                  [source]="source('government_id')"
-                  [local]="draft().government_id"
-                  [editable]="editable() && !busy() && identityConsent()"
-                  (readingChanged)="documentRead('government_id', $event)" (selected)="document('government_id', $event)"
-                  (removed)="document('government_id', null)"
-                />
-                @if (applicantType() === 'manager') {
-                  <app-owner-document [compact]="true"
-                    label="Signed authorization from the property owner"
-                    description="Include the owner’s and manager’s names, property address, permission to manage it through KALIrent, date, and owner’s signature."
-                    [source]="source('authorization')"
-                    [local]="draft().authorization"
-                    [editable]="editable() && !busy() && identityConsent()"
-                    (readingChanged)="documentRead('authorization', $event)" (selected)="document('authorization', $event)"
-                    (removed)="document('authorization', null)"
-                  />
+              @if (!manager) {
+                <div class="applicant-role"><span>Your role</span><strong>Property owner</strong><small>Managers join through an invitation from a property owner.</small></div>
+              }
+              @if (!manager || editable()) {
+                <section class="identity-consent-note" aria-labelledby="document-privacy-title">
+                  <div class="privacy-heading">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                    <h3 id="document-privacy-title">{{ manager ? 'Permission to review documents' : 'Document privacy' }}</h3>
+                  </div>
+                  <p>
+                    {{ manager ? 'Your documents stay private and are used for manager verification.' : 'We use your ID and any owner authorization to verify your identity and authority to manage property. Documents stay out of public listings.' }}
+                    <a href="/privacy" aria-haspopup="dialog">Privacy Notice</a>
+                  </p>
+                  <label>
+                    <input type="checkbox" [checked]="identityConsent()" (change)="identityConsent.set($any($event.target).checked)" [disabled]="busy() || !!a.identityConsent" />
+                    <span>{{ manager ? 'I allow KALIrent to process my ID and the owner’s authorization for manager verification.' : 'I consent to KALIrent processing my ID and authorization documents for owner identity verification.' }}</span>
+                  </label>
+                  @if (a.identityConsent) {
+                    <small>Permission recorded {{ a.identityConsent.acknowledgedAt | date:'mediumDate' }}. For withdrawal requests: corelink.bhms@gmail.com.</small>
+                  }
+                </section>
+                <div class="document-section-heading">
+                  <h3>{{ manager ? 'Required documents' : 'Upload documents' }}</h3>
+                  @if (manager) {
+                    <span class="upload-progress" [class.complete]="managerDocumentCount() === 2" aria-live="polite">{{ managerDocumentCount() }} of 2 added</span>
+                  } @else {
+                    <span>1 required</span>
+                  }
+                </div>
+                @if (!manager && editable() && !identityConsent()) {
+                  <p class="document-permission-hint">Allow identity verification above to enable uploads.</p>
                 }
-              </div>
-              @if (applicantType() === 'manager' && editable()) {
-                <p class="document-permission-hint">The property owner’s ID is not required. Submit your ID and the owner’s signed authorization.</p>
+                <ng-container [ngTemplateOutlet]="documentCards" />
+                @if (manager) {
+                  <p class="manager-document-note">The property owner’s ID is not required.</p>
+                }
+              } @else if (a.documents.length) {
+                <details class="submitted-documents">
+                  <summary>View submitted documents</summary>
+                  <ng-container [ngTemplateOutlet]="documentCards" />
+                </details>
               }
             </div>
           }
                         @if (editable()) {
                 <div class="verification-bottom" aria-label="Review and submit application">
-                <p class="help">
-                  Use a clear, readable photo.
-                </p>
+                @if (manager) {
+                  <p id="manager-submit-hint" class="help" aria-live="polite">{{ managerSubmitHint }}</p>
+                } @else {
+                  <p class="help">Use a clear, readable photo.</p>
+                }
                 <label class="check"
-                  ><input type="checkbox" [(ngModel)]="accepted" [disabled]="busy()" />I confirm
-                  these details are accurate and authorize administrator review for account verification.</label
-                >
+                  ><input type="checkbox" [(ngModel)]="accepted" [disabled]="busy()" />
+                  <span>{{ manager ? 'I confirm these documents are accurate and authorize KALIrent to review them.' : 'I confirm these details are accurate and authorize administrator review for account verification.' }}</span>
+                </label>
                 <footer class="form-actions">
                   @if (dirty()) {
                     <button (click)="discard.set(true)" [disabled]="busy()">Discard changes</button>
@@ -203,6 +221,7 @@
                   ><button
                     class="primary"
                     (click)="requestSubmit()"
+                    [attr.aria-describedby]="manager ? 'manager-submit-hint' : null"
                     [disabled]="
                       busy() || documentReading() || !identityConsent() ||
                       !accepted ||
@@ -222,7 +241,21 @@
                 </div>
               }
         </section>
-        <aside class="aside">
+        @if (manager) {
+          <ng-container [ngTemplateOutlet]="applicationUpdates" />
+          <details class="panel manager-account">
+            <summary>Account details and profile photo</summary>
+            <div class="manager-account-content">
+              <ng-container [ngTemplateOutlet]="accountPanels" />
+            </div>
+          </details>
+        } @else {
+          <aside class="aside">
+            <ng-container [ngTemplateOutlet]="accountPanels" />
+            <ng-container [ngTemplateOutlet]="applicationUpdates" />
+          </aside>
+        }
+        <ng-template #accountPanels>
           <section class="panel summary">
             <div class="aside-heading"><span class="section-icon blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg></span><h2>Account details</h2></div>
             <dl>
@@ -272,6 +305,8 @@
               </div>
             }
           </section>
+        </ng-template>
+        <ng-template #applicationUpdates>
           @if (a.history.length) {
             <details class="panel history">
               <summary>Application updates <span>{{ a.history.length }}</span></summary>
@@ -286,7 +321,7 @@
               }
             </details>
           }
-        </aside>
+        </ng-template>
       </div>
       }
     } @else {
@@ -294,10 +329,38 @@
     }
   }
 </main>
+<ng-template #documentCards>
+  <div class="document-grid">
+    <app-owner-document [compact]="true"
+      [label]="manager ? 'Manager’s government-issued ID' : 'Your government-issued ID'"
+      [description]="manager ? 'Use a clear photo of your own ID with its edges, name and photo visible.' : 'Upload a clear photo of your actual ID, with its edges, name and photo visible. A profile photo is not an ID.'"
+      [source]="source('government_id')"
+      [local]="draft().government_id"
+      [verificationCard]="manager"
+      [uploadDisabled]="busy() || !identityConsent()"
+      [editable]="editable() && (manager || (!busy() && identityConsent()))"
+      (readingChanged)="documentRead('government_id', $event)" (selected)="document('government_id', $event)"
+      (removed)="document('government_id', null)"
+    />
+    @if (manager) {
+      <app-owner-document [compact]="true"
+        label="Signed authorization from the property owner"
+        description="Include both names, the property address, permission to manage it through KALIrent, the date and the owner’s signature."
+        [source]="source('authorization')"
+        [local]="draft().authorization"
+        [verificationCard]="true"
+        [uploadDisabled]="busy() || !identityConsent()"
+        [editable]="editable()"
+        (readingChanged)="documentRead('authorization', $event)" (selected)="document('authorization', $event)"
+        (removed)="document('authorization', null)"
+      />
+    }
+  </div>
+</ng-template>
 @if (discard()) {
   <app-editor-confirmation
     [decision]="{ editor: 'owner application', action: 'discard' }"
-    name="Owner verification"
+    [name]="manager ? 'Manager verification' : 'Owner verification'"
     title="Discard your changes?"
     description="Your saved application will stay unchanged."
     confirmLabel="Discard changes"
@@ -308,10 +371,10 @@
 @if (confirmSubmit()) {
   <app-editor-confirmation
     [decision]="{ editor: 'owner application', action: 'save' }"
-    name="Owner verification"
+    [name]="manager ? 'Manager verification' : 'Owner verification'"
     [changes]="['Identity documents and applicant details']"
-    title="Submit your owner application?"
-    description="Editing pauses until the administrator finishes reviewing."
+    [title]="manager ? 'Submit documents for review?' : 'Submit your owner application?'"
+    [description]="manager ? 'KALIrent will review your ID and the signed authorization. After approval, you can accept the property invitation.' : 'Editing pauses until the administrator finishes reviewing.'"
     confirmLabel="Submit for review"
     [busy]="busy()"
     (confirmed)="save(true)"

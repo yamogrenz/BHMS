@@ -72,6 +72,18 @@ export class OwnerOnboardingComponent {
       ['draft', 'changes_requested'].includes(this.application()?.status || '') &&
       !!this.application()?.user.email_verified_at,
   );
+  readonly managerDocumentCount = computed(() =>
+    (['government_id', 'authorization'] as const).filter(kind => this.hasDocument(kind)).length,
+  );
+
+  get managerSubmitHint() {
+    if (this.documentReading()) return 'Preparing your document…';
+    if (!this.identityConsent()) return 'Give permission above to enable uploads.';
+    if (this.managerDocumentCount() < 2) return 'Add both documents to continue.';
+    if (!this.accepted) return 'Confirm your documents are ready to submit.';
+    return 'After approval, you can accept the property invitation.';
+  }
+
   readonly remaining = signal(0);
   code = '';
   challenge = '';
@@ -122,7 +134,7 @@ export class OwnerOnboardingComponent {
     this.session.updateProfilePhoto(url);
     this.application.update((row) => row ? { ...row, user: { ...row.user, profile_image: url } } : row);
     this.photo.set(false);
-    this.notice.set('Profile photo saved. Continue your owner application when you are ready.');
+    this.notice.set(this.applicantType() === 'manager' ? 'Profile photo saved.' : 'Profile photo saved. Continue your owner application when you are ready.');
   }
   skipPhoto() {
     this.photo.set(false);
@@ -192,7 +204,7 @@ export class OwnerOnboardingComponent {
   save(submit = false) {
     const a = this.application();
     if (!a || this.busy() || this.documentReading() || !this.editable() || (!submit && !this.dirty())) return;
-    if((submit||Object.values(this.draft()).some(value=>value!==null))&&!this.identityConsent()){this.error.set('Give permission for owner identity verification before uploading documents.');return;}
+    if((submit||Object.values(this.draft()).some(value=>value!==null))&&!this.identityConsent()){this.error.set('Give permission for identity verification before uploading documents.');return;}
     this.busy.set(true);
     this.error.set('');
     this.service
@@ -222,7 +234,7 @@ export class OwnerOnboardingComponent {
       });
   }
   requestSubmit() {
-    if(!this.identityConsent()){this.error.set('Give permission for owner identity verification.');return;}
+    if(!this.identityConsent()){this.error.set('Give permission for identity verification.');return;}
     if(this.documentReading())return;
     if (
       this.accepted &&

@@ -100,6 +100,51 @@ describe('Owner application flow', () => {
     c.confirmSubmit.set(false);
     f.destroy();
   });
+  it('shows manager upload progress and keeps uploads locked until permission is given', async () => {
+    const fixture = TestBed.createComponent(OwnerOnboardingComponent);
+    requests.expectOne(api).flush({ ...state('draft', true), applicantType: 'manager' });
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const uploads = [...root.querySelectorAll<HTMLButtonElement>('app-owner-document .upload')];
+    const submit = root.querySelector<HTMLButtonElement>('.verification-bottom .primary')!;
+    expect(root.querySelector('h1')?.textContent?.trim()).toBe('Manager verification');
+    expect(root.querySelector('.upload-progress')?.textContent?.trim()).toBe('0 of 2 added');
+    expect(root.querySelector<HTMLDetailsElement>('.manager-account')?.open).toBe(false);
+    expect(uploads).toHaveLength(2);
+    expect(uploads.every(button => button.disabled)).toBe(true);
+
+    root.querySelector<HTMLInputElement>('.identity-consent-note input')!.click();
+    await fixture.whenStable();
+    expect(uploads.every(button => !button.disabled)).toBe(true);
+    expect(submit.disabled).toBe(true);
+
+    fixture.componentInstance.document('government_id', 'data:image/png;base64,abc');
+    await fixture.whenStable();
+    expect(root.querySelector('.upload-progress')?.textContent?.trim()).toBe('1 of 2 added');
+    fixture.componentInstance.document('authorization', 'data:image/png;base64,abc');
+    await fixture.whenStable();
+    expect(root.querySelector('.upload-progress')?.textContent?.trim()).toBe('2 of 2 added');
+    expect(submit.disabled).toBe(true);
+    root.querySelector<HTMLInputElement>('.verification-bottom input')!.click();
+    await fixture.whenStable();
+    expect(submit.disabled).toBe(false);
+    fixture.destroy();
+  });
+  it('shows the next action for a manager after review without showing upload controls', async () => {
+    const fixture = TestBed.createComponent(OwnerOnboardingComponent);
+    const application = state('approved', true);
+    requests.expectOne(api).flush({
+      ...application,
+      applicantType: 'manager',
+      user: { ...application.user, owner_verification_status: 'approved' },
+    });
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.approved strong')?.textContent?.trim()).toBe('Manager verification approved');
+    expect(root.querySelector('.approved a')?.getAttribute('href')).toBe('/property-team');
+    expect(root.querySelector('.verification-bottom, .identity-consent-note')).toBeNull();
+    fixture.destroy();
+  });
   it('retains draft documents on save failure and includes the application version', () => {
     const f = TestBed.createComponent(OwnerOnboardingComponent),
       c = f.componentInstance;

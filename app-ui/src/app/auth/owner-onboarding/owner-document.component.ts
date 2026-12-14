@@ -19,10 +19,11 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
 @Component({
   imports: [LoadingSkeletonComponent],
   selector: 'app-owner-document',
-  template: `<article [class.compact]="compact()">
+  template: `<article [class.compact]="compact()" [class.verification-card]="verificationCard()">
+      @let attached = local() === undefined ? !!source() : !!local();
       <header>
         <strong>{{ label() }}</strong
-        ><small>{{ optional() ? 'If applicable' : 'Required' }}</small>
+        ><small [class.added]="verificationCard() && attached">{{ verificationCard() && attached ? 'Added' : optional() ? 'If applicable' : 'Required' }}</small>
       </header>
       @if (description()) {<p class="document-guidance">{{ description() }}</p>}
       @if (preview()) {
@@ -35,7 +36,7 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
           <img [src]="preview()" [alt]="label()" /><span>View larger ↗</span>
         </button>
       } @else {
-        @if (loading()) {<app-loading-skeleton variant="media" label="Loading document" [rows]="3" />} @else {<div class="empty">@if(compact()){<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M5 16c0-3 6-3 6 0m3-7h4m-4 4h4"/></svg>}<span>No document uploaded</span></div>}
+        @if (loading()) {<app-loading-skeleton variant="media" label="Loading document" [rows]="3" />} @else if (!verificationCard() || !editable()) {<div class="empty">@if(compact()){<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M5 16c0-3 6-3 6 0m3-7h4m-4 4h4"/></svg>}<span>No document uploaded</span></div>}
       }
       @if (error()) {
         <p role="alert">{{ error() }}</p>
@@ -46,16 +47,20 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
             #fileInput
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            [disabled]="reading()" (change)="select($event)"
-          /><button type="button" class="upload" [disabled]="reading()" (click)="fileInput.click()">
-            {{ reading() ? 'Preparing photo...' : preview() ? 'Replace photo' : 'Upload photo' }}
+            [disabled]="reading() || uploadDisabled()" (change)="select($event)"
+          /><button type="button" class="upload" [disabled]="reading() || uploadDisabled()"
+            [attr.aria-label]="verificationCard() ? (attached ? 'Replace ' : 'Upload ') + label() : null"
+            (click)="fileInput.click()">
+            {{ reading() ? 'Preparing photo...' : verificationCard() ? (attached ? 'Replace document' : 'Upload document') : preview() ? 'Replace photo' : 'Upload photo' }}
           </button>
           @if (preview()) {
-            <button type="button" (click)="removed.emit()">Remove</button>
+            <button type="button" [disabled]="reading() || uploadDisabled()" (click)="removed.emit()">Remove</button>
           }
         </footer>
       }
-      <small class="private">Private · JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></small>
+      @if (!verificationCard()) {
+        <small class="private">Private · JPG, PNG or WebP · Optimized automatically · <a class="privacy-notice-link" href="/privacy" aria-haspopup="dialog">Privacy Notice</a></small>
+      }
     </article>
     @if (enlarged()) {
       <dialog #viewer [attr.aria-label]="label() + ' preview'" (cancel)="close()" (click)="backdrop($event)">
@@ -184,6 +189,40 @@ import { backendUrl } from '../../services/backend-origin.interceptor';
       .compact footer .upload { background:#e6f3ed; border-color:#bad8cc; }
       .compact .private { margin:0; padding:0 10px 9px; font-size:10px; line-height:1.5; }
       @media(max-width:600px){.compact footer button{min-height:44px}.compact .preview{height:150px}}
+      .verification-card {
+        height: 100%;
+        border-color: #d3e4de;
+      }
+      .verification-card header {
+        background: #eef6f3;
+      }
+      .verification-card header strong {
+        color: #234b45;
+      }
+      .verification-card header small {
+        white-space: nowrap;
+      }
+      .verification-card header .added {
+        background: #dff0e7;
+        border-color: #c3e2d3;
+        color: #196752;
+      }
+      .verification-card .document-guidance {
+        padding: 10px 12px 4px;
+        background: #fff;
+        font-size: 12px;
+      }
+      .verification-card footer {
+        margin-top: auto;
+        padding: 10px 12px 12px;
+      }
+      .verification-card .upload {
+        min-height: 44px;
+      }
+      .verification-card footer button:disabled {
+        opacity: .6;
+        cursor: not-allowed;
+      }
       dialog {
         box-sizing: border-box;
         border: 0;
@@ -238,6 +277,8 @@ export class OwnerDocumentComponent {
   readonly optional = input(false);
   readonly description = input('');
   readonly compact = input(false);
+  readonly verificationCard = input(false);
+  readonly uploadDisabled = input(false);
   readonly selected = output<string>();
   readonly readingChanged=output<boolean>();
   readonly reading=signal(false);
@@ -300,7 +341,7 @@ export class OwnerDocumentComponent {
     const input = event.target as HTMLInputElement,
       file = input.files?.[0];
     input.value = '';
-    if (!file || this.reading() || !this.editable()) return;
+    if (!file || this.reading() || !this.editable() || this.uploadDisabled()) return;
     if (photoSelectionError(file)) { this.error.set(photoSelectionError(file)); return; }
     const version=++this.selectionVersion;this.reading.set(true);this.readingChanged.emit(true);
     try {

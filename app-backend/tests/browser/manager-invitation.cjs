@@ -18,6 +18,17 @@ app.use('/api', (req,res) => {
   requests.push(req.path);
   if (req.path === '/auth/session') return current ? res.json({user:current,accessToken:'browser-fixture'}) : res.status(401).json({message:'Sign in'});
   if (req.path === '/auth/logout') { current = null; return res.json({message:'Signed out'}); }
+  if (req.path === '/auth/owner-onboarding') {
+    return res.json({
+      user: current,
+      status: current.owner_application_status,
+      applicantType: 'manager',
+      version: 0,
+      reason: '',
+      documents: [],
+      history: [],
+    });
+  }
   if (req.path === '/property-team/invitations/preview') return req.body.token===token ? res.json(invite) : res.status(409).json({message:'Invalid invitation'});
   if (req.path === '/property-team/invitations/accept') { assert.equal(current.email,invite.email); assert.equal(req.body.token,token); writes.push('accepted'); return res.json({propertyId:8}); }
   if (req.path === '/property-team/capabilities') return res.json({rooms:'View rooms',messages:'Contact tenants'});
@@ -73,6 +84,26 @@ async function run() {
       await invitationFits(); await screenshot(width+'-owner-account-switch');
       await driver.click('app-manager-invitation button.primary'); await driver.ready('app-signup input[type="email"]');
       assert.equal(current,null); checks.push(width+': signed-in owner explicitly switches into manager signup');
+      current = {
+        ...manager,
+        owner_onboarding_required: true,
+        owner_verification_status: 'pending',
+        owner_application_status: 'draft',
+      };
+      await driver.navigate(origin+'/manager-invitation#invitation='+token);
+      await driver.ready('app-manager-invitation button.primary');
+      await driver.click('app-manager-invitation button.primary');
+      await driver.ready('.manager-setup .upload-progress');
+      assert.equal(await driver.evaluate('location.pathname'), '/owner-onboarding');
+      assert.equal(await driver.evaluate('document.querySelector(".upload-progress").textContent.trim()'), '0 of 2 added');
+      assert.deepEqual(await driver.evaluate('Array.from(document.querySelectorAll("app-owner-document .upload"), b => b.disabled)'), [true, true]);
+      assert.equal(await driver.evaluate('document.querySelector(".manager-account").open'), false);
+      await fits();
+      await screenshot(width+'-manager-verification');
+      await driver.click('.manager-setup .identity-consent-note input');
+      assert.deepEqual(await driver.evaluate('Array.from(document.querySelectorAll("app-owner-document .upload"), b => b.disabled)'), [false, false]);
+      assert(await driver.evaluate('document.querySelector(".verification-bottom .primary").disabled'));
+      checks.push(width+': manager verification shows two required uploads and unlocks them after consent');
       current=manager; writes=[];
       await driver.navigate(origin+'/manager-invitation#invitation='+token); await driver.ready('app-manager-invitation button.primary');
       assert.equal(await driver.evaluate('document.querySelector("app-manager-invitation button.primary").textContent.trim()'), 'Accept invitation');

@@ -10,3 +10,117 @@
 @media (max-width: 400px) {
   .history-view .topbar { flex-wrap: wrap; gap: .25rem .75rem; }
 }
+
+.onboarding.manager-setup:not(.support-view):not(.history-view) {
+  display: block;
+  height: auto;
+  max-width: 960px;
+  padding-bottom: 24px;
+}
+
+.manager-setup .application-grid {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+
+.manager-setup .identity {
+  display: grid;
+  gap: 12px;
+  padding: clamp(12px, 2vw, 20px);
+  overflow: visible;
+}
+
+.manager-setup .identity > * + *,
+.manager-setup .document-grid {
+  margin-top: 0;
+}
+
+.manager-setup .document-grid {
+  align-items: stretch;
+}
+
+.manager-setup .upload-progress {
+  background: #ecf2f0;
+  color: #3d6158;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.manager-setup .upload-progress.complete {
+  background: #e0f2e8;
+  color: #196752;
+}
+
+.manager-document-note {
+  font-size: 12px;
+}
+
+.manager-setup .verification-bottom {
+  padding: 12px clamp(12px, 2vw, 20px);
+}
+
+.manager-setup .verification-bottom .help {
+  font-size: 12px;
+  color: #506d66;
+}
+
+.manager-setup .form-actions button {
+  min-height: 44px;
+}
+
+.manager-next {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #126e64;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.manager-next:hover {
+  background: #0d554e;
+}
+
+.manager-setup .history {
+  max-height: none;
+  overflow: visible;
+}
+
+.manager-account > summary,
+.submitted-documents > summary {
+  min-height: 44px;
+  padding: 12px 14px;
+  color: #285f55;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.submitted-documents {
+  border: 1px solid #d6e4df;
+  border-radius: 10px;
+}
+
+.submitted-documents .document-grid,
+.manager-account-content {
+  display: grid;
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+
+.manager-account-content {
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+
+@media (max-width: 600px) {
+  .manager-setup .form-actions .primary {
+    flex-basis: 100%;
+  }
+}
