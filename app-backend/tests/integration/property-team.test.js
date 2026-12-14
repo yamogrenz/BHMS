@@ -241,6 +241,18 @@ test(
       assert.equal(mine.length, 1);
       assert.equal(mine[0].relationship, 'manager');
       assert.equal(mine[0].owner_name, 'Owner');
+      assert.deepEqual(await ok('GET', `/${a.id}/overview`, manager), { bookings: 3, visits: 0, maintenance: 1 });
+      assert.equal((await request('GET', `/${b.id}/overview`, manager)).status, 403);
+      for (const [kind, count] of [['bookings', 3], ['visits', 0], ['maintenance', 1]]) {
+        const queue = await ok('GET', `/${a.id}/records/${kind}?filter=overview`, manager);
+        assert.equal(queue.records.length, count);
+      }
+      await pool.query(`INSERT INTO visit_requests(room_id,tenant_id,preferred_visit_date,preferred_visit_time,status)
+        VALUES($1,$2,(NOW() AT TIME ZONE 'Asia/Manila')::date,'09:15','approved')`, [roomA.id, tenant2.id]);
+      assert.equal((await ok('GET', `/${a.id}/overview`, manager)).visits, 1);
+      const today = await ok('GET', `/${a.id}/records/visits?filter=overview`, manager);
+      assert.equal(today.records.length, 1);
+      assert.equal(today.records[0].tenant_name, 'SecondTenant');
       const rooms = await ok('GET', `/${a.id}/records/rooms`, manager);
       assert.equal(rooms.records.length, 1);
       for (const kind of ['bookings', 'visits', 'maintenance', 'leases', 'payments'])
@@ -361,6 +373,7 @@ test(
         permissions: ['rooms'],
       });
       assert.equal((await request('GET', `/${a.id}/records/payments`, manager)).status, 403);
+      assert.deepEqual(await ok('GET', `/${a.id}/overview`, manager), {});
       assert.equal((await request('GET', `/${a.id}/threads/${thread.id}`, manager)).status, 403);
       assert.equal((await request('DELETE', managerMessage, manager)).status, 403);
       assert.equal(

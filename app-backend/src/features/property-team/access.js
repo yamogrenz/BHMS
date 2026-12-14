@@ -11,6 +11,7 @@ const capabilities = Object.freeze({
   leases: 'View lease summaries',
   payments: 'View payment summaries',
   messages: 'Contact tenants in property team conversations',
+  reviews: 'View and report property reviews',
 });
 const dependencies = {
   edit_rooms: 'rooms',

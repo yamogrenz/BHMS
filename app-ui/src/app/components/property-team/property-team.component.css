@@ -4,3 +4,20 @@
 .dialog-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:#933345;color:white;flex-shrink:0}.dialog-notice button{background:transparent;color:white;border:0;min-width:32px;padding:0;font-size:22px}
 
 .dialog-actions:has(.propose-time-action) { flex-wrap: wrap; }
+
+.scope h2 { margin: 0 0 4px; overflow-wrap: anywhere; }
+.access-panel { margin: 8px 0 14px; color: #315d57; }
+.access-panel summary { width: fit-content; padding: 7px 2px; font-weight: 700; cursor: pointer; }
+.access-panel ul { padding-left: 20px; line-height: 1.7; }
+.work-queues { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); gap: 10px; }
+.work-queues button { display: grid; grid-template-columns: 1fr auto; gap: 8px; text-align: left; padding: 14px; }
+.work-queues button > span:first-child { grid-column: 1 / -1; }
+.work-queues strong { font-size: 26px; line-height: 1; }
+.queue-arrow { align-self: end; }
+@media (max-width: 600px) {
+  .work-queues { grid-template-columns: 1fr; }
+  .work-queues button { grid-template-columns: 1fr auto auto; align-items: center; }
+  .work-queues button > span:first-child { grid-column: auto; }
+  .work-queues strong { font-size: 20px; }
+  .queue-arrow { align-self: center; }
+}

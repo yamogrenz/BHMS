@@ -36,7 +36,7 @@ export class ManagerInvitationComponent implements OnInit {
     rooms: 'View rooms', edit_rooms: 'Edit room details and visibility', bookings: 'View booking requests',
     review_bookings: 'Accept and decline bookings', visits: 'View visit requests', manage_visits: 'Approve and decline visits',
     maintenance: 'View maintenance requests', manage_maintenance: 'Respond to maintenance requests',
-    leases: 'View lease summaries', payments: 'View payment summaries', messages: 'Contact tenants',
+    leases: 'View lease summaries', payments: 'View payment summaries', messages: 'Contact tenants', reviews: 'View and report property reviews',
   };
   get matchingAccount() {
     return !!this.invitation() && this.session.user()?.email?.trim().toLowerCase() === this.invitation()!.email.toLowerCase();

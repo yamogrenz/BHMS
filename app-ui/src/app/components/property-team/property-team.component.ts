@@ -12,6 +12,8 @@ import { firstValueFrom } from 'rxjs';
 import { AuthSessionService } from '../../services/auth-session.service';
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
 
+import { accountRole } from '../../account-role';
+
 interface Property { id: number; name: string; owner_name: string; relationship: string; permissions: string[]; expires_at?: string; }
 interface RecordRow { [key: string]: any; id: number; }
 interface TeamMessage extends MessageRevision { mine: boolean; sender_name: string; sender_role: string; created_at: string; }
@@ -43,6 +45,14 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   section = 'team';
   team: Team = { members: [], invitations: [], events: [] };
   records: RecordRow[] = [];
+  readonly queueLabels: Record<string, string> = {
+    visits: 'Today’s confirmed visits',
+    bookings: 'Pending booking requests',
+    maintenance: 'Open maintenance requests',
+  };
+  readonly queueKeys = Object.keys(this.queueLabels);
+  overview: Record<string, number> | null = null;
+  filtered = false;
   page = 1;
   hasMore = false;
   threads: RecordRow[] = [];
@@ -80,13 +90,16 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
 
   get property() { return this.properties.find(p => Number(p.id) === Number(this.propertyId)); }
   get owner() { return this.property?.relationship === 'owner'; }
+  get managerAccount() {
+    const user = this.session.user();
+    return !!user && accountRole(user) === 'manager';
+  }
   get sections() {
     if (!this.property) return [];
     if (this.tenant) return ['messages'];
     return [
-      ...(this.owner ? ['team'] : []),
-      ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages'].filter(section => this.can(section)),
-      'reviews',
+      ...(this.owner ? ['team'] : ['overview']),
+      ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages', 'reviews'].filter(section => this.owner || this.can(section)),
     ];
   }
   get permissionKeys() { return Object.keys(this.capabilities); }
@@ -146,7 +159,10 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   }
   async chooseProperty() {
     this.generation++; this.page = 1; this.threadId = 0; this.replyTargetId.set(null); this.messages = []; this.records = [];
-    this.section = this.sections[0] || 'rooms'; await this.load();
+    this.overview = null; this.filtered = false;
+    this.section = this.sections[0] || 'rooms';
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { property: this.propertyId }, queryParamsHandling: 'merge', replaceUrl: true });
+    await this.load();
   }
   async poll() {
     this.polling.set(true);
@@ -159,14 +175,17 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
       this.propertiesLoaded.set(true);
       if (!this.property) {
         this.records = []; this.messages = []; this.threads = []; this.team = { members: [], invitations: [], events: [] };
+        this.overview = null; this.filtered = false; this.page = 1; this.threadId = 0;
         this.propertyId = properties[0]?.id || 0;
+        this.section = this.sections[0] || 'rooms';
       }
-      if (!this.sections.includes(this.section)) this.section = this.sections[0] || 'rooms';
+      if (!this.sections.includes(this.section)) { this.section = this.sections[0] || 'rooms'; this.filtered = false; this.page = 1; }
       await this.refresh();
     } catch (error) { if (!this.destroyed) this.fail(error); }
     finally { this.polling.set(false); this.cdr.markForCheck(); }
   }
-  async chooseSection(section: string) {
+  async chooseSection(section: string, filtered = false) {
+    this.filtered = filtered;
     this.generation++; this.section = section; this.page = 1; this.threadId = 0; this.replyTargetId.set(null); this.messages = []; this.records = []; await this.load();
   }
   async load() { this.loading.set(true); try { await this.refresh(); } finally { this.loading.set(false); } }
@@ -174,7 +193,10 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     if (!this.propertyId || !this.property || this.section === 'reviews') return;
     const version = ++this.generation, pid = this.propertyId, section = this.section;
     try {
-      if (section === 'team') {
+      if (section === 'overview') {
+        const data = await this.request<Record<string, number>>('GET', `/${pid}/overview`);
+        if (version === this.generation && !this.destroyed) this.overview = data;
+      } else if (section === 'team') {
         const data = await this.request<Team>('GET', `/${pid}/team`); if (version === this.generation && !this.destroyed) this.team = data;
       } else if (section === 'messages') {
         const data = await this.request<RecordRow[]>('GET', `/${pid}/threads`);
@@ -182,11 +204,12 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
         this.threads = data;
         if (this.threadId) await this.readMessages(false, version);
       } else {
-        const data = await this.request<{ records: RecordRow[]; hasMore: boolean }>('GET', `/${pid}/records/${section}?page=${this.page}`);
+        const data = await this.request<{ records: RecordRow[]; hasMore: boolean }>('GET', `/${pid}/records/${section}?page=${this.page}${this.filtered ? '&filter=overview' : ''}`);
         if (version === this.generation && !this.destroyed) { this.records = data.records; this.hasMore = data.hasMore; }
       }
     } catch (error) {
       if (version !== this.generation || this.destroyed) return;
+      if (section === 'overview') this.overview = null;
       // A revoked grant must also remove cached property data from the screen.
       if ((error as any)?.status === 403 || (error as any)?.status === 404) {
         this.records = []; this.messages = []; this.threads = []; this.team = { members: [], invitations: [], events: [] };
@@ -252,6 +275,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
       this.invitationToken = ''; try { sessionStorage.removeItem('kalirent_manager_invitation'); } catch { /* Storage is optional. */ }
       this.busy.set(false);
       this.close();
+      this.overview = null; this.filtered = false;
       this.page = 1;
       this.threadId = 0;
       this.replyTargetId.set(null);
@@ -259,7 +283,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
       this.records = [];
       await this.initialize(result.propertyId);
       if (Number(this.property?.id) === Number(result.propertyId)) {
-        this.flash('Invitation accepted. You’re now managing ' + this.property!.name + '.');
+        this.flash('You now manage ' + this.property!.name + '.');
       }
     } catch (error) { this.fail(error); } finally { this.busy.set(false); }
   }

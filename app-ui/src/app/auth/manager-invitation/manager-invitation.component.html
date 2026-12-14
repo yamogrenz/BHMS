@@ -29,10 +29,10 @@
         <div class="decision-copy">
           <span class="success-mark" aria-hidden="true">✓</span>
           <h2 #confirmationHeading tabindex="-1">Invitation accepted</h2>
-          <p>You’re now a manager for <strong>{{ invite.name }}</strong>. Open the property workspace to see what you can manage.</p>
+          <p>You now manage <strong>{{ invite.name }}</strong>.</p>
         </div>
         <div class="decision-actions">
-          <a class="button primary" routerLink="/property-team" [queryParams]="{ property: propertyId }" [replaceUrl]="true">Open property workspace</a>
+          <a class="button primary" routerLink="/property-team" [queryParams]="{ property: propertyId }" [replaceUrl]="true">Open manager workspace</a>
         </div>
       } @else if (invite) {
         @if (!session.isAuthenticated()) {

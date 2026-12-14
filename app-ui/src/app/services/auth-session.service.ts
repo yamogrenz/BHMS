@@ -263,7 +263,7 @@ export class AuthSessionService {
     try {
       const page = sessionStorage.getItem(RETURN_PAGE);
       sessionStorage.removeItem(RETURN_PAGE);
-      if (fallback !== '/owner-onboarding' && page && /^\/(dashboard|browse|owner-onboarding)(?:[?]|$)/.test(page)) return page;
+      if (fallback !== '/owner-onboarding' && fallback !== '/property-team' && page && /^\/(dashboard|browse|owner-onboarding)(?:[?]|$)/.test(page)) return page;
     } catch { /* Storage can be unavailable in private browsers. */ }
     return fallback;
   }

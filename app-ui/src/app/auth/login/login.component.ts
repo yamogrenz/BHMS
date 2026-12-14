@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize, timeout } from 'rxjs';
 import { Router } from '@angular/router';
+import { accountRole } from '../../account-role';
 import { User } from '../../models';
 import { AuthSessionService } from '../../services/auth-session.service';
 
@@ -77,11 +78,12 @@ export class LoginComponent {
     if (!this.pending || this.navigating) return;
     this.navigating = true;
     if (!this.loading) this.beginLoading();
+    const manager = accountRole(this.pending.user) === 'manager';
     this.session.startSession(this.pending.user, this.pending.accessToken);
     this.pending = null;
     let invited = false;
     try { invited = !!sessionStorage.getItem('kalirent_manager_invitation'); } catch { /* Optional storage. */ }
-    const fallback = this.session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard';
+    const fallback = this.session.ownerOnboarding() ? '/owner-onboarding' : manager ? '/property-team' : '/dashboard';
     void Promise.resolve(this.router.navigateByUrl(invited ? '/manager-invitation' : (this.session.returnAfterLogin?.(fallback) ?? fallback))).then(opened => {
       if (opened === false) throw new Error('Navigation cancelled.');
     }).catch(() => {

@@ -117,6 +117,9 @@ test('verified tenant reviews respect stay eligibility, privacy, delegation and 
 
   assert.equal((await request('/management', outsider)).body.records.length, 0);
   assert.equal((await request('/management', owner)).body.records.length, 2);
+  assert.equal((await request('/management?property=' + house.id, manager)).status, 403);
+  assert.equal((await request('/' + review + '/report', manager, 'POST', { reason: 'spam' })).status, 403);
+  await db.query("UPDATE property_memberships SET permissions=ARRAY['rooms','reviews'] WHERE manager_id=$1 AND property_id=$2", [manager.id, house.id]);
   assert.equal((await request('/management?property=' + house.id, manager)).body.records.length, 2);
   assert.equal((await request('/management?property=' + house.id, outsider)).status, 403);
   const reportUrl = '/' + review + '/report', moderationUrl = '/' + review + '/moderation';

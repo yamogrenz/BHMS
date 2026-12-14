@@ -12,11 +12,12 @@ const manager = { ...owner, id: 2, email: invite.email, full_name: 'Invited Mana
 const tenant = { ...manager, role: 'tenant' };
 const app = express(), assets = path.resolve('../app-ui/dist/app-ui/browser'), output = path.resolve('artifacts/manager-invitation');
 fs.mkdirSync(output,{recursive:true});
-let current = null, writes = [], requests = [], driver, server;
+let current = null, writes = [], requests = [], driver, server, multipleProperties = false;
 app.use(express.json());
 app.use('/api', (req,res) => {
   requests.push(req.path);
   if (req.path === '/auth/session') return current ? res.json({user:current,accessToken:'browser-fixture'}) : res.status(401).json({message:'Sign in'});
+  if (req.path === '/auth/login') { current = manager; return res.json({user:manager,accessToken:'browser-fixture'}); }
   if (req.path === '/auth/logout') { current = null; return res.json({message:'Signed out'}); }
   if (req.path === '/auth/owner-onboarding') {
     return res.json({
@@ -33,7 +34,16 @@ app.use('/api', (req,res) => {
   if (req.path === '/property-team/invitations/accept') { assert.equal(current.email,invite.email); assert.equal(req.body.token,token); writes.push('accepted'); return res.json({propertyId:8}); }
   if (req.path === '/property-team/capabilities') return res.json({rooms:'View rooms',messages:'Contact tenants'});
   if (req.path === '/property-team/invitations/pending') return res.json([]);
-  if (req.path === '/property-team/properties') return res.json([{id:8,name:invite.name,owner_name:invite.owner_name,relationship:'manager',permissions:['rooms','messages']}]);
+  if (req.path === '/property-team/properties') return res.json([
+    {id:8,name:invite.name,owner_name:invite.owner_name,relationship:'manager',permissions:['visits','rooms','messages']},
+    ...(multipleProperties ? [{id:9,name:'Garden House',owner_name:'Second Owner',relationship:'manager',permissions:['rooms']}] : []),
+  ]);
+  if (req.path === '/property-team/9/overview') return res.json({});
+  if (req.path === '/property-team/8/overview') return res.json({visits:1});
+  if (req.path === '/property-team/8/records/visits') {
+    assert.equal(req.query.filter, 'overview');
+    return res.json({ records:[{ id:4, room_number:'101', tenant_name:'Test Tenant', status:'approved', confirmed_visit_date:'2026-12-15', confirmed_visit_time:'09:15:00' }], hasMore:false });
+  }
   if (req.path === '/property-team/8/records/rooms') return res.json({records:[],hasMore:false});
   res.status(404).json({message:'Unexpected test request: '+req.path});
 });
@@ -128,9 +138,37 @@ async function run() {
       await invitationFits(); await screenshot(width+'-manager-confirmation');
       await driver.click('app-manager-invitation a.primary');
       await driver.ready('app-property-team .scope');
+      await driver.ready('.work-queues button');
+      assert.equal(await driver.evaluate('document.querySelectorAll(".work-queues button").length'), 1);
+      assert.equal(await driver.evaluate('document.querySelector("#team-property")'), null);
+      await fits();
+      await driver.click('.work-queues button');
+      await driver.ready('.records .record');
+      assert.match(await driver.evaluate('document.querySelector(".records").textContent'), /9:15 AM PHT/);
+      assert.match(await driver.evaluate('document.querySelector(".records").textContent'), /Test Tenant/);
       assert.equal(await driver.evaluate('new URLSearchParams(location.search).get("property")'), '8');
       assert.deepEqual(writes,['accepted']); checks.push(width+': matching approved manager accepts, sees confirmation, and opens the assigned property');
     }
+    current = null; multipleProperties = true;
+    await driver.navigate(origin+'/auth/login');
+    await driver.fill('app-login input[type=email]', manager.email);
+    await driver.fill('app-login input[type=password]', 'fixture-password-only');
+    await driver.click('app-login button.primary');
+    await driver.ready('#team-property');
+    assert.equal(await driver.evaluate('location.pathname'), '/property-team');
+    await driver.evaluate(`(() => {
+      const select = document.querySelector('#team-property');
+      select.selectedIndex = 2;
+      select.dispatchEvent(new Event('change', {bubbles:true}));
+    })()`);
+    await driver.ready('.work-queues + .muted');
+    assert.match(await driver.evaluate('document.querySelector(".scope").textContent'), /Managing for Second Owner/);
+    assert.equal(await driver.evaluate('new URLSearchParams(location.search).get("property")'), '9');
+    await driver.send('Page.reload');
+    await driver.ready('.work-queues + .muted');
+    assert.deepEqual(await driver.evaluate('Array.from(document.querySelectorAll(".tabs button"), b=>b.textContent.trim())'), ['Overview','Rooms']);
+    checks.push('Returning manager signs in, switches properties and refreshes with only the selected property permissions');
+    multipleProperties = false;
     current = {
       ...manager,
       owner_onboarding_required: true,

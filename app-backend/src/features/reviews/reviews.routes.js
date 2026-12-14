@@ -168,7 +168,7 @@ module.exports = (db) => {
     const skip = offset(req.query);
     const property = req.query.property === undefined ? null : recordId(req.query.property);
     const { rows } = await transaction(db, async (client) => {
-      if (property) await access(client, property, req.user, null, true);
+      if (property) await access(client, property, req.user, 'reviews', true);
       return client.query(`
         SELECT rv.id, rv.property_rating, rv.room_rating, rv.comment, rv.stay_type, rv.created_at,
           bh.name AS property_name, r.room_number,
@@ -191,7 +191,7 @@ module.exports = (db) => {
     await transaction(db, async (client) => {
       const result = await client.query('SELECT property_id FROM property_reviews WHERE id=$1', [id]);
       if (!result.rows.length) throw fail(404, 'This review is unavailable.');
-      await access(client, result.rows[0].property_id, req.user, null, true);
+      await access(client, result.rows[0].property_id, req.user, 'reviews', true);
       const review = await client.query('SELECT id FROM property_reviews WHERE id=$1 AND hidden_at IS NULL FOR UPDATE', [id]);
       if (!review.rows.length) throw fail(404, 'This review is unavailable.');
       const report = await client.query(`
