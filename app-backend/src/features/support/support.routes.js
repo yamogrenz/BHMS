@@ -1,5 +1,6 @@
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
+const { accountTypeSql } = require('../../shared/account-type');
 const { db } = require('../../shared/http-helpers');
 const { rateLimit } = require('../invitations/invitation-mail');
 const { messagePhotos } = require('../messages/message-photos');
@@ -82,7 +83,7 @@ router.get('/recipients', rateLimit(60, 60 * 1000), async (req, res, next) => {
     if (query.length > 100) throw fail('Keep the recipient search within 100 characters.');
     if (query.length < 2) return res.json([]);
     const result = await db.query(
-      `SELECT id,public_id,full_name,email,role FROM users
+      `SELECT id,public_id,full_name,email,role,${accountTypeSql} FROM users
        WHERE is_active=TRUE AND role IN ('tenant','owner')
        AND (strpos(lower(COALESCE(full_name,'')),lower($1))>0 OR strpos(lower(COALESCE(email,'')),lower($1))>0)
        ORDER BY lower(full_name),id LIMIT 25`,
@@ -94,7 +95,7 @@ router.get('/recipients', rateLimit(60, 60 * 1000), async (req, res, next) => {
 router.get('/', async (req, res, next) => {
   try {
     const result = await db.query(
-      `SELECT t.*,u.full_name AS requester_name,u.role AS requester_role,u.profile_image AS requester_photo,
+      `SELECT t.*,u.full_name AS requester_name,${accountTypeSql},u.profile_image AS requester_photo,
       (s.archived_at IS NOT NULL) AS is_archived,
       COALESCE((SELECT sender_role='admin' FROM support_messages WHERE ticket_id=t.id ORDER BY id LIMIT 1),FALSE) AS initiated_by_support,
       COALESCE((SELECT count(*)::int FROM support_messages m WHERE m.ticket_id=t.id AND m.sender_id<>$1
@@ -104,7 +105,11 @@ router.get('/', async (req, res, next) => {
       WHERE ($2::boolean OR t.requester_id=$1) AND s.deleted_at IS NULL ORDER BY t.updated_at DESC,t.id DESC`,
       [req.user.sub, req.user.role === 'admin'],
     );
-    res.json(result.rows.map((row) => ({ ...row, reference: reference(row) })));
+    res.json(result.rows.map(({ account_type, ...row }) => ({
+      ...row,
+      requester_role: account_type,
+      reference: reference(row),
+    })));
   } catch (error) {
     next(error);
   }

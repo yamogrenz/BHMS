@@ -57,13 +57,13 @@
   @if(admin()) {
     <section class="support-recipient-picker" aria-label="Message recipient">
       @if(recipient();as person) {
-        <div class="support-selected-recipient"><div><small>To · {{person.role|titlecase}}</small><strong>{{person.full_name}}</strong><span>{{person.email}}</span></div><button type="button" class="support-x" aria-label="Change recipient" [disabled]="busy()" (click)="removeRecipient()">&times;</button></div>
+        <div class="support-selected-recipient"><div><small>To · {{(person.account_type || person.role) | titlecase}}</small><strong>{{person.full_name}}</strong><span>{{person.email}}</span></div><button type="button" class="support-x" aria-label="Change recipient" [disabled]="busy()" (click)="removeRecipient()">&times;</button></div>
       } @else {
         <label for="support-recipient-search">To<input id="support-recipient-search" type="search" [ngModel]="recipientQuery()" (ngModelChange)="searchRecipients($event)" [ngModelOptions]="{standalone:true}" maxlength="100" autocomplete="off" placeholder="Search user name or email" [disabled]="busy()" aria-describedby="support-recipient-help"></label>
-        <small id="support-recipient-help">Choose an active tenant or owner. Search at least 2 characters.</small>
+        <small id="support-recipient-help">Choose an active tenant, owner, or manager. Search at least 2 characters.</small>
         @if(recipientLoading()){<app-loading-skeleton variant="rows" label="Searching users…" [rows]="3" />}
         @if(recipientError()){<p class="support-error" role="alert">{{recipientError()}}</p>}
-        @if(recipients().length){<div class="support-recipient-results" aria-label="Matching users">@for(person of recipients();track person.id){<button type="button" (click)="selectRecipient(person)"><span><strong>{{person.full_name}}</strong><small>{{person.email}}</small></span><span class="support-role" [attr.data-role]="person.role">{{person.role|titlecase}}</span></button>}</div>}
+        @if(recipients().length){<div class="support-recipient-results" aria-label="Matching users">@for(person of recipients();track person.id){<button type="button" (click)="selectRecipient(person)"><span><strong>{{person.full_name}}</strong><small>{{person.email}}</small></span><span class="support-role" [attr.data-role]="person.account_type || person.role">{{(person.account_type || person.role) | titlecase}}</span></button>}</div>}
         @else if(recipientQuery().trim().length>=2&&!recipientLoading()&&!recipientError()){<p class="support-recipient-status" role="status">No active tenants or owners found.</p>}
       }
     </section>

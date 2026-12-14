@@ -12,7 +12,7 @@ let client, server, url, photo;
 before(async () => {
   client = await pool.connect();
   await client.query('SET search_path=pg_temp,public');
-  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,email TEXT,role TEXT,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,public_id UUID NOT NULL DEFAULT gen_random_uuid());
+  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,email TEXT,role TEXT,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,public_id UUID NOT NULL DEFAULT gen_random_uuid(),onboarding_profile JSONB);
     CREATE TEMP TABLE boarding_houses(id BIGINT PRIMARY KEY,owner_id BIGINT,name TEXT);
     CREATE TEMP TABLE rooms(id BIGINT PRIMARY KEY,boarding_house_id BIGINT,room_number TEXT);
     CREATE TEMP TABLE bookings(id BIGINT PRIMARY KEY,tenant_id BIGINT,room_id BIGINT,booking_reference TEXT);
@@ -22,6 +22,7 @@ before(async () => {
     INSERT INTO users(id,full_name,role) VALUES(1,'Tenant','tenant'),(2,'Other tenant','tenant'),(3,'Owner','owner'),(4,'Admin','admin'),(5,'Other admin','admin'),(6,'Guest','guest');
     UPDATE users SET email='person'||id||'@example.test';
     INSERT INTO users(id,full_name,email,role,is_active) VALUES(7,'Inactive tenant','inactive@example.test','tenant',FALSE);
+    INSERT INTO users(id,full_name,email,role,onboarding_profile) VALUES(8,'Property Manager','manager@example.test','owner','{"applicantType":"manager"}');
     INSERT INTO boarding_houses VALUES(1,3,'Garden House'); INSERT INTO rooms VALUES(1,1,'Room 101');
     INSERT INTO bookings VALUES(1,1,1,'BK-TEST'); INSERT INTO payments VALUES(1,1); INSERT INTO leases VALUES(1,1,1);`);
   const sql = fs
@@ -79,7 +80,7 @@ after(async () => {
   if (previousSecret === undefined) delete process.env.JWT_SECRET;
   else process.env.JWT_SECRET = previousSecret;
 });
-const roles = { 1: 'tenant', 2: 'tenant', 3: 'owner', 4: 'admin', 5: 'admin', 6: 'guest' };
+const roles = { 1: 'tenant', 2: 'tenant', 3: 'owner', 4: 'admin', 5: 'admin', 6: 'guest', 8: 'owner' };
 const request = (suffix = '', method = 'GET', body, user = 1, role = roles[user]) =>
   fetch(url + suffix, {
     method,
@@ -104,9 +105,30 @@ test('only admins can search active support recipients by name or email', async 
   assert.deepEqual(await (await request('/recipients?q=t','GET',undefined,4)).json(),[]);
   const people=await (await request('/recipients?q=TENANT','GET',undefined,4)).json();
   assert.deepEqual(people.map(person=>Number(person.id)).sort(),[1,2]);
-  assert(people.every(person=>Object.keys(person).sort().join(',')==='email,full_name,id,public_id,role'));
+  assert(people.every(person=>Object.keys(person).sort().join(',')==='account_type,email,full_name,id,public_id,role'));
   assert.equal(Number((await (await request('/recipients?q=PERSON3@EXAMPLE.TEST','GET',undefined,4)).json())[0].id),3);
   assert.deepEqual(await (await request('/recipients?q=%25%25','GET',undefined,4)).json(),[]);
+});
+test('the support inbox and recipient search display the manager account type', async () => {
+  await client.query(`INSERT INTO support_tickets(requester_id,client_request_id,subject,category)
+    VALUES (1,$1,'Existing tenant request','account'), (3,$2,'Existing owner request','account')`, [uid(), uid()]);
+  assert.equal((await create({}, 8)).status, 201);
+
+  const response = await request('', 'GET', undefined, 4);
+  assert.equal(response.status, 200);
+  const inbox = await response.json();
+  assert.deepEqual(Object.fromEntries(inbox.map(row => [row.requester_id, row.requester_role])), {
+    1: 'tenant', 3: 'owner', 8: 'manager',
+  });
+  const manager = inbox.find(row => Number(row.requester_id) === 8);
+  assert.equal((await request('/' + manager.id + '/inbox', 'PATCH', { archived: true, confirmAction: true }, 4)).status, 200);
+  const archived = (await (await request('', 'GET', undefined, 4)).json()).find(row => row.id === manager.id);
+  assert.equal(archived.is_archived, true);
+  assert.equal(archived.requester_role, 'manager');
+
+  const [recipient] = await (await request('/recipients?q=manager', 'GET', undefined, 4)).json();
+  assert.equal(recipient.role, 'owner');
+  assert.equal(recipient.account_type, 'manager');
 });
 test('an admin can contact a tenant or owner privately and the user sees an unread support conversation', async () => {
   for(const recipientId of [1,3]) {

@@ -7,7 +7,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { tap, timeout } from 'rxjs';
 import { AuthSessionService } from './auth-session.service';
 import { automaticRefresh } from './automatic-refresh';
-export interface SupportRecipient {id:number;public_id?:string;full_name:string;email:string;role:'tenant'|'owner';}
+export interface SupportRecipient {id:number;public_id?:string;full_name:string;email:string;role:'tenant'|'owner';account_type?:'tenant'|'owner'|'manager';}
 export interface SupportTicket {
   initiated_by_support?:boolean;
   id:number;reference:string;subject:string;is_archived?:boolean;category:string;status:'open'|'in_progress'|'resolved';
