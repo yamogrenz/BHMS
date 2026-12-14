@@ -1,6 +1,7 @@
-<main class="workspace">
+<main class="workspace" [class.manager-workspace]="managingProperty && !supportOpen"
+  [class.record-workspace]="managingProperty && !supportOpen && recordSection">
   <header class="top">
-    <a routerLink="/" class="brand">KALI<span>rent</span></a>
+    <a routerLink="/" class="brand" aria-label="KALIrent home"><app-brand-logo /></a>
     @if (tenant) {
       <a routerLink="/dashboard" [queryParams]="{ tab: 'messages' }">Back to messages &#8599;</a>
     } @else if (managerAccount && !session.ownerOnboarding()) {
@@ -14,7 +15,7 @@
       <a [routerLink]="session.ownerOnboarding() ? '/owner-onboarding' : '/dashboard'">Back to {{ session.ownerOnboarding() ? 'verification' : 'dashboard' }} &#8599;</a>
     }
   </header>
-  @if (!supportOpen) {
+  @if (!supportOpen && !managingProperty) {
     <div class="heading">
       <div>
         <h1>{{ tenant ? 'Property team messages' : managerAccount || property?.relationship === 'manager' ? 'Manager workspace' : 'Property team' }}</h1>
@@ -32,7 +33,7 @@
   } @else {
     @if (session.ownerOnboarding()) { <section class="callout"><strong>Complete your identity verification</strong><p>Review the invitation below and choose Verify manager identity. Upload your own government ID and the owner’s signed authorization. After administrator approval, return here to accept the invitation.</p><a routerLink="/owner-onboarding">Continue verification ↗</a></section> }
     @if (!tenant && invitations.length) {
-      <section class="panel"><h2>Manager invitations</h2><div class="invites">@for (invite of invitations; track invite.id) {<article class="invitation"><div><strong>{{ invite['name'] }}</strong><p class="muted">Invited by {{ invite['owner_name'] }} · Link expires {{ date(invite['expires_at']) }}</p></div><button type="button" (click)="open('accept', invite)">Review invitation</button></article>}</div></section>
+      <section class="panel team-invitations"><h2>Manager invitations</h2><div class="invites">@for (invite of invitations; track invite.id) {<article class="invitation"><div><strong>{{ invite['name'] }}</strong><p class="muted">Invited by {{ invite['owner_name'] }} · Link expires {{ date(invite['expires_at']) }}</p></div><button type="button" (click)="open('accept', invite)">Review invitation</button></article>}</div></section>
     }
     @if (loading() && !properties.length) {<app-loading-skeleton variant="cards" label="Loading your property workspace" [rows]="3" />}
     @if (!loading() && !properties.length && !session.ownerOnboarding()) {
@@ -54,8 +55,31 @@
     }
     @if (properties.length) {
       <section class="scope panel">
-        @if (properties.length > 1 || !property) { <label for="team-property">Property<select id="team-property" [(ngModel)]="propertyId" (ngModelChange)="chooseProperty()"><option [ngValue]="0" disabled>Choose a property</option>@for (p of properties; track p.id) {<option [ngValue]="p.id">{{ p.name }} · {{ p.relationship === 'owner' ? 'Your property' : p.relationship === 'tenant' ? 'Your property team' : 'Manager access' }}</option>}</select></label> }
-        <div>@if (properties.length === 1 && property) { <h2>{{ property.name }}</h2> }<strong>{{ owner ? 'You own this property' : tenant ? 'Shared with the property team' : 'Managing for ' + (property?.owner_name || 'the owner') }}</strong><p class="muted">{{ owner ? 'You control invitations, permissions and access.' : tenant ? 'The owner and managers with messaging access can read this conversation.' : 'Your permissions apply to this property only.' }}</p></div></section>
+        @if (managingProperty) {
+          <div class="scope-title">
+            <p class="muted">Manager workspace</p>
+            <h1>{{ property?.name }}</h1>
+            <p>Managing for {{ property?.owner_name || 'the owner' }}</p>
+          </div>
+        }
+        @if (properties.length > 1 || !property) {
+          <label for="team-property">{{ managingProperty ? 'Switch property' : 'Property' }}
+            <select id="team-property" [(ngModel)]="propertyId" (ngModelChange)="chooseProperty()">
+              <option [ngValue]="0" disabled>Choose a property</option>
+              @for (p of properties; track p.id) {
+                <option [ngValue]="p.id">{{ p.name }} · {{ p.relationship === 'owner' ? 'Your property' : p.relationship === 'tenant' ? 'Your property team' : 'Manager access' }}</option>
+              }
+            </select>
+          </label>
+        }
+        @if (!managingProperty) {
+          <div>
+            @if (properties.length === 1 && property) { <h2>{{ property.name }}</h2> }
+            <strong>{{ owner ? 'You own this property' : 'Shared with the property team' }}</strong>
+            <p class="muted">{{ owner ? 'You control invitations, permissions and access.' : 'The owner and managers with messaging access can read this conversation.' }}</p>
+          </div>
+        }
+      </section>
       @if (property) {
         @if (!tenant) { <nav class="tabs" aria-label="Property workspace sections">@for (s of sections; track s) {<button type="button" [class.active]="section === s" [attr.aria-current]="section === s ? 'page' : null" (click)="chooseSection(s)">{{ s === 'team' ? 'Team & access' : label(s) }}</button>}</nav> }
         @if (property.relationship === 'manager') {
@@ -98,7 +122,7 @@
           } @else if (section === 'reviews') {
             @for (id of [propertyId]; track id) { <app-staff-reviews [propertyId]="id" /> }
           } @else if (section === 'messages') {
-            <section class="panel"><div class="section-head"><div><h2>Property team conversations</h2>@if (!tenant) { <p class="muted">Personal messages remain separate and private.</p> }</div><button type="button" class="primary" (click)="startThread()" [disabled]="busy()">New conversation</button></div>
+            <section class="panel team-chat"><div class="section-head"><div><h2>Property team conversations</h2>@if (!tenant) { <p class="muted">Personal messages remain separate and private.</p> }</div><button type="button" class="primary" (click)="startThread()" [disabled]="busy()">New conversation</button></div>
               <div class="chat-layout"><aside class="thread-list" aria-label="Conversations">@for (thread of threads; track thread.id) {<button type="button" [class.active]="threadId === thread.id" (click)="selectThread(thread.id)">{{ tenant ? property.name : thread['tenant_name'] }}<small>{{ thread['updated_at'] | date:'MMM d, h:mm a':'+0800' }}</small></button>} @empty {<p class="muted">No conversations yet.</p>}</aside>
                 <div class="conversation">@if (threadId) {<div class="messages" aria-live="polite">@if (older) {<button type="button" (click)="loadOlder()">Earlier messages</button>}@for (m of messages; track m.id) {<article class="bubble message-interactive" #messageTarget [class.mine]="m['mine']"><div><strong>{{ m['sender_name'] }}</strong> <small>{{ m['sender_role'] }}</small></div>@if(m.reply; as quote){<app-message-quote [quote]="quote" />}<p>@if(m.unsent_at){<em>{{ m.body }}</em>}@else { {{ m.body }} }</p><time>{{ m['created_at'] | date:'MMM d, h:mm a':'+0800' }} PHT</time>
                 @if(m.edited_at && !m.unsent_at){<small> · Edited</small>}
@@ -111,15 +135,60 @@
               </div>
             </section>
           } @else {
-            <section class="panel"><div class="section-head"><h2>{{ filtered ? queueLabels[section] : label(section) }}</h2>
-              @if (filtered) { <button type="button" (click)="chooseSection(section)">Show all {{ section }}</button> }
-              @else { <small class="muted">Select a record for details</small> }</div><div class="records">
-              @for (row of records; track row.id) {<button class="record" type="button" (click)="open('record', row)"><div><strong>Room {{ row['room_number'] }}</strong><p>{{ row['tenant_name'] || row['room_type'] || row['title'] }}</p><small class="muted">{{ reference(row) }}</small></div><div class="record-info"><span class="badge" [class.pending]="row['status'] === 'pending'">{{ label(row['payment_status'] || row['status'] || 'Recorded') }}</span>@if (section === 'payments') {<strong>{{ money(row['amount']) }}</strong>} @else if (section === 'bookings') {<span>{{ date(row['move_in_date']) }}</span>} @else if (section === 'visits') {<span>{{ date(row['confirmed_visit_date'] || row['preferred_visit_date']) }}
-                @if (row['confirmed_visit_time'] || row['preferred_visit_time']; as time) {
-                  · {{ ('2000-01-01T' + time + 'Z') | date:'h:mm a':'UTC' }} PHT
-                }</span>@if (row['schedule_conflict']) { <small>Schedule conflict</small> }} @else if (section === 'rooms') {<span>{{ row['is_public'] ? 'Public listing' : 'Hidden listing' }}</span>}@if (section === 'bookings') { <span>{{ row['status'] === 'pending' && can('review_bookings') ? 'Review request' : 'View request' }}</span> }
-                <span aria-hidden="true">›</span></div></button>} @empty {<p class="empty">{{ filtered ? (section === 'visits' ? 'No confirmed visits today.' : 'No ' + queueLabels[section].toLowerCase() + '.') : 'No ' + section + ' for this property yet.' }}</p>}
-            </div><footer class="pagination"><button type="button" [disabled]="page === 1" (click)="changePage(-1)">Previous</button><span>Page {{ page }}</span><button type="button" [disabled]="!hasMore" (click)="changePage(1)">Next</button></footer></section>
+            <section class="panel record-card" aria-labelledby="workspace-record-title">
+              <header class="section-head">
+                <h2 id="workspace-record-title">{{ filtered ? queueLabels[section] : label(section) }}</h2>
+                @if (filtered) { <button type="button" (click)="chooseSection(section)">Show all {{ section }}</button> }
+              </header>
+              <div class="records" role="region" aria-labelledby="workspace-record-title" tabindex="0">
+                @if (records.length) {
+                  <div class="record-columns" aria-hidden="true">
+                    <span>Room</span><span>Status</span>
+                    <span>{{ section === 'rooms' ? 'Listing' : section === 'payments' ? 'Amount' : section === 'maintenance' ? 'Priority' : section === 'visits' ? 'Visit date and time' : section === 'bookings' ? 'Move-in date' : 'Start date' }}</span>
+                    <span></span>
+                  </div>
+                }
+                @for (row of records; track row.id) {
+                  <button class="record" type="button" (click)="open('record', row)">
+                    <span class="record-summary">
+                      <strong>Room {{ row['room_number'] }}</strong>
+                      @if (row['title'] || row['tenant_name'] || row['room_type']; as summary) {
+                        <span>{{ row['room_type'] && section === 'rooms' ? label(summary) : summary }}</span>
+                      }
+                      @if (row['public_reference'] || row['booking_reference']; as ref) { <small>{{ ref }}</small> }
+                    </span>
+                    <span class="record-status"><span class="badge" [class.pending]="row['status'] === 'pending'">{{ label(row['payment_status'] || row['status'] || 'Recorded') }}</span></span>
+                    <span class="record-info">
+                      @switch (section) {
+                        @case ('payments') { <strong>{{ money(row['amount']) }}</strong> }
+                        @case ('bookings') { <span>{{ date(row['move_in_date']) }}</span> }
+                        @case ('leases') { <span>{{ date(row['start_date']) }}</span> }
+                        @case ('maintenance') { <span>{{ row['priority'] ? label(row['priority']) : '—' }}</span> }
+                        @case ('visits') {
+                          <span>{{ date(row['confirmed_visit_date'] || row['preferred_visit_date']) }}
+                            @if (row['confirmed_visit_time'] || row['preferred_visit_time']; as time) {
+                              · {{ ('2000-01-01T' + time + 'Z') | date:'h:mm a':'UTC' }} PHT
+                            }
+                          </span>
+                          @if (row['schedule_conflict']) { <small>Schedule conflict</small> }
+                        }
+                        @case ('rooms') { <span>{{ row['is_public'] ? 'Public listing' : 'Hidden listing' }}</span> }
+                      }
+                    </span>
+                    <span class="record-action">{{ section === 'bookings' && row['status'] === 'pending' && can('review_bookings') ? 'Review request' : 'View details' }} <span aria-hidden="true">›</span></span>
+                  </button>
+                } @empty {
+                  <p class="empty">{{ filtered ? (section === 'visits' ? 'No confirmed visits today.' : 'No ' + queueLabels[section].toLowerCase() + '.') : 'No ' + section + ' for this property yet.' }}</p>
+                }
+              </div>
+              @if (page > 1 || hasMore) {
+                <footer class="pagination">
+                  <button type="button" [disabled]="page === 1" (click)="changePage(-1)">Previous</button>
+                  <span>Page {{ page }}</span>
+                  <button type="button" [disabled]="!hasMore" (click)="changePage(1)">Next</button>
+                </footer>
+              }
+            </section>
           }
         }
       }

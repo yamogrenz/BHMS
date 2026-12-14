@@ -45,7 +45,14 @@ app.use('/api', (req,res) => {
     assert.equal(req.query.filter, 'overview');
     return res.json({ records:[{ id:4, room_number:'101', tenant_name:'Test Tenant', status:'approved', confirmed_visit_date:'2026-12-15', confirmed_visit_time:'09:15:00' }], hasMore:false });
   }
-  if (req.path === '/property-team/8/records/rooms') return res.json({records:[],hasMore:false});
+  if (req.path === '/property-team/8/records/rooms') {
+    const secondPage = req.query.page === '2';
+    const records = Array.from({ length: secondPage ? 3 : 50 }, (_, index) => ({
+      id: (secondPage ? 51 : 1) + index, room_number: (secondPage ? 151 : 101) + index,
+      room_type: 'bedspace', status: 'available', is_public: index % 2 === 0,
+    }));
+    return res.json({ records, hasMore: !secondPage });
+  }
   res.status(404).json({message:'Unexpected test request: '+req.path});
 });
 app.use(express.static(assets));
@@ -177,6 +184,30 @@ async function run() {
       await driver.ready(recordList);
       assert.equal(await driver.evaluate('location.pathname + location.search'), '/property-team?property=8');
 
+      await driver.evaluate(`Array.from(document.querySelectorAll('.tabs button')).find(button => button.textContent.trim() === 'Rooms').click()`);
+      await driver.ready('.record-card .pagination button:last-child:enabled');
+      assert.equal(await driver.evaluate('document.querySelectorAll(".records .record").length'), 50);
+      assert(await driver.evaluate(`(() => {
+        const list = document.querySelector('.records');
+        list.scrollTop = 600;
+        const footer = document.querySelector('.record-card .pagination').getBoundingClientRect();
+        return list.scrollTop > 0 && document.documentElement.scrollHeight <= innerHeight + 1 &&
+          footer.bottom <= innerHeight && footer.top >= list.getBoundingClientRect().bottom;
+      })()`), 'A full page of rooms must scroll inside its card with pagination in view');
+      await fits();
+      await driver.evaluate('document.querySelector(".records").scrollTop = 0');
+      await screenshot(width+'-manager-rooms');
+      await driver.evaluate('document.querySelector(".records").scrollTop = 600');
+      await driver.click('.record-card .pagination button:last-child');
+      await driver.ready('.record-card .pagination button:first-child:enabled');
+      assert.equal(await driver.evaluate('document.querySelector(".pagination span").textContent.trim()'), 'Page 2');
+      assert.equal(await driver.evaluate('document.querySelector(".records").scrollTop'), 0);
+      assert.equal(await driver.evaluate('document.querySelectorAll(".records .record").length'), 3);
+      await driver.click('.records .record');
+      await driver.ready('app-property-team > dialog[open] .record-banner');
+      assert.match(await driver.evaluate('document.querySelector(".record-banner").textContent'), /Room 151/);
+      await driver.click('app-property-team > dialog[open] .dialog-head .close');
+
       const logoutCount = requests.filter(request => request === '/auth/logout').length;
       await driver.click('.manager-actions button');
       await driver.ready('app-action-confirmation dialog[open]');
@@ -190,6 +221,7 @@ async function run() {
       await driver.ready('app-login input[type=email]');
       assert.equal(requests.filter(request => request === '/auth/logout').length, logoutCount + 1);
       assert.equal(current, null);
+      checks.push(width+': Room records scroll inside the dashboard, pagination stays visible, and record details open');
       checks.push(width+': My access overlays the current card, Support stays in the workspace, and sign-out requires confirmation');
     }
     current = null; multipleProperties = true;

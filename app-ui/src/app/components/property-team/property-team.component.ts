@@ -15,6 +15,7 @@ import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-ske
 
 import { ActionConfirmationComponent } from '../dashboard/shared/action-confirmation/action-confirmation.component';
 import { SupportComponent } from '../dashboard/support/support.component';
+import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
 import { accountRole } from '../../account-role';
 
 interface Property { id: number; name: string; owner_name: string; relationship: string; permissions: string[]; expires_at?: string; }
@@ -24,8 +25,8 @@ interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordR
 import { VisitScheduleComponent } from '../dashboard/visits/visit-schedule.component';
 @Component({
   selector: 'app-property-team', standalone: true,
-  imports: [VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
-  templateUrl: './property-team.component.html', styleUrl: './property-team.component.css',
+  imports: [BrandLogoComponent, VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
+  templateUrl: './property-team.component.html', styleUrls: ['./property-team.component.css', './property-team-layout.css'],
 })
 export class PropertyTeamComponent implements OnInit, OnDestroy {
   readonly session = inject(AuthSessionService);
@@ -100,6 +101,8 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     const user = this.session.user();
     return !!user && accountRole(user) === 'manager';
   }
+  get managingProperty() { return this.property?.relationship === 'manager'; }
+  get recordSection() { return !['team', 'overview', 'messages', 'reviews'].includes(this.section); }
   get supportOpen() {
     return this.managerAccount && !this.session.ownerOnboarding() && this.queryParams().get('tab') === 'support';
   }
@@ -129,7 +132,6 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   get tenant() { return this.session.user()?.role === 'tenant'; }
   can(permission: string) { return !!this.property?.permissions.includes(permission); }
   label(value: string) { return value.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()); }
-  reference(row: RecordRow) { return row['public_reference'] || row['booking_reference'] || 'Room ' + row['room_number']; }
   money(value: unknown) { return Number(value || 0).toLocaleString('en-PH', { style: 'currency', currency: 'PHP' }); }
   date(value: unknown) { return value ? new Date(String(value)).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : 'No expiry'; }
   private request<T>(method: string, path: string, body?: unknown) {
