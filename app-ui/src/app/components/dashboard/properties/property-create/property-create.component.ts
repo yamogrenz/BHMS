@@ -46,6 +46,7 @@ export class PropertyCreateComponent {
   readonly draftDirty = signal(false);
   readonly draftAction = signal<'save' | 'discard' | null>(null);
   readonly discardConfirmation = signal(false);
+  readonly closeConfirmation = signal(false);
   readonly discardError = signal('');
   readonly canDiscardDraft = computed(() => this.hasSavedDraft() && !this.draftDirty());
   readonly draftStatus = computed(() => {
@@ -98,7 +99,28 @@ export class PropertyCreateComponent {
   }
   close(event?: Event): void {
     event?.preventDefault();
-    if (this.discardConfirmation() || this.propertyPicker()?.viewer()?.enlarged() || this.busy() || this.readingProperty()) return;
+    if (this.closeConfirmation() || this.discardConfirmation() || this.propertyPicker()?.viewer()?.enlarged() || this.busy() || this.readingProperty()) return;
+    const { name, addressLine, barangay, email, contactNumber, rules } = this.property;
+    if (this.propertyPhotos().length || [name, addressLine, barangay, email, contactNumber, rules].some(value => value.trim())) {
+      this.error.set('');
+      this.closeConfirmation.set(true);
+      return;
+    }
+    this.finishClose();
+  }
+  cancelClose(): void {
+    if (this.busy()) return;
+    this.closeConfirmation.set(false);
+    this.error.set('');
+  }
+  confirmClose(): void {
+    if (!this.closeConfirmation() || this.busy()) return;
+    this.draftChanged();
+    if (this.hasSavedDraft() && !this.draftDirty()) this.finishClose();
+    else this.saveDraft(true);
+  }
+  private finishClose(): void {
+    this.closeConfirmation.set(false);
     this.dialog()?.nativeElement.close();
     this.closed.emit();
   }
@@ -155,8 +177,8 @@ export class PropertyCreateComponent {
       this.hasSavedDraft.set(true);this.draftDirty.set(false);this.focusPropertyName();
     },error:()=>this.draftWarning.set('Your saved draft could not be loaded. You can still add a new property. Any saved draft remains unchanged until you save or submit.')});
   }
-  saveDraft(): void {
-    if(this.discardConfirmation()||this.busy()||this.loadingDraft()||this.readingProperty())return;
+  saveDraft(closeAfterSave = false): void {
+    if (this.closeConfirmation() !== closeAfterSave || this.discardConfirmation() || this.busy() || this.loadingDraft() || this.readingProperty()) return;
     if (!this.payloadFits([...this.propertyPhotos(), ...(this.legacyPermitDraft.permitPhotos ?? [])])) return;
     const snapshot = this.draftSnapshot();
     this.busy.set(true);this.draftAction.set('save');this.error.set('');
@@ -166,6 +188,7 @@ export class PropertyCreateComponent {
       this.busy.set(false);this.draftAction.set(null);
     })).subscribe({next:()=>{
       this.savedSnapshot = snapshot;this.hasSavedDraft.set(true);this.draftWarning.set('');this.draftChanged();
+      if (closeAfterSave && !this.draftDirty()) this.finishClose();
     },error:e=>this.error.set(e.error?.message||'Could not save the draft. Your entries are still in this form.')});
   }
   discardDraft(): void {
@@ -189,6 +212,7 @@ export class PropertyCreateComponent {
       !this.propertyPhotos().length ||
       this.readingProperty() ||
       this.loadingDraft() ||
+      this.closeConfirmation() ||
       this.discardConfirmation()
     )
       return;

@@ -22,7 +22,7 @@
     </button>
   </header>
   @if(draftWarning()){<p class="draft-message draft-warning" role="status">{{draftWarning()}}</p>}
-  @if(error()){<p class="wizard-error wizard-global-error" role="alert">{{error()}}</p>}
+  @if(error() && !closeConfirmation()){<p class="wizard-error wizard-global-error" role="alert">{{error()}}</p>}
   @if (loadingDraft()) {<app-loading-skeleton variant="details" label="Loading saved property draft" />} @else {
     <form #detailsForm="ngForm" (ngSubmit)="submit(detailsForm)">
       <div class="wizard-body property-create-body" [inert]="busy()">
@@ -55,6 +55,7 @@
                 name="contact"
                 [(ngModel)]="property.contactNumber" (ngModelChange)="draftChanged()"
                 pattern="(09[0-9]{9}|[+]639[0-9]{9}|9[0-9]{9})"
+                maxlength="30"
                 placeholder="09XX XXX XXXX"
                 autocomplete="tel"
               /><small>Use 11 digits starting with 09, without spaces.</small></label
@@ -105,6 +106,19 @@
     </form>
 }
 </dialog>
+@if (closeConfirmation()) {
+  <app-action-confirmation
+    title="Close Add property?"
+    description="Save your entries as a draft and resume them the next time you select Add property."
+    confirmLabel="Save and close"
+    cancelLabel="Continue editing"
+    busyLabel="Saving…"
+    [busy]="busy()"
+    [error]="error()"
+    (confirmed)="confirmClose()"
+    (cancelled)="cancelClose()"
+  />
+}
 @if (discardConfirmation()) {
   <app-action-confirmation
     title="Discard this draft?"

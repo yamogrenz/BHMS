@@ -231,8 +231,16 @@ module.exports = function propertyTeam(db) {
           [req.params.propertyId, req.user.sub],
         ),
         db.query(
-          `SELECT e.id,e.action,e.created_at,u.full_name AS actor_name,e.details,e.record_reference FROM property_team_events e
-        LEFT JOIN users u ON u.id=e.actor_id WHERE e.property_id=$1 ORDER BY e.id DESC LIMIT 100`,
+          `SELECT e.id,e.action,e.created_at,u.full_name AS actor_name,e.details,e.record_reference,
+            subject.full_name AS subject_name,invitation.email AS invited_email
+          FROM (SELECT * FROM property_team_events WHERE property_id=$1 ORDER BY id DESC LIMIT 100) e
+          LEFT JOIN users u ON u.id=e.actor_id
+          LEFT JOIN users subject ON subject.id=e.subject_id AND subject.id<>e.actor_id
+          LEFT JOIN property_manager_invitations invitation ON invitation.property_id=e.property_id
+            AND invitation.id=CASE WHEN e.action IN ('manager_invited','invitation_revoked')
+              AND e.details->>'invitationId' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+              THEN (e.details->>'invitationId')::uuid END
+          ORDER BY e.id DESC`,
           [req.params.propertyId],
         ),
       ]);
@@ -383,7 +391,8 @@ module.exports = function propertyTeam(db) {
   }));
   const lists = {
     rooms: `SELECT r.id,r.room_number,r.room_type,r.description,r.capacity,r.status,r.is_public,
-      r.monthly_rate,r.nightly_rate_cents,${occupancyFields},
+      r.monthly_rate,r.nightly_rate_cents,r.deposit_months,r.security_deposit,r.reservation_fee_cents,
+      r.reservation_refund_policy,r.reservation_policy_note,r.reservation_hold_hours,${occupancyFields},
       ARRAY(
         SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' AND i.file_url IS NOT NULL
         ORDER BY i.created_at DESC,i.id DESC

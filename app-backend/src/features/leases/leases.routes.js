@@ -13,6 +13,7 @@ const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const unleasedReservationSlots = require('../rooms/unleased-reservations');
 const {wakeWaitlistWorkers}=require('../rooms/room-waitlist');
 const { notifyLeaseEdit } = require('./lease-edit-notification');
+const { access, event } = require('../property-team/access');
 const router = express.Router();
 const editVersion = "md5(jsonb_build_array(l.status,l.start_date,l.end_date,l.monthly_rate,l.rent_due_timing,l.rent_due_date,b.deposit_amount,b.deposit_months,b.number_of_occupants,b.notes)::text)";
 // Date-only values must not shift a day when serialized in a different timezone.
@@ -61,10 +62,36 @@ router.get('/', authenticateToken, async (req, res) => {
   }
 });
 
+router.get('/properties/:propertyId/rooms', authenticateToken, async (req, res) => {
+  const { propertyId } = req.params;
+  if (!positiveId(propertyId)) return res.status(400).json({ message: 'Choose a valid property.' });
+  try {
+    const grant = await access(db, propertyId, req.user, 'create_leases');
+    if (grant.status !== 'approved' || grant.owner_deactivated)
+      return res.status(409).json({ message: 'This property is unavailable for new leases.' });
+    const { rows } = await db.query(`SELECT r.id,r.boarding_house_id,bh.name AS boarding_house_name,
+      bh.rules AS property_rules,r.room_number,r.room_type,r.status,r.capacity,r.monthly_rate,r.deposit_months,${occupancyFields}
+      FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id ${occupancyJoin}
+      WHERE r.boarding_house_id=$1 AND bh.status='approved' AND bh.owner_deactivated IS NOT TRUE
+        AND r.status='available' AND r.room_type IS DISTINCT FROM 'transient'
+      ORDER BY r.room_number,r.id`, [propertyId]);
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      rooms: rows.filter(room => room.available_slots > 0),
+      property: { id: grant.id, name: grant.name, status: grant.status, rules: rows[0]?.property_rules },
+    });
+  } catch (error) {
+    res.status(error.status || 500).json({ message: error.status ? error.message : 'Could not load rooms for a lease.' });
+  }
+});
+
 // Manual leases retain a linked booking so rent checkout, history and occupancy
 // use the same source of truth as leases created by accepting a booking.
 router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
   if (req.user.role !== 'owner') return res.status(403).json({ message: 'Only owners can add a lease.' });
+  const { propertyId } = req.query;
+  const delegated = propertyId !== undefined;
+  if (delegated && !positiveId(propertyId)) return res.status(400).json({ message: 'Choose a valid property.' });
   const { roomId, tenantEmail, startDate, endDate = null, monthlyRate, depositAmount = 0, depositMonths = 0,
     numberOfOccupants = 1, notes = '', termsConfirmed, rentDueTiming = 'lease_start', rentDueDate = null,
     existingTenancy = false } = req.body || {};
@@ -96,11 +123,13 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     await lockEmail(client,tenantEmail.trim().toLowerCase());
     const room = (await client.query(`SELECT r.*,bh.status AS property_status FROM rooms r
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id
-      WHERE r.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,bh`, [Number(roomId), req.user.sub])).rows[0];
+      WHERE r.id=$1 AND ${delegated ? 'bh.id' : 'bh.owner_id'}=$2 FOR UPDATE OF r,bh`,
+    [Number(roomId), delegated ? Number(propertyId) : req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
-    if (!room) return await reject(404, 'Room not found in your properties.');
+    const grant = delegated ? await access(client, propertyId, req.user, 'create_leases', true) : null;
+    if (!room) return await reject(404, delegated ? 'Room not found in this property.' : 'Room not found in your properties.');
     if(room.room_type==='transient')return await reject(409,'Use a transient booking with check-in and check-out dates. Transient rooms do not create monthly leases.');
-    if (room.property_status !== 'approved' || room.status !== 'available')
+    if (room.property_status !== 'approved' || room.status !== 'available' || grant?.owner_deactivated)
       return await reject(409, 'Choose an available room in an approved property.');
     if (Number(numberOfOccupants) > Number(room.capacity))
       return await reject(400, `This room allows at most ${room.capacity} occupants.`);
@@ -135,7 +164,7 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     if (overlappingLease.rows.length)
       return await reject(409, 'This tenant already has a lease for this room during those dates. Open the existing lease to make changes.');
     const pending=tenant.account_status==='pending_invitation';
-    // LS references identify owner-entered records, not incoming tenant requests.
+    // LS references identify manually entered leases.
     const reference = `LS-${randomBytes(10).toString('hex').toUpperCase()}`;
     const booking = (await client.query(`INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,
       move_out_date,number_of_occupants,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,status,notes,deposit_months)
@@ -143,16 +172,28 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     [reference, Number(roomId), tenant.id, startDate, endDate, 1, monthlyRate, calculateDeposit(monthlyRate,depositMonths), notes.trim(), Number(depositMonths)])).rows[0];
     const created = (await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate,rent_due_timing,rent_due_date,status)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-    [booking.id, tenant.id, req.user.sub, Number(roomId), startDate, endDate, monthlyRate, rentDueTiming, rentDueDate, pending?'pending_verification':'active'])).rows[0];
+    [booking.id, tenant.id, grant?.owner_id ?? req.user.sub, Number(roomId), startDate, endDate, monthlyRate, rentDueTiming, rentDueDate, pending?'pending_verification':'active'])).rows[0];
     if(pending) invitation=await issueInvitation(client,tenant.id,created.id);
     const record = (await client.query(`${leaseSelect} WHERE l.id=$1`, [created.id])).rows[0];
+    if (grant?.relationship === 'manager') {
+      await event(client, grant.id, req.user.sub, 'lease_created', null, record.public_reference, { leaseId: created.id });
+      await client.query(`INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target)
+        SELECT $1,$2,'lease',$3,full_name || ' added a lease for ' || $4 || ' at ' || $5 || '.',
+          jsonb_build_object('type','lease','recordId',$3::bigint)
+        FROM users WHERE id=$6`, [grant.owner_id, `manager-lease-created:${created.id}`, created.id,
+        /^room\b/i.test(room.room_number) ? room.room_number : `Room ${room.room_number}`, grant.name, req.user.sub]);
+    }
     await client.query('COMMIT');
     savedRecord=withBilling(record);
   } catch (error) {
     if (client) await client.query('ROLLBACK');
-    return res.status(500).json({ message: ['42P01','42703','23514'].includes(error.code) ? 'Apply the tenant-lease-invitations migration before adding a lease. No changes were saved.' : 'Could not add the lease. No changes were saved.' });
+    return res.status(error.status || 500).json({ message: error.status ? error.message : ['42P01','42703','23514'].includes(error.code) ? 'Apply the tenant-lease-invitations migration before adding a lease. No changes were saved.' : 'Could not add the lease. No changes were saved.' });
   } finally { client?.release(); }
   if(invitation) savedRecord.invitation=await deliverInvitation(db,invitation,savedRecord);
+  if (delegated) {
+    const { id, status, invitation, room_number, boarding_house_name, start_date, monthly_rate } = savedRecord;
+    return res.status(201).json({ id, status, invitation, room_number, boarding_house_name, start_date, monthly_rate });
+  }
   res.status(201).json(savedRecord);
 });
 

@@ -1,5 +1,6 @@
 <main class="workspace" [class.manager-workspace]="managingProperty && !supportOpen"
-  [class.record-workspace]="managingProperty && !supportOpen && recordSection">
+  [class.record-workspace]="managingProperty && !supportOpen && recordSection"
+  [attr.inert]="leaseEditor()?.editorOpen() ? '' : null">
   <header class="top">
     <a routerLink="/" class="brand" aria-label="KALIrent home"><app-brand-logo /></a>
     @if (tenant) {
@@ -18,7 +19,7 @@
   @if (!supportOpen && !managingProperty) {
     <div class="heading">
       <div>
-        <h1>{{ tenant ? 'Property team messages' : managerAccount || property?.relationship === 'manager' ? 'Manager workspace' : 'Property team' }}</h1>
+        <h1>{{ tenant ? 'Property team messages' : owner ? 'Team & access' : managerAccount ? 'Manager workspace' : 'Property team' }}</h1>
         @if (tenant) { <p class="muted">Message the owner and managers with messaging access.</p> }
       </div>
     </div>
@@ -50,11 +51,11 @@
       } @else if (!propertiesLoaded()) {
         <section class="panel welcome"><h2>Couldn’t load your properties</h2><button type="button" (click)="initialize()">Try again</button></section>
       } @else {
-        <section class="panel welcome"><h2>No assigned properties yet</h2><p>Ask the property owner to invite your account email from <strong>Property team → Team → Invite manager</strong>.</p><p class="muted">An authorized manager does not become the legal property owner. Existing properties keep their current owner.</p></section>
+        <section class="panel welcome"><h2>No assigned properties yet</h2><p>Ask the property owner to invite your account email from <strong>Property team & access → Invite manager</strong>.</p><p class="muted">An authorized manager does not become the legal property owner. Existing properties keep their current owner.</p></section>
       }
     }
     @if (properties.length) {
-      <section class="scope panel">
+      <section class="scope panel" [class.owner-team-scope]="owner">
         @if (managingProperty) {
           <div class="scope-title">
             <p class="muted">Manager workspace</p>
@@ -63,7 +64,7 @@
           </div>
         }
         @if (properties.length > 1 || !property) {
-          <label for="team-property">{{ managingProperty ? 'Switch property' : 'Property' }}
+          <label for="team-property">{{ managingProperty || owner ? 'Switch property' : 'Property' }}
             <select id="team-property" [(ngModel)]="propertyId" (ngModelChange)="chooseProperty()">
               <option [ngValue]="0" disabled>Choose a property</option>
               @for (p of properties; track p.id) {
@@ -72,16 +73,27 @@
             </select>
           </label>
         }
-        @if (!managingProperty) {
+        @if (owner) {
+          @if (properties.length === 1) { <h2>{{ property?.name }}</h2> }
+          <button class="team-messages-shortcut" type="button" (click)="chooseSection(section === 'messages' ? 'team' : 'messages')">
+            {{ section === 'messages' ? 'Back to Team & access' : 'Team messages' }}
+          </button>
+        } @else if (!managingProperty) {
           <div>
             @if (properties.length === 1 && property) { <h2>{{ property.name }}</h2> }
-            <strong>{{ owner ? 'You own this property' : 'Shared with the property team' }}</strong>
-            <p class="muted">{{ owner ? 'You control invitations, permissions and access.' : 'The owner and managers with messaging access can read this conversation.' }}</p>
+            <strong>Shared with the property team</strong>
+            <p class="muted">The owner and managers with messaging access can read this conversation.</p>
           </div>
         }
       </section>
       @if (property) {
-        @if (!tenant) { <nav class="tabs" aria-label="Property workspace sections">@for (s of sections; track s) {<button type="button" [class.active]="section === s" [attr.aria-current]="section === s ? 'page' : null" (click)="chooseSection(s)">{{ s === 'team' ? 'Team & access' : label(s) }}</button>}</nav> }
+        @if (managingProperty) {
+          <nav class="tabs" aria-label="Property workspace sections">
+            @for (s of sections; track s) {
+              <button type="button" [class.active]="section === s" [attr.aria-current]="section === s ? 'page' : null" (click)="chooseSection(s)">{{ label(s) }}</button>
+            }
+          </nav>
+        }
         @if (property.relationship === 'manager') {
           <details #accessPanel class="access-panel">
             <summary (keydown.escape)="closeAccess()">My access</summary>
@@ -114,11 +126,23 @@
               }
             </section>
           } @else if (section === 'team' && owner) {
-            <section class="panel"><div class="section-head"><div><h2>Managers & permissions</h2><p class="muted">Invite separate accounts. Revoke access without removing records.</p></div><button class="primary" type="button" (click)="open('invite')">+ Invite manager</button></div>
-              @for (member of team.members; track member.id) {<article class="member"><div><strong>{{ member['full_name'] }}</strong><p class="muted">{{ member['email'] }}</p><div class="chips"><span class="badge" [class.inactive]="!member['active']">{{ member['active'] ? 'Active' : member['revoked_at'] ? 'Revoked' : 'Expired / unavailable' }}</span><span class="muted">{{ member['permissions'].length }} permissions · {{ member['expires_at'] ? 'Until ' + date(member['expires_at']) : 'No expiry' }}</span></div></div><div class="actions">@if (!member['revoked_at']) {<button type="button" (click)="open('permissions', member)">Permissions</button><button class="danger" type="button" (click)="open('revoke', member)">Revoke</button>}</div></article>} @empty {<p class="empty">No managers assigned. You can manage this property yourself or invite a manager.</p>}
+            <section class="panel"><div class="section-head"><div><h2>Managers & permissions</h2><p class="muted">Invite managers and control their access to this property.</p></div><button class="primary" type="button" (click)="open('invite')">+ Invite manager</button></div>
+              @for (member of team.members; track member.id) {<article class="member"><div><strong>{{ member['full_name'] }}</strong><p class="muted">{{ member['email'] }}</p><div class="chips"><span class="badge" [class.inactive]="!member['active']">{{ member['active'] ? 'Active' : member['revoked_at'] ? 'Revoked' : 'Expired / unavailable' }}</span><span class="muted">{{ member['permissions'].length }} permissions · {{ member['expires_at'] ? 'Until ' + date(member['expires_at']) : 'No expiry' }}</span></div></div><div class="actions">@if (!member['revoked_at']) {<button type="button" (click)="open('permissions', member)">Permissions</button><button class="danger" type="button" (click)="open('revoke', member)">Revoke</button>}</div></article>} @empty {<p class="empty">No managers assigned yet.</p>}
               @if (team.invitations.length) {<h3>Pending invitations</h3>@for (invite of team.invitations; track invite.id) {<article class="member"><div><strong>{{ invite['email'] }}</strong><p class="muted">Awaiting acceptance · Expires {{ date(invite['expires_at']) }}</p></div><button class="danger" type="button" (click)="open('revoke-invite', invite)">Revoke invitation</button></article>}}
             </section>
-            <details class="panel history"><summary>Team activity · Latest {{ team.events.length }}</summary>@for (item of team.events; track item.id) {<div class="event"><strong>{{ label(item['action']) }}</strong><span>{{ item['actor_name'] || 'Former account' }}</span><time>{{ item['created_at'] | date:'MMM d, y, h:mm a':'+0800' }} PHT</time></div>}</details>
+            <details class="panel history">
+              <summary>Team activity · Latest {{ team.events.length }}</summary>
+              @for (item of team.events; track item.id) {
+                <button type="button" class="team-activity-row" aria-haspopup="dialog" (click)="openActivity(item)">
+                  <strong>{{ label(item.action) }}</strong>
+                  <span>{{ item.actor_name || 'Former account' }}</span>
+                  <time [attr.datetime]="item.created_at">{{ item.created_at | date:'MMM d, y, h:mm a':'+0800' }} PHT</time>
+                  <span class="team-activity-open">View details <span aria-hidden="true">›</span></span>
+                </button>
+              } @empty {
+                <p class="muted">No team activity yet.</p>
+              }
+            </details>
           } @else if (section === 'reviews') {
             @for (id of [propertyId]; track id) { <app-staff-reviews [propertyId]="id" /> }
           } @else if (section === 'messages') {
@@ -138,6 +162,9 @@
             <section class="panel record-card" aria-labelledby="workspace-record-title">
               <header class="section-head">
                 <h2 id="workspace-record-title">{{ filtered ? queueLabels[section] : label(section) }}</h2>
+                @if (canCreateLease) {
+                  <button type="button" class="primary" (click)="leaseEditor()?.openEditor($event)">+ Add lease</button>
+                }
                 @if (filtered) { <button type="button" (click)="chooseSection(section)">Show all {{ section }}</button> }
               </header>
               <div class="records" role="region" aria-labelledby="workspace-record-title" tabindex="0">
@@ -214,15 +241,82 @@
   />
 }
 
+@if (canCreateLease) {
+  <app-lease-create [propertyId]="propertyId" [authToken]="session.token" (created)="leaseCreated($event)" />
+}
+
 <dialog #dialog (cancel)="onDialogCancel($event)"
-  (keydown.escape)="mode === 'record' && section === 'rooms' && onDialogCancel($event)" aria-labelledby="team-dialog-title">
-  <div class="dialog-head"><h2 id="team-dialog-title">{{ mode === 'invite' ? 'Invite a property manager' : mode === 'permissions' ? 'Manager permissions' : mode === 'accept' ? 'Review manager access' : mode === 'record' ? (section === 'rooms' ? (editingRoom() ? 'Edit room' : 'Room details') : label(section) + ' details') : mode === 'conversation' ? 'New property team conversation' : 'Revoke access?' }}</h2><button type="button" class="close" aria-label="Close dialog" [disabled]="busy()" (click)="requestClose()">×</button></div>
+  (keydown.escape)="(mode === 'activity' || (mode === 'record' && section === 'rooms')) && onDialogCancel($event)" [class.team-activity-dialog]="mode === 'activity'" [class.room-editor]="fullRoomEditor.room" [class.room-edit-dialog]="fullRoomEditor.room" aria-labelledby="team-dialog-title">
+  <div class="dialog-head"><h2 id="team-dialog-title">{{ mode === 'activity' ? 'Team activity details' : mode === 'invite' ? 'Invite a property manager' : mode === 'permissions' ? 'Manager permissions' : mode === 'accept' ? 'Review manager access' : mode === 'record' ? (section === 'rooms' ? (editingRoom() ? 'Edit room' : 'Room details') : label(section) + ' details') : mode === 'conversation' ? 'New property team conversation' : 'Revoke access?' }}</h2><button type="button" class="close" aria-label="Close dialog" [disabled]="busy() || fullRoomEditor.readingRoomPhotos()" (click)="requestClose()">×</button></div>
   @if (notice() && noticeError() && !roomConfirmation()) {<div class="dialog-notice" role="alert"><span>{{ notice() }}</span><button type="button" aria-label="Dismiss notification" (click)="notice.set('')">&#215;</button></div>}
   <div class="dialog-body">
-    @if (mode === 'invite' || mode === 'permissions') {
+    @if (mode === 'activity' && selectedActivity; as activity) {
+      <div class="text-block team-activity-heading"><h3>{{ label(activity.action) }}</h3></div>
+      <dl class="facts team-activity-facts">
+        <div><dt>Performed by</dt><dd>{{ activity.actor_name || 'Former account' }}</dd></div>
+        <div><dt>Property</dt><dd>{{ property?.name }}</dd></div>
+        <div><dt>Date and time</dt><dd><time [attr.datetime]="activity.created_at">{{ activity.created_at | date:'MMM d, y, h:mm a':'+0800' }} PHT</time></dd></div>
+        @if (activity.record_reference) {
+          <div><dt>Record reference</dt><dd>{{ activity.record_reference }}</dd></div>
+        }
+        @if (activity.subject_name) {
+          <div><dt>Manager</dt><dd>{{ activity.subject_name }}</dd></div>
+        }
+        @if (activity.invited_email) {
+          <div><dt>Invited email</dt><dd>{{ activity.invited_email }}</dd></div>
+        } @else if (activity.details?.invitationId; as invitationId) {
+          <div><dt>Invitation reference</dt><dd>{{ invitationId }}</dd></div>
+        }
+        @if (!activity.record_reference && activity.details?.leaseId; as leaseId) {
+          <div><dt>Lease ID</dt><dd>{{ leaseId }}</dd></div>
+        }
+        @if (activity.details?.visibility; as visibility) {
+          <div><dt>Listing visibility</dt><dd>{{ label(visibility) }}</dd></div>
+        }
+        @if (activity.details?.fromStatus; as status) {
+          <div><dt>Previous status</dt><dd>{{ label(status) }}</dd></div>
+        }
+        @if (activity.details?.toStatus; as status) {
+          <div><dt>New status</dt><dd>{{ label(status) }}</dd></div>
+        }
+        @if (activity.details && activity.details.expiresAt !== undefined) {
+          <div><dt>Access expiry</dt><dd>{{ activity.details.expiresAt ? (activity.details.expiresAt | date:'MMM d, y, h:mm a':'+0800') + ' PHT' : 'No expiry' }}</dd></div>
+        }
+      </dl>
+      @if (activity.details?.permissions; as permissions) {
+        <section class="text-block" aria-labelledby="activity-permissions">
+          <h3 id="activity-permissions">Recorded permissions</h3>
+          <ul>
+            @for (permission of permissions; track permission) {
+              <li>{{ capabilities[permission] || label(permission) }}</li>
+            } @empty { <li>No permissions recorded.</li> }
+          </ul>
+        </section>
+      }
+    } @else if (mode === 'invite' || mode === 'permissions') {
       <p class="muted">{{ property?.name }} · These permissions apply to this property only.</p>
       @if (mode === 'invite') {<label for="invite-email">Manager’s account email<input id="invite-email" type="email" [(ngModel)]="email" placeholder="manager@example.com" maxlength="254" required></label>} @else {<strong>{{ selected?.['full_name'] }}</strong><p class="muted">{{ email }}</p>}
-      <fieldset><legend>Allowed actions</legend><div class="permissions">@for (key of permissionKeys; track key) {<label class="check"><input type="checkbox" [checked]="selectedPermissions.includes(key)" (change)="toggle(key, $any($event.target).checked)"><span>{{ capabilities[key] }}</span></label>}</div></fieldset>
+      <section class="permission-settings" aria-labelledby="allowed-actions-title">
+        <h3 id="allowed-actions-title">Allowed actions</h3>
+        <div class="permissions">
+          @for (group of permissionGroups; track group.label) {
+            <fieldset class="permission-group">
+              <legend>{{ group.label }}</legend>
+              @for (key of group.keys; track key) {
+                <label class="check permission-option">
+                  <input type="checkbox" [checked]="selectedPermissions.includes(key)"
+                    (change)="toggle(key, $any($event.target).checked)"
+                    [attr.aria-describedby]="key === 'edit_rooms_full' ? 'full-room-editing-help' : null">
+                  <span>{{ capabilities[key] }}</span>
+                </label>
+                @if (key === 'edit_rooms_full') {
+                  <small id="full-room-editing-help" class="permission-help">Includes pricing, capacity and photos.</small>
+                }
+              }
+            </fieldset>
+          }
+        </div>
+      </section>
       <label for="access-expiry">Access ends <small>(optional · Philippine time)</small><input id="access-expiry" type="date" [(ngModel)]="expiresAt"></label>
       <p class="callout compact">Managers use their own verified identity. Only you can change receiving accounts, contracts, permits, refunds or property access.</p>
       <label class="check"><input type="checkbox" [(ngModel)]="authorized"><span>I authorize this person to perform the selected actions for this property.</span></label>
@@ -246,7 +340,14 @@
         <dl class="facts">@for (key of ['booking_reference','public_reference','move_in_date','move_out_date','preferred_visit_date','preferred_visit_time','confirmed_visit_date','confirmed_visit_time','start_date','end_date','monthly_rate','nightly_rate_cents','amount','number_of_occupants','payment_for','payment_method','reservation_state','reservation_fee_cents','reservation_hold_hours','priority']; track key) {@if (selected[key] !== undefined && selected[key] !== null) {<div><dt>{{ key === 'reservation_fee_cents' ? 'Reservation payment' : key === 'nightly_rate_cents' ? 'Daily room price' : key === 'reservation_hold_hours' ? 'Payment window (hours)' : label(key) }}</dt><dd>{{ key.endsWith('_cents') ? money(selected[key] / 100) : ['monthly_rate','amount'].includes(key) ? money(selected[key]) : selected[key] }}</dd></div>}}</dl>
         @for (key of ['title','description','notes','message','owner_response','decline_reason']; track key) {@if (selected[key]) {<div class="text-block"><strong>{{ label(key) }}</strong><p>{{ selected[key] }}</p></div>}}
       }
-      @if (editingRoom()) {
+      @if (fullRoomEditor.room; as editRoom) {
+        <div class="property-edit-form">
+          <app-room-edit-fields [editor]="fullRoomEditor" [room]="editRoom" />
+          @if (fullRoomEditor.error()) { <p class="room-editor-error" role="alert">{{ fullRoomEditor.error() }}</p> }
+        </div>
+        <app-room-photos #editPhotoViewer [viewerOnly]="true" [allowLocalPreviews]="true" [photos]="editPhotoUrls()"
+          [label]="'Room ' + editRoom.room_number" />
+      } @else if (editingRoom()) {
         <fieldset>
           <legend>Room listing</legend>
           <label for="room-description">Description
@@ -265,15 +366,16 @@
           [host]="true" [canPropose]="can('manage_visits')" [token]="session.token()" (changed)="close(); load()" />
       }
       @if (selected['status'] === 'pending' && ((section === 'bookings' && can('review_bookings')) || (section === 'visits' && can('manage_visits')))) {
-        <fieldset><legend>Review this request</legend><p class="muted">{{ section === 'bookings' ? 'Accepting rechecks availability and uses the tenant’s agreed price and payment terms. Other requests stay pending.' : 'Confirm the preferred schedule before approving.' }}</p><label for="review-decision">Decision<select id="review-decision" [(ngModel)]="decision"><option value="">Choose a decision</option><option [value]="section === 'bookings' ? 'confirmed' : 'approved'" [disabled]="section === 'visits' && (selected['schedule_conflict'] || selected['visit_proposal_id'])">Accept request</option><option [value]="section === 'bookings' ? 'rejected' : 'declined'">Decline request</option></select></label>@if (decision === 'rejected') {<label for="review-reason">Reason<textarea id="review-reason" [(ngModel)]="reason" rows="3" minlength="5" maxlength="500" placeholder="Explain why this request cannot be accepted"></textarea></label>}<p class="muted">Confirming saves this decision and records your account as the reviewer.</p></fieldset>
+        <fieldset><legend>Review this request</legend><p class="muted">{{ section === 'bookings' ? 'Accepting rechecks availability and uses the tenant’s agreed price and payment terms. Other requests stay pending.' : 'Confirm the preferred schedule before approving.' }}</p><label for="review-decision">Decision<select id="review-decision" [(ngModel)]="decision"><option value="" disabled hidden>Choose a decision</option><option [value]="section === 'bookings' ? 'confirmed' : 'approved'" [disabled]="section === 'visits' && (selected['schedule_conflict'] || selected['visit_proposal_id'])">Accept request</option><option [value]="section === 'bookings' ? 'rejected' : 'declined'">Decline request</option></select></label>@if (decision === 'rejected') {<label for="review-reason">Reason<textarea id="review-reason" [(ngModel)]="reason" rows="3" minlength="5" maxlength="500" placeholder="Explain why this request cannot be accepted"></textarea></label>}<p class="muted">Confirming saves this decision and records your account as the reviewer.</p></fieldset>
       }
-      @if (section === 'leases' || section === 'payments') {<p class="callout compact">Read-only summary. The property owner handles contracts, payment confirmation and refunds.</p>}
+      @if (section === 'leases') {<p class="callout compact">The property owner manages changes and cancellations for existing leases.</p>}
+      @if (section === 'payments') {<p class="callout compact">The property owner handles payment confirmation and refunds.</p>}
     }
   </div>
-  <footer class="dialog-actions"><button type="button" (click)="requestClose()" [disabled]="busy()">{{ mode === 'record' && !editingRoom() ? 'Close' : 'Cancel' }}</button>
+  <footer class="dialog-actions"><button type="button" (click)="requestClose()" [disabled]="busy() || fullRoomEditor.readingRoomPhotos()">{{ mode === 'activity' || (mode === 'record' && !editingRoom()) ? 'Close' : 'Cancel' }}</button>
     @if (canEditRoom) {
       @if (editingRoom()) {
-        <button class="primary" type="button" [disabled]="busy() || !roomChanges.length" (click)="requestRoomSave()">Save changes</button>
+        <button class="primary" type="button" [disabled]="busy() || fullRoomEditor.readingRoomPhotos() || !roomChanges.length" (click)="requestRoomSave()">Save changes</button>
       } @else {
         <button class="primary" type="button" (click)="startRoomEdit()">Edit room</button>
       }

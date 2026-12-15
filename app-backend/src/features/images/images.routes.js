@@ -5,6 +5,9 @@ const fs = require('fs');
 const { uploadsDirectory } = require('../../config/paths');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, getRoomWithOwner, isHouseOwner, isAdmin } = require('../../shared/http-helpers');
+const { roomEditAccess, withRoomEdit } = require('../rooms/room-edit-access');
+const { fail } = require('../property-team/access');
+const { roomPhotoRequiredMessage } = require('../rooms/room-visibility');
 
 const router = express.Router();
 const allowed = new Set(['profile', 'property', 'room', 'permit', 'other']);
@@ -46,7 +49,7 @@ router.post(
       return res.status(400).json({ message: `${type}Id is required for a ${type} image.` });
     if (propertyId && !(await isHouseOwner(req.user, propertyId)))
       return res.status(403).json({ message: 'You can only upload images for your own property.' });
-    if (roomId) {
+    if (roomId && type !== 'room') {
       const room = await getRoomWithOwner(roomId);
       if (!room || (!isAdmin(req.user) && Number(room.owner_id) !== Number(req.user.sub)))
         return res.status(403).json({ message: 'You can only upload images for your own room.' });
@@ -64,19 +67,29 @@ router.post(
       return res.status(400).json({ message: error.message });
     }
     const folder = path.join(uploadsDirectory, type);
-    await fs.promises.mkdir(folder, { recursive: true });
     const stored = path.join(folder, randomUUID() + '.webp');
-    await fs.promises.writeFile(stored, buffer, { flag: 'wx' });
     const relativeFilePath = path.relative(uploadsDirectory, stored).split(path.sep).join('/');
     const fileUrl = `/uploads/${relativeFilePath}`;
     let client;
     try {
       client = await db.connect();
       await client.query('BEGIN');
+      let photoOwnerId = req.user.sub;
+      if (type === 'room') {
+        const { room, delegated } = await roomEditAccess(client, roomId, req.user, req.query.delegated === '1');
+        if (delegated) {
+          const { rows: [photos] } = await client.query(
+            "SELECT count(*)::integer AS total FROM images WHERE room_id=$1 AND image_type='room'", [roomId]);
+          if (photos.total >= 5) throw fail(400, 'Choose up to 5 photos for this room.');
+          photoOwnerId = room.owner_id;
+        }
+      }
+      await fs.promises.mkdir(folder, { recursive: true });
+      await fs.promises.writeFile(stored, buffer, { flag: 'wx' });
       const result = await client.query(
         'INSERT INTO images(owner_id,property_id,room_id,image_type,file_url,original_name,mime_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',
         [
-          req.user.sub,
+          photoOwnerId,
           propertyId,
           roomId,
           type,
@@ -118,17 +131,20 @@ router.delete(
     if (!roomId || !fileUrl)
       return res.status(400).json({ message: 'Room and image are required.' });
 
-    const room = await getRoomWithOwner(roomId);
-    if (!room || (!isAdmin(req.user) && Number(room.owner_id) !== Number(req.user.sub))) {
-      return res.status(403).json({ message: 'You can only remove images from your own room.' });
-    }
-
-    const result = await db.query(
-      `DELETE FROM images
+    const result = await withRoomEdit(db, roomId, req.user, req.query.delegated === '1', async (client, { room, delegated }) => {
+      const removed = await client.query(
+        `DELETE FROM images
      WHERE room_id=$1 AND image_type='room' AND file_url=$2
      RETURNING file_url`,
-      [roomId, fileUrl],
-    );
+        [roomId, fileUrl],
+      );
+      if (removed.rowCount && delegated && room.is_public !== false) {
+        const remaining = await client.query(
+          "SELECT 1 FROM images WHERE room_id=$1 AND image_type='room' AND file_url<>'' LIMIT 1", [roomId]);
+        if (!remaining.rowCount) throw fail(400, roomPhotoRequiredMessage);
+      }
+      return removed;
+    });
     if (!result.rowCount) return res.status(404).json({ message: 'Room image was not found.' });
 
     const uploadRoot = uploadsDirectory;

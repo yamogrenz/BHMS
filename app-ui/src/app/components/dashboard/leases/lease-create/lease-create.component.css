@@ -1,4 +1,3 @@
-/* Add lease only: cancellation dialogs and other lease screens keep their layout. */
 .lease-editor.lease-create-form {
   width: min(920px, 100%);
   max-height: calc(100dvh - 24px);

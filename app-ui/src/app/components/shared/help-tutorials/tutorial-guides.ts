@@ -60,7 +60,7 @@ export function tutorialGuides(role: 'owner' | 'tenant'): TutorialGuide[] {
       s('Publish a hidden room','In Rooms, edit the room. Keep or upload at least one room photo before saving it as Public. The property also needs admin approval to appear in browsing.','Listing visibility','Hiding a room keeps its existing bookings and leases accessible.'),
     ]},
     {id:'managers',title:'Invite a property manager',description:'Give a manager access to a specific property.',destination:'property-team',feature:'Property team & access',steps:[
-      s('Open the property team','From Profile, open Property team & access. Select the property you want to share, then open Team and select Invite manager.','Invite manager'),
+      s('Open the property team','From Profile, open Property team & access. Select the property you want to share, then select Invite manager.','Invite manager'),
       s('Set the manager’s access','Enter the manager’s email and choose the Allowed actions they need. You can set an access end date. Confirm that you authorize the selected actions for this property, then select Send invitation.','Send invitation'),
       s('Have the manager accept','The manager opens the email link and uses the invited email to sign in or create a manager account. If verification is required, they submit their own government-issued ID and your signed authorization for approval before accepting.','Accept manager invitation'),
       s('Manage access','Check Pending invitations in Team. After the manager accepts, open Permissions to change their access or Revoke to remove it. Revoking access preserves the property’s records.','Permissions'),

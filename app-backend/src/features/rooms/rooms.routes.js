@@ -2,7 +2,9 @@ const {publicRoomSql,validVisibility,publicationCondition,roomPhotoRequired}=req
 const { ownerActiveSql }=require('../properties/property-availability');
 const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
-const { db, idParam, isHouseOwner, getRoomWithOwner, isAdmin } = require('../../shared/http-helpers');
+const { db, idParam, isHouseOwner } = require('../../shared/http-helpers');
+const { withRoomEdit } = require('./room-edit-access');
+const { fail, event } = require('../property-team/access');
 const router = express.Router();
 const { cents } = require('../payments/payment-fields');
 const { validDepositMonths, depositAmount } = require('./deposit-rules');
@@ -175,56 +177,80 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
 router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req, res) => {
   const id = idParam(req.params.id);
   if (!id) return res.status(400).json({ message: 'Invalid room id.' });
-  const room = await getRoomWithOwner(id);
-  if (!room) return res.status(404).json({ message: 'Room not found.' });
-  if (!isAdmin(req.user) && Number(room.owner_id) !== Number(req.user.sub))
-    return res.status(403).json({ message: 'Not your room.' });
-  const b = req.body;
-  if(!validVisibility(b))return res.status(400).json({message:'Choose Public or Hidden for room visibility.',field:'isPublic'});
-  if(room.room_type==='transient'||b.roomType==='transient')return require('./transient-rooms').save(req,res,db,room);
-  let reservation;try{reservation=require('../bookings/reservation-rules').settings(b,room);}catch(error){return res.status(400).json({message:error.message});}
-  const reservationUpdate=['reservationFee','reservationRefundPolicy','reservationPolicyNote','reservationHoldHours'].some(key=>b[key]!==undefined);
-  if (b.depositMonths !== undefined && !validDepositMonths(b.depositMonths))
-    return res.status(400).json({ message: 'Select None, 1 Month or 2 Months.', field: 'depositMonths' });
-  if (b.monthlyRate !== undefined && !Number.isSafeInteger(cents(b.monthlyRate)))
-    return res.status(400).json({ message: 'Enter a valid monthly rent.', field: 'monthlyRate' });
-  const effectiveMonths = b.depositMonths ?? room.deposit_months;
-  if (effectiveMonths != null && !Number.isFinite(depositAmount(b.monthlyRate ?? room.monthly_rate,effectiveMonths)))
-    return res.status(400).json({ message: 'The calculated deposit exceeds the allowed amount.', field: 'depositMonths' });
-  if (b.roomNumber !== undefined) {
-    if (!['string', 'number'].includes(typeof b.roomNumber) || !String(b.roomNumber).trim() || String(b.roomNumber).trim().length > 50) return res.status(400).json({ message: 'Enter a room number between 1 and 50 characters.', field: 'roomNumber' });
-    b.roomNumber = String(b.roomNumber).trim();
-  }
   try {
-    const r = await db.query(
-      `UPDATE rooms SET room_number=COALESCE($1,room_number),room_type=COALESCE($2,room_type),description=COALESCE($3,description),monthly_rate=COALESCE($4,monthly_rate),security_deposit=CASE WHEN COALESCE($11::smallint,deposit_months) IS NOT NULL THEN COALESCE($4::numeric,monthly_rate)*COALESCE($11::smallint,deposit_months) ELSE COALESCE($5::numeric,security_deposit) END,capacity=COALESCE($6,capacity),gender_preference=COALESCE($7,gender_preference),is_furnished=COALESCE($8,is_furnished),status=COALESCE($9,status),deposit_months=COALESCE($11::smallint,deposit_months)${reservationUpdate?",reservation_fee_cents=$12,reservation_refund_policy=$13,reservation_policy_note=$14,reservation_hold_hours=$15":""}${b.isPublic!==undefined?`,is_public=$${reservationUpdate?16:12}`:""} WHERE id=$10${publicationCondition(b.isPublic)} RETURNING *`,
-      [
-        b.roomNumber,
-        b.roomType,
-        b.description,
-        b.monthlyRate,
-        null,
-        b.capacity,
-        b.genderPreference,
-        b.isFurnished,
-        b.status,
-        id,
-        b.depositMonths === undefined ? null : Number(b.depositMonths),
-        ...(reservationUpdate?[reservation.fee,reservation.policy,reservation.note,reservation.hours]:[]),
-        ...(b.isPublic!==undefined?[b.isPublic]:[]),
-      ],
-    );
-    if (!r.rowCount) {
-      if (b.isPublic === true) return roomPhotoRequired(res);
+    const updated = await withRoomEdit(db, id, req.user, req.query.delegated === '1', async (client, { room, delegated }) => {
+      const result = await updateRoom(client, room, req.body);
+      if (result && delegated) await event(client, room.boarding_house_id, req.user.sub, 'room_updated', null, 'Room ' + result.room_number);
+      return result;
+    });
+    if (!updated) {
+      if (req.body.isPublic === true) return roomPhotoRequired(res);
       return res.status(404).json({ message: 'Room not found.' });
     }
-    res.json(r.rows[0]);
+    res.json(updated);
     wakeWaitlistWorkers();
-  } catch (e) {
-    if (duplicateRoomNumber(e)) return roomNumberConflict(res);
-    res.status(500).json({ message: e.message });
+  } catch (error) {
+    if (duplicateRoomNumber(error)) return roomNumberConflict(res);
+    res.status(error.status || 500).json({ message: error.status ? error.message : 'Could not save the room. Please try again.', ...(error.field && { field: error.field }) });
   }
 });
+async function updateRoom(client, room, body) {
+  const b = { ...body };
+  if (!validVisibility(b)) throw Object.assign(fail(400, 'Choose Public or Hidden for room visibility.'), { field: 'isPublic' });
+  if (b.description !== undefined && (typeof b.description !== 'string' || b.description.length > 4000))
+    throw fail(400, 'Keep room descriptions within 4,000 characters.');
+  if (room.room_type === 'transient' || b.roomType === 'transient') {
+    if (room.property_status !== 'approved') throw fail(403, 'Choose one of your approved properties.');
+    return require('./transient-rooms').update(client, room, b);
+  }
+  if (b.capacity !== undefined) {
+    const capacity = Number(b.capacity);
+    if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 32767)
+      throw fail(400, 'Enter a positive whole number for room capacity.');
+    if (capacity < Number(room.capacity)) {
+      const { rows: [occupancy] } = await client.query(
+        `SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [room.id]);
+      if (capacity < occupancy.leased_occupants + occupancy.held_occupants)
+        throw fail(409, 'Capacity cannot be lower than the slots held by leases and reservations.');
+    }
+  }
+  if (b.roomType !== undefined && !['standard','deluxe','single','double','bedspace','studio','shared'].includes(b.roomType))
+    throw fail(400, 'Choose a valid room type.');
+  if (b.status !== undefined && !['available','occupied','maintenance','unavailable'].includes(b.status))
+    throw fail(400, 'Choose a valid room status.');
+  let reservation;try{reservation=require('../bookings/reservation-rules').settings(b,room);}catch(error){throw fail(400, error.message);}
+  const reservationUpdate=['reservationFee','reservationRefundPolicy','reservationPolicyNote','reservationHoldHours'].some(key=>b[key]!==undefined);
+  if (b.depositMonths !== undefined && !validDepositMonths(b.depositMonths))
+    throw Object.assign(fail(400, 'Select None, 1 Month or 2 Months.'), { field: 'depositMonths' });
+  if (b.monthlyRate !== undefined && !Number.isSafeInteger(cents(b.monthlyRate)))
+    throw Object.assign(fail(400, 'Enter a valid monthly rent.'), { field: 'monthlyRate' });
+  const effectiveMonths = b.depositMonths ?? room.deposit_months;
+  if (effectiveMonths != null && !Number.isFinite(depositAmount(b.monthlyRate ?? room.monthly_rate,effectiveMonths)))
+    throw Object.assign(fail(400, 'The calculated deposit exceeds the allowed amount.'), { field: 'depositMonths' });
+  if (b.roomNumber !== undefined) {
+    if (!['string', 'number'].includes(typeof b.roomNumber) || !String(b.roomNumber).trim() || String(b.roomNumber).trim().length > 50) throw Object.assign(fail(400, 'Enter a room number between 1 and 50 characters.'), { field: 'roomNumber' });
+    b.roomNumber = String(b.roomNumber).trim();
+  }
+  const r = await client.query(
+    `UPDATE rooms SET room_number=COALESCE($1,room_number),room_type=COALESCE($2,room_type),description=COALESCE($3,description),monthly_rate=COALESCE($4,monthly_rate),security_deposit=CASE WHEN COALESCE($11::smallint,deposit_months) IS NOT NULL THEN COALESCE($4::numeric,monthly_rate)*COALESCE($11::smallint,deposit_months) ELSE COALESCE($5::numeric,security_deposit) END,capacity=COALESCE($6,capacity),gender_preference=COALESCE($7,gender_preference),is_furnished=COALESCE($8,is_furnished),status=COALESCE($9,status),deposit_months=COALESCE($11::smallint,deposit_months)${reservationUpdate?",reservation_fee_cents=$12,reservation_refund_policy=$13,reservation_policy_note=$14,reservation_hold_hours=$15":""}${b.isPublic!==undefined?`,is_public=$${reservationUpdate?16:12}`:""} WHERE id=$10${publicationCondition(b.isPublic)} RETURNING *`,
+    [
+      b.roomNumber,
+      b.roomType,
+      b.description,
+      b.monthlyRate,
+      null,
+      b.capacity,
+      b.genderPreference,
+      b.isFurnished,
+      b.status,
+      room.id,
+      b.depositMonths === undefined ? null : Number(b.depositMonths),
+      ...(reservationUpdate?[reservation.fee,reservation.policy,reservation.note,reservation.hours]:[]),
+      ...(b.isPublic!==undefined?[b.isPublic]:[]),
+    ],
+  );
+  return r.rows[0];
+}
 router.use(require('./room-deletion.routes')(db));
 router.get('/:id/availability',require('./transient-rooms').availability(db));
 module.exports = router;

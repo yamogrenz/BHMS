@@ -2,6 +2,16 @@
 
 Express API for the boarding house management application. Run commands from `app-backend`.
 
+## KALIrent guides
+
+| Guide | Audience | Read or print | Edit |
+| --- | --- | --- | --- |
+| User Guide | Tenants, property owners, invited managers and administrators | [PDF](docs/guides/KALIrent-User-Guide.pdf) | [Word](docs/guides/KALIrent-User-Guide.docx) |
+| System Guide | Maintainers and capstone reviewers | [PDF](docs/guides/KALIrent-System-Guide.pdf) | [Word](docs/guides/KALIrent-System-Guide.docx) |
+| Capstone Defense Reviewer | Presenters studying the complete workflow, implementation, test results and oral exam questions | [PDF](docs/guides/KALIrent-Capstone-Defense-Reviewer.pdf) | [Word](docs/guides/KALIrent-Capstone-Defense-Reviewer.docx) |
+
+For a defense walkthrough, start with the reviewer's ten-minute demonstration and use test accounts. The test results describe the working copy on 16 December 2026. Rerun the checks before reporting results for a different build. Update the Word copies and export new PDFs when the corresponding workflows change.
+
 See [Security hardening](docs/SECURITY-HARDENING.md) for verified registration, administrator MFA, browser sessions, production secrets and encrypted-backup requirements.
 
 For Railway's separate Frontend, Backend and Postgres services, follow the
@@ -54,7 +64,7 @@ Keep related routes, validation and business rules within their feature. Extract
 
 The properties feature still serves `/api/boarding-houses`; moving files does not change the API or database table names. Room image metadata belongs to `rooms`; upload storage belongs to `images`.
 
-Owners choose **Public** or **Hidden** under Listing visibility in Add room and Edit room. Hidden rooms stay in owner inventory and retain existing bookings, leases and payments. They are excluded from public room discovery, new booking/visit requests and availability emails. Public rooms still require property approval and a current verified permit. Existing rooms remain public after `20261120-room-visibility.sql`; apply upgrades with `npm run db:migrate`.
+Owners choose **Public** or **Hidden** under Listing visibility in Add room and Edit room. Hidden rooms stay in owner inventory and retain existing bookings, leases and payments. They are excluded from public room discovery, new booking/visit requests and availability emails. The current property application accepts submissions without a Mayor’s Permit upload. An administrator must approve the property before an owner can add rooms. A public listing requires at least one room photo. Apply upgrades with `npm run db:migrate`.
 
 ## Run
 

@@ -11,11 +11,20 @@ test(
     const pool = require('../../src/config/database'),
       express = require('express'),
       jwt = require('jsonwebtoken');
+    const fs = require('node:fs/promises');
+    const path = require('node:path');
+    const os = require('node:os');
+    const previousUploadDirectory = process.env.UPLOAD_DIRECTORY;
+    const uploadDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'kalirent-team-photos-'));
+    process.env.UPLOAD_DIRECTORY = uploadDirectory;
     const unique = randomUUID().slice(0, 8);
     let server;
     t.after(async () => {
       if (server) await new Promise((resolve) => server.close(resolve));
       await pool.end();
+      if (previousUploadDirectory === undefined) delete process.env.UPLOAD_DIRECTORY;
+      else process.env.UPLOAD_DIRECTORY = previousUploadDirectory;
+      await fs.rm(uploadDirectory, { recursive: true });
     });
     process.env.JWT_SECRET = 'property-team-integration-only-secret';
     process.env.AUTH_DATA_KEY = '11'.repeat(32);
@@ -99,6 +108,9 @@ test(
     app.use('/auth', require('../../src/features/auth/registration.routes'));
     app.use('/users', require('../../src/features/users/users.routes'));
     app.use('/team', require('../../src/features/property-team/property-team.routes')(pool));
+    app.use('/rooms', require('../../src/features/rooms/rooms.routes'));
+    app.use('/leases', require('../../src/features/leases/leases.routes'));
+    app.use('/images', require('../../src/features/images/images.routes'));
     app.use((error, req, res, next) => {
       if (!error.status) console.error('property-team-test:', error.message);
       res.status(error.status || 500).json({ message: error.message });
@@ -316,6 +328,50 @@ test(
       assert.equal(occupiedRooms.records[0].leased_occupants, 2);
       assert.equal(occupiedRooms.records[0].available_slots, 3);
       assert.deepEqual(occupiedRooms.records[0].image_urls, ['/uploads/room/team-second.webp', '/uploads/room/team-first.webp']);
+      const headers = { Authorization: 'Bearer ' + jwt.sign({ sub: manager.id, role: 'owner' }, process.env.JWT_SECRET) };
+      const editRoom = (room, body) => fetch(new URL('/rooms/' + room.id + '?delegated=1', origin), {
+        method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const uploadPhoto = (room) => {
+        const form = new FormData();
+        form.append('imageType', 'room');
+        form.append('roomId', String(room.id));
+        form.append('image', new Blob([Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWMQn1QtPqmaAUIBAB5uBJEL43hQAAAAAElFTkSuQmCC',
+          'base64',
+        )], { type: 'image/png' }), 'fixture.png');
+        return fetch(new URL('/images?delegated=1', origin), { method: 'POST', headers, body: form });
+      };
+      const deletePhoto = (room, fileUrl) => fetch(new URL('/images/room/' + room.id + '?delegated=1', origin), {
+        method: 'DELETE', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ fileUrl }),
+      });
+      assert.equal((await editRoom(roomB, { monthlyRate: 1750 })).status, 403);
+      assert.equal((await uploadPhoto(roomB)).status, 403);
+      assert.equal((await deletePhoto(roomB, '/uploads/room/other-property.webp')).status, 403);
+      assert.equal((await editRoom(roomA, { capacity: 1 })).status, 409);
+      const roomEdit = await editRoom(roomA, { monthlyRate: 1750, depositMonths: 2, status: 'maintenance', capacity: 4, isPublic: true });
+      const updated = await roomEdit.json();
+      assert.equal(roomEdit.status, 200, JSON.stringify(updated));
+      assert.equal(Number(updated.monthly_rate), 1750);
+      assert.equal(Number(updated.security_deposit), 3500);
+      assert.equal(updated.capacity, 4);
+      assert.equal(updated.status, 'maintenance');
+      assert.equal(Number((await pool.query('SELECT monthly_rate FROM leases WHERE id=$1', [lease.id])).rows[0].monthly_rate), 1000);
+      const photo = await uploadPhoto(roomA);
+      const uploaded = await photo.json();
+      assert.equal(photo.status, 201, JSON.stringify(uploaded));
+      assert.equal(Number(uploaded.owner_id), Number(owner.id));
+      assert.equal((await deletePhoto(roomA, uploaded.file_url)).status, 204);
+      assert.equal((await deletePhoto(roomA, '/uploads/room/team-second.webp')).status, 204);
+      assert.equal((await deletePhoto(roomA, '/uploads/room/team-first.webp')).status, 400);
+      assert.equal((await editRoom(roomA, { status: 'available' })).status, 200);
+      await ok('PATCH', `/${a.id}/members/${(await ok('GET', `/${a.id}/team`, owner)).members[0].id}`, owner, {
+        revoke: false,
+        permissions: all.filter(permission => permission !== 'edit_rooms_full'),
+      });
+      assert.equal((await editRoom(roomA, { monthlyRate: 500 })).status, 403);
+      assert.equal((await uploadPhoto(roomA)).status, 403);
+      assert.equal((await deletePhoto(roomA, '/uploads/room/team-first.webp')).status, 403);
       assert.equal(
         (await pool.query('SELECT status FROM bookings WHERE id=$1', [second.id])).rows[0].status,
         'pending',
@@ -381,6 +437,64 @@ test(
       assert.equal((await ok('GET', `/${a.id}/threads/${thread.id}`, tenant)).messages[1].body, 'Message unsent');
       const team = await ok('GET', `/${a.id}/team`, owner),
         member = team.members[0];
+      assert(team.events.some(entry => entry.action === 'manager_invited' && entry.invited_email === manager.email));
+      assert(team.events.some(entry => entry.action === 'permissions_changed' && entry.subject_name === 'Manager'));
+      const leaseRoom = await room(a, '102');
+      await pool.query('UPDATE rooms SET capacity=2 WHERE id=$1', [leaseRoom.id]);
+      const registeredTenant = await user('ManagerLeaseTenant', 'tenant');
+      const leaseRequest = (method, link, body) => fetch(new URL('/leases' + link, origin), {
+        method, headers: { ...headers, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+      });
+      const leaseOptions = `/properties/${a.id}/rooms`;
+      const scope = '?propertyId=' + a.id;
+      const terms = { roomId: leaseRoom.id, tenantEmail: registeredTenant.email,
+        startDate: '2026-12-15', monthlyRate: 1200, termsConfirmed: true };
+      assert.equal((await leaseRequest('GET', leaseOptions)).status, 200);
+      const options = await (await leaseRequest('GET', leaseOptions)).json();
+      assert.equal(Number(options.property.id), Number(a.id));
+      assert(options.rooms.some(option => Number(option.id) === Number(leaseRoom.id)));
+      assert.equal((await leaseRequest('GET', `/properties/${b.id}/rooms`)).status, 403);
+      assert.equal((await leaseRequest('POST', scope, { ...terms, roomId: roomB.id })).status, 404);
+      assert.equal((await leaseRequest('POST', '', terms)).status, 404);
+      const activeResponse = await leaseRequest('POST', scope, terms);
+      const active = await activeResponse.json();
+      assert.equal(activeResponse.status, 201, JSON.stringify(active));
+      assert.equal(active.status, 'active');
+      assert.equal(active.tenant_phone, undefined);
+      const storedLease = (await pool.query('SELECT owner_id,tenant_id FROM leases WHERE id=$1', [active.id])).rows[0];
+      assert.equal(Number(storedLease.owner_id), Number(owner.id));
+      assert.equal(Number(storedLease.tenant_id), Number(registeredTenant.id));
+      assert.equal((await leaseRequest('POST', scope, terms)).status, 409);
+      const auditEntry = (await ok('GET', `/${a.id}/team`, owner)).events.find(entry => entry.action === 'lease_created');
+      assert.equal(auditEntry.actor_name, 'Manager');
+      assert.equal(Number(auditEntry.details.leaseId), Number(active.id));
+      const notification = (await pool.query('SELECT recipient_id,message,target FROM account_notifications WHERE event_key=$1',
+        [`manager-lease-created:${active.id}`])).rows[0];
+      assert.equal(Number(notification.recipient_id), Number(owner.id));
+      assert.match(notification.message, /Manager added a lease for Room 102/);
+      assert.deepEqual(notification.target, { type: 'lease', recordId: Number(active.id) });
+      assert.equal((await leaseRequest('PUT', '/' + active.id, { confirmEdit: true, expectedVersion: '0'.repeat(32),
+        monthlyRate: 1200, numberOfOccupants: 1 })).status, 404);
+
+      const mailKey = process.env.RESEND_API_KEY;
+      delete process.env.RESEND_API_KEY;
+      try {
+        const invitedResponse = await leaseRequest('POST', scope, { ...terms, tenantEmail: `${unique}-new-lease@example.test` });
+        const invited = await invitedResponse.json();
+        assert.equal(invitedResponse.status, 201, JSON.stringify(invited));
+        assert.equal(invited.status, 'pending_verification');
+        assert(invited.invitation);
+        assert.equal((await leaseRequest('POST', `/${invited.id}/invitation/cancel`, { confirmCancel: true })).status, 404);
+      } finally {
+        process.env.RESEND_API_KEY = mailKey;
+      }
+      assert(!(await (await leaseRequest('GET', leaseOptions)).json()).rooms.some(option => Number(option.id) === Number(leaseRoom.id)));
+      assert.equal((await leaseRequest('POST', scope, { ...terms, tenantEmail: `${unique}-overflow@example.test` })).status, 409);
+
+      await ok('PATCH', `/${a.id}/members/${member.id}`, owner, { revoke: false, permissions: ['leases'] });
+      assert.equal((await leaseRequest('GET', leaseOptions)).status, 403);
+      assert.equal((await leaseRequest('POST', scope, terms)).status, 403);
+      assert((await ok('GET', `/${a.id}/records/leases`, manager)).records.some(record => Number(record.id) === Number(active.id)));
       await ok('PATCH', `/${a.id}/members/${member.id}`, owner, {
         revoke: false,
         permissions: ['rooms'],

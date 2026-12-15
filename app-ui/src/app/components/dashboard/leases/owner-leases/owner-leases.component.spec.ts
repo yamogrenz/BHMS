@@ -18,25 +18,25 @@ describe('Owner leases list and manual creation', () => {
   });
   afterEach(() => http.verify());
   function fill(): void {
-    component.tenantEmail = ' maria@example.com '; component.roomId = '3'; component.selectRoom();
-    component.rentDueTiming = 'lease_start'; component.startDate = '2026-10-10'; component.termsConfirmed = true;
+    component.leaseEditor().tenantEmail = ' maria@example.com '; component.leaseEditor().roomId = '3'; component.leaseEditor().selectRoom();
+    component.leaseEditor().rentDueTiming = 'lease_start'; component.leaseEditor().startDate = '2026-10-10'; component.leaseEditor().termsConfirmed = true;
   }
   it('requires an explicit schedule and a valid custom date, with a first due preview', async () => {
-    component.openEditor(new Event('click')); await fixture.whenStable(); fill(); component.rentDueTiming='';
-    component.save(); expect(http.match(()=>true)).toHaveLength(0);
+    component.leaseEditor().openEditor(new Event('click')); await fixture.whenStable(); fill(); component.leaseEditor().rentDueTiming='';
+    component.leaseEditor().save(); expect(http.match(()=>true)).toHaveLength(0);
     const select=fixture.nativeElement.querySelector('[name="rentDueTiming"]') as HTMLSelectElement;
     expect([...select.options].map(option=>option.value)).toEqual(['','lease_start','after_first_month','custom']);
-    component.rentDueTiming='lease_start';expect(component.firstDueDate()).toBe('2026-10-10');
-    component.rentDueTiming='after_first_month';expect(component.firstDueDate()).toBe('2026-11-10');
-    component.rentDueTiming='custom';component.save();expect(http.match(()=>true)).toHaveLength(0);
-    component.customRentDueDate='2026-10-09';component.save();expect(http.match(()=>true)).toHaveLength(0);
-    component.customRentDueDate='2026-11-25';fixture.changeDetectorRef.markForCheck();await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('[name="rentDueDate"]')).not.toBeNull();expect(component.firstDueDate()).toBe('2026-11-25');
-    component.save();const request=http.expectOne('http://localhost:5000/api/leases');expect(request.request.body.rentDueTiming).toBe('custom');expect(request.request.body.rentDueDate).toBe('2026-11-25');request.flush({...lease,rent_due_timing:'custom',rent_due_date:'2026-11-25'});
-    component.openEditor(new Event('click'));expect(component.rentDueTiming).toBe('');expect(component.customRentDueDate).toBe('');
+    component.leaseEditor().rentDueTiming='lease_start';expect(component.leaseEditor().firstDueDate()).toBe('2026-10-10');
+    component.leaseEditor().rentDueTiming='after_first_month';expect(component.leaseEditor().firstDueDate()).toBe('2026-11-10');
+    component.leaseEditor().rentDueTiming='custom';component.leaseEditor().save();expect(http.match(()=>true)).toHaveLength(0);
+    component.leaseEditor().customRentDueDate='2026-10-09';component.leaseEditor().save();expect(http.match(()=>true)).toHaveLength(0);
+    component.leaseEditor().customRentDueDate='2026-11-25';fixture.changeDetectorRef.markForCheck();await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[name="rentDueDate"]')).not.toBeNull();expect(component.leaseEditor().firstDueDate()).toBe('2026-11-25');
+    component.leaseEditor().save();const request=http.expectOne('http://localhost:5000/api/leases');expect(request.request.body.rentDueTiming).toBe('custom');expect(request.request.body.rentDueDate).toBe('2026-11-25');request.flush({...lease,rent_due_timing:'custom',rent_due_date:'2026-11-25'});
+    component.leaseEditor().openEditor(new Event('click'));expect(component.leaseEditor().rentDueTiming).toBe('');expect(component.leaseEditor().customRentDueDate).toBe('');
   });
   it('sets a separate first rent date for tenants who already live in the property', async () => {
-    component.openEditor(new Event('click'));
+    component.leaseEditor().openEditor(new Event('click'));
     await fixture.whenStable();
     fill();
     const root = fixture.nativeElement as HTMLElement;
@@ -49,16 +49,16 @@ describe('Owner leases list and manual creation', () => {
     expect(root.textContent).toContain('Original lease start date');
     expect(root.textContent).toContain('First rent date to bill in KALIrent');
     expect(root.querySelector('app-upfront-costs')).toBeNull();
-    expect(component.termsConfirmed).toBe(false);
+    expect(component.leaseEditor().termsConfirmed).toBe(false);
 
-    component.startDate = '2020-08-01';
-    component.termsConfirmed = true;
-    component.save();
+    component.leaseEditor().startDate = '2020-08-01';
+    component.leaseEditor().termsConfirmed = true;
+    component.leaseEditor().save();
     http.expectNone('http://localhost:5000/api/leases');
 
-    component.customRentDueDate = '2020-12-01';
-    expect(component.firstDueDate()).toBe('2020-12-01');
-    component.save();
+    component.leaseEditor().customRentDueDate = '2020-12-01';
+    expect(component.leaseEditor().firstDueDate()).toBe('2020-12-01');
+    component.leaseEditor().save();
     const request = http.expectOne('http://localhost:5000/api/leases');
     expect(request.request.body).toMatchObject({
       existingTenancy: true,
@@ -67,9 +67,9 @@ describe('Owner leases list and manual creation', () => {
       rentDueDate: '2020-12-01',
     });
     request.flush({ ...lease, start_date: '2020-08-01', first_rent_due_date: '2020-12-01' });
-    component.openEditor(new Event('click'));
-    expect(component.existingTenancy).toBe(false);
-    expect(component.customRentDueDate).toBe('');
+    component.leaseEditor().openEditor(new Event('click'));
+    expect(component.leaseEditor().existingTenancy).toBe(false);
+    expect(component.leaseEditor().customRentDueDate).toBe('');
   });
 
   it('shows action feedback outside the card layout with an accessible dismiss button', async () => {
@@ -164,8 +164,8 @@ describe('Owner leases list and manual creation', () => {
     expect(fixture.nativeElement.querySelector('.lease-view-button')).toBeNull();
   });
   it('limits room options to available rooms in the owner’s approved properties', () => {
-    expect(component.availableRooms().map(room => room.id)).toEqual([3]); fill();
-    expect(component.monthlyRate).toBe(1500); expect(component.propertyRules()).toBe('No smoking.');
+    expect(component.leaseEditor().availableRooms().map(room => room.id)).toEqual([3]); fill();
+    expect(component.leaseEditor().monthlyRate).toBe(1500); expect(component.leaseEditor().propertyRules()).toBe('No smoking.');
   });
   it('hides full and unknown-capacity rooms while keeping partial rooms selectable',async()=>{
     const base={boarding_house_id:1,boarding_house_name:'Sunset House',capacity:5,monthly_rate:1500,status:'available'};
@@ -175,20 +175,20 @@ describe('Owner leases list and manual creation', () => {
       {...base,id:7,room_number:'103',leased_occupants:4},
       {...base,id:8,room_number:'104'},
     ]);
-    component.openEditor(new Event('click'));await fixture.whenStable();
-    expect(component.availableRooms().map(room=>room.id)).toEqual([3,7]);
+    component.leaseEditor().openEditor(new Event('click'));await fixture.whenStable();
+    expect(component.leaseEditor().availableRooms().map(room=>room.id)).toEqual([3,7]);
     const select=fixture.nativeElement.querySelector('[name="roomId"]') as HTMLSelectElement;
     expect([...select.options].map(option=>option.value)).toEqual(['','3','7']);
     select.value='3';select.dispatchEvent(new Event('change',{bubbles:true}));await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('.lease-single-tenant small')?.textContent.replace(/\s+/g,' ')).toContain('Capacity: 2 / 5 slots available');
   });
   it('updates capacity and refuses a stale room selection if its last slot fills',async()=>{
-    component.openEditor(new Event('click'));await fixture.whenStable();fill();
+    component.leaseEditor().openEditor(new Event('click'));await fixture.whenStable();fill();
     const original=component.rooms()[0];fixture.componentRef.setInput('rooms',[{...original,available_slots:1}]);await fixture.whenStable();
-    expect(component.capacityLabel(component.availableRooms()[0])).toBe('1 / 5');
+    expect(component.leaseEditor().capacityLabel(component.leaseEditor().availableRooms()[0])).toBe('1 / 5');
     fixture.componentRef.setInput('rooms',[{...original,available_slots:0}]);await fixture.whenStable();
-    expect(component.availableRooms()).toHaveLength(0);expect(component.selectedRoom()).toBeUndefined();component.save();
-    expect(http.match(request=>request.method==='POST')).toHaveLength(0);expect(component.error()).toContain('required fields');
+    expect(component.leaseEditor().availableRooms()).toHaveLength(0);expect(component.leaseEditor().selectedRoom()).toBeUndefined();component.leaseEditor().save();
+    expect(http.match(request=>request.method==='POST')).toHaveLength(0);expect(component.leaseEditor().error()).toContain('required fields');
   });
   it('groups the compact add form without losing fields, rules, consent or dialog guidance', async () => {
     (fixture.nativeElement.querySelector('.dashboard-add-button') as HTMLButtonElement).click(); await fixture.whenStable();
@@ -228,45 +228,45 @@ describe('Owner leases list and manual creation', () => {
     const created = vi.fn(); component.created.subscribe(created);
     (fixture.nativeElement.querySelector('.dashboard-add-button') as HTMLButtonElement).click(); await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('[role="dialog"]')).not.toBeNull(); fill();
-    component.save(); component.save(); component.closeEditor(); expect(component.editorOpen()).toBe(true);
+    component.leaseEditor().save(); component.leaseEditor().save(); component.leaseEditor().closeEditor(); expect(component.leaseEditor().editorOpen()).toBe(true);
     const request = http.expectOne('http://localhost:5000/api/leases'); expect(request.request.method).toBe('POST');
     expect(request.request.headers.get('Authorization')).toBe('Bearer owner-token');
     expect(request.request.body).toEqual({ roomId: 3, tenantEmail: 'maria@example.com', startDate: '2026-10-10', endDate: null, monthlyRate: 1500, depositMonths: 0, numberOfOccupants: 1, notes: '', termsConfirmed: true, rentDueTiming: 'lease_start', rentDueDate: null });
-    request.flush(lease); expect(created).toHaveBeenCalledWith(lease); expect(component.editorOpen()).toBe(false); expect(component.success()).toContain('Lease added');
+    request.flush(lease); expect(created).toHaveBeenCalledWith(lease); expect(component.leaseEditor().editorOpen()).toBe(false); expect(component.success()).toContain('Lease added');
   });
   it('does not submit missing consent or non-increasing dates', () => {
-    fill(); component.termsConfirmed = false; component.save();
-    fill(); component.endDate = component.startDate; component.save();
-    expect(http.match(() => true)).toHaveLength(0); expect(component.error()).toContain('required fields');
+    fill(); component.leaseEditor().termsConfirmed = false; component.leaseEditor().save();
+    fill(); component.leaseEditor().endDate = component.leaseEditor().startDate; component.leaseEditor().save();
+    expect(http.match(() => true)).toHaveLength(0); expect(component.leaseEditor().error()).toContain('required fields');
   });
   it('retains the form and server conflict error for correction and safe retry', () => {
-    component.openEditor(new Event('click')); fill(); component.save();
+    component.leaseEditor().openEditor(new Event('click')); fill(); component.leaseEditor().save();
     http.expectOne('http://localhost:5000/api/leases').flush({ message: 'Room already has a lease.' }, { status: 409, statusText: 'Conflict' });
-    expect(component.error()).toBe('Room already has a lease.'); expect(component.saving()).toBe(false); expect(component.editorOpen()).toBe(true); expect(component.tenantEmail).toContain('maria');
-    component.save(); http.expectOne('http://localhost:5000/api/leases').flush(lease); expect(component.editorOpen()).toBe(false);
+    expect(component.leaseEditor().error()).toBe('Room already has a lease.'); expect(component.leaseEditor().saving()).toBe(false); expect(component.leaseEditor().editorOpen()).toBe(true); expect(component.leaseEditor().tenantEmail).toContain('maria');
+    component.leaseEditor().save(); http.expectOne('http://localhost:5000/api/leases').flush(lease); expect(component.leaseEditor().editorOpen()).toBe(false);
   });
   it('restores focus on cancel and ignores a late response after the session changes', async () => {
     const trigger = fixture.nativeElement.querySelector('.dashboard-add-button') as HTMLButtonElement;
-    trigger.click(); await fixture.whenStable(); component.closeEditor(); await fixture.whenStable(); expect(document.activeElement).toBe(trigger);
-    trigger.click(); await fixture.whenStable(); fill(); const created = vi.fn(); component.created.subscribe(created); component.save();
+    trigger.click(); await fixture.whenStable(); component.leaseEditor().closeEditor(); await fixture.whenStable(); expect(document.activeElement).toBe(trigger);
+    trigger.click(); await fixture.whenStable(); fill(); const created = vi.fn(); component.created.subscribe(created); component.leaseEditor().save();
     const request = http.expectOne('http://localhost:5000/api/leases'); fixture.componentRef.setInput('token', 'another-session');
-    request.flush(lease); expect(created).not.toHaveBeenCalled(); expect(component.editorOpen()).toBe(false);
+    request.flush(lease); expect(created).not.toHaveBeenCalled(); expect(component.leaseEditor().editorOpen()).toBe(false);
   });
   it('turns an unregistered email into a helpful invitation notice without blocking lease creation',async()=>{
-    component.openEditor(new Event('click'));fill();component.checkTenantEmail();
+    component.leaseEditor().openEditor(new Event('click'));fill();component.leaseEditor().checkTenantEmail();
     http.expectOne(request=>request.url.endsWith('/tenant-status')).flush({status:'invitation',emailConfigured:true});await fixture.whenStable();
     const notice=fixture.nativeElement.querySelector('.lease-editor .lease-invitation-notice') as HTMLElement;
     expect(notice.textContent).toContain('temporary profile');expect(notice.getAttribute('role')).toBe('status');
-    component.save();http.expectOne('http://localhost:5000/api/leases').flush({...lease,status:'pending_verification',invitation:{delivery_status:'sent'}});
-    expect(component.success()).toContain('invitation was sent');expect(component.error()).toBe('');expect(component.editorOpen()).toBe(false);
+    component.leaseEditor().save();http.expectOne('http://localhost:5000/api/leases').flush({...lease,status:'pending_verification',invitation:{delivery_status:'sent'}});
+    expect(component.success()).toContain('invitation was sent');expect(component.leaseEditor().error()).toBe('');expect(component.leaseEditor().editorOpen()).toBe(false);
   });
   it('reports an email failure as a saved pending lease, never as a failed creation',()=>{
-    fill();component.save();http.expectOne('http://localhost:5000/api/leases').flush({...lease,status:'pending_verification',invitation:{delivery_status:'failed'}});
-    expect(component.success()).toContain('Lease saved');expect(component.deliveryWarning()).toContain('Do not create another lease');expect(component.error()).toBe('');
+    fill();component.leaseEditor().save();http.expectOne('http://localhost:5000/api/leases').flush({...lease,status:'pending_verification',invitation:{delivery_status:'failed'}});
+    expect(component.success()).toContain('Lease saved');expect(component.deliveryWarning()).toContain('Do not create another lease');expect(component.leaseEditor().error()).toBe('');
   });
   it('ignores stale email lookups after the email changes',()=>{
-    component.tenantEmail='old@example.com';component.checkTenantEmail();const request=http.expectOne(req=>req.url.endsWith('/tenant-status'));
-    component.tenantEmail='new@example.com';component.tenantEmailChanged();request.flush({status:'registered',emailConfigured:true});expect(component.tenantLookup()).toBeNull();expect(component.checkingTenant()).toBe(false);
+    component.leaseEditor().tenantEmail='old@example.com';component.leaseEditor().checkTenantEmail();const request=http.expectOne(req=>req.url.endsWith('/tenant-status'));
+    component.leaseEditor().tenantEmail='new@example.com';component.leaseEditor().tenantEmailChanged();request.flush({status:'registered',emailConfigured:true});expect(component.leaseEditor().tenantLookup()).toBeNull();expect(component.leaseEditor().checkingTenant()).toBe(false);
   });
   it('resends one invitation without creating another lease',()=>{
     const pending={...lease,status:'pending_verification'};component.resendInvitation(pending,new Event('click'));component.resendInvitation(pending,new Event('click'));

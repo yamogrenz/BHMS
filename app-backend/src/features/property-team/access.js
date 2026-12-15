@@ -2,6 +2,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const capabilities = Object.freeze({
   rooms: 'View rooms',
   edit_rooms: 'Edit room descriptions and public visibility',
+  edit_rooms_full: 'Full room editing',
   bookings: 'View booking requests',
   review_bookings: 'Accept and decline booking requests',
   visits: 'View visit requests',
@@ -9,15 +10,18 @@ const capabilities = Object.freeze({
   maintenance: 'View maintenance requests',
   manage_maintenance: 'Respond to maintenance requests',
   leases: 'View lease summaries',
+  create_leases: 'Create leases',
   payments: 'View payment summaries',
   messages: 'Contact tenants in property team conversations',
   reviews: 'View and report property reviews',
 });
 const dependencies = {
   edit_rooms: 'rooms',
+  edit_rooms_full: 'rooms',
   review_bookings: 'bookings',
   manage_visits: 'visits',
   manage_maintenance: 'maintenance',
+  create_leases: 'leases',
 };
 function permissions(value) {
   if (

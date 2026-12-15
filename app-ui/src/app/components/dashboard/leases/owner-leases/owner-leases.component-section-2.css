@@ -36,15 +36,6 @@
 :host .lease-feedback-close:is(:hover,:active) { background:#d5e9de; }
 :host .lease-feedback-close:focus-visible { outline:2px solid #16766d; outline-offset:-2px; }
 @media(max-width:480px) { .lease-feedback { right:16px; bottom:max(16px,env(safe-area-inset-bottom)); } }
-.lease-editor-backdrop { position: fixed; inset: 0; z-index: 1500; display: flex; align-items: center; justify-content: center; padding: 12px; background: #183a42a6; }
-.lease-editor { display: flex; flex-direction: column; width: min(660px,100%); max-height: calc(100dvh - 24px); min-height: 0; margin: 0; padding: 0; border: 1px solid #d7e4e0; border-radius: 15px; overflow: hidden; background: #fff; box-shadow: 0 16px 65px #122c453b; color: #19393c; }
-.lease-editor > header, .lease-editor > footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: .5rem; padding: .8rem 1rem; }
-.lease-editor > header { border-bottom: 1px solid #dfebe7; }
-.lease-editor header p { margin: 0 0 .2rem; color: #66847e; font-size: .65rem; font-weight: 800; letter-spacing: .1em; }
-.lease-editor h2 { margin: 0; font-size: 1.2rem; }
-.lease-editor-body { min-height: 0; padding: .85rem 1rem; overflow: auto; overscroll-behavior: contain; }
-.lease-editor-note { margin: 0 0 1rem; color: #60777b; font-size: .78rem; line-height: 1.5; }
-.lease-editor fieldset { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem; min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
 :host .lease-feedback:not(.lease-feedback-warning) .lease-feedback-close{color:var(--notification-success-text)}
 :host .lease-feedback:not(.lease-feedback-warning) .lease-feedback-close:is(:hover,:active){background:var(--notification-success-hover)}
 :host .lease-feedback:not(.lease-feedback-warning) .lease-feedback-close:focus-visible{outline:2px solid var(--notification-success-focus);outline-offset:-2px}

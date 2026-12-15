@@ -15,6 +15,11 @@ import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-ske
 
 import { ActionConfirmationComponent } from '../dashboard/shared/action-confirmation/action-confirmation.component';
 import { SupportComponent } from '../dashboard/support/support.component';
+import { RoomEditFieldsComponent } from '../dashboard/rooms/room-edit-fields/room-edit-fields.component';
+import { TeamRoomEdit } from './team-room-edit';
+import type { Room } from '../dashboard/rooms/room';
+import { LeaseCreateComponent } from '../dashboard/leases/lease-create/lease-create.component';
+import type { LeaseRecord } from '../dashboard/leases/lease-records';
 import { RoomPhotosComponent } from '../dashboard/shared/room-photos/room-photos.component';
 import { roomCapacityState } from '../../services/room-capacity';
 import { BrandLogoComponent } from '../brand-logo/brand-logo.component';
@@ -23,11 +28,40 @@ import { accountRole } from '../../account-role';
 interface Property { id: number; name: string; owner_name: string; relationship: string; permissions: string[]; expires_at?: string; }
 interface RecordRow { [key: string]: any; id: number; }
 interface TeamMessage extends MessageRevision { mine: boolean; sender_name: string; sender_role: string; created_at: string; }
-interface Team { members: RecordRow[]; invitations: RecordRow[]; events: RecordRow[]; }
+interface TeamActivity {
+  id: number | string;
+  action: string;
+  actor_name: string | null;
+  created_at: string;
+  record_reference?: string | null;
+  subject_name?: string | null;
+  invited_email?: string | null;
+  details?: {
+    permissions?: string[];
+    expiresAt?: string | null;
+    visibility?: string;
+    fromStatus?: string;
+    toStatus?: string;
+    invitationId?: string;
+    leaseId?: number | string;
+  } | null;
+}
+interface Team { members: RecordRow[]; invitations: RecordRow[]; events: TeamActivity[]; }
 import { VisitScheduleComponent } from '../dashboard/visits/visit-schedule.component';
+
+const PERMISSION_GROUPS = [
+  { label: 'Rooms', keys: ['rooms', 'edit_rooms', 'edit_rooms_full'] },
+  { label: 'Bookings', keys: ['bookings', 'review_bookings'] },
+  { label: 'Visits', keys: ['visits', 'manage_visits'] },
+  { label: 'Maintenance', keys: ['maintenance', 'manage_maintenance'] },
+  { label: 'Leases & payments', keys: ['leases', 'create_leases', 'payments'] },
+  { label: 'Messages & reviews', keys: ['messages', 'reviews'] },
+];
+const GROUPED_PERMISSIONS = new Set(PERMISSION_GROUPS.flatMap(group => group.keys));
+
 @Component({
   selector: 'app-property-team', standalone: true,
-  imports: [BrandLogoComponent, RoomPhotosComponent, VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
+  imports: [BrandLogoComponent, LeaseCreateComponent, RoomEditFieldsComponent, RoomPhotosComponent, VisitScheduleComponent, MessageActionsComponent, MessageQuoteComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
   templateUrl: './property-team.component.html', styleUrls: ['./property-team.component.css', './property-team-layout.css'],
 })
 export class PropertyTeamComponent implements OnInit, OnDestroy {
@@ -39,6 +73,17 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   private readonly accessPanel = viewChild<ElementRef<HTMLDetailsElement>>('accessPanel');
   private readonly injector = inject(Injector);
   private readonly roomDescription = viewChild<ElementRef<HTMLTextAreaElement>>('roomDescription');
+  private readonly editPhotoViewer = viewChild<RoomPhotosComponent>('editPhotoViewer');
+  readonly editPhotoUrls = signal<readonly string[]>([]);
+  readonly fullRoomEditor = new TeamRoomEdit(() => this.session.token(), (photos, _label, _kind, index, event) => {
+    event.stopPropagation();
+    const opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined;
+    this.editPhotoUrls.set(photos);
+    afterNextRender(() => {
+      if (this.editPhotoUrls() === photos) this.editPhotoViewer()?.openAt(index, event, opener);
+    }, { injector: this.injector });
+  });
+  readonly leaseEditor = viewChild(LeaseCreateComponent);
   readonly signOutOpen = signal(false);
   readonly editingRoom = signal(false);
   readonly roomConfirmation = signal<'save' | 'discard' | null>(null);
@@ -99,7 +144,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   private generation = 0;
   private destroyed = false;
   invitationToken = '';
-  private readonly dependencies: Record<string, string> = { edit_rooms: 'rooms', review_bookings: 'bookings', manage_visits: 'visits', manage_maintenance: 'maintenance' };
+  private readonly dependencies: Record<string, string> = { edit_rooms: 'rooms', edit_rooms_full: 'rooms', review_bookings: 'bookings', manage_visits: 'visits', manage_maintenance: 'maintenance', create_leases: 'leases' };
 
   get property() { return this.properties.find(p => Number(p.id) === Number(this.propertyId)); }
   get owner() { return this.property?.relationship === 'owner'; }
@@ -107,9 +152,10 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     const user = this.session.user();
     return !!user && accountRole(user) === 'manager';
   }
-  get canEditRoom() { return this.mode === 'record' && this.section === 'rooms' && this.can('edit_rooms'); }
+  get canEditRoom() { return this.mode === 'record' && this.section === 'rooms' && (this.can('edit_rooms') || this.can('edit_rooms_full')); }
   get roomChanges(): string[] {
     if (!this.editingRoom() || !this.selected) return [];
+    if (this.fullRoomEditor.room) return this.fullRoomEditor.changes;
     const changes: string[] = [];
     if (this.description.trim() !== (this.selected['description'] ?? '').trim()) changes.push('Description updated');
     if (this.isPublic !== (this.selected['is_public'] !== false)) {
@@ -118,6 +164,9 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     return changes;
   }
   get managingProperty() { return this.property?.relationship === 'manager'; }
+  get canCreateLease() {
+    return this.managingProperty && this.section === 'leases' && !this.supportOpen && this.can('create_leases');
+  }
   get recordSection() { return !['team', 'overview', 'messages', 'reviews'].includes(this.section); }
   get supportOpen() {
     return this.managerAccount && !this.session.ownerOnboarding() && this.queryParams().get('tab') === 'support';
@@ -139,12 +188,18 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   get sections() {
     if (!this.property) return [];
     if (this.tenant) return ['messages'];
+    if (this.owner) return ['team', 'messages'];
     return [
-      ...(this.owner ? ['team'] : ['overview']),
-      ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages', 'reviews'].filter(section => this.owner || this.can(section)),
+      'overview',
+      ...['rooms', 'bookings', 'visits', 'maintenance', 'leases', 'payments', 'messages', 'reviews'].filter(section => this.can(section)),
     ];
   }
-  get permissionKeys() { return Object.keys(this.capabilities); }
+  get permissionGroups() {
+    const extra = Object.keys(this.capabilities).filter(key => !GROUPED_PERMISSIONS.has(key));
+    return [...PERMISSION_GROUPS, { label: 'Other permissions', keys: extra }]
+      .map(group => ({ label: group.label, keys: group.keys.filter(key => Object.hasOwn(this.capabilities, key)) }))
+      .filter(group => group.keys.length > 0);
+  }
   get tenant() { return this.session.user()?.role === 'tenant'; }
   can(permission: string) { return !!this.property?.permissions.includes(permission); }
   label(value: string) { return value.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()); }
@@ -190,6 +245,10 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     const dialog = this.dialog?.nativeElement;
     if (dialog?.open) dialog.close();
   }
+  private defaultPropertyId(): number {
+    const relationship = this.managerAccount ? 'manager' : 'owner';
+    return this.properties.find(property => property.relationship === relationship)?.id ?? this.properties[0]?.id ?? 0;
+  }
   async initialize(desired = Number(this.route.snapshot.queryParamMap.get('property'))) {
     this.loading.set(true);
     try {
@@ -201,7 +260,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
       if (!this.session.ownerOnboarding()) {
         this.properties = await this.request<Property[]>('GET', '/properties');
         this.propertiesLoaded.set(true);
-        this.propertyId = this.properties.find(p => Number(p.id) === desired)?.id || this.properties[0]?.id || 0;
+        this.propertyId = this.properties.find(p => Number(p.id) === desired)?.id ?? this.defaultPropertyId();
         this.section = this.sections[0] || 'rooms';
         await this.refresh();
       }
@@ -228,7 +287,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
       if (!this.property) {
         this.records = []; this.messages = []; this.threads = []; this.team = { members: [], invitations: [], events: [] };
         this.overview = null; this.filtered = false; this.page = 1; this.threadId = 0;
-        this.propertyId = properties[0]?.id || 0;
+        this.propertyId = this.defaultPropertyId();
         this.section = this.sections[0] || 'rooms';
       }
       if (!this.sections.includes(this.section)) { this.section = this.sections[0] || 'rooms'; this.filtered = false; this.page = 1; }
@@ -237,6 +296,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     finally { this.polling.set(false); this.cdr.markForCheck(); }
   }
   async chooseSection(section: string, filtered = false) {
+    if (!this.sections.includes(section)) return;
     this.filtered = filtered;
     this.generation++; this.section = section; this.page = 1; this.threadId = 0; this.replyTargetId.set(null); this.messages = []; this.records = []; await this.load();
   }
@@ -285,22 +345,51 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     this.maintenanceStatus = row?.['status'] === 'in_progress' ? 'resolved' : 'in_progress';
     setTimeout(() => { if (!this.destroyed && this.mode) this.dialog?.nativeElement.showModal(); });
   }
+  selectedActivity: TeamActivity | null = null;
+
+  openActivity(activity: TeamActivity): void {
+    if (!this.owner) return;
+    this.selectedActivity = activity;
+    this.open('activity');
+  }
+  async leaseCreated(lease: LeaseRecord): Promise<void> {
+    if (lease.status !== 'pending_verification') {
+      this.flash('Lease added. The tenant can view it in My leases.');
+    } else if (lease.invitation?.delivery_status === 'sent') {
+      this.flash('Lease saved as Pending verification. An invitation was sent to the tenant.');
+    } else {
+      this.flash('Lease saved as Pending verification. Ask the owner to resend the tenant invitation.', true);
+    }
+    this.page = 1;
+    await this.refresh();
+  }
   startRoomEdit(): void {
     if (!this.canEditRoom || !this.selected || this.busy()) return;
+    if (this.can('edit_rooms_full')) this.fullRoomEditor.start(this.selected as unknown as Room);
     this.editingRoom.set(true);
-    afterNextRender(() => this.roomDescription()?.nativeElement.focus(), { injector: this.injector });
+    afterNextRender(() => {
+      const firstField = this.fullRoomEditor.room
+        ? this.dialog?.nativeElement.querySelector<HTMLInputElement>('[name=editRoomNumber]')
+        : this.roomDescription()?.nativeElement;
+      firstField?.focus();
+    }, { injector: this.injector });
   }
   onDialogCancel(event: Event): void {
     event.preventDefault();
-    if (this.mode === 'record' && this.section === 'rooms') this.requestClose();
+    if (this.mode === 'activity' || (this.mode === 'record' && this.section === 'rooms')) this.requestClose();
   }
   requestClose(): void {
-    if (this.busy()) return;
+    if (this.busy() || this.fullRoomEditor.readingRoomPhotos() || this.editPhotoViewer()?.enlarged()) return;
     if (this.roomChanges.length) this.roomConfirmation.set('discard');
     else this.close();
   }
   requestRoomSave(): void {
-    if (this.canEditRoom && this.roomChanges.length && !this.busy()) {
+    if (this.canEditRoom && this.roomChanges.length && !this.busy() && !this.fullRoomEditor.readingRoomPhotos()) {
+      if (this.fullRoomEditor.room) {
+        const error = this.fullRoomEditor.validate();
+        this.fullRoomEditor.error.set(error);
+        if (error) return;
+      }
       this.notice.set('');
       this.roomConfirmation.set('save');
     }
@@ -319,6 +408,23 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     }
     if (!this.canEditRoom || !this.selected || !this.roomChanges.length) return;
     this.notice.set('');
+    if (this.fullRoomEditor.room) {
+      this.busy.set(true);
+      this.fullRoomEditor.savingRoom.set(true);
+      try {
+        await this.fullRoomEditor.save();
+      } catch (error) {
+        this.fail(error);
+        return;
+      } finally {
+        this.busy.set(false);
+        this.fullRoomEditor.savingRoom.set(false);
+      }
+      this.close();
+      this.flash('Room listing updated.');
+      await this.refresh();
+      return;
+    }
     await this.mutate('PATCH', `/${this.propertyId}/rooms/${this.selected.id}`, {
       description: this.description, isPublic: this.isPublic,
     });
@@ -327,7 +433,10 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     if (this.busy()) return;
     this.roomConfirmation.set(null);
     this.editingRoom.set(false);
+    this.fullRoomEditor.reset();
+    this.editPhotoUrls.set([]);
     this.dialog?.nativeElement.close();
+    this.selectedActivity = null;
     this.mode = '';
     this.selected = null;
   }

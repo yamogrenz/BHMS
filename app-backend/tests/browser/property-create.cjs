@@ -313,6 +313,9 @@ function response(req) {
       await ready('.property-wizard[open]');
       await check('property details '+width);
       assert(await evaluate('document.querySelector(".property-wizard button[type=submit]").disabled'));
+      await click('.wizard-close');
+      assert(await evaluate('!document.querySelector(".property-wizard[open], .action-confirmation[open]")'),'An empty form should close directly');
+      await click('.owner-inventory-actions .dashboard-add-button');
       await input('[name=propertyName]','Private draft house');await click('.draft-save');await ready('.draft-footer-status.saved');
       assert.equal(await evaluate('document.querySelector(".draft-footer-status").textContent.trim()'),'✓ Draft saved');
       assert(await evaluate('document.querySelector(".draft-save").textContent.trim()==="Discard draft"&&!document.querySelector(".draft-menu-trigger")'),'A saved draft must replace Save with Discard and have no three-dot menu');
@@ -330,16 +333,25 @@ function response(req) {
       assert.equal(await evaluate('document.querySelector(".draft-save").textContent.trim()'),'Save draft');
       assert.equal(await evaluate('document.querySelector(".wizard-footer").getBoundingClientRect().top'),savedFooterTop,'Editing must not shift the footer');
       assert(draft&&draft.payload.property.name==='Private draft house'&&draft.payload.propertyPhotos.length===0,'Incomplete drafts should save without photos');
-      await click('.wizard-close');await click('.owner-inventory-actions .dashboard-add-button');await ready('.draft-footer-status.saved');
-      assert.equal(await evaluate('document.querySelector("[name=propertyName]").value'),'Private draft house');
+      await click('.wizard-close');await ready('.action-confirmation[open]');
+      await check('save and close confirmation '+width);
+      await click('.action-cancel');
+      assert.equal(await evaluate('document.querySelector("[name=propertyName]").value'),'Changed draft house');
+      assert.equal(draft.payload.property.name,'Private draft house');
+      await input('[name=propertyEmail]','partially-entered');
+      await click('.wizard-close');await ready('.action-confirmation[open]');await click('.action-confirm');
+      await ready('body:not(:has(.property-wizard[open]))');
+      await click('.owner-inventory-actions .dashboard-add-button');await ready('.draft-footer-status.saved');
+      assert.equal(await evaluate('document.querySelector("[name=propertyName]").value'),'Changed draft house');
+      assert.equal(await evaluate('document.querySelector("[name=propertyEmail]").value'),'partially-entered');
       await click('.draft-discard');await ready('.action-confirmation[open]');await check('discard draft confirmation '+width);
-      assert(draft&&draft.payload.property.name==='Private draft house','Opening confirmation must not discard the draft');
+      assert(draft&&draft.payload.property.name==='Changed draft house','Opening confirmation must not discard the draft');
       if(width===1440||width===390||width===320){const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifacts,'property-discard-confirmation-'+width+'.png'),Buffer.from(shot.data,'base64'));}
       await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await wait(80);
       assert(await evaluate('!!document.querySelector(".property-wizard[open]")&&!document.querySelector(".action-confirmation")&&document.activeElement.classList.contains("draft-discard")'),'Escape should close only the discard confirmation and return focus');
       assert(draft,'Escape must keep the saved draft');
       await click('.draft-discard');await ready('.action-confirmation[open]');await click('.action-cancel');
-      assert(draft&&await evaluate('document.querySelector("[name=propertyName]").value==="Private draft house"'),'Cancel must preserve the saved draft and current entries');
+      assert(draft&&await evaluate('document.querySelector("[name=propertyName]").value==="Changed draft house"'),'Cancel must preserve the saved draft and current entries');
       await click('.draft-discard');await ready('.action-confirmation[open]');await click('.action-confirm');await wait(120);assert.equal(draft,null);
       assert(await evaluate('!document.querySelector(".action-confirmation")&&document.querySelector(".draft-footer-status").textContent.trim()===""&&document.querySelector(".draft-save").textContent.trim()==="Save draft"'),'Confirmed discard should clear the form and restore Save draft');
       await input('[name=propertyName]','Garden House');await input('[name=address]','12 Test Street');
@@ -354,6 +366,11 @@ function response(req) {
       await click('.listing-photo-open');await ready('.room-photo-viewer[open]');await check('listing photo larger '+width);await click('.photo-viewer-close');
       await evaluate('document.querySelectorAll(".listing-photo-actions button")[1].click()');await wait(70);
       assert.equal(await evaluate('document.querySelectorAll(".listing-cover").length'),1,'There should be one cover photo');
+      await click('.wizard-close');await ready('.action-confirmation[open]');await click('.action-confirm');
+      await ready('body:not(:has(.property-wizard[open]))');
+      await click('.owner-inventory-actions .dashboard-add-button');await ready('.draft-footer-status.saved');
+      assert.equal(await evaluate('document.querySelectorAll(".listing-photo-open").length'),2);
+      assert.match(await evaluate('document.querySelector(".barangay-trigger").textContent'), /Estancia/);
       if(width===1440||width===390){
         await evaluate('document.querySelector(".wizard-body").scrollTop=0');
         const shot=await send('Page.captureScreenshot',{format:'png'});

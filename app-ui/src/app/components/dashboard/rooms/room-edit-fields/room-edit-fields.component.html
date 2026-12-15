@@ -1,0 +1,112 @@
+@let e = editor();
+@let record = room();
+<div class="room-editor-layout">
+  <div class="room-edit-form-stack">
+    <fieldset class="room-editor-fields room-edit-section" [disabled]="e.savingRoom() || e.readingRoomPhotos() || e.confirmingRoomSave()">
+      <legend><span class="room-edit-section-number">1</span> Room details</legend>
+      <div class="room-editor-field-grid">
+        <label>Room number<input name="editRoomNumber" maxlength="50" [(ngModel)]="e.editRoomForm.roomNumber" required /></label>
+        <label>Room type<select name="editRoomType" [(ngModel)]="e.editRoomForm.roomType" (ngModelChange)="e.onEditRoomTypeChange()" [disabled]="record.room_type==='transient'" required>@if (['standard', 'deluxe', 'shared'].includes(record.room_type || '')) {
+          <option [value]="record.room_type">{{ record.room_type | titlecase }}</option>
+        }<option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option></select></label>
+        <label>{{e.editRoomForm.roomType==='transient'?'Maximum guests':'Capacity (slots)'}}<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="e.editRoomForm.capacity" required /></label>
+        <label>Status<select name="editRoomStatus" [(ngModel)]="e.editRoomForm.status" required><option value="available">Available</option><option value="occupied">Occupied</option><option value="maintenance">Maintenance</option><option value="unavailable">Unavailable</option></select></label>
+        <label class="room-visibility-choice"><span>Listing visibility</span><select name="editRoomVisibility" [(ngModel)]="e.editRoomForm.isPublic" aria-describedby="editRoomVisibility-hint"><option [ngValue]="true">Public</option><option [ngValue]="false">Hidden</option></select><small id="editRoomVisibility-hint">{{e.editRoomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':record.is_public === false ? 'Keep or add at least one room photo to make this listing public.' : 'Shown when the property is approved.'}}</small></label>
+        <label class="room-editor-description">Description <span class="room-field-optional">Optional</span><textarea name="editRoomDescription" maxlength="4000" [(ngModel)]="e.editRoomForm.description" rows="2" placeholder="Room features and amenities"></textarea></label>
+      </div>
+    </fieldset>
+    <fieldset class="room-editor-fields room-edit-section room-edit-pricing" [disabled]="e.savingRoom() || e.readingRoomPhotos() || e.confirmingRoomSave()">
+      <legend><span class="room-edit-section-number">2</span> Pricing &amp; payment</legend>
+      <div class="room-editor-field-grid">
+        <label>{{e.editRoomForm.roomType==='transient'?'Daily price / room (PHP)':'Monthly rent (PHP)'}}<input name="editRoomRate" type="number" min="0" [(ngModel)]="e.editRoomForm.monthlyRate" required /></label>
+        @if(e.editRoomForm.roomType!=='transient'){<label>Required deposit<select name="editRoomDepositMonths" [(ngModel)]="e.editRoomForm.depositMonths">@if (e.legacyRoomDeposit()) {<option value="">Keep previous agreement</option>}<option value="0">None</option><option value="1">1 month</option><option value="2">2 months</option></select></label>}
+      </div>
+      @if (e.editRoomForm.roomType === 'transient') {
+        <section class="edit-reservation-card" aria-labelledby="stay-reservation-title">
+          <h3 id="stay-reservation-title" class="edit-reservation-heading">Reservation payment</h3>
+          <div class="edit-reservation-fields">
+            <p>One day’s price reserves the room and is credited toward the stay total.</p>
+            <div class="edit-reservation-field">
+              <label for="edit-stay-reservation-window">Payment window</label>
+              <select id="edit-stay-reservation-window" name="editTransientReservationHours"
+                aria-describedby="edit-stay-reservation-window-help" [(ngModel)]="e.editReservation.hours">
+                <option [ngValue]="2">2 hours</option>
+                <option [ngValue]="4">4 hours (recommended)</option>
+                <option [ngValue]="6">6 hours</option>
+                <option [ngValue]="12">12 hours</option>
+              </select>
+              <small id="edit-stay-reservation-window-help">Time to submit proof after approval, up to move-in.</small>
+            </div>
+            <div class="edit-reservation-field">
+              <label for="edit-stay-reservation-policy">Tenant cancellation</label>
+              <select id="edit-stay-reservation-policy" name="editReservationPolicy" [(ngModel)]="e.editReservation.policy">
+                <option value="refundable">Full refund before check-in</option>
+                <option value="non_refundable">Reservation deposit non-refundable</option>
+              </select>
+            </div>
+            <div class="edit-reservation-field">
+              <label for="edit-stay-reservation-note">Policy details <span class="room-field-optional">Optional</span></label>
+              <textarea id="edit-stay-reservation-note" name="editReservationNote" [(ngModel)]="e.editReservation.note" maxlength="500" rows="2"></textarea>
+            </div>
+          </div>
+        </section>
+      } @else {
+        <details class="edit-reservation-card">
+          <summary>
+            <span>Reservation payment</span>
+            <small class="edit-reservation-status" [class.is-on]="+e.editReservation.fee > 0">
+              {{ +e.editReservation.fee > 0 ? (e.editReservation.fee | currency:'PHP':'symbol-narrow') + ' per spot' : 'Off' }}
+            </small>
+          </summary>
+          <div class="edit-reservation-fields">
+            <p>Reserves one spot. The payment goes toward the tenant’s first rent bill.</p>
+            <div class="edit-reservation-amount-window">
+              <div class="edit-reservation-field">
+                <label for="edit-reservation-amount">Amount per spot (PHP)</label>
+                <input id="edit-reservation-amount" type="number" min="0" step="0.01" name="editReservationFee"
+                  aria-describedby="edit-reservation-amount-hint" [(ngModel)]="e.editReservation.fee">
+                <small id="edit-reservation-amount-hint">Enter 0 to turn it off.</small>
+              </div>
+              <div class="edit-reservation-field">
+                <label for="edit-reservation-window">Payment window (hours)</label>
+                <input id="edit-reservation-window" type="number" min="1" max="72" name="editReservationHours"
+                  aria-describedby="edit-reservation-window-hint" [(ngModel)]="e.editReservation.hours">
+                <small id="edit-reservation-window-hint">1–72 hours to submit proof after approval. Applies when the amount is above 0.</small>
+              </div>
+            </div>
+            <div class="edit-reservation-field">
+              <label for="edit-reservation-policy">Tenant cancellation</label>
+              <select id="edit-reservation-policy" name="editReservationPolicy" [(ngModel)]="e.editReservation.policy">
+                <option value="refundable">Full refund before move-in</option>
+                <option value="non_refundable">Non-refundable</option>
+              </select>
+            </div>
+            <div class="edit-reservation-field">
+              <label for="edit-reservation-note">Policy details <span class="room-field-optional">Optional</span></label>
+              <textarea id="edit-reservation-note" name="editReservationNote" maxlength="500" rows="2" [(ngModel)]="e.editReservation.note"></textarea>
+            </div>
+            <p>Always refund if you cancel or the spot is unavailable.</p>
+          </div>
+        </details>
+      }
+    </fieldset>
+  </div>
+  <fieldset class="room-editor-fields room-photo-editor room-edit-section" aria-label="Room photo management" [disabled]="e.savingRoom() || e.readingRoomPhotos() || e.confirmingRoomSave()">
+    <legend><span class="room-edit-section-number">3</span> Room photos <span class="room-edit-photo-count">{{e.editorRoomPhotos(record).length + e.editRoomPhotoPreviews.length}} / 5</span></legend>
+    <label class="edit-room-photo-picker" [class.is-full]="e.editorRoomPhotos(record).length + e.editRoomPhotoPreviews.length >= 5">
+      <input type="file" aria-describedby="room-edit-photo-help" accept="image/jpeg,image/png,image/webp" multiple [disabled]="e.editorRoomPhotos(record).length + e.editRoomPhotoPreviews.length >= 5 || e.savingRoom() || e.readingRoomPhotos() || e.confirmingRoomSave()" (change)="e.onEditRoomPhotosSelected($event)" />
+      <span>{{e.readingRoomPhotos()?'Preparing photos...':e.editorRoomPhotos(record).length + e.editRoomPhotoPreviews.length >= 5?'5 photos selected':'+ Add photos'}}</span>
+    </label>
+    <p id="room-edit-photo-help" class="room-edit-photo-help">{{e.roomPublicationNeedsPhoto(record) ? 'Add at least one room photo before making this listing public.' : e.editorRoomPhotos(record).length + e.editRoomPhotoPreviews.length >= 5 ? 'Remove a photo to add another.' : 'JPG, PNG or WebP. Select up to 5 photos in total.'}}</p>
+    <div class="editable-photo-grid">
+      @for(photo of e.editorRoomPhotos(record); track photo.fileUrl; let index=$index){
+        <figure><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge current room photo '+(index+1)" (click)="e.openOwnerPhotos(e.editRoomViewerPhotos(record),'Room '+record.room_number,'room',index,$event,true)"><img [src]="photo.displayUrl" [alt]="'Current room photo '+(index+1)"/><span class="owner-photo-hint">View &#8599;</span></button><span class="room-edit-photo-state">Saved</span><button class="remove-photo" type="button" [attr.aria-label]="'Remove current room photo '+(index+1)" (click)="e.removeExistingRoomPhoto(photo.fileUrl)">Remove</button></figure>
+      }
+      @for(preview of e.editRoomPhotoPreviews; track preview; let index=$index){
+        <figure class="new-photo"><button class="editor-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'Enlarge new room photo '+(index+1)" (click)="e.openOwnerPhotos(e.editRoomViewerPhotos(record),'Room '+record.room_number,'room',e.editorRoomPhotos(record).length+index,$event,true)"><img [src]="preview" [alt]="'New room photo '+(index+1)"/><span class="owner-photo-hint">View &#8599;</span></button><span class="room-edit-photo-state">New</span><button class="remove-photo" type="button" [attr.aria-label]="'Remove new room photo '+(index+1)" (click)="e.removeNewRoomPhoto(index)">Remove</button></figure>
+      }
+    </div>
+    @if(!e.editorRoomPhotos(record).length && !e.editRoomPhotoPreviews.length){<p class="room-editor-photos-empty">No photos yet. Choose Add photos to get started.</p>}
+    @if(e.removedRoomPhotoUrls.length){<p class="room-edit-photo-help">{{e.removedRoomPhotoUrls.length}} photo(s) will be removed when you save.</p>}
+  </fieldset>
+</div>

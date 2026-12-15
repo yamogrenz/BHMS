@@ -35,11 +35,11 @@ describe('Property creation', () => {
     if (close) Object.defineProperty(HTMLDialogElement.prototype, 'close', close);
     else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
   });
-  async function create() {
+  async function create(draft: unknown = null) {
     const f = TestBed.createComponent(PropertyCreateComponent);
     f.componentRef.setInput('token', 'owner-token');
     await f.whenStable();
-    http.expectOne('http://localhost:5000/api/boarding-houses/draft').flush(null);
+    http.expectOne('http://localhost:5000/api/boarding-houses/draft').flush(draft as object | null);
     await f.whenStable();
     return { f, c: f.componentInstance };
   }
@@ -51,12 +51,20 @@ describe('Property creation', () => {
     });
     c.propertyPhotos.set(['data:image/png;base64,cGhvdG8=']);
   }
-  it('keeps the form and unsaved entries when its backdrop is clicked, then closes with X', async () => {
+  it('keeps unsaved entries on backdrop click and offers to continue editing after X', async () => {
     const {f,c}=await create();c.property.name='Keep this property';c.draftChanged();
     const closed=vi.fn();c.closed.subscribe(closed);
     f.nativeElement.querySelector('dialog').dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:-1,clientY:-1}));
     expect(closed).not.toHaveBeenCalled();expect(c.property.name).toBe('Keep this property');
-    f.nativeElement.querySelector('.wizard-close').click();expect(closed).toHaveBeenCalledOnce();
+    f.nativeElement.querySelector('.wizard-close').click();
+    await f.whenStable();
+    expect(closed).not.toHaveBeenCalled();
+    expect(f.nativeElement.querySelector('[role=alertdialog]').textContent).toContain('Close Add property?');
+    f.nativeElement.querySelector('.action-cancel').click();
+    await f.whenStable();
+    expect(c.property.name).toBe('Keep this property');
+    expect(closed).not.toHaveBeenCalled();
+    http.expectNone(request => request.method === 'PUT');
   });
   it('shows no permit step and requires property details before submitting', async () => {
     const { f, c } = await create();
@@ -100,17 +108,43 @@ describe('Property creation', () => {
     expect(c.error()).toBe('Please check the property details.');
     expect(c.busy()).toBe(false);
   });
-  it('resets the form and photos when closed and reopened', async () => {
-    const first = await create();
-    fill(first.c);
+  it('closes an empty form immediately with the default location filled', async () => {
+    const {c}=await create();
     const closed = vi.fn();
-    first.c.closed.subscribe(closed);
-    first.c.close();
+    c.closed.subscribe(closed);
+    c.close();
     expect(closed).toHaveBeenCalledOnce();
-    first.f.destroy();
-    const next = await create();
-    expect(next.c.property.name).toBe('');
-    expect(next.c.propertyPhotos()).toEqual([]);
+    expect(c.closeConfirmation()).toBe(false);
+    http.expectNone(request => request.method === 'PUT');
+  });
+  it('reopens with the latest entries after Save and close and can retry a failed save', async () => {
+    const {f,c}=await create();
+    c.property.email='partial-email';
+    c.changePropertyPhotos(['data:image/png;base64,cGhvdG8=']);
+    const closed=vi.fn();
+    c.closed.subscribe(closed);
+    c.close();
+    c.confirmClose();
+    const failed=http.expectOne('http://localhost:5000/api/boarding-houses/draft');
+    expect(failed.request.method).toBe('PUT');
+    failed.flush({}, {status:503,statusText:'Unavailable'});
+    expect(c.closeConfirmation()).toBe(true);
+    expect(c.error()).toContain('Could not save');
+    expect(closed).not.toHaveBeenCalled();
+    c.confirmClose();
+    c.confirmClose();
+    const saved=http.expectOne('http://localhost:5000/api/boarding-houses/draft');
+    expect(saved.request.body.property.email).toBe('partial-email');
+    saved.flush({});
+    expect(closed).toHaveBeenCalledOnce();
+    f.destroy();
+    const next=await create({payload:saved.request.body});
+    expect(next.c.property.email).toBe('partial-email');
+    expect(next.c.propertyPhotos()).toEqual(['data:image/png;base64,cGhvdG8=']);
+    next.c.close();
+    expect(next.c.closeConfirmation()).toBe(true);
+    next.c.confirmClose();
+    http.expectNone(request => request.method === 'PUT');
   });
   it('saves an incomplete private draft without submitting for review', async()=>{
     const {c}=await create();c.property.name='Draft house';c.saveDraft();

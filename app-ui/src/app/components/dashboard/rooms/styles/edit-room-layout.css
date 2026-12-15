@@ -8,10 +8,78 @@ body .details-modal.room-edit-dialog { width:min(940px,100%); }
 .room-edit-dialog .room-editor-field-grid { gap:10px; }
 .room-edit-dialog .room-editor-description { display:grid; grid-template-columns:1fr auto; }
 .room-edit-dialog .room-editor-description textarea { grid-column:1/-1; min-height:64px; }
-.room-edit-dialog .room-reservation-settings { margin:10px 0 0; }
-.room-edit-dialog .room-reservation-fields { margin:10px 0 0; padding:0; border:0; font-size:12px; }
-.room-edit-dialog .room-reservation-fields p { margin:0 0 8px; color:#657d73; font-size:11px; line-height:1.5; }
-.room-edit-dialog .room-reservation-fields textarea { min-height:64px; }
+.room-edit-dialog .edit-reservation-card {
+  container-type:inline-size;
+  min-width:0;
+  margin-top:12px;
+  border:1px solid #d8e5df;
+  border-radius:9px;
+  background:#f7faf8;
+}
+.room-edit-dialog .edit-reservation-card > summary,
+.room-edit-dialog .edit-reservation-heading {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 10px;
+  min-height:44px;
+  box-sizing:border-box;
+  margin:0;
+  padding:8px 10px;
+  color:#294d40;
+  font-size:13px;
+  font-weight:700;
+  line-height:1.4;
+}
+.room-edit-dialog .edit-reservation-card > summary { cursor:pointer; list-style:none; }
+.room-edit-dialog .edit-reservation-card > summary::-webkit-details-marker { display:none; }
+.room-edit-dialog .edit-reservation-card > summary::after {
+  content:'';
+  flex:none;
+  width:6px;
+  height:6px;
+  margin:0 3px 3px 0;
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);
+}
+.room-edit-dialog .edit-reservation-card[open] > summary::after { transform:rotate(225deg); }
+.room-edit-dialog .edit-reservation-card > summary:focus-visible { outline:2px solid #248779; outline-offset:2px; border-radius:8px; }
+.room-edit-dialog .edit-reservation-status {
+  margin-inline-start:auto;
+  padding:2px 7px;
+  border-radius:6px;
+  background:#e8eeeb;
+  color:#465d54;
+  font-size:11px;
+}
+.room-edit-dialog .edit-reservation-status.is-on { background:#e0f1e8; color:#17674c; }
+.room-edit-dialog .edit-reservation-fields {
+  display:grid;
+  gap:10px;
+  padding:10px;
+  border-top:1px solid #dfe8e3;
+}
+.room-edit-dialog .edit-reservation-amount-window {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start;
+  gap:10px;
+}
+.room-edit-dialog .edit-reservation-field { display:grid; gap:4px; min-width:0; }
+.room-edit-dialog .edit-reservation-field label { display:block; margin:0; line-height:1.4; }
+.room-edit-dialog .edit-reservation-fields :is(input,select,textarea) { margin:0; }
+.room-edit-dialog .edit-reservation-field select { text-overflow:ellipsis; }
+.room-edit-dialog .edit-reservation-fields textarea { min-height:60px; }
+.room-edit-dialog .edit-reservation-fields :is(p,small) {
+  margin:0;
+  color:#526c60;
+  font-size:12px;
+  line-height:1.45;
+}
+@container (max-width: 314px) {
+  .room-edit-dialog .edit-reservation-amount-window { grid-template-columns:minmax(0,1fr); }
+}
 .room-edit-dialog .room-photo-editor { align-self:start; background:#f8fbf9; }
 .room-edit-photo-count { margin-left:auto; padding:3px 7px; border-radius:6px; background:#e7f2ec; white-space:nowrap; font-size:11px; }
 .room-edit-dialog .room-photo-editor legend { width:calc(100% - 8px); }

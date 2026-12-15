@@ -14,6 +14,8 @@ const app = express(), assets = path.resolve('../app-ui/dist/app-ui/browser'), o
 fs.mkdirSync(output,{recursive:true});
 let current = null, writes = [], requests = [], driver, server, multipleProperties = false;
 let roomDescription = 'Original room description', roomEdits = [], roomSaveAttempts = 0;
+let fullRoomAccess = false, fullRoomUpdate;
+let leaseViewAccess = false, leaseCreateAccess = false, leaseCreated;
 app.use(express.json());
 app.use('/api', (req,res) => {
   requests.push(req.path);
@@ -34,14 +36,44 @@ app.use('/api', (req,res) => {
   }
   if (req.path === '/property-team/invitations/preview') return req.body.token===token ? res.json(invite) : res.status(409).json({message:'Invalid invitation'});
   if (req.path === '/property-team/invitations/accept') { assert.equal(current.email,invite.email); assert.equal(req.body.token,token); writes.push('accepted'); return res.json({propertyId:8}); }
-  if (req.path === '/property-team/capabilities') return res.json({rooms:'View rooms',messages:'Contact tenants'});
+  if (req.path === '/property-team/capabilities') return res.json(require('../../src/features/property-team/access').capabilities);
   if (req.path === '/property-team/invitations/pending') return res.json([]);
   if (req.path === '/property-team/properties') return res.json([
-    {id:8,name:invite.name,owner_name:invite.owner_name,relationship:'manager',permissions:['visits','rooms','edit_rooms','messages']},
+    {id:8,name:invite.name,owner_name:invite.owner_name,relationship:'manager',permissions:[
+      'visits','rooms','edit_rooms','messages', ...(fullRoomAccess ? ['edit_rooms_full'] : []),
+      ...(leaseViewAccess ? ['leases'] : []), ...(leaseCreateAccess ? ['create_leases'] : []),
+    ]},
+    ...(current?.id === owner.id ? [{id:7,name:'Owner House',owner_name:owner.full_name,relationship:'owner',permissions:['rooms','bookings','messages']}] : []),
     ...(multipleProperties ? [{id:9,name:'Garden House',owner_name:'Second Owner',relationship:'manager',permissions:['rooms']}] : []),
   ]);
+  if (req.path === '/property-team/7/team') return res.json({members:[{
+    id:1, full_name:manager.full_name, email:manager.email, active:true, permissions:['rooms','edit_rooms_full'],
+  }],invitations:[],events:[
+    {id:2,action:'booking_accepted',actor_name:manager.full_name,record_reference:'Booking 101',created_at:'2026-12-15T11:30:00Z'},
+    {id:1,action:'manager_invited',actor_name:owner.full_name,invited_email:manager.email,created_at:'2026-12-15T10:00:00Z',
+      details:{permissions:['rooms'],expiresAt:null}},
+  ]});
+  if (req.path === '/property-team/7/threads') return res.json([{id:1,tenant_name:'Shared conversation',updated_at:'2026-12-15T08:00:00Z'}]);
   if (req.path === '/property-team/9/overview') return res.json({});
   if (req.path === '/property-team/8/overview') return res.json({visits:1});
+  if (req.path === '/property-team/8/records/leases') return res.json({ records: leaseCreated ? [leaseCreated] : [], hasMore: false });
+  if (req.path === '/leases/properties/8/rooms') {
+    assert(leaseCreateAccess);
+    return res.json({
+      property: {id:8, name:invite.name, status:'approved', rules:'Quiet hours start at 10 PM.'},
+      rooms: [{id:1, boarding_house_id:8, boarding_house_name:invite.name, room_number:'101', room_type:'bedspace',
+        capacity:5, available_slots:3, monthly_rate:1500, status:'available'}],
+    });
+  }
+  if (req.method === 'POST' && req.path === '/leases' && req.query.propertyId === '8') {
+    assert(leaseCreateAccess);
+    assert.equal(req.body.roomId, 1);
+    assert.equal(req.body.tenantEmail, 'lease-tenant@example.test');
+    assert.equal(req.body.monthlyRate, 1500);
+    assert.equal(req.body.termsConfirmed, true);
+    leaseCreated = {id:1, room_number:'101', boarding_house_name:invite.name, status:'active', start_date:req.body.startDate};
+    return res.status(201).json(leaseCreated);
+  }
   if (req.path === '/property-team/8/records/visits') {
     assert.equal(req.query.filter, 'overview');
     return res.json({ records:[{ id:4, room_number:'101', tenant_name:'Test Tenant', status:'approved', confirmed_visit_date:'2026-12-15', confirmed_visit_time:'09:15:00' }], hasMore:false });
@@ -51,10 +83,15 @@ app.use('/api', (req,res) => {
     const records = Array.from({ length: secondPage ? 3 : 50 }, (_, index) => ({
       id: (secondPage ? 51 : 1) + index, room_number: (secondPage ? 151 : 101) + index,
       room_type: 'bedspace', status: 'available', is_public: index % 2 === 0, capacity: 5,
-      available_slots: index === 0 ? 3 : 5,
+      available_slots: index === 0 ? 3 : 5, monthly_rate: 1000, deposit_months: 0,
       image_urls: index === 0 ? ['/uploads/room/manager-preview.png'] : [], description: roomDescription,
     }));
     return res.json({ records, hasMore: !secondPage });
+  }
+  if (req.method === 'PUT' && req.path === '/rooms/1' && req.query.delegated === '1') {
+    assert(fullRoomAccess);
+    fullRoomUpdate = req.body;
+    return res.json({id:1,room_number:'101',monthly_rate:req.body.monthlyRate});
   }
   if (req.method === 'PATCH' && req.path === '/property-team/8/rooms/51') {
     if (++roomSaveAttempts === 1) return res.status(503).json({message:'Try saving again.'});
@@ -110,6 +147,71 @@ async function run() {
       roomEdits = [];
       roomSaveAttempts = 0;
       await driver.send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:900,deviceScaleFactor:1,mobile:width===390});
+      current=owner;
+      await driver.navigate(origin+'/property-team');
+      await driver.ready('.owner-team-scope .team-messages-shortcut');
+      assert.equal(await driver.evaluate('document.querySelector(".heading h1").textContent.trim()'),'Team & access');
+      assert.equal(await driver.evaluate('document.querySelector(".tabs")'),null);
+      await driver.click('.history summary');
+      await driver.ready('.team-activity-row:first-of-type');
+      await driver.evaluate('document.querySelector(".team-activity-row:first-of-type").focus()');
+      await driver.click('.team-activity-row:first-of-type');
+      await driver.ready('.team-activity-dialog[open]');
+      const activity = await driver.evaluate('document.querySelector(".team-activity-dialog").innerText');
+      for (const detail of ['Booking accepted', 'Booking 101', manager.full_name, 'Owner House', '7:30 PM PHT']) assert(activity.includes(detail), activity);
+      await driver.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+      await driver.send('Input.dispatchKeyEvent', {type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+      await driver.ready('.team-activity-row:first-of-type:focus');
+      assert.equal(await driver.evaluate('document.querySelector(".team-activity-dialog[open]")'), null);
+      await driver.click('.team-activity-row:last-of-type');
+      await driver.ready('.team-activity-dialog[open] #activity-permissions');
+      const inviteActivity = await driver.evaluate('document.querySelector(".team-activity-dialog").innerText');
+      for (const detail of [manager.email, 'View rooms', 'No expiry']) assert(inviteActivity.includes(detail), inviteActivity);
+      await driver.click('.team-activity-dialog[open] .dialog-actions button');
+      checks.push(width+': Owners can open and close booking and invitation activity details');
+      await driver.click('.panel .section-head button.primary');
+      await driver.ready('app-property-team > dialog[open] #invite-email');
+      assert.deepEqual(await driver.evaluate(`Array.from(document.querySelectorAll('.permission-group'), group => [
+        group.querySelector('legend').textContent.trim(), group.querySelectorAll('input').length
+      ])`), [['Rooms',3],['Bookings',2],['Visits',2],['Maintenance',2],['Leases & payments',3],['Messages & reviews',2]]);
+      assert.equal(await driver.evaluate(`getComputedStyle(document.querySelector('.permissions')).gridTemplateColumns.split(' ').length`), width === 390 ? 1 : 2);
+      assert(await driver.evaluate(`(() => {
+        const dialog = document.querySelector('app-property-team > dialog[open]');
+        const body = dialog.querySelector('.dialog-body');
+        return body.scrollWidth <= body.clientWidth && dialog.querySelector('.dialog-actions').getBoundingClientRect().bottom <= innerHeight;
+      })()`));
+      assert(await driver.evaluate(`document.querySelector('.permission-group input[aria-describedby="full-room-editing-help"]').checked === false`));
+      assert.deepEqual(await driver.evaluate(`(() => {
+        const list = [...document.querySelectorAll('.permission-option')];
+        const checkbox = text => list.find(label => label.innerText.trim() === text).querySelector('input');
+        const create = checkbox('Create leases');
+        const view = checkbox('View lease summaries');
+        const initial = create.checked;
+        create.click();
+        return [initial, create.checked];
+      })()`), [false, true]);
+      await driver.ready('.permission-group input:checked');
+      assert(await driver.evaluate(`Array.from(document.querySelectorAll('.permission-option')).find(label => label.innerText.trim() === 'View lease summaries').querySelector('input').checked`));
+      await driver.click('app-property-team > dialog[open] .dialog-head .close');
+      await driver.click('.panel .member button:first-of-type');
+      await driver.ready('.permission-group input[aria-describedby="full-room-editing-help"]:checked');
+      await driver.click('app-property-team > dialog[open] .dialog-head .close');
+      checks.push(width+': Permission groups fit the invitation and display saved manager selections');
+      await driver.click('.team-messages-shortcut');
+      await driver.ready('.team-chat .thread-list button');
+      assert.equal(await driver.evaluate('document.querySelector(".team-messages-shortcut").textContent.trim()'),'Back to Team & access');
+      await driver.click('.team-messages-shortcut');
+      await driver.ready('.panel .section-head button.primary');
+      await fits();
+      await driver.evaluate(`(() => {
+        const select = document.querySelector('#team-property');
+        select.selectedIndex = 1;
+        select.dispatchEvent(new Event('change', {bubbles:true}));
+      })()`);
+      await driver.ready('.work-queues button');
+      assert.deepEqual(await driver.evaluate('Array.from(document.querySelectorAll(".tabs button"), b => b.textContent.trim())'),
+        ['Overview','Rooms','Visits','Messages']);
+      checks.push(width+': Owners can invite and open Team messages, with work tabs available on delegated properties');
       current=null; requests=[];
       await driver.navigate(origin+'/property-team#invitation='+token);
       await driver.ready('app-manager-invitation a.primary');
@@ -310,6 +412,79 @@ async function run() {
       checks.push(width+': Room edits require changes and confirmation, and can be resumed or discarded');
       checks.push(width+': My access overlays the current card, Support stays in the workspace, and sign-out requires confirmation');
     }
+    current=manager; fullRoomAccess=true;
+    await driver.navigate(origin+'/property-team?property=8');
+    await driver.ready('.work-queues button');
+    await driver.evaluate(`Array.from(document.querySelectorAll('.tabs button')).find(button => button.textContent.trim() === 'Rooms').click()`);
+    await driver.click('.records .record');
+    await driver.click('app-property-team > dialog[open] .dialog-actions .primary');
+    await driver.ready('app-room-edit-fields [name=editRoomRate]');
+    assert(await driver.evaluate('document.querySelector("app-room-edit-fields input[type=file]") !== null'));
+    await driver.ready('app-property-team > dialog[open] .dialog-actions .primary:disabled');
+    await driver.click('app-room-edit-fields .edit-reservation-card summary');
+    await driver.ready('.edit-reservation-card[open] #edit-reservation-window');
+    assert.equal(await driver.evaluate('document.querySelector(".edit-reservation-status").textContent.trim()'), 'Off');
+    for (const width of [1440, 360]) {
+      await driver.send('Emulation.setDeviceMetricsOverride', {width, height:800, deviceScaleFactor:1, mobile:width<700});
+      assert(await driver.evaluate(`(() => {
+        const fee = document.querySelector('#edit-reservation-amount');
+        const window = document.querySelector('#edit-reservation-window');
+        return [fee, window].every(input => {
+          const label = input.labels[0].getBoundingClientRect();
+          const field = input.getBoundingClientRect();
+          return label.bottom <= field.top && label.left === field.left && field.right <= innerWidth;
+        }) && window.getAttribute('aria-describedby') === 'edit-reservation-window-hint'
+          && document.querySelector('.edit-reservation-card').scrollWidth <= document.querySelector('.edit-reservation-card').clientWidth;
+      })()`));
+    }
+    await driver.fill('#edit-reservation-amount', '375');
+    await driver.fill('#edit-reservation-window', '36');
+    assert.match(await driver.evaluate('document.querySelector(".edit-reservation-status").textContent'), /375.*per spot/);
+    await driver.click('app-room-edit-fields .editor-photo-open');
+    await driver.ready('.room-photo-viewer[open] img');
+    await driver.click('.room-photo-viewer .photo-viewer-close');
+    await driver.fill('[name=editRoomRate]', '1750');
+    await driver.click('.dialog-actions .primary:enabled');
+    await driver.ready('app-action-confirmation dialog[open]');
+    assert.equal(fullRoomUpdate,undefined);
+    await driver.click('app-action-confirmation .action-confirm');
+    await driver.ready('.toast[role=status]');
+    assert.equal(fullRoomUpdate.monthlyRate,1750);
+    assert.equal(fullRoomUpdate.capacity,5);
+    assert.equal(fullRoomUpdate.reservationFee,375);
+    assert.equal(fullRoomUpdate.reservationHoldHours,36);
+    fullRoomAccess=false;
+    checks.push('Full room editing keeps reservation labels above their inputs on desktop and mobile and saves the amount and window after confirmation');
+
+    leaseViewAccess=true;
+    await driver.navigate(origin+'/property-team?property=8');
+    await driver.ready('.work-queues button');
+    await driver.evaluate(`Array.from(document.querySelectorAll('.tabs button')).find(button => button.textContent.trim() === 'Leases').click()`);
+    await driver.ready('.record-card');
+    assert.equal(await driver.evaluate('document.querySelector(".record-card .section-head button.primary")'), null);
+    leaseCreateAccess=true;
+    for (const width of [1440,390]) {
+      leaseCreated=undefined;
+      await driver.send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:900,deviceScaleFactor:1,mobile:width===390});
+      await driver.navigate(origin+'/property-team?property=8');
+      await driver.ready('.work-queues button');
+      await driver.evaluate(`Array.from(document.querySelectorAll('.tabs button')).find(button => button.textContent.trim() === 'Leases').click()`);
+      await driver.click('.record-card .section-head button.primary');
+      await driver.ready('.lease-create-form select[name=roomId] option[value="1"]');
+      assert(await driver.evaluate(`document.querySelector('.lease-create-form').getBoundingClientRect().right <= innerWidth`));
+      await driver.fill('.lease-create-form [name=tenantEmail]', 'lease-tenant@example.test');
+      await driver.fill('.lease-create-form [name=roomId]', '1');
+      await driver.fill('.lease-create-form [name=startDate]', '2026-12-15');
+      await driver.fill('.lease-create-form [name=rentDueTiming]', 'lease_start');
+      await driver.click('.lease-create-form [name=termsConfirmed]');
+      await driver.click('.lease-create-form [type=submit]');
+      await driver.ready('.toast[role=status]');
+      await driver.ready('.record-card .record');
+      assert.equal(leaseCreated.status, 'active');
+    }
+    leaseViewAccess=false;
+    leaseCreateAccess=false;
+    checks.push('Creation permission unlocks the shared Add lease form and refreshes the manager’s lease list on desktop and mobile');
     current = null; multipleProperties = true;
     await driver.navigate(origin+'/auth/login');
     await driver.fill('app-login input[type=email]', manager.email);
