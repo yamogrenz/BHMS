@@ -13,6 +13,7 @@ const tenant = { ...manager, role: 'tenant' };
 const app = express(), assets = path.resolve('../app-ui/dist/app-ui/browser'), output = path.resolve('artifacts/manager-invitation');
 fs.mkdirSync(output,{recursive:true});
 let current = null, writes = [], requests = [], driver, server, multipleProperties = false;
+let roomDescription = 'Original room description', roomEdits = [], roomSaveAttempts = 0;
 app.use(express.json());
 app.use('/api', (req,res) => {
   requests.push(req.path);
@@ -36,7 +37,7 @@ app.use('/api', (req,res) => {
   if (req.path === '/property-team/capabilities') return res.json({rooms:'View rooms',messages:'Contact tenants'});
   if (req.path === '/property-team/invitations/pending') return res.json([]);
   if (req.path === '/property-team/properties') return res.json([
-    {id:8,name:invite.name,owner_name:invite.owner_name,relationship:'manager',permissions:['visits','rooms','messages']},
+    {id:8,name:invite.name,owner_name:invite.owner_name,relationship:'manager',permissions:['visits','rooms','edit_rooms','messages']},
     ...(multipleProperties ? [{id:9,name:'Garden House',owner_name:'Second Owner',relationship:'manager',permissions:['rooms']}] : []),
   ]);
   if (req.path === '/property-team/9/overview') return res.json({});
@@ -51,9 +52,15 @@ app.use('/api', (req,res) => {
       id: (secondPage ? 51 : 1) + index, room_number: (secondPage ? 151 : 101) + index,
       room_type: 'bedspace', status: 'available', is_public: index % 2 === 0, capacity: 5,
       available_slots: index === 0 ? 3 : 5,
-      image_urls: index === 0 ? ['/uploads/room/manager-preview.png'] : [],
+      image_urls: index === 0 ? ['/uploads/room/manager-preview.png'] : [], description: roomDescription,
     }));
     return res.json({ records, hasMore: !secondPage });
+  }
+  if (req.method === 'PATCH' && req.path === '/property-team/8/rooms/51') {
+    if (++roomSaveAttempts === 1) return res.status(503).json({message:'Try saving again.'});
+    roomEdits.push(req.body);
+    roomDescription = req.body.description;
+    return res.json({message:'Changes saved.'});
   }
   res.status(404).json({message:'Unexpected test request: '+req.path});
 });
@@ -99,6 +106,9 @@ async function run() {
     const origin='http://kalirent.test:'+server.address().port;
     driver=await browserDriver({secureOrigin:origin});
     for (const width of [1440,390]) {
+      roomDescription = 'Original room description';
+      roomEdits = [];
+      roomSaveAttempts = 0;
       await driver.send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:900,deviceScaleFactor:1,mobile:width===390});
       current=null; requests=[];
       await driver.navigate(origin+'/property-team#invitation='+token);
@@ -227,7 +237,61 @@ async function run() {
         return photo.naturalWidth > 0;
       })()`));
       await driver.click('.room-photo-viewer .photo-viewer-close');
-      await driver.click('app-property-team > dialog[open] .dialog-head .close');
+      const roomDialog = 'app-property-team > dialog[open]';
+      const editAction = roomDialog + ' .dialog-actions .primary';
+      const confirmDialog = 'app-action-confirmation dialog[open]';
+      assert.equal(await driver.evaluate('document.querySelector("#room-description")'), null);
+      assert.equal(await driver.evaluate(`document.querySelector("${editAction}").textContent.trim()`), 'Edit room');
+      await driver.click(editAction);
+      await driver.ready(editAction + ':disabled');
+      await driver.fill('#room-description', 'Unsaved description');
+      await driver.ready(editAction + ':enabled');
+      await driver.fill('#room-description', '  Original room description  ');
+      await driver.ready(editAction + ':disabled');
+      await driver.click(roomDialog + ' .check input[type=checkbox]');
+      await driver.ready(editAction + ':enabled');
+      await driver.click(roomDialog + ' .check input[type=checkbox]');
+      await driver.ready(editAction + ':disabled');
+      await driver.fill('#room-description', 'Unsaved description');
+      await driver.click(roomDialog + ' .dialog-head .close');
+      await driver.ready(confirmDialog);
+      assert.equal(await driver.evaluate('document.querySelector("app-action-confirmation h2").textContent'), 'Discard room changes?');
+      assert.equal(await driver.evaluate('document.querySelector(".action-cancel").textContent.trim()'), 'Continue editing');
+      await driver.click(confirmDialog + ' .action-cancel');
+      assert.equal(await driver.evaluate('document.querySelector("#room-description").value'), 'Unsaved description');
+      await driver.evaluate('document.querySelector("#room-description").focus()');
+      await driver.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
+      await driver.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});
+      await driver.ready(confirmDialog);
+      await driver.click(confirmDialog + ' .action-confirm');
+      assert.deepEqual(roomEdits, []);
+      await driver.click('.records .record');
+      await driver.click(editAction);
+      await driver.ready(editAction + ':disabled');
+      assert.equal(await driver.evaluate('document.querySelector("#room-description").value'), 'Original room description');
+      await driver.fill('#room-description', 'Updated room description');
+      await driver.click(editAction + ':enabled');
+      await driver.ready(confirmDialog);
+      assert.equal(await driver.evaluate('document.querySelector("app-action-confirmation h2").textContent'), 'Save room changes?');
+      assert.deepEqual(roomEdits, []);
+      await driver.click(confirmDialog + ' .action-cancel');
+      assert.equal(await driver.evaluate('document.querySelector("#room-description").value'), 'Updated room description');
+      await driver.click(editAction + ':enabled');
+      await driver.click(confirmDialog + ' .action-confirm');
+      await driver.ready(confirmDialog + ' .action-confirm-error');
+      assert.equal(await driver.evaluate('document.querySelector("#room-description").value'), 'Updated room description');
+      assert.deepEqual(roomEdits, []);
+      await driver.click(confirmDialog + ' .action-confirm');
+      await driver.ready('.toast[role=status]');
+      assert.deepEqual(roomEdits, [{description:'Updated room description',isPublic:true}]);
+      await driver.click('.record-card .pagination button:first-child');
+      await driver.ready('.record-card .pagination button:last-child:enabled');
+      await driver.click('.record-card .pagination button:last-child');
+      await driver.ready('.record-card .pagination button:first-child:enabled');
+      await driver.click('.records .record');
+      await driver.ready(roomDialog + ' .text-block');
+      assert.match(await driver.evaluate('document.querySelector(".text-block").textContent'), /Updated room description/);
+      await driver.click(roomDialog + ' .dialog-head .close');
 
       const logoutCount = requests.filter(request => request === '/auth/logout').length;
       await driver.click('.manager-actions button');
@@ -243,6 +307,7 @@ async function run() {
       assert.equal(requests.filter(request => request === '/auth/logout').length, logoutCount + 1);
       assert.equal(current, null);
       checks.push(width+': Room photos and available slots are visible in the paginated list and room details');
+      checks.push(width+': Room edits require changes and confirmation, and can be resumed or discarded');
       checks.push(width+': My access overlays the current card, Support stays in the workspace, and sign-out requires confirmation');
     }
     current = null; multipleProperties = true;

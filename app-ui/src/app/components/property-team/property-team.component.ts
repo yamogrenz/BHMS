@@ -4,7 +4,7 @@ import { MessageRevision, applyMessageRevision } from '../../services/message-re
 import { StaffReviewsComponent } from '../reviews/staff-reviews.component';
 import { BACKGROUND_REFRESH } from '../../services/background-refresh';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, Injector, OnDestroy, OnInit, ViewChild, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpHeaders, HttpContext } from '@angular/common/http';
@@ -37,7 +37,11 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly queryParams = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly accessPanel = viewChild<ElementRef<HTMLDetailsElement>>('accessPanel');
+  private readonly injector = inject(Injector);
+  private readonly roomDescription = viewChild<ElementRef<HTMLTextAreaElement>>('roomDescription');
   readonly signOutOpen = signal(false);
+  readonly editingRoom = signal(false);
+  readonly roomConfirmation = signal<'save' | 'discard' | null>(null);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly visitSchedule = viewChild(VisitScheduleComponent);
   @ViewChild('dialog') dialog?: ElementRef<HTMLDialogElement>;
@@ -102,6 +106,16 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   get managerAccount() {
     const user = this.session.user();
     return !!user && accountRole(user) === 'manager';
+  }
+  get canEditRoom() { return this.mode === 'record' && this.section === 'rooms' && this.can('edit_rooms'); }
+  get roomChanges(): string[] {
+    if (!this.editingRoom() || !this.selected) return [];
+    const changes: string[] = [];
+    if (this.description.trim() !== (this.selected['description'] ?? '').trim()) changes.push('Description updated');
+    if (this.isPublic !== (this.selected['is_public'] !== false)) {
+      changes.push(this.isPublic ? 'Listing set to public' : 'Listing hidden from public browsing');
+    }
+    return changes;
   }
   get managingProperty() { return this.property?.relationship === 'manager'; }
   get recordSection() { return !['team', 'overview', 'messages', 'reviews'].includes(this.section); }
@@ -271,7 +285,52 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     this.maintenanceStatus = row?.['status'] === 'in_progress' ? 'resolved' : 'in_progress';
     setTimeout(() => { if (!this.destroyed && this.mode) this.dialog?.nativeElement.showModal(); });
   }
-  close() { if (this.busy()) return; this.dialog?.nativeElement.close(); this.mode = ''; this.selected = null; }
+  startRoomEdit(): void {
+    if (!this.canEditRoom || !this.selected || this.busy()) return;
+    this.editingRoom.set(true);
+    afterNextRender(() => this.roomDescription()?.nativeElement.focus(), { injector: this.injector });
+  }
+  onDialogCancel(event: Event): void {
+    event.preventDefault();
+    if (this.mode === 'record' && this.section === 'rooms') this.requestClose();
+  }
+  requestClose(): void {
+    if (this.busy()) return;
+    if (this.roomChanges.length) this.roomConfirmation.set('discard');
+    else this.close();
+  }
+  requestRoomSave(): void {
+    if (this.canEditRoom && this.roomChanges.length && !this.busy()) {
+      this.notice.set('');
+      this.roomConfirmation.set('save');
+    }
+  }
+  cancelRoomConfirmation(): void {
+    if (this.busy()) return;
+    this.roomConfirmation.set(null);
+    this.notice.set('');
+  }
+  async confirmRoomEdit(): Promise<void> {
+    const action = this.roomConfirmation();
+    if (this.busy() || !action) return;
+    if (action === 'discard') {
+      this.close();
+      return;
+    }
+    if (!this.canEditRoom || !this.selected || !this.roomChanges.length) return;
+    this.notice.set('');
+    await this.mutate('PATCH', `/${this.propertyId}/rooms/${this.selected.id}`, {
+      description: this.description, isPublic: this.isPublic,
+    });
+  }
+  close(): void {
+    if (this.busy()) return;
+    this.roomConfirmation.set(null);
+    this.editingRoom.set(false);
+    this.dialog?.nativeElement.close();
+    this.mode = '';
+    this.selected = null;
+  }
   toggle(permission: string, checked: boolean) {
     const chosen = new Set(this.selectedPermissions);
     if (checked) { chosen.add(permission); if (this.dependencies[permission]) chosen.add(this.dependencies[permission]); }
@@ -327,7 +386,6 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   }
   async saveRecord() {
     const row = this.selected; if (!row) return;
-    if (this.section === 'rooms') await this.mutate('PATCH', `/${this.propertyId}/rooms/${row.id}`, { description: this.description, isPublic: this.isPublic });
     if (this.section === 'maintenance') await this.mutate('PATCH', `/${this.propertyId}/maintenance/${row.id}`, { status: this.maintenanceStatus, note: this.reason, expectedVersion: row['version'] });
   }
   async review() {

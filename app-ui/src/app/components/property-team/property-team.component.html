@@ -214,9 +214,10 @@
   />
 }
 
-<dialog #dialog (cancel)="$event.preventDefault()" aria-labelledby="team-dialog-title">
-  <div class="dialog-head"><h2 id="team-dialog-title">{{ mode === 'invite' ? 'Invite a property manager' : mode === 'permissions' ? 'Manager permissions' : mode === 'accept' ? 'Review manager access' : mode === 'record' ? label(section) + ' details' : mode === 'conversation' ? 'New property team conversation' : 'Revoke access?' }}</h2><button type="button" class="close" aria-label="Close dialog" [disabled]="busy()" (click)="close()">×</button></div>
-  @if (notice() && noticeError()) {<div class="dialog-notice" role="alert"><span>{{ notice() }}</span><button type="button" aria-label="Dismiss notification" (click)="notice.set('')">&#215;</button></div>}
+<dialog #dialog (cancel)="onDialogCancel($event)"
+  (keydown.escape)="mode === 'record' && section === 'rooms' && onDialogCancel($event)" aria-labelledby="team-dialog-title">
+  <div class="dialog-head"><h2 id="team-dialog-title">{{ mode === 'invite' ? 'Invite a property manager' : mode === 'permissions' ? 'Manager permissions' : mode === 'accept' ? 'Review manager access' : mode === 'record' ? (section === 'rooms' ? (editingRoom() ? 'Edit room' : 'Room details') : label(section) + ' details') : mode === 'conversation' ? 'New property team conversation' : 'Revoke access?' }}</h2><button type="button" class="close" aria-label="Close dialog" [disabled]="busy()" (click)="requestClose()">×</button></div>
+  @if (notice() && noticeError() && !roomConfirmation()) {<div class="dialog-notice" role="alert"><span>{{ notice() }}</span><button type="button" aria-label="Dismiss notification" (click)="notice.set('')">&#215;</button></div>}
   <div class="dialog-body">
     @if (mode === 'invite' || mode === 'permissions') {
       <p class="muted">{{ property?.name }} · These permissions apply to this property only.</p>
@@ -237,13 +238,26 @@
       <label for="contact">Tenant<select id="contact" [(ngModel)]="contactId"><option [ngValue]="0" disabled>Choose a tenant</option>@for (contact of contacts; track contact.id) {<option [ngValue]="contact.id">{{ contact['full_name'] }}</option>}</select></label><p class="muted">Only tenants with a booking, visit or lease at this property are listed. Authorized team members can read this conversation.</p>
     } @else if (mode === 'record' && selected) {
       <div class="record-banner"><div><h3>Room {{ selected['room_number'] }}</h3><span>{{ selected['tenant_name'] || selected['room_type'] }}</span></div><span class="badge">{{ label(selected['payment_status'] || selected['status']) }}</span></div>
-      @if (section === 'rooms') {
-        <p class="room-availability record-room-availability">{{ roomAvailability(selected) }}</p>
-        <app-room-photos [photos]="selected['image_urls']" [recordId]="selected.id" [label]="'Room ' + selected['room_number']" />
+      @if (!editingRoom()) {
+        @if (section === 'rooms') {
+          <p class="room-availability record-room-availability">{{ roomAvailability(selected) }}</p>
+          <app-room-photos [photos]="selected['image_urls']" [recordId]="selected.id" [label]="'Room ' + selected['room_number']" />
+        }
+        <dl class="facts">@for (key of ['booking_reference','public_reference','move_in_date','move_out_date','preferred_visit_date','preferred_visit_time','confirmed_visit_date','confirmed_visit_time','start_date','end_date','monthly_rate','nightly_rate_cents','amount','number_of_occupants','payment_for','payment_method','reservation_state','reservation_fee_cents','reservation_hold_hours','priority']; track key) {@if (selected[key] !== undefined && selected[key] !== null) {<div><dt>{{ key === 'reservation_fee_cents' ? 'Reservation payment' : key === 'nightly_rate_cents' ? 'Daily room price' : key === 'reservation_hold_hours' ? 'Payment window (hours)' : label(key) }}</dt><dd>{{ key.endsWith('_cents') ? money(selected[key] / 100) : ['monthly_rate','amount'].includes(key) ? money(selected[key]) : selected[key] }}</dd></div>}}</dl>
+        @for (key of ['title','description','notes','message','owner_response','decline_reason']; track key) {@if (selected[key]) {<div class="text-block"><strong>{{ label(key) }}</strong><p>{{ selected[key] }}</p></div>}}
       }
-      <dl class="facts">@for (key of ['booking_reference','public_reference','move_in_date','move_out_date','preferred_visit_date','preferred_visit_time','confirmed_visit_date','confirmed_visit_time','start_date','end_date','monthly_rate','nightly_rate_cents','amount','number_of_occupants','payment_for','payment_method','reservation_state','reservation_fee_cents','reservation_hold_hours','priority']; track key) {@if (selected[key] !== undefined && selected[key] !== null) {<div><dt>{{ key === 'reservation_fee_cents' ? 'Reservation payment' : key === 'nightly_rate_cents' ? 'Daily room price' : key === 'reservation_hold_hours' ? 'Payment window (hours)' : label(key) }}</dt><dd>{{ key.endsWith('_cents') ? money(selected[key] / 100) : ['monthly_rate','amount'].includes(key) ? money(selected[key]) : selected[key] }}</dd></div>}}</dl>
-      @for (key of ['title','description','notes','message','owner_response','decline_reason']; track key) {@if (selected[key]) {<div class="text-block"><strong>{{ label(key) }}</strong><p>{{ selected[key] }}</p></div>}}
-      @if (section === 'rooms' && can('edit_rooms')) {<fieldset><legend>Edit listing</legend><label for="room-description">Description<textarea id="room-description" [(ngModel)]="description" maxlength="4000" rows="3"></textarea></label><label class="check"><input type="checkbox" [(ngModel)]="isPublic"><span>Show this room in public browsing when eligible</span></label><p class="muted">Pricing, capacity and room photos are controlled by the owner.</p></fieldset>}
+      @if (editingRoom()) {
+        <fieldset>
+          <legend>Room listing</legend>
+          <label for="room-description">Description
+            <textarea #roomDescription id="room-description" [(ngModel)]="description" maxlength="4000" rows="4" [disabled]="busy()"></textarea>
+          </label>
+          <label class="check">
+            <input type="checkbox" [(ngModel)]="isPublic" [disabled]="busy()">
+            <span>Show this room in public browsing when eligible</span>
+          </label>
+        </fieldset>
+      }
       @if (section === 'maintenance') {<button type="button" (click)="showPhotos()">View attached photos</button><div class="photos">@for (photo of photos; track photo.id) {<img [src]="photo['data_url']" alt="Maintenance request attachment">}</div>@if (can('manage_maintenance') && ['pending','in_progress'].includes(selected['status'])) {<fieldset><legend>Respond to request</legend><label for="maintenance-status">Next status<select id="maintenance-status" [(ngModel)]="maintenanceStatus"><option value="in_progress">In progress</option><option value="resolved">Resolved</option>@if (selected['status'] === 'pending') {<option value="declined">Declined</option>}</select></label><label for="maintenance-note">Response<textarea id="maintenance-note" [(ngModel)]="reason" maxlength="1000" rows="3" placeholder="Describe the next step or repair update"></textarea></label></fieldset>}}
       @if (section === 'visits' && (selected['status'] === 'pending' || selected['status'] === 'approved')) {
         <app-visit-schedule [visit]="{id: selected.id, status: selected['status'], schedule_conflict: selected['schedule_conflict'],
@@ -256,7 +270,14 @@
       @if (section === 'leases' || section === 'payments') {<p class="callout compact">Read-only summary. The property owner handles contracts, payment confirmation and refunds.</p>}
     }
   </div>
-  <footer class="dialog-actions"><button type="button" (click)="close()" [disabled]="busy()">{{ mode === 'record' ? 'Close' : 'Cancel' }}</button>
+  <footer class="dialog-actions"><button type="button" (click)="requestClose()" [disabled]="busy()">{{ mode === 'record' && !editingRoom() ? 'Close' : 'Cancel' }}</button>
+    @if (canEditRoom) {
+      @if (editingRoom()) {
+        <button class="primary" type="button" [disabled]="busy() || !roomChanges.length" (click)="requestRoomSave()">Save changes</button>
+      } @else {
+        <button class="primary" type="button" (click)="startRoomEdit()">Edit room</button>
+      }
+    }
     @if (mode === 'record' && section === 'visits' && can('manage_visits')) {
       <ng-container [ngTemplateOutlet]="visitSchedule()?.proposalAction() ?? null"
         [ngTemplateOutletContext]="{ disabled: busy() }" />
@@ -267,8 +288,23 @@
     @if (mode === 'revoke') {<button class="danger" type="button" [disabled]="busy()" (click)="mutate('PATCH', '/' + propertyId + '/members/' + selected?.id, {revoke: true})">Revoke manager access</button>}
     @if (mode === 'revoke-invite') {<button class="danger" type="button" [disabled]="busy()" (click)="mutate('DELETE', '/' + propertyId + '/invitations/' + selected?.id)">Revoke invitation</button>}
     @if (mode === 'conversation') {<button class="primary" type="button" [disabled]="busy() || !contactId" (click)="createThread()">Start conversation</button>}
-    @if (mode === 'record' && ((section === 'rooms' && can('edit_rooms')) || (section === 'maintenance' && can('manage_maintenance') && ['pending','in_progress'].includes(selected?.['status'])))) {<button class="primary" type="button" [disabled]="busy() || (maintenanceStatus === 'declined' && reason.trim().length < 5)" (click)="saveRecord()">{{ busy() ? 'Saving…' : 'Save changes' }}</button>}
+    @if (mode === 'record' && section === 'maintenance' && can('manage_maintenance') && ['pending','in_progress'].includes(selected?.['status'])) {<button class="primary" type="button" [disabled]="busy() || (maintenanceStatus === 'declined' && reason.trim().length < 5)" (click)="saveRecord()">{{ busy() ? 'Saving…' : 'Save changes' }}</button>}
     @if (mode === 'record' && decision) {<button class="primary" type="button" [disabled]="busy() || (decision === 'rejected' && reason.trim().length < 5)" (click)="review()">{{ busy() ? 'Saving…' : 'Confirm decision' }}</button>}
   </footer>
 </dialog>
+
+@if (roomConfirmation(); as action) {
+  <app-action-confirmation
+    [title]="action === 'save' ? 'Save room changes?' : 'Discard room changes?'"
+    [description]="action === 'save' ? 'Update the listing for Room ' + selected?.['room_number'] + '?' : 'Unsaved changes to Room ' + selected?.['room_number'] + ' will be lost.'"
+    [records]="action === 'save' ? roomChanges : []"
+    [confirmLabel]="action === 'save' ? 'Save changes' : 'Discard changes'"
+    cancelLabel="Continue editing"
+    [destructive]="action === 'discard'"
+    [busy]="busy()"
+    [error]="noticeError() ? notice() : ''"
+    (confirmed)="confirmRoomEdit()"
+    (cancelled)="cancelRoomConfirmation()"
+  />
+}
 @if (notice() && !mode) {<div class="toast" [class.error]="noticeError()" [attr.role]="noticeError() ? 'alert' : 'status'"><span>{{ notice() }}</span><button type="button" aria-label="Dismiss notification" (click)="notice.set('')">×</button></div>}
