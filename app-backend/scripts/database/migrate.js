@@ -6,6 +6,9 @@ async function migrate() {
   try {
     client = await db.connect();
     await applyMigrations(client);
+    if (process.env.BACKUP_ROLE_VERIFIER) {
+      await require("./backup-role")(client, process.env.BACKUP_ROLE_VERIFIER);
+    }
   } finally {
     client?.release();
     await db.end();

@@ -12,6 +12,7 @@ FROM node:24.24.0-bookworm-slim AS runtime
 # Match this to the hosted PostgreSQL major version. Version 18 clients can
 # also dump older supported servers; they cannot dump a newer major version.
 ARG PG_MAJOR=18
+ARG KALIRENT_JOB
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg gosu \
     && install -d /usr/share/postgresql-common/pgdg \
@@ -20,7 +21,13 @@ RUN apt-get update \
        --output /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
     && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends "postgresql-client-${PG_MAJOR}" \
+    && apt-get install -y --no-install-recommends "postgresql-client-${PG_MAJOR}" tar \
+    && if [ "$KALIRENT_JOB" = "backup" ]; then \
+         apt-get install -y --no-install-recommends awscli openssh-client; \
+       elif [ "$KALIRENT_JOB" = "uploads" ]; then \
+         apt-get install -y --no-install-recommends openssh-server && \
+         rm -f /etc/ssh/ssh_host_* && install -d -m 0755 /run/sshd; \
+       fi \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

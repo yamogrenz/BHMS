@@ -16,7 +16,7 @@ function r2Settings() {
     throw new Error("Set R2_BACKUP_BUCKET to the private bucket name.");
   if (!/^https:\/\/[a-f0-9]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com\/?$/i.test(endpoint))
     throw new Error("Set R2_S3_ENDPOINT to the HTTPS S3 endpoint from Cloudflare.");
-  if (!process.env.UPLOAD_DIRECTORY)
+  if (!process.env.UPLOAD_DIRECTORY && !process.env.UPLOAD_EXPORT_HOST)
     throw new Error("Set UPLOAD_DIRECTORY to the upload folder to include in the backup.");
   return { bucket, endpoint };
 }
@@ -44,7 +44,11 @@ function toolEnvironment(includeAws) {
 
 async function backupToR2() {
   const { bucket, endpoint } = r2Settings();
-  if (!(await fs.stat(uploadsDirectory)).isDirectory())
+  const remote = Boolean(process.env.UPLOAD_EXPORT_HOST);
+  if (process.env.RAILWAY_ENVIRONMENT_ID && (!remote || process.env.DB_SSL !== "true" ||
+      !process.env.DB_SSL_CA_FILE || process.env.DB_USER !== "kalirent_backup"))
+    throw new Error("Railway backups require the live upload export and verified read-only database connection.");
+  if (!remote && !(await fs.stat(uploadsDirectory)).isDirectory())
     throw new Error("The configured uploads path must be a directory.");
   const awsEnvironment = { ...toolEnvironment(true), AWS_PAGER: "" };
   const s3Options = ["--endpoint-url", endpoint, "--region", "auto"];
@@ -55,9 +59,14 @@ async function backupToR2() {
 
   const tempDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "kalirent-r2-"));
   try {
-    const folder = await backup({ directory: tempDirectory });
+    const folder = await backup({
+      directory: tempDirectory,
+      fetchUploads: remote ? () => require("./fetch-uploads")(tempDirectory) : undefined,
+    });
     const manifest = await verify(folder);
     if (manifest.version !== 2) throw new Error("An encrypted backup is required.");
+    if (remote && !manifest.files.length)
+      throw new Error("Empty production uploads. Check the Backend volume.");
     const archiveName = "kalirent-" + path.basename(folder) + ".tar";
     const archivePath = path.join(tempDirectory, archiveName);
     await runTool("tar", [
@@ -75,6 +84,18 @@ async function backupToR2() {
     ], awsEnvironment);
     if (uploadedSize.trim() !== String(size))
       throw new Error("R2 reported an unexpected archive size.");
+    const downloaded = path.join(tempDirectory, "readback.tar");
+    await runTool("aws", [
+      "s3", "cp", "s3://" + bucket + "/" + key, downloaded, "--only-show-errors",
+      ...s3Options,
+    ], awsEnvironment);
+    const digest = async (file) => {
+      const hash = require("node:crypto").createHash("sha256");
+      for await (const chunk of require("node:fs").createReadStream(file)) hash.update(chunk);
+      return hash.digest("hex");
+    };
+    if (await digest(archivePath) !== await digest(downloaded))
+      throw new Error("The downloaded archive failed SHA-256 verification.");
     console.log("Verified encrypted backup uploaded to s3://" + bucket + "/" + key);
   } finally {
     await fs.rm(tempDirectory, { recursive: true, force: true });

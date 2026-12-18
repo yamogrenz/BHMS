@@ -2,8 +2,33 @@
 
 `npm run backup:r2` creates an encrypted archive of the configured PostgreSQL
 database and uploads folder. It verifies the archive before uploading it to
-`weekly/` in the private R2 bucket, then checks that R2 reports the object.
+`weekly/` in the private R2 bucket, then downloads the object and checks its size and SHA-256 hash.
 Temporary backup files are removed when the command exits.
+
+## KALIrent on Railway
+
+The production project uses three services built from `/app-backend`.
+
+- **Database Setup** runs the migrations. With `BACKUP_ROLE_VERIFIER` set to a
+  PostgreSQL SCRAM-SHA-256 verifier (32,768 iterations and a 16-byte salt), it
+  provisions `kalirent_backup` with read access to public tables and sequences.
+- **Backend** uses `KALIRENT_JOB=uploads`, `UPLOAD_HOST_KEY` and
+  `UPLOAD_CLIENT_PUBLIC_KEY`. Its private SSH listener on port 2222 exports
+  only the contents of `/data/uploads`. Keep this port private.
+- **Backups** uses `KALIRENT_JOB=backup`, `UPLOAD_CLIENT_KEY`,
+  `UPLOAD_HOST_PUBLIC_KEY` and `UPLOAD_EXPORT_HOST=${{Backend.RAILWAY_PRIVATE_DOMAIN}}`.
+  The two OpenSSH Ed25519 key pairs authenticate the client and server.
+  Reference Backend's database host, port, database name and `DB_SSL_CA_PEM`,
+  set `DB_SSL=true`, and supply the backup login and its own password.
+  Reference `${{shared.BACKUP_ENCRYPTION_KEY}}` and set the four R2 variables
+  described below. Start with `/usr/local/bin/kalirent-entrypoint npm run backup:r2`
+  and set restart policy to Never. The weekly cron expression is `0 19 * * 6`.
+
+Run `railway cron run --service Backups --environment production --yes` from
+the linked project to test. Check the run logs for the upload count and
+verified archive name. The dump and file export run sequentially, so uploads
+can change between them. If the export fails or contains no files, the job
+stops before publishing. The first restore step is to extract the tar file.
 
 ## Configure the backup runner
 

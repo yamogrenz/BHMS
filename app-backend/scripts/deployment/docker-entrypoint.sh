@@ -28,4 +28,14 @@ fi
 if [ "$#" -eq 0 ]; then
     set -- node src/server.js
 fi
+if [ "${KALIRENT_JOB:-}" = "uploads" ] && [ "$*" = "node src/server.js" ]; then
+    # Use an isolated, unprivileged SSH listener with one fixed export command.
+    keydir="$(mktemp -d /home/node/kalirent-export.XXXXXX)"
+    printf '%s\n' "$UPLOAD_HOST_KEY" | tr -d '\r' > "$keydir/host"
+    printf 'restrict %s\n' "$UPLOAD_CLIENT_PUBLIC_KEY" | tr -d '\r' > "$keydir/authorized_keys"
+    unset UPLOAD_HOST_KEY UPLOAD_CLIENT_PUBLIC_KEY
+    env -i PATH=/usr/bin:/bin /usr/sbin/sshd -e -f /app/scripts/deployment/uploads-sshd.conf \
+        -h "$keydir/host" -o "AuthorizedKeysFile=$keydir/authorized_keys" \
+        -o "PidFile=$keydir/sshd.pid" || echo "Upload export unavailable" >&2
+fi
 exec "$@"

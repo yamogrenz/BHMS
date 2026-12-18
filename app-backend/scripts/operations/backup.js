@@ -67,7 +67,7 @@ async function copyFiles(source, dest, files = [], prefix = "") {
   }
   return files;
 }
-async function backup({ directory = process.env.BACKUP_DIRECTORY } = {}) {
+async function backup({ directory = process.env.BACKUP_DIRECTORY, fetchUploads } = {}) {
   key("BACKUP_ENCRYPTION_KEY"); // Fail before writing any private data if the key is unavailable.
   if ([process.env.JWT_SECRET, process.env.AUTH_DATA_KEY].some(value =>
     value?.toLowerCase() === process.env.BACKUP_ENCRYPTION_KEY.toLowerCase()))
@@ -91,8 +91,9 @@ async function backup({ directory = process.env.BACKUP_DIRECTORY } = {}) {
       "--dbname",
       process.env.DB_DATABASE,
     ]);
+    const source = fetchUploads ? await fetchUploads() : uploadsDirectory;
     const files = await copyEncrypted(
-      uploadsDirectory,
+      source,
       path.join(dest, "uploads"),
     );
     const dump = await fs.readFile(raw);
@@ -127,7 +128,7 @@ async function backup({ directory = process.env.BACKUP_DIRECTORY } = {}) {
         2,
       ),
     );
-    console.log("Backup completed: " + dest);
+    console.log(`Backup completed with ${files.length} uploads: ${dest}`);
     return dest;
   } catch (error) {
     await fs.writeFile(
@@ -140,9 +141,7 @@ async function backup({ directory = process.env.BACKUP_DIRECTORY } = {}) {
   }
 }
 async function copyEncrypted(source, dest, files = [], prefix = "") {
-  for (const entry of await fs
-    .readdir(source, { withFileTypes: true })
-    .catch((e) => (e.code === "ENOENT" ? [] : Promise.reject(e)))) {
+  for (const entry of await fs.readdir(source, { withFileTypes: true })) {
     if (entry.isSymbolicLink())
       throw new Error("Backups cannot follow symbolic links.");
     const name = path.posix.join(prefix, entry.name),
