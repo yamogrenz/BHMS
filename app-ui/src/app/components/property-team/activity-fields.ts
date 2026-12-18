@@ -66,7 +66,12 @@ export function activityFields(row: ActivityRecord): ActivityField[] {
   }
   add('Rent due', choice('rent_due_timing'));
   if (row['rent_due_date']) add('First due date', date(row['rent_due_date']));
-  add('Capacity', row['capacity']);
+  if (row['whole_room_capacity']) {
+    add('Rental setup', 'Entire room');
+    add('Maximum occupants', row['whole_room_capacity']);
+  } else {
+    add('Capacity', row['capacity']);
+  }
   if (row['is_public'] != null) add('Visibility', row['is_public'] ? 'Public' : 'Hidden');
   if (row['is_furnished'] != null) add('Furnished', row['is_furnished'] ? 'Yes' : 'No');
   add('Gender preference', choice('gender_preference'));

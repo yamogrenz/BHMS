@@ -9,8 +9,18 @@
         <label>Room type<select name="editRoomType" [(ngModel)]="e.editRoomForm.roomType" (ngModelChange)="e.onEditRoomTypeChange()" [disabled]="record.room_type==='transient'" required>@if (['standard', 'deluxe', 'shared'].includes(record.room_type || '')) {
           <option [value]="record.room_type">{{ record.room_type | titlecase }}</option>
         }<option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option></select></label>
-        <label>{{e.editRoomForm.roomType==='transient'?'Maximum guests':'Capacity (slots)'}}<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="e.editRoomForm.capacity" required /></label>
+        <label>{{e.editRoomForm.roomType==='transient'?'Maximum guests':e.editRoomForm.rentalMode==='entire_room'?'Maximum occupants':'Capacity (slots)'}}<input name="editRoomCapacity" type="number" min="1" [(ngModel)]="e.editRoomForm.capacity" required /></label>
         <label>Status<select name="editRoomStatus" [(ngModel)]="e.editRoomForm.status" required><option value="available">Available</option><option value="occupied">Occupied</option><option value="maintenance">Maintenance</option><option value="unavailable">Unavailable</option></select></label>
+        @if (e.editRoomForm.roomType && e.editRoomForm.roomType !== 'transient') {
+          <label class="room-visibility-choice">
+            <span>Rental setup</span>
+            <select name="editRentalMode" [(ngModel)]="e.editRoomForm.rentalMode" (ngModelChange)="e.editRoomForm.monthlyRate = ''">
+              <option value="entire_room">Entire room</option>
+              <option value="per_slot">Shared by slot</option>
+            </select>
+            <small>{{ e.editRoomForm.rentalMode === 'entire_room' ? 'One lease reserves the whole room at one monthly price.' : 'Each tenant rents one slot and pays the listed monthly price.' }}</small>
+          </label>
+        }
         <label class="room-visibility-choice"><span>Listing visibility</span><select name="editRoomVisibility" [(ngModel)]="e.editRoomForm.isPublic" aria-describedby="editRoomVisibility-hint"><option [ngValue]="true">Public</option><option [ngValue]="false">Hidden</option></select><small id="editRoomVisibility-hint">{{e.editRoomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':record.is_public === false ? 'Keep or add at least one room photo to make this listing public.' : 'Shown when the property is approved.'}}</small></label>
         <label class="room-editor-description">Description <span class="room-field-optional">Optional</span><textarea name="editRoomDescription" maxlength="4000" [(ngModel)]="e.editRoomForm.description" rows="2" placeholder="Room features and amenities"></textarea></label>
       </div>
@@ -18,7 +28,7 @@
     <fieldset class="room-editor-fields room-edit-section room-edit-pricing" [disabled]="e.savingRoom() || e.readingRoomPhotos() || e.confirmingRoomSave()">
       <legend><span class="room-edit-section-number">2</span> Pricing &amp; payment</legend>
       <div class="room-editor-field-grid">
-        <label>{{e.editRoomForm.roomType==='transient'?'Daily price / room (PHP)':'Monthly rent (PHP)'}}<input name="editRoomRate" type="number" min="0" [(ngModel)]="e.editRoomForm.monthlyRate" required /></label>
+        <label>{{e.editRoomForm.roomType==='transient'?'Daily price / room (PHP)':e.editRoomForm.rentalMode==='entire_room'?'Monthly rent / room (PHP)':'Monthly rent / slot (PHP)'}}<input name="editRoomRate" type="number" min="0" [(ngModel)]="e.editRoomForm.monthlyRate" required /></label>
         @if(e.editRoomForm.roomType!=='transient'){<label>Required deposit<select name="editRoomDepositMonths" [(ngModel)]="e.editRoomForm.depositMonths">@if (e.legacyRoomDeposit()) {<option value="">Keep previous agreement</option>}<option value="0">None</option><option value="1">1 month</option><option value="2">2 months</option></select></label>}
       </div>
       @if (e.editRoomForm.roomType === 'transient') {
@@ -55,14 +65,14 @@
           <summary>
             <span>Reservation payment</span>
             <small class="edit-reservation-status" [class.is-on]="+e.editReservation.fee > 0">
-              {{ +e.editReservation.fee > 0 ? (e.editReservation.fee | currency:'PHP':'symbol-narrow') + ' per spot' : 'Off' }}
+              {{ +e.editReservation.fee > 0 ? (e.editReservation.fee | currency:'PHP':'symbol-narrow') + (e.editRoomForm.rentalMode==='entire_room'?' per room':' per spot') : 'Off' }}
             </small>
           </summary>
           <div class="edit-reservation-fields">
-            <p>Reserves one spot. The payment goes toward the tenant’s first rent bill.</p>
+            <p>Reserves {{e.editRoomForm.rentalMode==='entire_room'?'the entire room':'one spot'}}. The payment goes toward the tenant’s first rent bill.</p>
             <div class="edit-reservation-amount-window">
               <div class="edit-reservation-field">
-                <label for="edit-reservation-amount">Amount per spot (PHP)</label>
+                <label for="edit-reservation-amount">Amount per {{e.editRoomForm.rentalMode==='entire_room'?'room':'spot'}} (PHP)</label>
                 <input id="edit-reservation-amount" type="number" min="0" step="0.01" name="editReservationFee"
                   aria-describedby="edit-reservation-amount-hint" [(ngModel)]="e.editReservation.fee">
                 <small id="edit-reservation-amount-hint">Enter 0 to turn it off.</small>
@@ -85,7 +95,7 @@
               <label for="edit-reservation-note">Policy details <span class="room-field-optional">Optional</span></label>
               <textarea id="edit-reservation-note" name="editReservationNote" maxlength="500" rows="2" [(ngModel)]="e.editReservation.note"></textarea>
             </div>
-            <p>Always refund if you cancel or the spot is unavailable.</p>
+            <p>Always refund if you cancel or cannot honor the reservation.</p>
           </div>
         </details>
       }

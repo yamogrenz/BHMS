@@ -28,13 +28,23 @@
                     <option value="" disabled>Select room type</option><option value="single">Single</option><option value="double">Double</option><option value="bedspace">Bedspace</option><option value="studio">Studio</option><option value="transient">Transient</option>
                   </select>
                 </label>
-                <label class="room-create-capacity">{{roomForm.roomType==='transient'?'Maximum guests (whole room)':'Capacity (slots)'}}
-                  <input name="capacity" type="number" min="1" step="1" [(ngModel)]="roomForm.capacity" [readOnly]="roomCapacityLocked()" aria-describedby="room-capacity-hint" placeholder="Tenant slots" required>
+                <label class="room-create-capacity">{{roomForm.roomType==='transient'?'Maximum guests (whole room)':roomForm.rentalMode==='entire_room'?'Maximum occupants':'Capacity (slots)'}}
+                  <input name="capacity" type="number" min="1" step="1" [(ngModel)]="roomForm.capacity" [readOnly]="roomCapacityLocked()" aria-describedby="room-capacity-hint" [placeholder]="roomForm.rentalMode==='entire_room' || roomForm.roomType==='transient' ? 'People' : 'Tenant slots'" required>
                   <small id="room-capacity-hint" [hidden]="!roomCapacityLocked()">Fixed by room type.</small>
                 </label>
               </div>
             </fieldset>
 
+              @if (roomForm.roomType && roomForm.roomType !== 'transient') {
+                <label class="room-visibility-choice">
+                  <span>Rental setup</span>
+                  <select name="newRentalMode" [(ngModel)]="roomForm.rentalMode" (ngModelChange)="roomForm.monthlyRate = ''">
+                    <option value="entire_room">Entire room</option>
+                    <option value="per_slot">Shared by slot</option>
+                  </select>
+                  <small>{{ roomForm.rentalMode === 'entire_room' ? 'One lease reserves the whole room at one monthly price.' : 'Each tenant rents one slot and pays the listed monthly price.' }}</small>
+                </label>
+              }
               <label class="room-visibility-choice"><span>Listing visibility</span><select name="newRoomVisibility" [(ngModel)]="roomForm.isPublic" aria-describedby="newRoomVisibility-hint"><option [ngValue]="true">Public — homepage &amp; tenant browse</option><option [ngValue]="false">Hidden — owner inventory only</option></select><small id="newRoomVisibility-hint">{{roomForm.isPublic===false?'Hidden from browsing. Existing bookings and leases stay accessible.':'Public listings need at least one room photo, property approval.'}}</small></label>
               <label class="room-create-description">Description <span class="room-field-optional">Optional</span><textarea name="roomDescription" [(ngModel)]="roomForm.description" rows="2" placeholder="Features, furnishings, and useful details..."></textarea></label>
 
@@ -42,12 +52,12 @@
             <fieldset class="room-editor-fields room-create-pricing">
               <legend id="room-create-step-title" tabindex="-1">Pricing</legend>
               <div class="room-create-pricing-grid">
-                <label>{{roomForm.roomType==='transient'?'Daily price / room (PHP)':'Monthly rent (PHP)'}}<input name="rate" type="number" min="0" step="0.01" [(ngModel)]="roomForm.monthlyRate" placeholder="0.00" required></label>
+                <label>{{roomForm.roomType==='transient'?'Daily price / room (PHP)':roomForm.rentalMode==='entire_room'?'Monthly rent / room (PHP)':'Monthly rent / slot (PHP)'}}<input name="rate" type="number" min="0" step="0.01" [(ngModel)]="roomForm.monthlyRate" placeholder="0.00" required></label>
                 @if(roomForm.roomType!=='transient'){<label>Required deposit<select name="depositMonths" [(ngModel)]="roomForm.depositMonths"><option value="0">None</option><option value="1">1 month</option><option value="2">2 months</option></select></label>}
               </div>
             </fieldset>
 
-@if(roomForm.roomType==='transient'){<section class="room-editor-fields"><h3>Short-stay payment terms</h3><p class="room-create-stay-note">The reservation deposit is one day’s price, deducted from the total stay. Proof is due within {{roomReservation.hours}} hours after acceptance or before move-in, whichever comes first. The remaining balance is due before check-in.</p><div class="room-create-pricing-grid"><label>Payment window (hours)<select name="newTransientReservationHours" [(ngModel)]="roomReservation.hours"><option [ngValue]="2">2 hours</option><option [ngValue]="4">4 hours (recommended)</option><option [ngValue]="6">6 hours</option><option [ngValue]="12">12 hours</option></select></label><label>Tenant cancellation<select name="newReservationPolicy" [(ngModel)]="roomReservation.policy"><option value="refundable">Full refund before check-in</option><option value="non_refundable">Reservation deposit non-refundable</option></select></label><label class="room-reservation-wide">Policy details (optional)<textarea name="newReservationNote" maxlength="500" rows="2" [(ngModel)]="roomReservation.note"></textarea></label></div><p class="room-create-stay-note">Owner cancellations require a full refund.</p></section>}@else{            <details class="room-reservation-settings"><summary tabindex="0"><span>Reservation payment</span><small>{{+roomReservation.fee > 0 ? (roomReservation.fee | currency:'PHP':'symbol-narrow') + ' / spot' : 'Optional'}}</small></summary><fieldset class="room-reservation-fields" [disabled]="addingRoom() || readingRoomPhotos()"><p class="room-reservation-wide">Reserve one spot. Payments credit the first rent bill.</p><div class="reservation-price-window"><label for="new-reservation-amount">Amount (PHP)</label><label for="new-reservation-window">Payment window (hours)</label><input id="new-reservation-amount" type="number" min="0" step="0.01" name="newReservationFee" aria-describedby="new-reservation-amount-hint" [(ngModel)]="roomReservation.fee"><input id="new-reservation-window" type="number" min="1" max="72" name="newReservationHours" [(ngModel)]="roomReservation.hours"><small id="new-reservation-amount-hint">0 turns it off.</small></div><label class="room-reservation-wide">Tenant cancellation<select name="newReservationPolicy" [(ngModel)]="roomReservation.policy"><option value="refundable">Full refund before move-in</option><option value="non_refundable">Non-refundable</option></select></label><label class="room-reservation-wide">Policy details <span class="room-field-optional">Optional</span><textarea name="newReservationNote" maxlength="500" rows="2" [(ngModel)]="roomReservation.note"></textarea></label><p class="room-reservation-wide">Always refund if you cancel or the spot is unavailable.</p></fieldset></details>}
+@if(roomForm.roomType==='transient'){<section class="room-editor-fields"><h3>Short-stay payment terms</h3><p class="room-create-stay-note">The reservation deposit is one day’s price, deducted from the total stay. Proof is due within {{roomReservation.hours}} hours after acceptance or before move-in, whichever comes first. The remaining balance is due before check-in.</p><div class="room-create-pricing-grid"><label>Payment window (hours)<select name="newTransientReservationHours" [(ngModel)]="roomReservation.hours"><option [ngValue]="2">2 hours</option><option [ngValue]="4">4 hours (recommended)</option><option [ngValue]="6">6 hours</option><option [ngValue]="12">12 hours</option></select></label><label>Tenant cancellation<select name="newReservationPolicy" [(ngModel)]="roomReservation.policy"><option value="refundable">Full refund before check-in</option><option value="non_refundable">Reservation deposit non-refundable</option></select></label><label class="room-reservation-wide">Policy details (optional)<textarea name="newReservationNote" maxlength="500" rows="2" [(ngModel)]="roomReservation.note"></textarea></label></div><p class="room-create-stay-note">Owner cancellations require a full refund.</p></section>}@else{            <details class="room-reservation-settings"><summary tabindex="0"><span>Reservation payment</span><small>{{+roomReservation.fee > 0 ? (roomReservation.fee | currency:'PHP':'symbol-narrow') + (roomForm.rentalMode==='entire_room' ? ' / room' : ' / spot') : 'Optional'}}</small></summary><fieldset class="room-reservation-fields" [disabled]="addingRoom() || readingRoomPhotos()"><p class="room-reservation-wide">Reserve {{roomForm.rentalMode==='entire_room'?'the entire room':'one spot'}}. Payments credit the first rent bill.</p><div class="reservation-price-window"><label for="new-reservation-amount">Amount (PHP)</label><label for="new-reservation-window">Payment window (hours)</label><input id="new-reservation-amount" type="number" min="0" step="0.01" name="newReservationFee" aria-describedby="new-reservation-amount-hint" [(ngModel)]="roomReservation.fee"><input id="new-reservation-window" type="number" min="1" max="72" name="newReservationHours" [(ngModel)]="roomReservation.hours"><small id="new-reservation-amount-hint">0 turns it off.</small></div><label class="room-reservation-wide">Tenant cancellation<select name="newReservationPolicy" [(ngModel)]="roomReservation.policy"><option value="refundable">Full refund before move-in</option><option value="non_refundable">Non-refundable</option></select></label><label class="room-reservation-wide">Policy details <span class="room-field-optional">Optional</span><textarea name="newReservationNote" maxlength="500" rows="2" [(ngModel)]="roomReservation.note"></textarea></label><p class="room-reservation-wide">Always refund if you cancel or cannot honor the reservation.</p></fieldset></details>}
 
             } @else {
               <div class="room-create-review-layout room-review-final">
@@ -58,11 +68,11 @@
                   </header>
                   <div class="room-review-identity">
                     <span>{{newRoomPropertyName()}}</span>
-                    <div class="room-review-tags"><span>{{roomForm.isPublic===false?'Hidden listing':'Public listing'}}</span><span>{{roomForm.roomType | titlecase}}</span><span>{{roomForm.capacity}} {{roomForm.roomType==='transient'?(+roomForm.capacity===1?'guest':'guests'):(+roomForm.capacity===1?'slot':'slots')}}</span></div>
+                    <div class="room-review-tags"><span>{{roomForm.isPublic===false?'Hidden listing':'Public listing'}}</span><span>{{roomForm.roomType | titlecase}}</span>@if (roomForm.roomType !== 'transient' && roomForm.rentalMode === 'entire_room') {<span>Entire room · Up to {{roomForm.capacity}}</span>} @else {<span>{{roomForm.capacity}} {{roomForm.roomType==='transient'?(+roomForm.capacity===1?'guest':'guests'):(+roomForm.capacity===1?'slot':'slots')}}</span>}</div>
                   </div>
                   <section class="room-review-pricing" aria-label="Pricing and payment summary">
                     <header class="room-review-section-heading"><h4>Pricing &amp; payment</h4><button class="room-review-edit-link" type="button" (click)="backToNewRoomStep(2)" [disabled]="addingRoom() || readingRoomPhotos()">Edit pricing</button></header>
-                    <p class="room-review-rate-label">{{roomForm.roomType==='transient'?'Daily price / room':'Monthly rent / tenant'}}</p>
+                    <p class="room-review-rate-label">{{roomForm.roomType==='transient'?'Daily price / room':roomForm.rentalMode==='entire_room'?'Monthly rent / room':'Monthly rent / tenant'}}</p>
                     <div class="room-review-price"><strong>{{roomForm.monthlyRate | currency:'PHP':'symbol-narrow'}}</strong><span>{{roomForm.roomType==='transient'?'/ day':'/ month'}}</span></div>
                     <dl class="room-review-payment-facts">
                       @if(roomForm.roomType!=='transient'){<div><dt>Required deposit</dt><dd>{{+roomForm.depositMonths===0?'None':roomForm.depositMonths+' month'+(+roomForm.depositMonths===1?'':'s')}}</dd></div>}
@@ -141,7 +151,7 @@
           <p>{{ lease.boarding_house_name }}</p><small>{{ lease.address_line || 'Address not provided' }}@if (lease.barangay) {, {{ lease.barangay }} }@if (lease.municipality) {, {{ lease.municipality }} }@if (lease.province) {, {{ lease.province }} }</small>
         </section>
         <dl class="lease-key-metrics">
-          <div class="owner-lease-metric-rate"><dt>Monthly rent</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div>
+          <div class="owner-lease-metric-rate"><dt>{{lease.whole_room_capacity ? 'Monthly rent / entire room' : 'Monthly rent'}}</dt><dd>{{ lease.monthly_rate | currency:'PHP':'symbol-narrow':'1.2-2' }}</dd></div>
           <div class="owner-lease-metric-start"><dt>Start date</dt><dd>{{ lease.start_date | date:'mediumDate' }}</dd></div>
           <div class="owner-lease-metric-end"><dt>End date</dt><dd>{{ lease.end_date ? (lease.end_date | date:'mediumDate') : 'Open ended' }}</dd></div>
         </dl>
@@ -466,7 +476,7 @@
         @if (room.manager_activity?.length) { <app-manager-activity [entries]="room.manager_activity" /> }
         <div class="room-detail-stats">
           <span><small>{{room | roomPrice:'label'}}</small><strong>{{ room | roomPrice | currency:'PHP':'symbol-narrow':'1.0-0' }}</strong></span>
-          <span>@if(room.room_type==='transient'){<small>Whole room</small><strong>Up to {{room.capacity}} guests</strong>}@else{<small>Available slots:</small><app-room-capacity [room]="room" />}</span>
+          <span>@if(room.room_type==='transient'){<small>Whole room</small><strong>Up to {{room.capacity}} guests</strong>}@else{<small>{{room.whole_room_capacity ? 'Entire room' : 'Available slots:'}}</small><app-room-capacity [room]="room" />}</span>
           <span><small>Status</small><strong class="room-detail-status" [attr.data-status]="roomDisplayStatus(room)">{{ roomDisplayStatus(room) | titlecase }}</strong></span>
         </div>
         <div class="room-detail-layout">
@@ -785,7 +795,7 @@
                   <h4>{{ room.room_number }} · {{ roomTypeLabel(room) }}</h4>
                   <p class="room-description">{{ room.description || 'No room description added yet.' }}</p>
                   <div class="room-stat-row">
-                    <span>@if(room.room_type==='transient'){<small>Whole room</small><strong>Up to {{room.capacity}} guests</strong>}@else{<small>Available slots:</small><app-room-capacity [room]="room" />}</span>
+                    <span>@if(room.room_type==='transient'){<small>Whole room</small><strong>Up to {{room.capacity}} guests</strong>}@else{<small>{{room.whole_room_capacity ? 'Entire room' : 'Available slots:'}}</small><app-room-capacity [room]="room" />}</span>
                     <span><small>{{room | roomPrice:'label'}}</small><strong>@if(room.room_type==='transient'&&!room.nightly_rate_cents){Set nightly price}@else{{{ room | roomPrice | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}}</strong></span>
                   </div>
                   <div class="room-card-actions">

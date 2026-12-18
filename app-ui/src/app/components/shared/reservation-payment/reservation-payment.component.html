@@ -16,7 +16,7 @@
       </div>
       <span class="reservation-badge">{{ r.status==='pending' ? (r.can_manage ? 'Awaiting your acceptance' : 'Not due yet') : (label(r.reservation_state) | titlecase) }}</span>
     </header>
-    <p class="reservation-credit">{{r.stay_type==='transient'?(r.can_manage?"Applied to the tenant's stay total · Whole room":'Deducted from your stay total · Whole room'):(r.can_manage?"Applied to the tenant's first rent · One spot":'Credited to your first rent bill · One spot')}}</p>
+    <p class="reservation-credit">{{r.stay_type==='transient'?(r.can_manage?"Applied to the tenant's stay total · Whole room":'Deducted from your stay total · Whole room'):(r.can_manage?"Applied to the tenant's first rent":'Credited to your first rent bill') + (r.whole_room_capacity?' · Entire room':' · One spot')}}</p>
     <p>
       <strong
         >{{ r.reservation_refund_policy === 'refundable' ? 'Refundable' : 'Non-refundable' }} for

@@ -5,6 +5,12 @@ import { RoomCapacity, roomCapacityDescription, roomCapacityLabel, roomCapacityS
   selector: 'app-room-capacity',
   standalone: true,
   template: `
+    @if (room().whole_room_capacity; as limit) {
+      <div class="capacity-summary">
+        <strong>Up to {{limit}} {{limit === 1 ? 'person' : 'people'}}</strong>
+        <div class="room-capacity-caption">{{ availability().status }}</div>
+      </div>
+    } @else {
     <div class="capacity-summary" [attr.data-capacity-state]="availability().state" [title]="description()">
       <div class="capacity-heading">
         <strong class="room-capacity-value" [attr.aria-label]="description()">{{ label() }}</strong>
@@ -21,6 +27,7 @@ import { RoomCapacity, roomCapacityDescription, roomCapacityLabel, roomCapacityS
       }
       <div class="room-capacity-caption">{{ availability().caption }}</div>
     </div>
+    }
   `,
   styleUrl: './room-capacity.component.css',
 })

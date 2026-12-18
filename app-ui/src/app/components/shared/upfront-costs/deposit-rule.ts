@@ -1,5 +1,6 @@
 export interface DepositRecord {
   nightly_rate_cents?:number;stay_type?:string;tenant_scheduled?:boolean;stay_nights?:number;stay_total_cents?:number;check_in_time?:string;check_out_time?:string;
+  whole_room_capacity?: number | null;
   room_type?:string; reservation_fee_cents?:number; monthly_rate?:number|string|null; deposit_months?:number|null; deposit_amount?:number|string|null; security_deposit?:number|string|null; }
 export function depositMonthsFor(record:DepositRecord):number|null {
   if ([0,1,2].includes(record.deposit_months as number)) return record.deposit_months!;

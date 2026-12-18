@@ -417,6 +417,9 @@
           <app-management-tools [propertyId]="propertyId" [section]="section" [record]="selected" (saved)="managementSaved($event)" />
         }
         <dl class="facts">
+          @if (selected['whole_room_capacity'] && (section === 'leases' || section === 'bookings')) {
+            <div><dt>Rental setup</dt><dd>Entire room · Up to {{ selected['whole_room_capacity'] }} people</dd></div>
+          }
           @for (key of ['booking_reference','public_reference','move_in_date','move_out_date','preferred_visit_date','preferred_visit_time','confirmed_visit_date','confirmed_visit_time','start_date','end_date','monthly_rate','nightly_rate_cents','amount','number_of_occupants','payment_for','payment_method','reservation_state','reservation_fee_cents','reservation_hold_hours','priority']; track key) {
             @if (selected[key] !== undefined && selected[key] !== null) {
               <div>

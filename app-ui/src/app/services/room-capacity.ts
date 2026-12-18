@@ -1,4 +1,5 @@
 export interface RoomCapacity {
+  whole_room_capacity?: number | null;
   capacity: number | string;
   available_slots?: number | string | null;
   leased_occupants?: number | string | null;

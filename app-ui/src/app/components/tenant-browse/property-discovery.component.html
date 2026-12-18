@@ -24,7 +24,7 @@
       <article class="property-room" [class.full-room]="full(room)">
         <button class="room-open" type="button" (click)="roomOpened.emit(room)" [attr.aria-label]="'View details of ' + name(room)">
           @if (roomImage(room); as photo) { <img [src]="photo" [alt]="name(room)" loading="lazy" /> } @else { <span class="no-photo">No room photo</span> }
-          <span class="room-title"><strong>{{ name(room) }}</strong><small>{{ room.room_type | titlecase }}</small></span>
+          <span class="room-title"><strong>{{ name(room) }}</strong><small>{{ room.room_type | titlecase }}@if(room.room_type!=='transient'){ {{room.whole_room_capacity?'· Entire room':'· Per slot'}}}</small></span>
           <span class="room-price">{{ room | roomPrice | currency:'PHP':'symbol-narrow':'1.0-2' }}<small>{{room | roomPrice:'unit'}}</small></span>
         </button>
         <div class="room-capacity">@if(room.room_type==='transient'){<strong>Up to {{room.capacity}} guests</strong>}@else{<app-room-capacity [room]="room" />}</div>

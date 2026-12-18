@@ -27,6 +27,7 @@ import { credentialIdentity } from '../../../services/session-identity';
 import { AuthSessionService } from '../../../services/auth-session.service';
 import { ActionConfirmationComponent } from '../../dashboard/shared/action-confirmation/action-confirmation.component';
 interface Reservation {
+  whole_room_capacity?: number | null;
  reservation_receiving_accounts?:ReceivingDetails;
   stay_type?:string;tenant_scheduled?:boolean;refund_due_cents?:number;
   id: number;

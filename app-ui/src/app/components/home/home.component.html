@@ -77,13 +77,13 @@
             <div class="home-room-stats">
               <div class="home-room-rent">
                 <strong>{{ room | roomPrice | currency:'PHP':'symbol-narrow':'1.0-2' }}</strong>
-                <small>{{ room | roomPrice:'unit' }}</small>
+                <small>{{ room | roomPrice:'unit' }}@if(room.room_type !== 'transient'){ {{room.whole_room_capacity ? '· entire room' : '· per slot'}}}</small>
               </div>
               <div class="home-room-availability">
                 @if (room.room_type === 'transient') {
                   <span class="stat-label">Whole room</span><strong>Up to {{ room.capacity }} guests</strong>
                 } @else {
-                  <span class="stat-label">Available slots</span><app-room-capacity [room]="room" />
+                  <span class="stat-label">{{room.whole_room_capacity ? 'Entire room' : 'Available slots'}}</span><app-room-capacity [room]="room" />
                 }
               </div>
             </div>
@@ -158,7 +158,7 @@
     <div class="public-modal-body">
       @if (roomPhotos(room).length) {<div class="public-gallery"><button class="public-photo-open" type="button" aria-haspopup="dialog" [attr.aria-label]="'View larger photo ' + (roomPhotoIndex + 1) + ' of ' + roomTitle(room)" (click)="homePhotoViewer.openAt(roomPhotoIndex, $event)"><img [src]="roomPhotos(room)[roomPhotoIndex]" [alt]="roomTitle(room) + ', photo ' + (roomPhotoIndex + 1)" /><span class="public-photo-hint">View larger ↗</span></button>@if (roomPhotos(room).length > 1) {<button class="public-gallery-arrow left" type="button" aria-label="Previous room photo" (click)="previousRoomPhoto()">‹</button><button class="public-gallery-arrow right" type="button" aria-label="Next room photo" (click)="nextRoomPhoto()">›</button><span>{{ roomPhotoIndex + 1 }} / {{ roomPhotos(room).length }}</span>}</div>} @else {<div class="public-gallery empty-gallery">No room photos uploaded.</div>}
       <p class="public-room-location">{{ propertyLocation(room) }}</p><p class="public-room-description">{{ room.description || 'A comfortable space for your next move.' }}</p>
-      <app-upfront-costs [record]="room" /><div class="public-detail-stats"><div>@if(room.room_type==='transient'){<span class="stat-label">Whole room</span><strong>Up to {{room.capacity}} guests</strong>}@else{<span class="stat-label">Available slots</span><app-room-capacity [room]="room" />}</div><div class="home-room-rent"><span class="stat-label">{{room | roomPrice:'label'}}</span><strong>{{ room | roomPrice | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>{{room | roomPrice:'unit'}}</small></div></div>
+      <app-upfront-costs [record]="room" /><div class="public-detail-stats"><div>@if(room.room_type==='transient'){<span class="stat-label">Whole room</span><strong>Up to {{room.capacity}} guests</strong>}@else{<span class="stat-label">{{room.whole_room_capacity ? 'Entire room' : 'Available slots'}}</span><app-room-capacity [room]="room" />}</div><div class="home-room-rent"><span class="stat-label">{{room | roomPrice:'label'}}</span><strong>{{ room | roomPrice | currency: 'PHP' : 'symbol-narrow' : '1.0-0' }}</strong><small>{{room | roomPrice:'unit'}}</small></div></div>
     </div>
     <div class="public-modal-actions"><button type="button" [disabled]="isFull(room)" (click)="requestBooking()">Request visit</button><button class="public-book" type="button" [disabled]="isFull(room)" (click)="requestBooking()">{{ isFull(room) ? 'Fully booked' : 'Book room' }}</button></div>
   </dialog>

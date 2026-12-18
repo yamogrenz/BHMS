@@ -29,7 +29,7 @@ const leaseSelect = `SELECT l.*,to_char(l.start_date, 'YYYY-MM-DD') AS start_dat
   u.profile_image AS tenant_profile_image,u.public_id AS tenant_public_id,
   (SELECT public_id FROM users WHERE id=l.owner_id) AS owner_public_id,
   (SELECT i.delivery_status FROM tenant_lease_invitations i WHERE i.lease_id=l.id ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS invitation_delivery_status,
-  b.booking_reference,b.status AS booking_status,b.number_of_occupants,
+  b.booking_reference,b.status AS booking_status,b.number_of_occupants,b.whole_room_capacity,
   b.length_of_stay_months,b.primary_purpose,b.house_rules_accepted,b.deposit_amount,b.deposit_months,b.notes,
   ${editVersion} AS edit_version,
   COALESCE((SELECT jsonb_agg(jsonb_build_object('rent_month',to_char(p.rent_month,'YYYY-MM'),
@@ -87,7 +87,7 @@ router.get('/properties/:propertyId/rooms', authenticateToken, async (req, res) 
     if (grant.status !== 'approved' || grant.owner_deactivated)
       return res.status(409).json({ message: 'This property is unavailable for new leases.' });
     const { rows } = await db.query(`SELECT r.id,r.boarding_house_id,bh.name AS boarding_house_name,
-      bh.rules AS property_rules,r.room_number,r.room_type,r.status,r.capacity,r.monthly_rate,r.deposit_months,${occupancyFields}
+      bh.rules AS property_rules,r.room_number,r.room_type,r.status,r.capacity,r.whole_room_capacity,r.monthly_rate,r.deposit_months,${occupancyFields}
       FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id ${occupancyJoin}
       WHERE r.boarding_house_id=$1 AND bh.status='approved' AND bh.owner_deactivated IS NOT TRUE
         AND r.status='available' AND r.room_type IS DISTINCT FROM 'transient'
@@ -146,6 +146,8 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     const grant = delegated ? await access(client, propertyId, req.user, 'create_leases', true) : null;
     if (!room) return await reject(404, delegated ? 'Room not found in this property.' : 'Room not found in your properties.');
     if(room.room_type==='transient')return await reject(409,'Use a transient booking with check-in and check-out dates. Transient rooms do not create monthly leases.');
+    if ((req.body.rentalMode ?? 'per_slot') !== require('../rooms/monthly-rental').rentalMode(room))
+      return await reject(409, 'The rental setup changed. Reopen Add lease and confirm the new terms.');
     if (room.property_status !== 'approved' || room.status !== 'available' || grant?.owner_deactivated)
       return await reject(409, 'Choose an available room in an approved property.');
     if (Number(numberOfOccupants) > Number(room.capacity))
@@ -184,9 +186,9 @@ router.post('/', authenticateToken, rateLimit(30,3600000), async (req, res) => {
     // LS references identify manually entered leases.
     const reference = `LS-${randomBytes(10).toString('hex').toUpperCase()}`;
     const booking = (await client.query(`INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,
-      move_out_date,number_of_occupants,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,status,notes,deposit_months)
-      VALUES($1,$2,$3,$4,$5,$6,'other',TRUE,$7,$8,'confirmed',$9,$10) RETURNING id`,
-    [reference, Number(roomId), tenant.id, startDate, endDate, 1, monthlyRate, calculateDeposit(monthlyRate,depositMonths), notes.trim(), Number(depositMonths)])).rows[0];
+      move_out_date,number_of_occupants,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,status,notes,deposit_months,whole_room_capacity)
+      VALUES($1,$2,$3,$4,$5,$6,'other',TRUE,$7,$8,'confirmed',$9,$10,$11) RETURNING id`,
+    [reference, Number(roomId), tenant.id, startDate, endDate, 1, monthlyRate, calculateDeposit(monthlyRate,depositMonths), notes.trim(), Number(depositMonths), room.whole_room_capacity])).rows[0];
     const created = (await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate,rent_due_timing,rent_due_date,status)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
     [booking.id, tenant.id, grant?.owner_id ?? req.user.sub, Number(roomId), startDate, endDate, monthlyRate, rentDueTiming, rentDueDate, pending?'pending_verification':'active'])).rows[0];
@@ -306,7 +308,8 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
     const grant = await scope(client, req);
     const lease = (await client.query(`SELECT l.*,to_char(l.start_date,'YYYY-MM-DD') AS start_day,
       to_char(b.move_in_date,'YYYY-MM-DD') AS booking_start_day,b.status AS booking_status,b.number_of_occupants,
-      r.status AS room_status,r.capacity,bh.status AS property_status,u.is_active AS tenant_active,u.role AS tenant_role
+      r.status AS room_status,r.capacity,r.whole_room_capacity,b.whole_room_capacity AS original_limit,
+      bh.status AS property_status,u.is_active AS tenant_active,u.role AS tenant_role
       FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       JOIN bookings b ON b.id=l.booking_id JOIN users u ON u.id=l.tenant_id
       WHERE l.id=$1 AND ${grant ? 'bh.id' : 'bh.owner_id'}=$2 FOR UPDATE OF r,b,l,bh,u`, [id, grant?.id ?? req.user.sub])).rows[0];
@@ -314,6 +317,13 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
     if (!lease) return await reject(404, 'Lease not found in your properties.');
     if (lease.status !== 'ended' || lease.booking_status !== 'completed')
       return await reject(409, 'Only ended leases with a completed booking can be reactivated. Refresh the record first.');
+    if (lease.original_limit !== lease.whole_room_capacity)
+      return await reject(409, 'The rental setup has changed. Create a new lease with the agreed terms.');
+    if (lease.whole_room_capacity) {
+      const inventory = await client.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [lease.room_id]);
+      if (Number(inventory.rows[0]?.available_slots) !== 1)
+        return await reject(409, 'This entire room is already reserved or leased.');
+    }
     if (lease.room_status !== 'available' || lease.property_status !== 'approved')
       return await reject(409, 'The room must be available and its property approved before reactivation.');
     if (!lease.tenant_active || lease.tenant_role !== 'tenant')

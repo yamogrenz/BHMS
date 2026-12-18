@@ -30,6 +30,7 @@ export interface LeaseRecord {
   tenant_name?: string; tenant_email?: string; tenant_phone?: string;
   booking_reference?: string; booking_status?: string; created_at?: string;
   address_line?: string; barangay?: string; municipality?: string; province?: string;
+  whole_room_capacity?: number | null;
   capacity?: number; number_of_occupants?: number; length_of_stay_months?: number;
   primary_purpose?: string; house_rules_accepted?: boolean; deposit_amount?: number;
   notes?: string; property_rules?: string;

@@ -15,7 +15,8 @@ function roomFields(room: Room) {
     description: room.description || '',
     monthlyRate: String(room.room_type === 'transient' ? Number(room.nightly_rate_cents || 0) / 100 : room.monthly_rate),
     depositMonths: months === null ? '' : String(months),
-    capacity: String(room.capacity),
+    capacity: String(room.whole_room_capacity ?? room.capacity),
+    rentalMode: room.whole_room_capacity ? 'entire_room' : 'per_slot',
     status: room.status || 'available',
     isPublic: room.is_public !== false,
   };
@@ -70,6 +71,13 @@ export class TeamRoomEdit {
   }
 
   onEditRoomTypeChange(): void {
+    if (!this.room?.id) {
+      const type = this.editRoomForm.roomType;
+      const mode = type === 'studio' ? 'entire_room' : 'per_slot';
+      if (this.editRoomForm.rentalMode !== mode) this.editRoomForm.monthlyRate = '';
+      this.editRoomForm.rentalMode = mode;
+      if (type === 'single' || type === 'double') this.editRoomForm.capacity = type === 'single' ? '1' : '2';
+    }
     const transient = this.editRoomForm.roomType === 'transient';
     if (transient === this.transient) return;
     this.transient = transient;
@@ -92,6 +100,7 @@ export class TeamRoomEdit {
       capacity: Number(form.capacity),
       monthlyRate: form.roomType === 'transient' ? 0 : Number(form.monthlyRate),
       ...(form.roomType === 'transient' ? { nightlyRate: Number(form.monthlyRate) } : {
+        rentalMode: form.rentalMode,
         reservationFee: Number(reservation.fee || 0),
         ...(form.depositMonths === '' ? {} : { depositMonths: Number(form.depositMonths) }),
       }),

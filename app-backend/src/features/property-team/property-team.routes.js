@@ -419,7 +419,7 @@ module.exports = function propertyTeam(db) {
     return (await db.query('SELECT ' + counters.join(', '), [grant.id])).rows[0];
   }));
   const lists = {
-    rooms: `SELECT r.id,r.room_number,r.room_type,r.description,r.capacity,r.status,r.is_public,
+    rooms: `SELECT r.id,r.room_number,r.room_type,r.description,r.capacity,r.whole_room_capacity,r.status,r.is_public,
       r.monthly_rate,r.nightly_rate_cents,r.deposit_months,r.security_deposit,r.reservation_fee_cents,
       r.reservation_refund_policy,r.reservation_policy_note,r.reservation_hold_hours,${occupancyFields},
       ARRAY(
@@ -427,14 +427,16 @@ module.exports = function propertyTeam(db) {
         ORDER BY i.created_at DESC,i.id DESC
       ) AS image_urls
       FROM rooms r ${occupancyJoin} WHERE r.boarding_house_id=$1`,
-    bookings: `SELECT b.id,b.booking_reference,b.status,b.move_in_date,b.move_out_date,b.number_of_occupants,b.monthly_rate,b.stay_type,b.reservation_state,b.reservation_fee_cents,b.reservation_hold_hours,b.decline_reason,r.room_number,u.full_name AS tenant_name,b.notes FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN users u ON u.id=b.tenant_id WHERE r.boarding_house_id=$1`,
+    bookings: `SELECT b.id,b.booking_reference,b.status,b.move_in_date,b.move_out_date,b.number_of_occupants,b.whole_room_capacity,b.monthly_rate,b.stay_type,b.reservation_state,b.reservation_fee_cents,b.reservation_hold_hours,b.decline_reason,r.room_number,u.full_name AS tenant_name,b.notes FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN users u ON u.id=b.tenant_id WHERE r.boarding_house_id=$1`,
     visits: `SELECT v.id,v.status,to_char(v.preferred_visit_date,'YYYY-MM-DD') AS preferred_visit_date,
       v.preferred_visit_time,v.message,v.created_at,v.visit_proposal_id,r.room_number,u.full_name AS tenant_name,
       ${scheduleFields('v', 'bh', '$3::bigint')}
       FROM visit_requests v JOIN rooms r ON r.id=v.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       JOIN users u ON u.id=v.tenant_id WHERE r.boarding_house_id=$1`,
     maintenance: `SELECT m.id,m.public_reference,m.title,m.description,m.status,m.priority,m.version,m.owner_response,m.scheduled_at,m.created_at,r.room_number,u.full_name AS tenant_name FROM maintenance_requests m JOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.tenant_id WHERE r.boarding_house_id=$1`,
-    leases: `SELECT l.id,l.public_reference,l.status,l.start_date,l.end_date,l.monthly_rate,r.room_number,u.full_name AS tenant_name FROM leases l JOIN rooms r ON r.id=l.room_id JOIN users u ON u.id=l.tenant_id WHERE r.boarding_house_id=$1`,
+    leases: `SELECT l.id,l.public_reference,l.status,l.start_date,l.end_date,l.monthly_rate,b.whole_room_capacity,r.room_number,u.full_name AS tenant_name
+      FROM leases l JOIN rooms r ON r.id=l.room_id JOIN users u ON u.id=l.tenant_id
+      LEFT JOIN bookings b ON b.id=l.booking_id AND b.room_id=l.room_id WHERE r.boarding_house_id=$1`,
     payments: `SELECT p.id,p.public_reference,p.amount,p.payment_for,p.payment_method,p.payment_status,p.created_at,r.room_number,u.full_name AS tenant_name FROM payments p JOIN bookings b ON b.id=p.booking_id JOIN rooms r ON r.id=b.room_id JOIN users u ON u.id=b.tenant_id WHERE r.boarding_house_id=$1`,
   };
   const listOrder = {

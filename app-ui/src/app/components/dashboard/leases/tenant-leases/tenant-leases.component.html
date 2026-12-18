@@ -259,7 +259,7 @@
             <dd>{{ lease.end_date ? (lease.end_date | date: 'mediumDate') : 'Open ended' }}</dd>
           </div>
           <div class="lease-detail-rate">
-            <dt>Monthly rent</dt>
+            <dt>{{lease.whole_room_capacity ? 'Monthly rent / entire room' : 'Monthly rent'}}</dt>
             <dd>{{ lease.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</dd>
           </div>
           <div>

@@ -10,6 +10,7 @@ export interface Room {
   room_number: string;
   boarding_house_name?: string;
   monthly_rate: number;
+  whole_room_capacity?: number | null;
   capacity: number;
   available_slots?: number;
   leased_occupants?: number;

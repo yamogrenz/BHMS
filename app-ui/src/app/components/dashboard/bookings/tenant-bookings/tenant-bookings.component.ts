@@ -36,6 +36,7 @@ import { backendUrl } from '../../../../services/backend-origin.interceptor';
 import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
 
 export interface TenantBookingRecord {
+  whole_room_capacity?: number | null;
   tenant_archived_at?: string | null;
   tenant_archive_eligible?: boolean;
   tenant_archive_block_reason?: string | null;

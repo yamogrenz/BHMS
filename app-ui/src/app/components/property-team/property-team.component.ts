@@ -268,6 +268,9 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
     });
     if (row['room_type'] === 'transient') return total === null ? 'Whole room' : `Up to ${total} ${total === 1 ? 'guest' : 'guests'}`;
     if (available === null || total === null) return 'Availability updating';
+    if (row['whole_room_capacity']) {
+      return `Entire room · Up to ${row['whole_room_capacity']} · ${available ? 'Available' : 'Full'}`;
+    }
     return `${available} of ${total} slots available`;
   }
   money(value: unknown) { return Number(value || 0).toLocaleString('en-PH', { style: 'currency', currency: 'PHP' }); }

@@ -19,6 +19,7 @@ before(async()=>{
     CREATE TABLE leases(id BIGSERIAL PRIMARY KEY,booking_id BIGINT UNIQUE REFERENCES bookings(id),tenant_id BIGINT REFERENCES users(id),owner_id BIGINT REFERENCES users(id),room_id BIGINT REFERENCES rooms(id),start_date DATE,end_date DATE,monthly_rate NUMERIC,status TEXT DEFAULT 'active');
     CREATE TABLE payments(id BIGSERIAL PRIMARY KEY,booking_id BIGINT REFERENCES bookings(id),payment_status TEXT);
     CREATE TABLE images(id BIGSERIAL PRIMARY KEY,room_id BIGINT,image_type TEXT,file_url TEXT,created_at TIMESTAMPTZ DEFAULT NOW());`);
+  await query(require('node:fs').readFileSync(require.resolve('../../database/migrations/20261219-monthly-room-rental.sql'),'utf8'));
   const filename=require.resolve('../../src/config/database');require.cache[filename].exports={query,connect};
   process.env.JWT_SECRET='booking-queue-integration-only';
   const app=express();app.use(express.json());app.use('/bookings',require('../../src/features/bookings/bookings.routes'));app.use('/rooms',require('../../src/features/rooms/rooms.routes'));
@@ -46,6 +47,39 @@ async function apply(tenant,roomId=1,extra={}){
 }
 async function pending(tenant,roomId=1,extra={}){const result=await apply(tenant,roomId,extra);assert.equal(result.status,201,JSON.stringify(result.body));return result.body;}
 const confirm=id=>request('PUT','/'+id,{status:'confirmed'});
+async function roomEdit(body,sub=7){
+  const response=await fetch(origin+'/rooms/1',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt.sign({sub,role:'owner'},process.env.JWT_SECRET)},body:JSON.stringify(body)});
+  return {status:response.status,body:await response.json()};
+}
+test('a private studio has one lease at the whole price while shared studios retain four slots', async () => {
+  const entire={roomType:'studio',capacity:5,monthlyRate:8000,rentalMode:'entire_room'};
+  const shared={...entire,monthlyRate:1600,rentalMode:'per_slot'};
+  const updated=await roomEdit(entire);
+  assert.equal(updated.status,200,JSON.stringify(updated.body));
+  assert.equal(updated.body.capacity,1);
+  assert.equal(updated.body.whole_room_capacity,5);
+  assert.equal((await roomEdit(shared)).body.capacity,5);
+  assert.equal((await roomEdit(entire)).status,200);
+  const quote = {rentalMode:'entire_room', quotedRent:8000};
+  assert.equal((await apply(1,1,{rentalMode:'per_slot'})).status,409);
+  assert.equal((await apply(1,1,{...quote,quotedRent:1600})).status,409);
+  const first = await pending(1,1,quote);
+  assert.equal(first.whole_room_capacity,5);
+  assert.equal((await roomEdit(shared)).status,409);
+  const second = await pending(2,1,quote);
+  const results = await Promise.all([confirm(first.id),confirm(second.id)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.deepEqual((await query('SELECT monthly_rate::int AS rent FROM leases')).rows,[{rent:8000}]);
+  assert.equal((await apply(3,1,quote)).status,409);
+  await query("UPDATE bookings SET status='cancelled' WHERE status='pending'");
+  assert.equal((await roomEdit(shared)).status,409);
+  assert.equal((await roomEdit({capacity:4})).status,409);
+  await query("UPDATE rooms SET room_type='studio',capacity=5,monthly_rate=1600 WHERE id=2");
+  assert.equal((await confirm((await pending(1,2)).id)).status,200);
+  const {occupancyFields,occupancyJoin} = require('../../src/features/rooms/room-occupancy');
+  const inventory = await query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id IN (1,2) ORDER BY r.id`);
+  assert.deepEqual(inventory.rows.map(r=>r.available_slots),[0,4]);
+});
 async function statuses(){return (await query('SELECT id,status,room_id,notes FROM bookings ORDER BY id')).rows;}
 test('multiple tenants may apply for the same room and dates while requests remain pending',async()=>{
   await pending(1);await pending(2);await pending(3);
@@ -137,10 +171,6 @@ test('new applicants may request remaining slots after an earlier confirmation, 
   assert.deepEqual((await statuses()).map(row=>row.status),['confirmed','pending']);
 });
 test('room edits compute the requirement and pending bookings retain their original rule snapshot',async()=>{
-  const roomEdit=async(body,sub=7)=>{
-    const response=await fetch(origin+'/rooms/1',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt.sign({sub,role:'owner'},process.env.JWT_SECRET)},body:JSON.stringify(body)});
-    return {status:response.status,body:await response.json()};
-  };
   let result=await roomEdit({monthlyRate:'1234.57',depositMonths:2,securityDeposit:999});
   assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(Number(result.body.security_deposit),2469.14);assert.equal(result.body.deposit_months,2);
   const booking=await pending(1,1,{depositMonths:0,depositAmount:1});

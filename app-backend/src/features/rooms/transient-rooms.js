@@ -38,7 +38,7 @@ async function update(client, existing, b) {
   }
   const result = (
     await client.query(
-      `UPDATE rooms SET room_number=$2,room_type='transient',description=$3,monthly_rate=0,security_deposit=0,deposit_months=0,capacity=$4,status=$5,nightly_rate_cents=$6,check_in_time=$7,check_out_time=$8,reservation_fee_cents=$6,reservation_refund_policy=$9,reservation_policy_note=$10,reservation_hold_hours=$11${b.isPublic!==undefined?',is_public=$12':''} WHERE id=$1${publicationCondition(b.isPublic)} RETURNING *`,
+      `UPDATE rooms SET room_number=$2,room_type='transient',whole_room_capacity=NULL,description=$3,monthly_rate=0,security_deposit=0,deposit_months=0,capacity=$4,status=$5,nightly_rate_cents=$6,check_in_time=$7,check_out_time=$8,reservation_fee_cents=$6,reservation_refund_policy=$9,reservation_policy_note=$10,reservation_hold_hours=$11${b.isPublic!==undefined?',is_public=$12':''} WHERE id=$1${publicationCondition(b.isPublic)} RETURNING *`,
       [
         existing.id,
         number,

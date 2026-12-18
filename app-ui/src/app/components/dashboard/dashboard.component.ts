@@ -247,7 +247,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   requestReviewDescription(): string {
     const review=this.requestReview();if(!review)return '';
-    if(review.status==='confirmed'){const b=this.bookings().find(b=>Number(b.id)===review.ids[0]);return b?.reservation_fee_cents?(b.stay_type==='transient'?'Temporarily holds the whole room for the requested dates.':'Temporarily holds one spot.')+' Payment is due after acceptance; the booking is confirmed after funds are verified. Other requests stay pending.':'Confirms the booking and creates a lease. No reservation payment is required. Other requests stay pending.';}
+    if(review.status==='confirmed'){const b=this.bookings().find(b=>Number(b.id)===review.ids[0]);return b?.reservation_fee_cents?(b.stay_type==='transient'||b.whole_room_capacity?'Temporarily holds the whole room for the requested dates.':'Temporarily holds one spot.')+' Payment is due after acceptance; the booking is confirmed after funds are verified. Other requests stay pending.':'Confirms the booking and creates a lease. No reservation payment is required. Other requests stay pending.';}
     if (review.status === 'approved') return 'Confirms 30-minute visits. If selected times overlap, review the requests individually.';
     return 'Tenants will see their requests as declined.';
   }
@@ -484,7 +484,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const current = editor === 'property' ? this.propertyDraftValues() : this.roomDraftValues();
     const labels: Record<string,string> = editor === 'property'
       ? {name:'Property name',description:'Description',addressLine:'Address',barangay:'Barangay',contactNumber:'Contact number',email:'Email',rules:'House rules'}
-      : {isPublic:'Listing visibility',roomNumber:'Room number',roomType:'Room type',description:'Description',monthlyRate:'Monthly rate',depositMonths:'Required deposit (months)',capacity:'Capacity',status:'Status',reservationFee:'Reservation amount',reservationRefundPolicy:'Cancellation policy',reservationHoldHours:'Payment window',reservationPolicyNote:'Reservation policy details'};
+      : {isPublic:'Listing visibility',roomNumber:'Room number',roomType:'Room type',rentalMode:'Rental setup',description:'Description',monthlyRate:'Monthly rate',depositMonths:'Required deposit (months)',capacity:'Capacity',status:'Status',reservationFee:'Reservation amount',reservationRefundPolicy:'Cancellation policy',reservationHoldHours:'Payment window',reservationPolicyNote:'Reservation policy details'};
     const changes = Object.keys(labels).filter(key => current[key] !== initial[key]).map(key => labels[key]);
     if (editor === 'property' ? this.propertyPhotosChanged() || this.readingPropertyPhotos() : this.removedRoomPhotoUrls.length || this.editRoomPhotos.length || this.editRoomPhotoPreviews.length) changes.push('Photos');
     return changes;
@@ -588,6 +588,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     depositMonths: '0',
     roomNumber: '',
     roomType: 'single',
+    rentalMode: 'per_slot',
     description: '',
     monthlyRate: '',
     capacity: '1',
@@ -1889,11 +1890,13 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   setRoomCapacity(): void { if (this.roomCapacityLocked()) this.roomForm.capacity = this.roomForm.roomType === 'single' ? '1' : '2'; }
   approvedRoomProperties(): Property[] { return this.properties().filter(property => property.status === 'approved'); }
 
-  onEditRoomTypeChange(): void {if(this.editRoomForm.roomType==='transient'){this.editRoomForm.monthlyRate='';this.editRoomForm.depositMonths='0';this.editReservation.fee='0';this.editReservation.hours=4;}else if(this.editingRoom()?.room_type!=='transient')this.editRoomForm.monthlyRate=String(this.editingRoom()?.monthly_rate??'');}
-  onNewRoomTypeChange(): void {this.setRoomCapacity();this.roomForm.monthlyRate='';this.roomForm.depositMonths='0';this.roomReservation.fee='0';this.roomReservation.hours=this.roomForm.roomType==='transient'?4:24;}
+  onEditRoomTypeChange(): void {if(this.editRoomForm.roomType==='transient'){this.editRoomForm.monthlyRate='';this.editRoomForm.depositMonths='0';this.editReservation.fee='0';this.editReservation.hours=4;}else if(this.editingRoom()?.room_type!=='transient' && this.editRoomForm.rentalMode === (this.editingRoom()?.whole_room_capacity ? 'entire_room' : 'per_slot'))this.editRoomForm.monthlyRate=String(this.editingRoom()?.monthly_rate??'');}
+  onNewRoomTypeChange(): void {
+    this.roomForm.rentalMode = this.roomForm.roomType === 'studio' ? 'entire_room' : 'per_slot';
+    this.setRoomCapacity();this.roomForm.monthlyRate='';this.roomForm.depositMonths='0';this.roomReservation.fee='0';this.roomReservation.hours=this.roomForm.roomType==='transient'?4:24;}
   roomReservation={fee:'0',policy:'refundable',hours:24,note:''};editReservation={fee:'0',policy:'refundable',hours:24,note:''};
   private reservationPayload(edit=false):Record<string,string|number>{if((edit?this.editRoomForm.roomType:this.roomForm.roomType)==='transient'){const policy=edit?this.editReservation:this.roomReservation;return {nightlyRate:Number(edit?this.editRoomForm.monthlyRate:this.roomForm.monthlyRate),reservationRefundPolicy:policy.policy,reservationHoldHours:Number(policy.hours),reservationPolicyNote:policy.note};}const r=edit?this.editReservation:this.roomReservation;if(Number(r.fee)===0&&r.policy==='refundable'&&r.hours===24&&!r.note&&(!edit||!Number(this.editingRoom()?.reservation_fee_cents)))return {};return {reservationFee:r.fee,reservationRefundPolicy:r.policy,reservationHoldHours:r.hours,reservationPolicyNote:r.note};}
-  private emptyNewRoomForm(): {boardingHouseId:string;roomNumber:string;roomType:string;description:string;monthlyRate:string;depositMonths:string;capacity:string;isPublic?:boolean} {
+  private emptyNewRoomForm(): {rentalMode?:string;boardingHouseId:string;roomNumber:string;roomType:string;description:string;monthlyRate:string;depositMonths:string;capacity:string;isPublic?:boolean} {
     return { isPublic:true, boardingHouseId: '', roomNumber: '', roomType: '', description: '', monthlyRate: '', depositMonths: '0', capacity: '' };
   }
   private resetNewRoomDraft(): void {
@@ -2009,6 +2012,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       boardingHouseId: +this.roomForm.boardingHouseId,
       roomNumber: this.roomForm.roomNumber.trim(),
       roomType: this.roomForm.roomType,
+      ...(this.roomForm.roomType !== 'transient' && this.roomForm.rentalMode ? { rentalMode: this.roomForm.rentalMode } : {}),
       description: this.roomForm.description,
       ...this.reservationPayload(),monthlyRate:this.roomForm.roomType==='transient'?0:+this.roomForm.monthlyRate,depositMonths:this.roomForm.roomType==='transient'?0:Number(this.roomForm.depositMonths),
       capacity: +this.roomForm.capacity,
@@ -2638,7 +2642,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       roomType: room.room_type || 'single',
       description: room.description || '',
       monthlyRate:room.room_type==='transient'?(room.nightly_rate_cents?String(room.nightly_rate_cents/100):''):String(room.monthly_rate), depositMonths: depositMonthsFor(room) === null ? '' : String(depositMonthsFor(room)),
-      capacity: String(room.capacity),
+      capacity: String(room.whole_room_capacity ?? room.capacity),
+      rentalMode: room.whole_room_capacity ? 'entire_room' : 'per_slot',
       status: room.status || 'available',
       isPublic:room.is_public!==false,
     };
@@ -2709,6 +2714,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         description: this.editRoomForm.description,
         ...this.reservationPayload(true),monthlyRate:this.editRoomForm.roomType==='transient'?0:+this.editRoomForm.monthlyRate, ...(this.editRoomForm.depositMonths === '' ? {} : {depositMonths: Number(this.editRoomForm.depositMonths)}),
         capacity: +this.editRoomForm.capacity,
+        ...(this.editRoomForm.roomType === 'transient' ? {} : { rentalMode: this.editRoomForm.rentalMode }),
         status: this.editRoomForm.status,
         isPublic:this.editRoomForm.isPublic,
       },

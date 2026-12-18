@@ -26,7 +26,7 @@
           @if (record.created_at) { <div><dt>Requested</dt><dd>{{ record.created_at | date:'mediumDate' }}</dd></div> }
         </dl>
       </section>
-      @if (canManage() && record.status === 'pending') { <p class="booking-approval-notice">{{approvalIssue() || (record.stay_type==='transient'?'Accepting holds the whole room for this stay and requests payment proof within '+record.reservation_hold_hours+' hours or before move-in, whichever comes first. Other requests stay pending.':record.reservation_fee_cents?'Accepting holds one spot and requests the agreed reservation payment. Other requests stay pending.':'Confirming creates a lease for this tenant. Other requests stay pending.')}}</p> }
+      @if (canManage() && record.status === 'pending') { <p class="booking-approval-notice">{{approvalIssue() || (record.stay_type==='transient'?'Accepting holds the whole room for this stay and requests payment proof within '+record.reservation_hold_hours+' hours or before move-in, whichever comes first. Other requests stay pending.':record.reservation_fee_cents?'Accepting holds ' + (record.whole_room_capacity ? 'the entire room' : 'one spot') + ' and requests the agreed reservation payment. Other requests stay pending.':'Confirming creates a lease for this tenant. Other requests stay pending.')}}</p> }
       @if(record.reservation_fee_cents){<app-reservation-payment [bookingId]="record.id" (changed)="changed.emit()" />}
 
       <section class="owner-booking-notes"><h3>Special request</h3><p>{{ record.notes || 'No special requests.' }}</p></section>

@@ -56,6 +56,7 @@ before(async () => {
   await query("ALTER TABLE users ADD COLUMN session_version INTEGER DEFAULT 0, ADD COLUMN account_status TEXT DEFAULT 'active';");
   for(const name of ['20261109-auth-security.sql','20261120-login-passkeys.sql'])await query(fs.readFileSync(path.join(__dirname,'../../database/migrations',name),'utf8'));
   await query(fs.readFileSync(path.join(__dirname,'../../database/migrations/20261120-room-visibility.sql'),'utf8'));
+  await query(fs.readFileSync(path.join(__dirname,'../../database/migrations/20261219-monthly-room-rental.sql'),'utf8'));
   await require('../helpers/receiving-account-fixture')(query);
   require.cache[require.resolve('../../src/config/database')].exports = { query, connect };
   process.env.JWT_SECRET = 'reservation-integration-only';

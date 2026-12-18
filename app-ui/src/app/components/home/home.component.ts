@@ -38,6 +38,7 @@ interface Room {
   room_number: string;
   room_type: string;
   monthly_rate: number; deposit_months?: number | null; security_deposit?: number;
+  whole_room_capacity?: number | null;
   capacity: number;
   available_slots?: number;
   leased_occupants?: number;

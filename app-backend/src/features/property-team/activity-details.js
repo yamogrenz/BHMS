@@ -20,13 +20,13 @@ const queries = {
     WHERE r.boarding_house_id=$1 AND v.id=$2`,
   booking: `SELECT b.booking_reference,${room},${tenant},b.status,b.created_at AS requested_at,
     b.stay_type,to_char(b.move_in_date,'YYYY-MM-DD') AS move_in,to_char(b.move_out_date,'YYYY-MM-DD') AS move_out,
-    b.number_of_occupants,b.primary_purpose,CASE WHEN b.stay_type<>'transient' THEN b.monthly_rate END AS monthly_rate,
+    b.number_of_occupants,b.whole_room_capacity,b.primary_purpose,CASE WHEN b.stay_type<>'transient' THEN b.monthly_rate END AS monthly_rate,
     b.stay_total_cents,b.deposit_amount,b.reservation_state,b.reservation_fee_cents,b.notes,b.decline_reason
     FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN users u ON u.id=b.tenant_id
     WHERE r.boarding_house_id=$1 AND b.id=$2`,
   lease: `SELECT l.public_reference,${room},${tenant},l.status,to_char(l.start_date,'YYYY-MM-DD') AS start_date,
     to_char(l.end_date,'YYYY-MM-DD') AS end_date,l.monthly_rate,l.rent_due_timing,
-    to_char(l.rent_due_date,'YYYY-MM-DD') AS rent_due_date,b.deposit_amount,b.number_of_occupants,b.notes
+    to_char(l.rent_due_date,'YYYY-MM-DD') AS rent_due_date,b.deposit_amount,b.number_of_occupants,b.whole_room_capacity,b.notes
     FROM leases l JOIN rooms r ON r.id=l.room_id JOIN users u ON u.id=l.tenant_id
     LEFT JOIN bookings b ON b.id=l.booking_id AND b.room_id=l.room_id
     WHERE r.boarding_house_id=$1 AND l.public_reference=$2`,
@@ -34,7 +34,7 @@ const queries = {
     m.description,m.scheduled_at,m.owner_response
     FROM maintenance_requests m JOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.tenant_id
     WHERE r.boarding_house_id=$1 AND m.public_reference=$2`,
-  room: `SELECT r.public_reference,${room},r.status,r.capacity,r.is_public,r.monthly_rate,r.nightly_rate_cents,
+  room: `SELECT r.public_reference,${room},r.status,r.capacity,r.whole_room_capacity,r.is_public,r.monthly_rate,r.nightly_rate_cents,
     r.security_deposit,r.reservation_fee_cents,r.reservation_hold_hours,r.gender_preference,r.is_furnished,
     r.description,(SELECT count(*) FROM images i WHERE i.room_id=r.id AND i.image_type='room') AS photo_count
     FROM rooms r WHERE r.boarding_house_id=$1 AND r.id=$2`,

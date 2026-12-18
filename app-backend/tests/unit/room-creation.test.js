@@ -75,9 +75,16 @@ for(const [type,capacity] of [['single',1],['double',2]]) {
 }
 test('keeps custom capacities available for bedspace and other room types',async()=>{
   for(const roomType of ['bedspace','studio','shared']) {
-    queries=[];assert.equal((await send({...room,roomType,capacity:8})).status,201);
+    queries=[];assert.equal((await send({...room,roomType,capacity:8,rentalMode:'per_slot'})).status,201);
     assert.equal(queries.find(q=>q.sql.startsWith('INSERT')).values[6],8);
   }
+});
+test('new studios default to one rentable unit with a separate physical limit', async () => {
+  assert.equal((await send({...room,roomType:'studio',capacity:5,monthlyRate:8000})).status,201);
+  const {values} = queries.find(q=>q.sql.startsWith('INSERT'));
+  assert.equal(values[4],8000);
+  assert.equal(values[6],1);
+  assert.equal(values[11],5);
 });
 for(const capacity of [0,-1,1.5,'',null,true,'bad'])test(`rejects invalid new-room capacity ${JSON.stringify(capacity)}`,async()=>{
   const response=await send({...room,roomType:'bedspace',capacity});

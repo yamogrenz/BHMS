@@ -21,8 +21,8 @@
       </div>
       <div class="browse-detail-info">
         <div class="detail-stats">
-          <div class="browse-detail-rent"><span>{{room() | roomPrice:'label'}}</span><strong>{{ room() | roomPrice | currency:'PHP':'symbol-narrow':'1.0-2' }}</strong><small>{{room() | roomPrice:'unit'}} · {{room().room_type==='transient'?'whole room':'per person'}}</small></div>
-          <div class="browse-detail-capacity">@if(room().room_type==='transient'){<span>Whole room</span><strong>Up to {{room().capacity}} guests</strong>}@else{<span>Available slots</span><app-room-capacity [room]="room()" />}</div>
+          <div class="browse-detail-rent"><span>{{room() | roomPrice:'label'}}</span><strong>{{ room() | roomPrice | currency:'PHP':'symbol-narrow':'1.0-2' }}</strong><small>{{room() | roomPrice:'unit'}} · {{room().room_type==='transient'||room().whole_room_capacity?'whole room':'per person'}}</small></div>
+          <div class="browse-detail-capacity">@if(room().room_type==='transient'){<span>Whole room</span><strong>Up to {{room().capacity}} guests</strong>}@else{<span>{{room().whole_room_capacity?'Entire room':'Available slots'}}</span><app-room-capacity [room]="room()" />}</div>
         </div>
         <app-upfront-costs [record]="room()" /><p class="browse-availability-note">{{room().room_type==='transient'?'Choose your move-in date and stay length when booking to check availability.':'Availability reflects current lease occupancy. The owner confirms your requested dates.'}}</p>
         <section class="browse-detail-location"><h3>Property location</h3><p>{{ location() }}</p></section>

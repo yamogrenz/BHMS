@@ -32,6 +32,7 @@ before(async()=>{
   assert.equal(persistence.rows.length,6);assert(persistence.rows.every(row=>row.relpersistence==='t'));
   const migration=fs.readFileSync(path.join(__dirname,'../../database/migrations/tenant-lease-invitations.sql'),'utf8').replace('CREATE TABLE IF NOT EXISTS tenant_lease_invitations','CREATE TEMP TABLE IF NOT EXISTS tenant_lease_invitations');
   await client.query(migration);await client.query(migration);
+  await client.query(fs.readFileSync(path.join(__dirname,'../../database/migrations/20261219-monthly-room-rental.sql'),'utf8'));
   const dueMigration=fs.readFileSync(path.join(__dirname,'../../database/migrations/20261031-zz-lease-rent-due-timing.sql'),'utf8');
   await client.query(dueMigration);await client.query(dueMigration);
   const firstDueMigration=fs.readFileSync(path.join(__dirname,'../../database/migrations/20261031-zzz-lease-first-due-date.sql'),'utf8');
@@ -205,6 +206,21 @@ test('real PostgreSQL: invite, reserve, resend, claim, end/archive, and cancella
   await json(await request('/auth/tenant-invitations/preview',{token:cancelledToken},'POST',false),410);
   assert.equal((await client.query('SELECT status FROM leases WHERE id=$1',[unclaimed.id])).rows[0].status,'cancelled');assert.equal((await client.query('SELECT COUNT(*)::int AS count FROM payments')).rows[0].count,0);
   assert.equal(sqlErrors.length,0,JSON.stringify(sqlErrors));
+});
+
+test('a manual studio lease requires the current rental setup and reserves the entire room', async () => {
+  const tenantEmail = 'studio-tenant@example.test';
+  await client.query(`INSERT INTO pg_temp.users(full_name,email,password_hash,role)
+    VALUES('Studio tenant',$1,'unused','tenant')`, [tenantEmail]);
+  const { rows: [room] } = await client.query(`INSERT INTO pg_temp.rooms
+    (boarding_house_id,room_number,room_type,status,capacity,whole_room_capacity,monthly_rate)
+    VALUES(1,'Private studio','studio','available',1,5,8000) RETURNING id`);
+  const terms = {roomId:room.id,tenantEmail,startDate:'2026-10-01',monthlyRate:8000,depositAmount:0,termsConfirmed:true};
+  await json(await request('/leases',terms),409);
+  const lease = await json(await request('/leases',{...terms,rentalMode:'entire_room'}),201);
+  assert.equal(lease.whole_room_capacity,5);
+  assert.equal(await slots(room.id),0);
+  await json(await request('/leases',{...terms,rentalMode:'entire_room',tenantEmail:'second@example.test'}),409);
 });
 
 test('real PostgreSQL: same-day pending requests remain unchanged as manual leases consume available slots',async()=>{

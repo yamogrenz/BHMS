@@ -105,7 +105,7 @@
                 <option value="" disabled>Select a room</option>
                 @for (room of availableRooms(); track room.id) {
                   <option [value]="room.id">
-                    {{ roomName(room) }} · {{ room.boarding_house_name }}
+                    {{ roomName(room) }} · {{ room.boarding_house_name }} · {{room.whole_room_capacity ? 'Entire room' : 'Per slot'}}
                   </option>
                 }
               </select></label
@@ -156,7 +156,7 @@
               1 tenant per lease.<small
                 >Capacity:
                 @if (selectedRoom(); as room) {
-                  {{ capacityLabel(room) }} slots available
+                  {{ room.whole_room_capacity ? 'Entire room for up to ' + room.whole_room_capacity : capacityLabel(room) + ' slots available' }}
                 } @else {
                   —
                 }

@@ -11,6 +11,7 @@ export interface BrowseRoom {
   room_number: string;
   room_type: string;
   monthly_rate: number;
+  whole_room_capacity?: number | null;
   capacity: number;
   status: string;
   boarding_house_name?: string;

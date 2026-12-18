@@ -4,6 +4,7 @@ const express = require('express');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, idParam, isHouseOwner } = require('../../shared/http-helpers');
 const { withRoomEdit } = require('./room-edit-access');
+const { monthlyCapacity, checkRentalChange } = require('./monthly-rental');
 const { fail, event } = require('../property-team/access');
 const router = express.Router();
 const { cents } = require('../payments/payment-fields');
@@ -126,7 +127,6 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
     description,
     monthlyRate,
     depositMonths = 0,
-    capacity = 1,
     genderPreference = 'any',
     isFurnished = false,
     status = 'available',
@@ -141,9 +141,13 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
     return res.status(400).json({ message: 'Select None, 1 Month or 2 Months and enter a valid monthly rent.', field: 'depositMonths' });
   let reservation;try{reservation=require('../bookings/reservation-rules').settings(req.body);}catch(error){return res.status(400).json({message:error.message});}
   const fixedCapacity = roomType === 'single' ? 1 : roomType === 'double' ? 2 : null;
-  if (!['string','number'].includes(typeof capacity) || String(capacity).trim() === '' || !Number.isSafeInteger(Number(capacity)) || Number(capacity) < 1)
-    return res.status(400).json({ message: 'Capacity must be a whole number of at least 1.', field: 'capacity' });
-  if (fixedCapacity !== null && req.body.capacity !== undefined && Number(capacity) !== fixedCapacity)
+  let inventory;
+  try {
+    inventory = monthlyCapacity(req.body);
+  } catch (error) {
+    return res.status(400).json({ message: error.message, field: error.field });
+  }
+  if (fixedCapacity !== null && (inventory.wholeRoomCapacity ?? inventory.capacity) !== fixedCapacity)
     return res.status(400).json({ message: `${roomType === 'single' ? 'Single' : 'Double'} rooms have a fixed capacity of ${fixedCapacity}.`, field: 'capacity' });
   let client;
   try {
@@ -154,7 +158,7 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
     } else if (!(await isHouseOwner(req.user, boardingHouseId)))
       return res.status(403).json({ message: 'Not your boarding house.' });
     const r = await (client ?? db).query(
-      `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,capacity,gender_preference,is_furnished,status,deposit_months,is_public${req.body.reservationFee!==undefined?',reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours':''}) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,FALSE${req.body.reservationFee!==undefined?',$12,$13,$14,$15':''} FROM boarding_houses WHERE id=$1 AND status='approved' FOR SHARE RETURNING *`,
+      `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,capacity,gender_preference,is_furnished,status,deposit_months,is_public,whole_room_capacity${req.body.reservationFee!==undefined?',reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours':''}) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,FALSE,$12${req.body.reservationFee!==undefined?',$13,$14,$15,$16':''} FROM boarding_houses WHERE id=$1 AND status='approved' FOR SHARE RETURNING *`,
       [
         boardingHouseId,
         roomNumber,
@@ -162,11 +166,12 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
         description || null,
         monthlyRate,
         depositAmount(monthlyRate,depositMonths),
-        fixedCapacity ?? Number(capacity),
+        inventory.capacity,
         genderPreference,
         isFurnished,
         status,
         Number(depositMonths),
+        inventory.wholeRoomCapacity,
         ...(req.body.reservationFee!==undefined?[reservation.fee,reservation.policy,reservation.note,reservation.hours]:[]),
       ],
     );
@@ -219,16 +224,13 @@ async function updateRoom(client, room, body) {
     if (room.property_status !== 'approved') throw fail(403, 'Choose one of your approved properties.');
     return require('./transient-rooms').update(client, room, b);
   }
-  if (b.capacity !== undefined) {
-    const capacity = Number(b.capacity);
-    if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 32767)
-      throw fail(400, 'Enter a positive whole number for room capacity.');
-    if (capacity < Number(room.capacity)) {
-      const { rows: [occupancy] } = await client.query(
-        `SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [room.id]);
-      if (capacity < occupancy.leased_occupants + occupancy.held_occupants)
-        throw fail(409, 'Capacity cannot be lower than the slots held by leases and reservations.');
-    }
+  const inventory = monthlyCapacity(b, room);
+  await checkRentalChange(client, room, inventory);
+  if (inventory.capacity < Number(room.capacity)) {
+    const { rows: [occupancy] } = await client.query(
+      `SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [room.id]);
+    if (inventory.capacity < occupancy.leased_occupants + occupancy.held_occupants)
+      throw fail(409, 'Capacity cannot be lower than the slots held by leases and reservations.');
   }
   if (b.roomType !== undefined && !['standard','deluxe','single','double','bedspace','studio','shared'].includes(b.roomType))
     throw fail(400, 'Choose a valid room type.');
@@ -248,19 +250,20 @@ async function updateRoom(client, room, body) {
     b.roomNumber = String(b.roomNumber).trim();
   }
   const r = await client.query(
-    `UPDATE rooms SET room_number=COALESCE($1,room_number),room_type=COALESCE($2,room_type),description=COALESCE($3,description),monthly_rate=COALESCE($4,monthly_rate),security_deposit=CASE WHEN COALESCE($11::smallint,deposit_months) IS NOT NULL THEN COALESCE($4::numeric,monthly_rate)*COALESCE($11::smallint,deposit_months) ELSE COALESCE($5::numeric,security_deposit) END,capacity=COALESCE($6,capacity),gender_preference=COALESCE($7,gender_preference),is_furnished=COALESCE($8,is_furnished),status=COALESCE($9,status),deposit_months=COALESCE($11::smallint,deposit_months)${reservationUpdate?",reservation_fee_cents=$12,reservation_refund_policy=$13,reservation_policy_note=$14,reservation_hold_hours=$15":""}${b.isPublic!==undefined?`,is_public=$${reservationUpdate?16:12}`:""} WHERE id=$10${publicationCondition(b.isPublic)} RETURNING *`,
+    `UPDATE rooms SET room_number=COALESCE($1,room_number),room_type=COALESCE($2,room_type),description=COALESCE($3,description),monthly_rate=COALESCE($4,monthly_rate),security_deposit=CASE WHEN COALESCE($11::smallint,deposit_months) IS NOT NULL THEN COALESCE($4::numeric,monthly_rate)*COALESCE($11::smallint,deposit_months) ELSE COALESCE($5::numeric,security_deposit) END,capacity=$6,gender_preference=COALESCE($7,gender_preference),is_furnished=COALESCE($8,is_furnished),status=COALESCE($9,status),deposit_months=COALESCE($11::smallint,deposit_months),whole_room_capacity=$12${reservationUpdate?",reservation_fee_cents=$13,reservation_refund_policy=$14,reservation_policy_note=$15,reservation_hold_hours=$16":""}${b.isPublic!==undefined?`,is_public=$${reservationUpdate?17:13}`:""} WHERE id=$10${publicationCondition(b.isPublic)} RETURNING *`,
     [
       b.roomNumber,
       b.roomType,
       b.description,
       b.monthlyRate,
       null,
-      b.capacity,
+      inventory.capacity,
       b.genderPreference,
       b.isFurnished,
       b.status,
       room.id,
       b.depositMonths === undefined ? null : Number(b.depositMonths),
+      inventory.wholeRoomCapacity,
       ...(reservationUpdate?[reservation.fee,reservation.policy,reservation.note,reservation.hours]:[]),
       ...(b.isPublic!==undefined?[b.isPublic]:[]),
     ],

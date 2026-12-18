@@ -11,6 +11,7 @@ import { firstRentDue, validRentSchedule, RentDueTiming } from '../rent-schedule
 
 export interface LeaseRoom {
   id: number; boarding_house_id?: number; boarding_house_name?: string; room_number: string;
+  whole_room_capacity?: number | null;
   status: string; capacity: number; monthly_rate: number; deposit_months?: number | null; room_type?: string;
   available_slots?: number | string | null; leased_occupants?: number | string | null;
 }
@@ -189,6 +190,7 @@ export class LeaseCreateComponent {
     this.http.post<LeaseRecord>(this.api, {
       roomId: Number(this.roomId), tenantEmail: this.tenantEmail.trim(), startDate: this.startDate,
       endDate: this.endDate || null, monthlyRate: this.monthlyRate, depositMonths: this.depositMonths,
+      ...(room.whole_room_capacity ? {rentalMode:'entire_room'} : {}),
       numberOfOccupants: 1, notes: this.notes, termsConfirmed: this.termsConfirmed,
       rentDueTiming, rentDueDate: rentDueTiming === 'custom' ? this.customRentDueDate : null,
       ...(this.existingTenancy ? { existingTenancy: true } : {}),

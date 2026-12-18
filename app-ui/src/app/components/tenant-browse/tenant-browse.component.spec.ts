@@ -257,7 +257,7 @@ describe('Tenant room browsing', () => {
     expect(root.querySelector('.booking-review')?.textContent).toContain('Working professional');expect(root.querySelector<HTMLButtonElement>('.booking-submit')!.disabled).toBe(true);
     root.querySelector<HTMLInputElement>('[name=rulesAccepted]')!.click();fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();
     expect(root.querySelector<HTMLButtonElement>('.booking-submit')!.disabled).toBe(false);root.querySelector<HTMLButtonElement>('.booking-submit')!.click();
-    const request=http.expectOne(api+'/bookings');expect(request.request.body).toEqual({roomId:1,moveInDate:'2026-11-05',numberOfOccupants:1,lengthOfStayMonths:3,isOpenEnded:false,primaryPurpose:'working_professional',notes:'Near a window if possible.',houseRulesAccepted:true});request.flush({});expect(component.bookingRoom()).toBeNull();fixture.destroy();
+    const request=http.expectOne(api+'/bookings');expect(request.request.body).toEqual({roomId:1,rentalMode:'per_slot',quotedRent:3500,moveInDate:'2026-11-05',numberOfOccupants:1,lengthOfStayMonths:3,isOpenEnded:false,primaryPurpose:'working_professional',notes:'Near a window if possible.',houseRulesAccepted:true});request.flush({});expect(component.bookingRoom()).toBeNull();fixture.destroy();
   });
   it('supports open-ended stays and switches from booking to a visit request without sending a booking',async()=>{
     const {fixture,root,component,http}=setup();component.book(rooms[0]);component.leaseDurationType='open_ended';component.moveInDate='2026-11-05';component.houseRulesAccepted=true;fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();

@@ -129,6 +129,11 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     if(lockedRoom?.property_active===false)return await reject(409,'This property is not accepting new bookings. Check its availability.');
     if (!lockedRoom || lockedRoom.is_public===false || lockedRoom.boarding_house_status !== 'approved' || lockedRoom.status !== 'available')
       return await reject(409, 'Room is not available for booking.');
+    const { rentalMode } = require('../rooms/monthly-rental');
+    if (lockedRoom.room_type === 'transient' ||
+        (req.body.rentalMode ?? 'per_slot') !== rentalMode(lockedRoom) ||
+        (req.body.quotedRent !== undefined && Number(req.body.quotedRent) !== Number(lockedRoom.monthly_rate)))
+      return await reject(409, 'The rental setup or price changed. Reopen the room and review the current terms.');
     if(!require('./reservation-rules').accepted(req.body,lockedRoom))return await reject(409,'Reservation payment terms changed. Reopen the room and accept its current amount and cancellation policy.');
     const inventory = (await client.query(`SELECT ${occupancyFields} FROM rooms r ${occupancyJoin} WHERE r.id=$1`, [Number(roomId)])).rows[0];
     const reserved = await unleasedReservationSlots(client, Number(roomId), moveInDate, calculatedMoveOutDate);
@@ -143,7 +148,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
     if (duplicate.rowCount)
       return await reject(409, 'You already have a pending booking request for this room and these dates.');
     const r = await client.query(
-      `INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,move_out_date,number_of_occupants,length_of_stay_months,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,notes,deposit_months) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+      `INSERT INTO bookings(booking_reference,room_id,tenant_id,move_in_date,move_out_date,number_of_occupants,length_of_stay_months,primary_purpose,house_rules_accepted,monthly_rate,deposit_amount,notes,deposit_months,whole_room_capacity) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
       [
         ref(),
         roomId,
@@ -158,6 +163,7 @@ router.post('/', authenticateToken, authorize('bookings:create'), async (req, re
         lockedRoom.deposit_months == null ? lockedRoom.security_deposit : calculateDeposit(lockedRoom.monthly_rate,lockedRoom.deposit_months),
         notes || null,
         lockedRoom.deposit_months ?? null,
+        lockedRoom.whole_room_capacity,
       ],
     );
     if(Number(lockedRoom.reservation_fee_cents)>0){

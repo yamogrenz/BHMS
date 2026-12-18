@@ -95,7 +95,7 @@ describe('Owner room details',() => {
     expect(editor.getAttribute('role')).toBe('dialog');
     expect(editor.getAttribute('aria-labelledby')).toBe('room-editor-title');
     expect(editor.querySelector('h2')?.textContent).toContain('101');
-    expect([...editor.querySelectorAll('.room-editor-field-grid [name]')].map(el=>el.getAttribute('name'))).toEqual(['editRoomNumber','editRoomType','editRoomCapacity','editRoomStatus','editRoomVisibility','editRoomDescription','editRoomRate','editRoomDepositMonths']);
+    expect([...editor.querySelectorAll('.room-editor-field-grid [name]')].map(el=>el.getAttribute('name'))).toEqual(['editRoomNumber','editRoomType','editRoomCapacity','editRoomStatus','editRentalMode','editRoomVisibility','editRoomDescription','editRoomRate','editRoomDepositMonths']);
     expect(editor.querySelectorAll('.editable-photo-grid figure')).toHaveLength(2);
     expect(editor.querySelector('.room-editor-body')?.contains(editor.querySelector('footer'))).toBe(false);
     expect(root.querySelector('.app-shell')?.hasAttribute('inert')).toBe(true);
@@ -132,7 +132,7 @@ describe('Owner room details',() => {
     dashboard.confirmEditorDecision();
     const update=http.expectOne('http://localhost:5000/api/rooms/10');
     expect(update.request.method).toBe('PUT');
-    expect(update.request.body).toEqual({roomNumber:'101',roomType:'single',description:room.description,monthlyRate:1800,depositMonths:0,capacity:2,status:'available',isPublic:true});
+    expect(update.request.body).toEqual({roomNumber:'101',roomType:'single',rentalMode:'per_slot',description:room.description,monthlyRate:1800,depositMonths:0,capacity:2,status:'available',isPublic:true});
     update.flush({message:'Could not update room.'},{status:409,statusText:'Conflict'});
     expect(dashboard.editingRoom()?.id).toBe(room.id);expect(dashboard.editRoomForm.monthlyRate).toBe('1800');fixture.destroy();
   });

@@ -110,7 +110,21 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   assert.equal(writes.length,2);assert.equal(writes[1].boardingHouseId,2);assert.equal(writes[1].capacity,1);
   assert.equal(created[1].is_public,false);assert.deepEqual(created[1].image_urls,[]);
   assert(await evaluate(`!document.querySelector('.add-room-card')`),'Choosing the missing property must allow the owner to create the room');
-  console.log(`PASS ${width}x${height}: owner creation, property validation, photo removal and larger viewing`);
+  await click('.rooms-page .dashboard-add-button');await ready('.add-room-card');
+  await fill('house','2');await fill('roomNumber','305');await fill('roomType','studio');
+  await ready('.add-room-card [name=newRentalMode]');
+  assert.equal(await evaluate(`document.querySelector('.add-room-card [name=newRentalMode]').value`),'entire_room');
+  await fill('capacity','5');await layout('private studio');
+  await click('.room-create-next');await ready('.add-room-card [name=rate]');
+  assert(await evaluate(`document.querySelector('.add-room-card [name=rate]').parentElement.textContent.includes('Monthly rent / room')`));
+  await fill('rate','8000');await click('.room-create-back');await ready('.add-room-card [name=newRentalMode]');
+  await fill('newRentalMode','per_slot');await layout('shared studio');
+  await click('.room-create-next');await ready('.add-room-card [name=rate]');
+  assert.equal(await evaluate(`document.querySelector('.add-room-card [name=rate]').value`),'');
+  assert(await evaluate(`document.querySelector('.add-room-card [name=rate]').parentElement.textContent.includes('Monthly rent / slot')`));
+  await click('.add-room-card .modal-close');await ready('app-action-confirmation [open] .room-draft-discard');
+  await click('app-action-confirmation [open] .room-draft-discard');
+  console.log(`PASS ${width}x${height}: owner creation, rental setup, property validation, photo removal and larger viewing`);
   return checks;
 }
 module.exports={response,run};
