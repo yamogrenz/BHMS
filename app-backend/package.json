@@ -12,6 +12,7 @@
     "db:migrate-messaging": "node scripts/database/migrate-messaging-inbox.js",
     "db:migrate-message-photos": "node scripts/database/migrate-message-photos.js",
     "backup": "node scripts/operations/backup.js",
+    "backup:r2": "node scripts/operations/backup-to-r2.js",
     "backup:verify": "node scripts/operations/restore.js --verify-only",
     "restore": "node scripts/operations/restore.js",
     "db:migrate-payments": "node scripts/database/migrate-tenant-payments.js",

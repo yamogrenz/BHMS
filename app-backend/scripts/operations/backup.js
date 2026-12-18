@@ -67,13 +67,13 @@ async function copyFiles(source, dest, files = [], prefix = "") {
   }
   return files;
 }
-async function backup() {
+async function backup({ directory = process.env.BACKUP_DIRECTORY } = {}) {
   key("BACKUP_ENCRYPTION_KEY"); // Fail before writing any private data if the key is unavailable.
   if ([process.env.JWT_SECRET, process.env.AUTH_DATA_KEY].some(value =>
     value?.toLowerCase() === process.env.BACKUP_ENCRYPTION_KEY.toLowerCase()))
     throw new Error('Backup encryption requires an independent key.');
   const base = path.resolve(
-    process.env.BACKUP_DIRECTORY || path.join(backendRoot, "backups"),
+    directory || path.join(backendRoot, "backups"),
   );
   if (base === uploadsDirectory || base.startsWith(uploadsDirectory + path.sep))
     throw new Error("Backup destination cannot be inside uploads.");
@@ -128,6 +128,7 @@ async function backup() {
       ),
     );
     console.log("Backup completed: " + dest);
+    return dest;
   } catch (error) {
     await fs.writeFile(
       path.join(dest, "INCOMPLETE"),
