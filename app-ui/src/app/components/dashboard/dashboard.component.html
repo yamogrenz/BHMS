@@ -106,6 +106,18 @@
       </form>
     </article>
   </div>
+  @if (confirmingAddRoomClose()) {
+    <app-action-confirmation
+      title="Close Add room?"
+      description="Keep your entries and photos as a draft to resume from Add room while this dashboard is open."
+      confirmLabel="Keep draft and close"
+      cancelLabel="Continue editing"
+      (confirmed)="confirmAddRoomClose(true)"
+      (cancelled)="confirmingAddRoomClose.set(false)"
+    >
+      <button class="mini room-draft-discard" type="button" (click)="confirmAddRoomClose(false)">Discard draft and close</button>
+    </app-action-confirmation>
+  }
 }
 
 @if (selectedLease(); as lease) {

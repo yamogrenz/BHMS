@@ -16,6 +16,10 @@ describe('Owner room creation',() => {
     dashboard.properties.set([property]); dashboard.rooms.set([room]); dashboard.roomForm = { boardingHouseId:'1',roomNumber:'102',roomType:'single',description:'Room details',monthlyRate:'1500',depositMonths:'0',capacity:'2',isPublic:false }; dashboard.openAddRoom();
   });
   afterEach(() => { dashboard.ngOnDestroy(); http.verify(); });
+  function discardDraft(): void {
+    dashboard.closeAddRoom();
+    dashboard.confirmAddRoomClose(false);
+  }
   it('blocks duplicate numbers in the same property without an HTTP write',() => {
     dashboard.roomForm.roomNumber = ' 101 '; expect(dashboard.duplicateRoomNumber()).toBe(true); dashboard.addRoom(); expect(dashboard.roomCreationError()).toContain('already has'); expect(dashboard.showAddRoomCard()).toBe(true); expect(http.match(() => true)).toHaveLength(0);
   });
@@ -118,7 +122,7 @@ describe('Owner room creation',() => {
     dashboard.onRoomPhotosSelected({target:{files:[file],value:''}} as unknown as Event);
     expect(dashboard.roomPhotoError).toBe('');expect(revoke).toHaveBeenCalledWith('blob:one');
     expect(dashboard.roomPhotoPreviews).toEqual(['blob:replacement']);
-    dashboard.roomPhotoError='Old warning';dashboard.closeAddRoom();dashboard.openAddRoom();
+    dashboard.roomPhotoError='Old warning';discardDraft();dashboard.openAddRoom();
     expect(dashboard.roomPhotoError).toBe('');create.mockRestore();revoke.mockRestore();
   });
   it('gives each photo warning ten seconds and supports immediate dismissal',()=>{
@@ -134,23 +138,27 @@ describe('Owner room creation',() => {
     } finally { vi.useRealTimers(); }
   });
   it('opens an empty form even with a sole approved property or an active property filter',()=>{
-    dashboard.closeAddRoom();dashboard.ownerRoomFilters.update(filters=>({...filters,property:'1'}));
+    discardDraft();dashboard.ownerRoomFilters.update(filters=>({...filters,property:'1'}));
     dashboard.openAddRoom();expect(Object.entries(dashboard.roomForm).every(([key,value])=>value===(key==='depositMonths'?'0':key==='isPublic'?true:''))).toBe(true);
     dashboard['setData']('properties',[property]);expect(dashboard.roomForm.boardingHouseId).toBe('');
     expect(dashboard.roomForm.roomType).toBe('');expect(dashboard.roomCapacityLocked()).toBe(false);
   });
   it('requires explicit property and room type selections for a fresh draft',()=>{
-    dashboard.closeAddRoom();dashboard.openAddRoom();dashboard.addRoom();
+    discardDraft();dashboard.openAddRoom();dashboard.addRoom();
     expect(dashboard.roomCreationError()).toContain('Select an approved property');
     dashboard.roomForm={boardingHouseId:'1',roomNumber:'104',roomType:'',monthlyRate:'1500',depositMonths:'0',capacity:'3',description:''};
     dashboard.addRoom();expect(dashboard.roomCreationError()).toContain('Choose a room type');expect(http.match(()=>true)).toHaveLength(0);
   });
-  it.each(['close','escape'])('clears all fields, photos and errors on %s and reopens empty',(way)=>{
+  it.each(['close','escape'])('confirms %s before discarding all fields and photos',(way)=>{
     const revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});
     dashboard.roomForm.roomType='transient';dashboard.roomForm.capacity='5';
     dashboard.roomPhotos=[new File(['image'],'issue.png',{type:'image/png'})];dashboard.roomPhotoPreviews=['blob:draft'];
     dashboard.roomPhotoError='Old photo warning';dashboard.roomCreationError.set('Old validation error');
     if(way==='escape')dashboard.onNavigationEscape();else dashboard.closeAddRoom();
+    expect(dashboard.confirmingAddRoomClose()).toBe(true);
+    expect(dashboard.showAddRoomCard()).toBe(true);
+    expect(revoke).not.toHaveBeenCalled();
+    dashboard.confirmAddRoomClose(false);
     expect(dashboard.showAddRoomCard()).toBe(false);expect(revoke).toHaveBeenCalledWith('blob:draft');
     expect(dashboard.roomPhotos).toEqual([]);expect(dashboard.roomPhotoPreviews).toEqual([]);
     expect(dashboard.roomPhotoError).toBe('');expect(dashboard.roomCreationError()).toBe('');
@@ -182,7 +190,7 @@ describe('Owner room creation',() => {
     dashboard.submitNewRoomStep();dashboard.submitNewRoomStep();dashboard.submitNewRoomStep();http.expectOne('http://localhost:5000/api/rooms').flush({code:'DUPLICATE_ROOM_NUMBER'},{status:409,statusText:'Conflict'});expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomForm.roomNumber).toBe('102');expect(dashboard.roomForm.monthlyRate).toBe('1500');expect(dashboard.roomCreationError()).toContain('Choose another number');
   });
   it('rechecks property approval at the final step and resets progress on close',()=>{
-    dashboard.submitNewRoomStep();dashboard.submitNewRoomStep();dashboard.properties.set([{...property,status:'pending'}]);dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomCreationError()).toContain('approved property');http.expectNone('http://localhost:5000/api/rooms');dashboard.closeAddRoom();dashboard.openAddRoom();expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomForm.roomNumber).toBe('');
+    dashboard.submitNewRoomStep();dashboard.submitNewRoomStep();dashboard.properties.set([{...property,status:'pending'}]);dashboard.submitNewRoomStep();expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomCreationError()).toContain('approved property');http.expectNone('http://localhost:5000/api/rooms');discardDraft();dashboard.openAddRoom();expect(dashboard.roomCreateStep()).toBe(1);expect(dashboard.roomForm.roomNumber).toBe('');
   });
 
 

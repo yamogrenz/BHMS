@@ -29,6 +29,9 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   await visit();await click('.rooms-page .dashboard-add-button');await ready('.add-room-card');
   const emptyDraft=async()=>assert(await evaluate(`(()=>{const form=document.querySelector('.add-room-card');return ['house','roomNumber','roomType','capacity','roomDescription'].every(name=>form.querySelector('[name="'+name+'"]').value==='')&&!form.querySelector('[name=rate],[name=roomPhotos]')&&!form.querySelector('.room-photo-previews')&&!form.querySelector('.room-create-alert')&&!form.querySelector('.room-photo-warning')&&form.querySelector('[aria-current="step"]').textContent.includes('Room details');})()`),'A fresh room draft must begin with empty room details and defer pricing and photos');
   await emptyDraft();
+  await click('.add-room-card .modal-close');
+  assert(await evaluate(`!document.querySelector('.add-room-card,[role=alertdialog]')`),'An untouched form must close without confirmation');
+  await click('.rooms-page .dashboard-add-button');await ready('.add-room-card');
   await layout('room details');if([1920,390,320,844].includes(width))await screenshot(`add-room-step-details-${width}`);
   assert(await evaluate(`!document.querySelector('.add-room-card [type="submit"]').disabled`),'Incomplete forms must explain validation when submitted');
   await click('.add-room-card [type="submit"]');await ready('.room-create-alert');
@@ -75,8 +78,23 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
     }
     else if(closeWay==='x')await click('.add-room-card .modal-close');
     else {await click('.room-create-back');await ready('.add-room-card [name=rate]');await click('.room-create-back');await ready('.room-create-cancel');await click('.room-create-cancel');}
-    await evaluate(`new Promise(resolve=>setTimeout(resolve,40))`);
-    assert(await evaluate(`!document.querySelector('.add-room-card')`),'The '+closeWay+' action must dismiss the form');
+    const confirmation = 'app-action-confirmation [role="alertdialog"][open]';
+    await ready(confirmation);
+    assert(await evaluate(`!!document.querySelector('.add-room-card')`),'Closing an edited form must ask for confirmation first');
+    if(closeWay==='x'){
+      await click(confirmation+' .action-cancel');
+      assert(await evaluate(`!document.querySelector('app-action-confirmation')&&document.querySelectorAll('.add-room-card .room-photo-previews img').length===1`),'Continue editing must preserve the current step and photos');
+      await click('.add-room-card .modal-close');await ready(confirmation);
+      await click(confirmation+' .action-confirm');
+      await click('.rooms-page .dashboard-add-button');await ready('.add-room-card [name=roomNumber]');
+      assert.equal(await evaluate(`document.querySelector('.add-room-card [name=roomNumber]').value`),'draft-202');
+      await click('.room-create-next');await ready('.add-room-card [name=rate]');
+      assert.equal(await evaluate(`document.querySelector('.add-room-card [name=rate]').value`),'1800');
+      await click('.room-create-next');await ready('.add-room-card .room-photo-previews img');
+      await click('.add-room-card .modal-close');await ready(confirmation);
+    }
+    await click(confirmation+' .room-draft-discard');
+    assert(await evaluate(`!document.querySelector('.add-room-card')`),'Discarding the draft must dismiss the form');
     assert.equal(writes.length,1,'Closing a draft must never submit it');
   }
   mode='multiple';await visit();await click('.rooms-page .dashboard-add-button');await ready('.add-room-card');

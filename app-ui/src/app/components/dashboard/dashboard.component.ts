@@ -572,6 +572,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly roomCreateStep = signal(1);
   readonly roomCreateStepLabels = ['Room details','Pricing','Photos & review'];
   readonly showAddRoomCard = signal(false);
+  readonly confirmingAddRoomClose = signal(false);
   readonly addingRoom = signal(false);
   readonly readingRoomPhotos=signal(false);
   readonly roomPhotoUploadProgress=signal({completed:0,total:0});
@@ -670,7 +671,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.markSidebarSeen(this.page());
       if (this.page() === 'users') this.markUsersAsSeen();
       else this.markUsersSeenOnLoad = false;
-      if (this.page() !== 'rooms' && this.showAddRoomCard() && !this.addingRoom()) this.closeAddRoom();
+      if (this.page() !== 'rooms' && this.showAddRoomCard() && !this.addingRoom()) this.finishCloseAddRoom();
       if (this.page() !== 'maintenance') this.requestedMaintenanceRecord.set(null);
       if (this.page() !== 'support') this.requestedSupportRecord.set(null);
       if (this.page() !== 'leases') this.closeLeaseDetails();
@@ -1896,6 +1897,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     return { isPublic:true, boardingHouseId: '', roomNumber: '', roomType: '', description: '', monthlyRate: '', depositMonths: '0', capacity: '' };
   }
   private resetNewRoomDraft(): void {
+    this.confirmingAddRoomClose.set(false);
     this.roomCreateStep.set(1);
     this.roomPhotoSelectionVersion++;this.readingRoomPhotos.set(false);
     if (this.ownerPhotos()?.label === 'New room photos') {
@@ -1962,8 +1964,28 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     if (records) records.scrollTop = 0;
   }
   closeAddRoom(): void {
-    if (this.addingRoom() || this.readingRoomPhotos()) return;
+    if (!this.showAddRoomCard() || this.confirmingAddRoomClose() || this.addingRoom() || this.readingRoomPhotos() || this.ownerPhotoViewer?.enlarged()) return;
+    const { boardingHouseId, roomNumber, roomType, description, monthlyRate, capacity, depositMonths, isPublic } = this.roomForm;
+    const { fee, hours, policy, note } = this.roomReservation;
+    const hasEntries = [boardingHouseId, roomNumber, roomType, description, monthlyRate, capacity, note]
+      .some(value => String(value ?? '').trim() !== '');
+    if (hasEntries || depositMonths !== '0' || isPublic === false || this.roomPhotos.length ||
+        String(fee) !== '0' || Number(hours) !== 24 || policy !== 'refundable') {
+      this.confirmingAddRoomClose.set(true);
+      return;
+    }
     this.resetNewRoomDraft();
+    this.finishCloseAddRoom();
+  }
+
+  confirmAddRoomClose(keepDraft: boolean): void {
+    if (!this.confirmingAddRoomClose() || this.addingRoom() || this.readingRoomPhotos()) return;
+    if (!keepDraft) this.resetNewRoomDraft();
+    this.finishCloseAddRoom();
+  }
+
+  private finishCloseAddRoom(): void {
+    this.confirmingAddRoomClose.set(false);
     this.showAddRoomCard.set(false);
     if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
     this.ownerRoomDetailsTimer = setTimeout(() => { if (this.ownerRoomDetailsTrigger?.isConnected) this.ownerRoomDetailsTrigger.focus(); },0);
