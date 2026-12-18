@@ -63,7 +63,11 @@ describe('Tenant visit selection and confirmed bulk actions', () => {
     fixture.nativeElement.querySelector('.tenant-visits-table tbody .visit-tenant-link').click(); fixture.detectChanges();
     for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete); fixture.detectChanges();
     fixture.nativeElement.querySelector('.visit-message-owner').click();
-    expect(dashboard.ownerMessage()).toEqual({ownerId:44,context:'Main · Room 100'});
+    expect(dashboard.ownerMessage()).toEqual({
+      ownerId: 44,
+      context: 'Main · Room 100',
+      record: { kind: 'visit', id: 1, property: 'Main', room: '100', status: 'pending', confirmed: false },
+    });
     expect(TestBed.inject(MessagingService).startConversation).not.toHaveBeenCalled();
     expect(TestBed.inject(Router).navigate).not.toHaveBeenCalled();
     expect(dashboard.selectedVisitRequest()?.id).toBe(rows[0].id);

@@ -33,7 +33,7 @@
       </div>
     </div>
     <footer class="browse-detail-actions">
-      <button class="detail-message" type="button" [disabled]="!room().owner_id" (click)="messageRequested.emit(room())">Message owner</button>
+      <button class="detail-message" type="button" [disabled]="!room().owner_id" (click)="messageRequested.emit(room())">Message property</button>
       @if (full()) { <button class="detail-waitlist" type="button" [disabled]="!waitlistReady() || waitlistBusy()" [attr.aria-pressed]="waitlisted()" [attr.aria-label]="waitlisted() ? 'Leave waitlist for ' + name() : 'Notify me when ' + name() + ' becomes available'" (click)="waitlistRequested.emit(room())">{{ waitlistBusy() ? 'Saving…' : waitlisted() ? 'Leave waitlist' : 'Notify me' }}</button> }
       @else { <button class="detail-visit" type="button" (click)="visitRequested.emit(room())">Request visit</button> }
       <button class="book" type="button" [disabled]="full()" (click)="bookRequested.emit(room())">{{ full() ? 'Fully Booked' : 'Request booking' }}</button>

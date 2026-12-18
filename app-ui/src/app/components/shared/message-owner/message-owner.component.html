@@ -1,22 +1,51 @@
 <dialog #dialog class="browse-message" aria-labelledby="browse-message-title" (cancel)="$event.preventDefault(); requestClose()" (click)="$event.stopPropagation()" (keydown)="keydown($event)">
   <header class="message-header">
-    <div><p class="eyebrow">{{ recipientRole() === 'tenant' ? 'TENANCY MESSAGE' : 'PROPERTY ENQUIRY' }}</p><h2 id="browse-message-title">{{ sent() ? 'Message sent' : recipientRole() === 'tenant' ? 'Message tenant' : 'Message owner' }}</h2></div>
+    <div><p class="eyebrow">{{ recipientRole() === 'tenant' ? 'TENANCY MESSAGE' : 'PROPERTY ENQUIRY' }}</p><h2 id="browse-message-title">{{ checking() || checkFailed() ? 'New message' : sent() ? 'Message sent' : recipientRole() === 'tenant' ? 'Message tenant' : shared() ? 'Message property' : 'Message owner' }}</h2></div>
     <button class="dismiss" type="button" aria-label="Close message" [disabled]="busy()||videoBusy()" (click)="requestClose()">×</button>
   </header>
-  @if (sent()) {
+  @if (checking()) {
+    <div class="message-content" role="status">Checking who can receive your message…</div>
+  } @else if (checkFailed()) {
+    <div class="message-content" role="alert">We couldn’t verify the recipient. Refresh the record or try again.</div>
+    <footer class="message-footer"><button type="button" class="primary" (click)="checkAudience()">Try again</button></footer>
+  } @else if (sent()) {
     <div class="message-content sent-state" role="status">
       <span class="sent-check" aria-hidden="true">✓</span>
-      <h3>Sent to {{ recipient()?.full_name }}</h3>
-      <p>{{ context() }}</p><p>You can continue the conversation in Messages.</p>
+      <h3>Sent to {{ shared() ? 'the property team' : recipient()?.full_name }}</h3>
+      <p>{{ context() }}</p><p>Continue in Messages{{ shared() ? ' → Property team' : '' }}.</p>
     </div>
-    <footer class="message-footer"><button class="secondary" type="button" (click)="requestClose()">{{ recipientRole() === 'tenant' ? 'Back to record' : 'Keep browsing' }}</button><button class="primary" type="button" (click)="openConversation()">Open conversation ↗</button></footer>
+    <footer class="message-footer"><button class="secondary" type="button" (click)="requestClose()">{{ recipientRole() === 'tenant' || request().record ? 'Back to record' : 'Keep browsing' }}</button><button class="primary" type="button" (click)="openConversation()">Open conversation ↗</button></footer>
   } @else {
     <form (ngSubmit)="send()">
       <div class="message-content">
+        @if (offersTeam()) {
+          <div class="audience" role="group" aria-label="Who can read your message">
+            <button type="button" [attr.aria-pressed]="shared()" (click)="choosePrivate(false)"
+              [disabled]="busy() || loading() || readingPhotos() || videoBusy() || photos().length > 0 || !!video()">Property team</button>
+            <button type="button" [attr.aria-pressed]="privateOwner()" (click)="choosePrivate(true)"
+              [disabled]="busy() || loading()">Message owner privately</button>
+          </div>
+        }
+        @if (shared()) {
+          <p class="audience-help">{{ managerCanReply() ? 'The owner and authorized managers can read and reply to this message.' : 'The owner can reply. Authorized managers can read this message.' }}</p>
+        } @else {
         <div class="recipient"><span class="field-label">To</span>@if (loading() && !recipient()) {<app-loading-skeleton variant="text" label="Loading recipient…" [rows]="1" />} @else {<strong>{{ recipient()?.full_name || (recipientRole() === 'tenant' ? 'Tenant' : 'Property owner') }}</strong>}<span class="recipient-role" [attr.data-role]="recipientRole()">{{ recipientRole() === 'tenant' ? 'Tenant' : 'Owner' }}</span></div>
-        <div class="context"><span>Regarding</span><strong>{{ context() }}</strong></div>
+        }
+        @if (request().record; as record) {
+          <app-message-record [record]="record" />
+        } @else {
+          <div class="context"><span>Regarding</span><strong>{{ context() }}</strong></div>
+        }
         <label class="field-label" for="browse-message-body">Your message</label>
 
+        @if (shared()) {
+          <textarea #message id="browse-message-body" name="inquiry" [ngModel]="teamDraft()" (ngModelChange)="teamDraft.set($event)"
+            [maxlength]="maxLength()" [disabled]="busy()" rows="4" placeholder="Write a message to the property team…"></textarea>
+          <div class="inquiry-actions">
+            <span>{{ teamDraft().length }} / {{ maxLength() }}</span>
+            <button class="primary" type="submit" [disabled]="!canSend()">{{ busy() ? 'Sending…' : 'Send to property team' }}</button>
+          </div>
+        } @else {
         <div class="enquiry-composer"><app-message-video-upload [compact]="true" [photoCount]="photos().length" [photoBusy]="readingPhotos()" (photosSelected)="choosePhotos($event)" [disabled]="busy()" (changed)="video.set($event)" (busyChange)="videoBusy.set($event)"><div attachmentPreviews>        @if (photos().length) {
           <div class="attachment-previews" aria-label="Selected message photos">
             @for (photo of photos(); track $index; let index = $index) {
@@ -30,7 +59,11 @@
 </div>        <textarea messageField compactComposer #message id="browse-message-body" name="message" [(ngModel)]="draft" [maxlength]="maxLength()" [disabled]="busy()" rows="1" [placeholder]="recipientRole() === 'tenant' ? 'Write about rent, room updates, or the tenancy…' : 'Ask about the room, availability, or a visit…'"></textarea><button messageSend class="primary" aria-label="Send message" type="submit" [disabled]="!canSend()">{{ busy() ? '…' : 'Send' }}</button></app-message-video-upload></div>
         <p class="message-hint">{{ draft.length }} / {{ maxLength() }}<span>Sent privately to this {{ recipientRole() }}.</span></p>
         <app-room-photos #photoViewer [photos]="photos()" [viewerOnly]="true" [allowLocalPreviews]="true" label="Message photo" />
-        @if (error()) { <div class="message-error" role="alert">{{ error() }} @if (!recipient() && !loading()) { <button type="button" (click)="loadRecipient()">Try again</button> }</div> }
+        }
+        @if (!offersTeam() && teamDraft().trim()) {
+          <details><summary>Unsent team draft</summary><p>{{teamDraft()}}</p></details>
+        }
+        @if (error()) { <div class="message-error" role="alert">{{ error() }} @if (!shared() && !recipient() && !loading()) { <button type="button" (click)="loadRecipient()">Try again</button> }</div> }
       </div>
 
     </form>

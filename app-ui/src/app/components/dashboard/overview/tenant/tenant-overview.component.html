@@ -279,7 +279,7 @@
     <button type="button" [disabled]="!messageTarget()" [attr.title]="messageTarget() ? null : 'Choose a room to message its owner from Browse rooms.'" (click)="messageOwner()">
       <span class="tenant-shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11a8 8 0 0 1-8 8H7l-5 3V11a9 9 0 0 1 19 0Z"/><path d="M7 10h10m-10 4h6"/></svg></span>
       <span class="tenant-shortcut-title"
-        >Message owner
+        >Message property
         @if (ownerUnreadCount() > 0) {
           <em
             class="tenant-shortcut-count tenant-unread-count"

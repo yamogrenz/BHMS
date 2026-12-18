@@ -1,6 +1,6 @@
 const receiving=require('./receiving-accounts');
-const {creditSelect,creditForMonth}=require('../bookings/reservation-rules');
-const { firstRentDueDate, monthlyDueDate } = require('../leases/rent-schedule');
+const {creditSelect}=require('../bookings/reservation-rules');
+const { rentBalances, utilityReceiptJoin } = require('../leases/lease-settlement');
 const { cents, joins, details } = require('./payment-fields');
 const { manilaToday } = require('./rent-reminders');
 const rentSql = `SELECT l.*,${creditSelect},b.id AS booking_id,b.booking_reference,r.room_number,
@@ -11,45 +11,35 @@ const rentSql = `SELECT l.*,${creditSelect},b.id AS booking_id,b.booking_referen
  FROM payments p WHERE p.booking_id=b.id AND p.payment_for='rent' AND p.gateway_livemode IS DISTINCT FROM false
  AND p.payment_status IN ('paid','pending')),'[]'::jsonb) AS receipts
  FROM leases l JOIN bookings b ON b.id=l.booking_id JOIN rooms r ON r.id=b.room_id
- JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.tenant_id=$1 AND l.status='active'
- AND b.status IN ('confirmed','checked_in') AND l.monthly_rate>0 ORDER BY b.id`;
+ JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.tenant_id=$1 AND l.tenant_id=$1
+ AND ((l.status='active' AND b.status IN ('confirmed','checked_in'))
+   OR (l.status='ended' AND b.status='completed' AND l.end_date IS NOT NULL))
+ AND l.monthly_rate>0 ORDER BY b.id`;
 const utilitySql = `SELECT c.id,c.booking_id,c.electricity_cents,c.water_cents,
  ub.tenant_count,to_char(ub.billing_month,'YYYY-MM') AS billing_month,
  r.room_number,bh.name AS boarding_house_name,bh.owner_id,bh.gcash_account_name,bh.gcash_number,bh.bank_name,bh.bank_account_name,bh.bank_account_number,bh.cash_enabled,bh.preferred_payment_method,
- receipt.id AS payment_id,COALESCE(receipt.payment_status,'unpaid') AS payment_status
+ receipt.id AS payment_id,COALESCE(receipt.payment_status,'unpaid') AS payment_status,
+ EXISTS (SELECT 1 FROM leases l WHERE l.booking_id=c.booking_id AND l.status='ended') AS ended
  FROM room_utility_charges c JOIN room_utility_bills ub ON ub.id=c.bill_id
  JOIN rooms r ON r.id=ub.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
- LEFT JOIN LATERAL(SELECT p.id,p.payment_status FROM payments p WHERE p.utility_charge_id=c.id
- ORDER BY CASE p.payment_status WHEN 'paid' THEN 0 WHEN 'pending' THEN 1 WHEN 'refunded' THEN 2 ELSE 3 END,p.id DESC LIMIT 1) receipt ON true
+ ${utilityReceiptJoin}
  WHERE c.tenant_id=$1 ORDER BY c.id`;
-const monthIndex = (value) => Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1;
-const monthString = (value) =>
-  Math.floor(value / 12) + '-' + String((value % 12) + 1).padStart(2, '0');
 function invoiceGroups(leases, utilities, today = manilaToday()) {
   const horizon = new Date(today + 'T00:00:00Z');
   horizon.setUTCDate(horizon.getUTCDate() + 7);
   const until = horizon.toISOString().slice(0, 10),
     lines = [];
   for (const lease of leases) {
-    const first = firstRentDueDate(lease);
-    if (!first) continue;
-    for (let index = monthIndex(first); index <= monthIndex(until); index++) {
-      const month = monthString(index),
-        due = monthlyDueDate(lease, month);
-      if (due < first || due > until || (lease.end_date && due >= lease.end_date)) continue;
-      const receipts = (lease.receipts || []).filter((p) => p.month === month);
-      const paid = receipts
-        .filter((p) => p.status === 'paid')
-        .reduce((sum, p) => sum + cents(p.amount), 0);
-      const amount = Math.max(0, cents(lease.monthly_rate) - paid - creditForMonth(lease,month)),
-        pending = receipts.find((p) => p.status === 'pending');
-      if (!amount) continue;
-      const unallocated = (lease.receipts || []).some((p) => !p.month);
+    const receipts = lease.receipts || [];
+    const unallocated = receipts.some(p => !p.month);
+    const horizonDate = lease.status === 'ended' ? today : until;
+    for (const { month, due, amount, credit, pending } of rentBalances(lease, receipts, horizonDate)) {
       lines.push({
         ...lease,
         id: 'rent:' + lease.booking_id + ':' + month,
         type: 'rent',
-        reservation_credit_cents:creditForMonth(lease,month),
+        ended: lease.status === 'ended',
+        reservation_credit_cents: credit,
         month,
         due_date: due,
         amount: (amount / 100).toFixed(2),
@@ -100,6 +90,7 @@ function invoiceGroups(leases, utilities, today = manilaToday()) {
       id: line.id,
       type: line.type,
       booking_id: line.booking_id,
+      ended: line.ended,
       utility_charge_id: line.utility_charge_id,
       room_number: line.room_number,
       boarding_house_name: line.boarding_house_name,

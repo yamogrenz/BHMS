@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS dependencies
+FROM node:24.24.0-bookworm-slim AS dependencies
 
 WORKDIR /app
 RUN apt-get update \
@@ -7,7 +7,7 @@ RUN apt-get update \
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-FROM node:24-bookworm-slim AS runtime
+FROM node:24.24.0-bookworm-slim AS runtime
 
 # Match this to the hosted PostgreSQL major version. Version 18 clients can
 # also dump older supported servers; they cannot dump a newer major version.

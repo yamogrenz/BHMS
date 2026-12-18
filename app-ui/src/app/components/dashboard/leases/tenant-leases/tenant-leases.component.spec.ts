@@ -20,6 +20,20 @@ describe('Tenant lease records and safe rent actions', () => {
     expect(component.active()).toHaveLength(1); expect(component.monthlyRent()).toBe(2009); expect(component.balance()).toBe(2009);
     expect(root().querySelectorAll('.pay-rent')).toHaveLength(1); expect(root().textContent).toContain('not an all-time statement');
   });
+  it('keeps outstanding bills visible after move-out, then reflects settlement', async () => {
+    const ended = {...lease, status:'ended', current_due_date:null, current_payment_status:'not_due', current_remaining_amount:0,
+      settlement:{rent_cents:100000, utility_cents:15000, pending_cents:15000, verified_cents:0, balance_cents:115000}};
+    fixture.componentRef.setInput('leases', [ended]); await fixture.whenStable();
+    expect(rows()[0].textContent).toContain('Balance due');
+    expect(rows()[0].textContent).toContain('1,150.00');
+    await open();
+    const panel = () => root().querySelector('.tenant-lease-dialog')?.textContent;
+    expect(panel()).toContain('Ended · Balance due');
+    expect(panel()).toContain('Pending verification');
+    expect(panel()).not.toContain('Remaining this month');
+    fixture.componentRef.setInput('leases', [{...ended, settlement:{rent_cents:0, utility_cents:0, pending_cents:0, verified_cents:115000, balance_cents:0}}]);
+    await fixture.whenStable(); expect(panel()).toContain('Ended · Settled');
+  });
   it('filters by room, property, reference and lease status without losing the summary', async () => {
     component.search.set('bk-lease-31'); component.status.set('active'); await fixture.whenStable(); expect(rows()).toHaveLength(1);
     component.search.set('missing'); await fixture.whenStable(); expect(rows()).toHaveLength(0); expect(root().textContent).toContain('No matching leases'); expect(component.monthlyRent()).toBe(2009);
@@ -63,7 +77,7 @@ describe('Tenant lease records and safe rent actions', () => {
   });
   it('opens owner messaging without closing lease details and routes payment history and payment history to the existing payments screen', async () => {
     const message = vi.fn(), payments = vi.fn(); component.messageRequested.subscribe(message); component.paymentsRequested.subscribe(payments);
-    await open(); component.message(lease); expect(message).toHaveBeenCalledWith({ownerId:7,context:'Greenview Residences · Room 101'}); expect(component.selected()?.id).toBe(lease.id);
+    await open(); component.message(lease); expect(message).toHaveBeenCalledWith({record:expect.objectContaining({kind:'lease'}),ownerId:7,context:'Greenview Residences · Room 101'}); expect(component.selected()?.id).toBe(lease.id);
     component.message({...lease,owner_id:undefined}); expect(message).toHaveBeenCalledTimes(1);
     component.payments(); expect(payments).toHaveBeenCalledOnce();
   });

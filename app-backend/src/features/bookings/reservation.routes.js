@@ -9,6 +9,7 @@ const { fail } = require('./reservation-rules');
 const lifecycle = require('./reservation-payments');
 const { deadlineSql } = require('./transient-payment-window');
 const router = express.Router();
+const management = require('../property-team/full-management');
 router.use(authenticateToken);
 const owner = (b, u) =>
   u.role === 'admin' || (u.role === 'owner' && Number(b.owner_id) === Number(u.sub));
@@ -167,8 +168,9 @@ router.post('/:id/reservation/review', async (req, res, next) => {
     );
   await transact(
     async (client) => {
-      const b = await lifecycle.lock(client, req.params.id, req.user);
-      if (!owner(b, req.user))
+      const grant = await management.scope(client, req);
+      const b = await lifecycle.lock(client, req.params.id, req.user, grant);
+      if (!grant && !owner(b, req.user))
         throw fail('Only the property owner or admin can review this receipt.', 403);
       const p = (
         await client.query(
@@ -177,6 +179,8 @@ router.post('/:id/reservation/review', async (req, res, next) => {
         )
       ).rows[0];
       if (!p) throw fail('This receipt was already reviewed. Refresh before continuing.', 409);
+      if (grant && String(p.id) !== String(body.paymentId)) throw fail('The receipt changed. Reopen it.', 409);
+      await management.paymentEvent(client, grant, req, b, p, body.action === 'approve' ? 'payment_verified' : 'payment_declined');
       if (body.action === 'approve') await lifecycle.confirmLocked(client, b, p, req.user);
       else {
         await client.query(
@@ -229,8 +233,9 @@ router.post('/:id/reservation/record', async (req, res, next) => {
   if (reference.length > 100) return next(fail('The reference is too long.'));
   await transact(
     async (client) => {
-      const b = await lifecycle.lock(client, req.params.id, req.user);
-      if (!owner(b, req.user))
+      const grant = await management.scope(client, req);
+      const b = await lifecycle.lock(client, req.params.id, req.user, grant);
+      if (!grant && !owner(b, req.user))
         throw fail('Only the property owner or admin can record this payment.', 403);
       await lifecycle.expireLocked(client, b);
       if (!['awaiting_payment', 'expired'].includes(b.status))
@@ -245,6 +250,7 @@ router.post('/:id/reservation/record', async (req, res, next) => {
       ).rows[0];
       await receiving.capture(client,p);
       await lifecycle.confirmLocked(client, b, p, req.user);
+      await management.paymentEvent(client, grant, req, b, p, 'payment_recorded');
     },
     res,
     next,

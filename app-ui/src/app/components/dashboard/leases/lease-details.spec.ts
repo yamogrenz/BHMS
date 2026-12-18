@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { TestBed, DeferBlockState } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { of } from 'rxjs';
@@ -26,6 +26,39 @@ describe('Compact owner lease details', () => {
     fixture.detectChanges(); fixture.componentInstance.viewLease({ ...lease, status }); fixture.detectChanges();
     return fixture;
   };
+  it('refreshes the tenant lease from an alert and ignores an older active response', async () => {
+    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture.componentRef.setInput('user', {id: 2, full_name: 'Maria', email: 'test@example.com', role: 'tenant'});
+    fixture.detectChanges();
+    const dashboard = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    const other = {...lease, id: 2, booking_id: 12, monthly_rate: 900};
+    dashboard.token = 'tenant-test-session';
+    dashboard.leases.set([lease, other]);
+    dashboard.load(new Set(['leases']));
+    const stale = http.expectOne(req => req.url.endsWith('/leases'));
+    dashboard.openDashboardAlert({id: 77, message: 'Your owner ended your lease', createdAt: new Date().toISOString(),
+      target:{type:'lease', recordId:1}});
+    expect(dashboard.requestedTenantLease()).toBeNull();
+    const ended = {...lease, status:'ended', end_date:'2026-12-17', current_payment_status:'not_due',
+      settlement:{rent_cents:0,utility_cents:0,balance_cents:0,pending_cents:0,verified_cents:150000}};
+    http.expectOne(req => req.url.endsWith('/leases')).flush([ended, other]);
+    for (const path of ['/bookings','/payments','/payments/reminders']) http.expectOne(req => req.url.endsWith(path)).flush([]);
+    stale.flush([lease,other]);
+    expect(dashboard.requestedTenantLease()?.id).toBe(1);
+    expect(dashboard.leases().map(item => item.status)).toEqual(['ended','active']);
+    fixture.detectChanges();
+    for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.tenant-lease-dialog')?.textContent).toContain('Ended · Settled');
+    expect(root.querySelector('.lease-summary-active strong')?.textContent).toBe('1');
+    expect(root.querySelector('.lease-summary')?.textContent).toContain('900.00');
+    expect(root.querySelector('.tenant-lease-dialog .pay-rent')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.lease-close')!.click();
+    expect(dashboard.requestedTenantLease()).toBeNull();
+    fixture.destroy();
+  });
   it('organizes every existing lease detail into a compact identity, metrics and labelled information sections', () => {
     const fixture = create(), root = fixture.nativeElement as HTMLElement;
     const dialog = root.querySelector('.lease-details-modal')!;
@@ -52,6 +85,17 @@ describe('Compact owner lease details', () => {
     expect(root.querySelector('header .lease-message-icon')?.getAttribute('aria-label')).toBe('Message tenant');
     root.querySelector<HTMLButtonElement>('.lease-details-close')!.click(); fixture.detectChanges();
     expect(root.querySelector('.lease-details-modal')).toBeNull(); fixture.destroy();
+  });
+  it('previews unpaid rent before the selected end date plus issued utilities', () => {
+    const fixture = create(), dashboard = fixture.componentInstance;
+    dashboard.viewLease({...lease, settlement:{rent_cents:300000, utility_cents:8000, pending_cents:8000, verified_cents:0, balance_cents:308000,
+      rent_lines:[{due:'2026-10-01',amount_cents:150000},{due:'2026-11-01',amount_cents:150000}]}});
+    vi.spyOn(dashboard, 'leaseToday').mockReturnValue('2026-11-02');
+    dashboard.requestLeaseEnd(); fixture.detectChanges();
+    const preview = () => fixture.nativeElement.querySelector('.lease-end-confirmation').textContent;
+    expect(preview()).toContain('3,080.00');
+    dashboard.leaseEndDateInput='2026-11-01'; fixture.changeDetectorRef.markForCheck(); fixture.detectChanges();
+    expect(preview()).toContain('1,580.00'); fixture.destroy();
   });
   it('shows a clear confirmation before ending and never saves when Keep lease is pressed', () => {
     const fixture = create(), root = fixture.nativeElement as HTMLElement;

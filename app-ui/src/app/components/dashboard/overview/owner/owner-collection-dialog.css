@@ -9,13 +9,12 @@
 .collection-notes summary{cursor:pointer;padding:11px 12px;font-weight:600;color:#365c54}
 .collection-notes ul{padding:0 16px 12px 28px;margin:0;line-height:1.6}
 .collection-notes li+li{margin-top:5px}
-.is-collection .csv-export{flex:none;margin:0;padding:12px 18px;border-top:1px solid #dce7e3;background:#f6f9f8;gap:10px;flex-wrap:nowrap}
-.is-collection .csv-export span{font-size:11px;line-height:1.5}
-.is-collection .csv-export button{flex:none;min-height:38px}
+.is-collection .report-export{flex:none;margin:0;padding:12px 18px;border-top:1px solid #dce7e3;background:#f6f9f8;gap:10px;flex-wrap:wrap}
+.is-collection .report-export button{flex:none;min-height:38px}
 @media(max-width:700px){
  .is-collection .dialog-heading{padding:13px 12px;gap:8px}
  .is-collection .dialog-heading h3{font-size:16px}
  .is-collection .dialog-heading p{font-size:11px}
  .collection-dialog-body{padding:12px}
- .is-collection .csv-export{padding:10px 12px}
+ .is-collection .report-export{padding:10px 12px}
 }

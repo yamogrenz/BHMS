@@ -36,7 +36,7 @@ export class ManagerInvitationComponent implements OnInit {
     rooms: 'View rooms', edit_rooms: 'Edit room descriptions and visibility', edit_rooms_full: 'Full room editing', bookings: 'View booking requests',
     review_bookings: 'Accept and decline bookings', visits: 'View visit requests', manage_visits: 'Approve and decline visits',
     maintenance: 'View maintenance requests', manage_maintenance: 'Respond to maintenance requests',
-    leases: 'View lease summaries', create_leases: 'Create leases', payments: 'View payment summaries', messages: 'Contact tenants', reviews: 'View and report property reviews',
+    leases: 'View lease summaries', create_leases: 'Create leases', payments: 'View payment summaries', messages: 'View tenant conversations and internal notes', reply_messages: 'Reply to tenants, manage conversations and add notes', reviews: 'View and report property reviews',
   };
   get matchingAccount() {
     return !!this.invitation() && this.session.user()?.email?.trim().toLowerCase() === this.invitation()!.email.toLowerCase();
@@ -50,7 +50,9 @@ export class ManagerInvitationComponent implements OnInit {
     if (user.owner_application_status === 'rejected') return 'decision';
     return user.account_type === 'manager' ? 'documents' : 'prepare';
   }
-  permissionLabel(permission: string) { return this.labels[permission] || permission.replaceAll('_', ' '); }
+  permissionLabel(permission: string) {
+    if (permission === 'full_management') return 'Full management access including property edits, room creation, lease management, billing, reports and payment verification. Receiving accounts and team access remain with the owner.';
+    return this.labels[permission] || permission.replaceAll('_', ' '); }
   ngOnInit() {
     const fragment = this.route.snapshot.fragment || '';
     const match = /^invitation=([A-Za-z0-9_-]{43})$/.exec(fragment);

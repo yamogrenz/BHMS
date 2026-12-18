@@ -24,7 +24,7 @@ describe('Message owner across dashboard records',()=>{
   contact.mockReturnValue(of({id:7,full_name:'Garden Owner',role:'owner'}));startConversation.mockReturnValue(of(27));send.mockReturnValue(of({id:1}));
   Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,writable:true,value:function(){this.setAttribute('open','');}});
   Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,writable:true,value:function(){this.removeAttribute('open');}});
-  TestBed.configureTestingModule({imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate}},{provide:ActivatedRoute,useValue:{queryParamMap:of(convertToParamMap({tab:'overview'}))}},{provide:MessagingService,useValue:{contact,startConversation,send,refresh:vi.fn(),unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('')}}]});
+  TestBed.configureTestingModule({imports:[DashboardComponent],providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Router,useValue:{navigate}},{provide:ActivatedRoute,useValue:{queryParamMap:of(convertToParamMap({tab:'overview'}))}},{provide:MessagingService,useValue:{messageAudience:()=>of({owner:{id:7,full_name:'Garden Owner',role:'owner'},hasManager:true,canReply:true}),contact,startConversation,send,refresh:vi.fn(),unreadCount:signal(0),conversations:signal([]),loading: signal(false), inboxError: signal('')}}]});
   await TestBed.compileComponents();
  });
  afterEach(()=>{
@@ -41,7 +41,11 @@ describe('Message owner across dashboard records',()=>{
   if(tab==='overview'){const c=f.debugElement.query(By.directive(TenantOverviewComponent)).componentInstance as TenantOverviewComponent;c.messageOwner();}
   if(tab==='visits'){dashboard.viewVisitRequest(visit);f.detectChanges();for(const block of await f.getDeferBlocks())await block.render(DeferBlockState.Complete);f.detectChanges();(f.debugElement.query(By.directive(VisitDetailsComponent)).componentInstance as VisitDetailsComponent).messageRequested.emit(7);}
   f.detectChanges();TestBed.tick();f.detectChanges();
-  expect(dashboard.ownerMessage()).toEqual({ownerId:7,context:'Garden House · Room 101'});expect(f.nativeElement.querySelector('.browse-message[open]')).not.toBeNull();expect(contact).toHaveBeenCalledWith(7);expect(startConversation).not.toHaveBeenCalled();expect(navigate).not.toHaveBeenCalled();expect(dashboard.page()).toBe(tab);
+  expect(dashboard.ownerMessage()).toMatchObject({ownerId:7,context:'Garden House · Room 101',record:{id:1}});expect(f.nativeElement.querySelector('.browse-message[open]')).not.toBeNull();expect(contact).not.toHaveBeenCalled();
+  expect(f.nativeElement.querySelector('.audience-help').textContent).toContain('authorized managers');
+  expect(f.nativeElement.querySelector('app-message-record').textContent).toContain('Garden House');
+  f.nativeElement.querySelector('.audience button:last-child').click();f.detectChanges();
+  expect(f.nativeElement.querySelector('.recipient').textContent).toContain('Garden Owner');expect(startConversation).not.toHaveBeenCalled();expect(navigate).not.toHaveBeenCalled();expect(dashboard.page()).toBe(tab);
   dashboard.closeOwnerMessage();f.detectChanges();expect(dashboard.ownerMessage()).toBeNull();expect(dashboard.page()).toBe(tab);if(tab==='visits')expect(dashboard.selectedVisitRequest()?.id).toBe(1);f.destroy();
  },15000);
  it.each(['bookings','leases','visits'])('opens a photo-enabled tenant popup on owner %s and keeps the record after sending',async tab=>{

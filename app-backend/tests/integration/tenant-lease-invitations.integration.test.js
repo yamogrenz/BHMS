@@ -22,7 +22,8 @@ before(async()=>{
     CREATE TEMP TABLE rooms(id SERIAL PRIMARY KEY,boarding_house_id INTEGER REFERENCES boarding_houses(id),room_number TEXT,room_type TEXT,status TEXT,capacity INTEGER,monthly_rate NUMERIC(12,2));
     CREATE TEMP TABLE bookings(id SERIAL PRIMARY KEY,booking_reference TEXT,room_id INTEGER REFERENCES rooms(id),tenant_id BIGINT REFERENCES users(id),move_in_date DATE,move_out_date DATE,number_of_occupants INTEGER,primary_purpose TEXT,house_rules_accepted BOOLEAN,monthly_rate NUMERIC(12,2),deposit_amount NUMERIC(12,2),status TEXT,notes TEXT,length_of_stay_months INTEGER,updated_at TIMESTAMPTZ DEFAULT NOW(),CHECK(move_out_date IS NULL OR move_out_date>move_in_date));
     CREATE TEMP TABLE leases(id SERIAL PRIMARY KEY,booking_id INTEGER UNIQUE REFERENCES bookings(id),tenant_id BIGINT REFERENCES users(id),owner_id BIGINT REFERENCES users(id),room_id INTEGER REFERENCES rooms(id),start_date DATE,end_date DATE,monthly_rate NUMERIC(12,2),status VARCHAR(20) DEFAULT 'active' CHECK(status IN ('active','ended','cancelled','terminated')),created_at TIMESTAMPTZ DEFAULT NOW());
-    CREATE TEMP TABLE payments(id SERIAL PRIMARY KEY,booking_id INTEGER REFERENCES bookings(id),rent_month DATE,amount NUMERIC(12,2),payment_for TEXT,payment_status TEXT,gateway_livemode BOOLEAN);`);
+    CREATE TEMP TABLE room_utility_charges(id SERIAL PRIMARY KEY,booking_id INTEGER,tenant_id BIGINT,electricity_cents BIGINT,water_cents BIGINT);
+    CREATE TEMP TABLE payments(id SERIAL PRIMARY KEY,booking_id INTEGER REFERENCES bookings(id),utility_charge_id INTEGER,rent_month DATE,amount NUMERIC(12,2),payment_for TEXT,payment_status TEXT,gateway_livemode BOOLEAN);`);
   await client.query(`CREATE TEMP TABLE images(id BIGSERIAL PRIMARY KEY,room_id INTEGER,image_type TEXT,file_url TEXT,created_at TIMESTAMPTZ DEFAULT NOW())`);
   await client.query(`CREATE TEMP TABLE account_notifications(id BIGSERIAL PRIMARY KEY,recipient_id BIGINT NOT NULL REFERENCES users(id),event_key TEXT NOT NULL,kind VARCHAR(20) NOT NULL,record_id BIGINT NOT NULL,message TEXT NOT NULL,target JSONB NOT NULL,read_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW(),UNIQUE(recipient_id,event_key))`);
   assert.equal((await client.query("SELECT relpersistence FROM pg_class WHERE oid='account_notifications'::regclass")).rows[0].relpersistence,'t');
@@ -177,7 +178,21 @@ test('real PostgreSQL: invite, reserve, resend, claim, end/archive, and cancella
   assert.equal((await client.query('SELECT status FROM leases WHERE id=$1',[lease.id])).rows[0].status,'active');
   await json(await request('/auth/tenant-invitations/claim',{token,fullName:'Replay',phoneNumber:'09171234567',password:'test-password-123',termsAccepted:true,leaseIds:[lease.id]},'POST',false),410);
   await json(await request(`/leases/${lease.id}/invitation/cancel`,{confirmCancel:true}),409);
-  await json(await request(`/leases/${lease.id}/end`,{endDate:manilaToday()}),200);assert.equal(await slots(1),5);
+  await client.query('INSERT INTO room_utility_charges(booking_id,tenant_id,electricity_cents,water_cents) VALUES ($1,$2,10000,3500)',[lease.booking_id,lease.tenant_id]);
+  const ended=await json(await request(`/leases/${lease.id}/end`,{endDate:'2026-02-01'}),200);
+  assert.equal(await slots(1),5);
+  assert.equal(ended.settlement.rent_cents,150000);
+  assert.equal(ended.settlement.utility_cents,13500);
+  assert.equal(ended.settlement.balance_cents,163500);
+  assert.equal(ended.utility_charges,undefined);
+  await json(await request(`/leases/${lease.id}/end`,{endDate:'2026-02-01'}),409);
+  const notices = (await client.query(`SELECT recipient_id,message,target FROM pg_temp.account_notifications
+    WHERE record_id=$1 AND event_key LIKE 'lease-ended:%'`, [lease.id])).rows;
+  assert.equal(notices.length,1);
+  assert.equal(String(notices[0].recipient_id),String(lease.tenant_id));
+  assert.deepEqual(notices[0].target,{type:'lease',recordId:Number(lease.id)});
+  assert.match(notices[0].message,/Your owner ended your lease for Room 101/);
+  assert.ok(notices[0].message.includes(ended.public_reference));
   await json(await request(`/leases/${lease.id}`,{confirmDeletion:true},'DELETE'),403);
   await json(await request(`/leases/${lease.id}/archive`,{confirmed:true}),200);
   assert((await client.query('SELECT lease_id,used_at FROM tenant_lease_invitations WHERE tenant_id=$1',[lease.tenant_id])).rows.every(row=>row.lease_id===lease.id&&row.used_at));

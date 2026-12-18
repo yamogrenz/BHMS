@@ -94,6 +94,32 @@ export class RecordActivityService {
     this.sidebarSeen.update((seen) => ({ ...seen, [tab]: ids }));
     this.save();
   }
+  // Never carry another account's state across a logout or session expiry.
+  clearSession(): void {
+    this.disconnectRemote();
+    this.key = '';
+    this.alerts.set([]);
+    this.known = empty();
+    this.nextId = 0;
+    this.sidebarSeen.set({});
+    RecordActivityService.purgeStorage(true);
+  }
+
+  static purgeStorage(all = false): void {
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!/^bhms:[^:]+:[^:]+:activity-v1$/.test(key)) continue;
+        if (!all) {
+          try {
+            const cached = JSON.parse(localStorage.getItem(key) || 'null');
+            if (cached?.version === 2 && cached.alerts?.every((a: DashboardAlert) => !('message' in a))) continue;
+          } catch { /* Remove corrupt or old activity data. */ }
+        }
+        localStorage.removeItem(key);
+      }
+    } catch { /* Browser storage can be disabled. */ }
+  }
+
   private key = '';
   private known = empty();
   private nextId = 0;
@@ -101,6 +127,7 @@ export class RecordActivityService {
   restore(account: string): void {
     const key = `bhms:${account}:activity-v1`;
     if (key === this.key) return;
+    this.disconnectRemote();
     this.key = key;
     this.known = empty();
     this.alerts.set([]);
@@ -131,10 +158,14 @@ export class RecordActivityService {
           ),
         );
       const alerts = stored.alerts
+        .map((alert: DashboardAlert) => stored.version === 2 ? { ...alert, message: 'Record update' } : alert)
         .filter(
           (alert: DashboardAlert) => this.validAlert(alert) && this.incoming(alert.target?.type),
         )
-        .slice(0, 100);
+        .slice(0, 100)
+        .map((alert: DashboardAlert) => ({
+          ...alert, message: 'Update for ' + (alert.target?.type.replaceAll('_', ' ') || 'your account'),
+        }));
       this.alerts.set(alerts);
       this.nextId = Math.max(
         0,
@@ -154,7 +185,7 @@ export class RecordActivityService {
         )
           this.known[kind] = records;
       }
-      if (alerts.length !== stored.alerts.length) this.save();
+      if (stored.version !== 2 || alerts.length !== stored.alerts.length) this.save();
     } catch {
       /* Blocked or corrupt storage must not prevent dashboard access. */
     }
@@ -218,7 +249,9 @@ export class RecordActivityService {
             record.booking_reference?.startsWith('LS-'));
         if (ownerUpdate && record.gateway_livemode !== false)
           this.add(
-            `Owner update: your ${kind === 'visit' ? 'visit request' : kind} is ${status === 'rejected' ? 'declined' : status.replaceAll('_', ' ')} — Room ${record.room_number || '—'} · ${record.boarding_house_name || 'Property'}`,
+            kind === 'lease' && status === 'ended'
+              ? 'Your lease ended for ' + (record.room_number || 'your room') + ' at ' + (record.boarding_house_name || 'your property')
+              : `Owner update: your ${kind === 'visit' ? 'visit request' : kind} is ${status === 'rejected' ? 'declined' : status.replaceAll('_', ' ')} — Room ${record.room_number || '—'} · ${record.boarding_house_name || 'Property'}`,
             { type: kind, recordId: Number(record.id) },
           );
         continue;
@@ -282,7 +315,7 @@ export class RecordActivityService {
           property: 'properties',
           maintenance: 'maintenance',
           support: 'support',
-          property_team: 'properties',
+          room: 'rooms', review: 'reviews', property_team: 'properties',
         }[target.type]
       : tab;
     if (
@@ -346,7 +379,14 @@ export class RecordActivityService {
         localStorage.setItem(
           this.key,
           JSON.stringify({
-            alerts: this.alerts(),
+            // Server notifications are reloaded after authentication. Only
+            // anonymous navigation markers are useful for offline fallback.
+            version: 2,
+            alerts: this.serverBacked() ? [] : this.alerts().map(({ id, createdAt, read, target, tab }) => ({
+              id, createdAt, read, tab,
+              target: target && { type: target.type, recordId: target.recordId,
+                ...(target.type === 'rent_due' ? { rentMonth: target.rentMonth } : {}) },
+            })),
             known: this.known,
             sidebarSeen: this.sidebarSeen(),
           }),
@@ -358,8 +398,9 @@ export class RecordActivityService {
   private incoming(kind?: string): boolean {
     if(kind==='support')return true;
     if (this.key.startsWith('bhms:admin:')) return kind === 'user' || kind === 'property';
+    // Owner lease changes from managers arrive through applyRemote with attribution.
     if (this.key.startsWith('bhms:owner:'))
-      return !!kind && ['booking', 'visit', 'payment', 'maintenance'].includes(kind);
+      return !!kind && ['booking', 'visit', 'payment', 'maintenance', 'room', 'review'].includes(kind);
     return (
       !this.key.startsWith('bhms:tenant:') ||
       (!!kind &&
@@ -388,7 +429,7 @@ export class RecordActivityService {
       return false;
     return (
       !alert.target ||
-      ([...kinds, 'rent_due', 'property_team'].includes(alert.target.type) &&
+      ([...kinds, 'rent_due', 'property_team', 'room', 'review'].includes(alert.target.type) &&
         Number.isSafeInteger(alert.target.recordId) &&
         alert.target.recordId > 0 &&
         (alert.target.type !== 'rent_due' || /^\d{4}-\d{2}$/.test(alert.target.rentMonth)))

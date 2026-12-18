@@ -123,11 +123,12 @@ router.post('/', async (req, res) => {
     const photos = await preparePhotos(req.body.photos);
     client = await db.connect();
     await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    const grant = await require('../property-team/full-management').scope(client, req);
     const room = (
       await client.query(
-        `SELECT r.id FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id
-      WHERE r.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,bh`,
-        [roomId, req.user.sub],
+        `SELECT r.id,r.room_number FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id
+      WHERE r.id=$1 AND ${grant ? 'bh.id' : 'bh.owner_id'}=$2 FOR UPDATE OF r,bh`,
+        [roomId, grant?.id ?? req.user.sub],
       )
     ).rows[0];
     if (!room) {
@@ -159,7 +160,7 @@ router.post('/', async (req, res) => {
       VALUES($1,$2,$3::date,$4,$5,$6) RETURNING id`,
         [
           roomId,
-          req.user.sub,
+          grant?.owner_id ?? req.user.sub,
           billingMonth + '-01',
           cents(electricity),
           cents(water),
@@ -188,10 +189,14 @@ router.post('/', async (req, res) => {
         ],
       );
     }
+    if (grant) await require('../property-team/access').event(client, grant.id, req.user.sub,
+      'utility_bill_created', null, 'Bill ' + bill.id, { recordId: bill.id, roomNumber: room.room_number,
+        amount: ((cents(electricity)+cents(water))/100).toFixed(2) });
     await client.query('COMMIT');
     res.status(201).json({ id: bill.id, tenant_count: tenants.length });
   } catch (error) {
     if (client) await client.query('ROLLBACK');
+    if (error.status === 403 || error.status === 404) return res.status(error.status).json({ message: error.message });
     res
       .status(
         error.status === 400 ? 400 : ['23505', '40001', '40P01'].includes(error.code) ? 409 : 500,

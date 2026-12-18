@@ -5,6 +5,7 @@ export interface MessageQuote {
 }
 
 export interface MessageRevision {
+  record_context?: import('../components/shared/message-owner/owner-message').MessageRecord;
   id: number;
   body: string;
   message_revision?: number;
@@ -31,6 +32,6 @@ export function applyMessageRevision<T extends MessageRevision>(message: T, upda
     reactions: update.reactions ?? message.reactions,
     my_reaction: update.my_reaction === undefined ? message.my_reaction : update.my_reaction,
     reply: update.reply === undefined ? oldQuote : update.reply,
-    ...(update.unsent_at ? { photos: [], video: null, reply: null } : {}),
+    ...(update.unsent_at ? { photos: [], video: null, reply: null, record_context: undefined } : {}),
   };
 }

@@ -58,7 +58,6 @@ test('production refuses weak secrets, insecure origins, a superuser and plainte
     NODE_ENV: 'production',
     JWT_SECRET: '1a'.repeat(48),
     AUTH_DATA_KEY: '2b'.repeat(32),
-    BACKUP_ENCRYPTION_KEY: '3c'.repeat(32),
     APP_PUBLIC_URL: 'https://example.test',
     DB_HOST: 'db.example.test',
     DB_SSL: 'true',
@@ -68,9 +67,14 @@ test('production refuses weak secrets, insecure origins, a superuser and plainte
     INVITATION_EMAIL_FROM: 'KALIrent <alerts@example.test>',
   };
   assert.doesNotThrow(() => validate(env));
+  assert.throws(() => validate({ NODE_ENV: 'development', KALIRENT_DATABASE_ADMIN: '1' }), /maintenance jobs/);
   for (const change of [
     { JWT_SECRET: 'placeholder' },
-    { AUTH_DATA_KEY: env.BACKUP_ENCRYPTION_KEY },
+    { AUTH_DATA_KEY: undefined },
+    { JWT_SECRET: env.AUTH_DATA_KEY.toUpperCase() },
+    { BACKUP_ENCRYPTION_KEY: '3c'.repeat(32) },
+    { MIGRATION_DB_USER: 'maintenance' },
+    { MIGRATION_DB_PASSWORD: 'synthetic' },
     { APP_PUBLIC_URL: 'http://example.test' },
     { DB_USER: 'postgres' },
     { KALIRENT_DATABASE_ADMIN: '1' },

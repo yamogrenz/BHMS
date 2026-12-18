@@ -39,6 +39,21 @@ beforeEach(() => { queries = []; lease = { ...base }; conflict = false; failure 
 const draft = { confirmEdit: true, expectedVersion: version, monthlyRate: 1800, depositMonths: 1, numberOfOccupants: 1, endDate: null, notes: ' New desk ' };
 const edit = (body = draft, role = 'owner', id = '1') => fetch(`${url}/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ role, sub: 7 }, process.env.JWT_SECRET)}` }, body: JSON.stringify(body) });
 
+test('SQL binding: changing lease notes leaves the booking update text unchanged', async () => {
+  const statements = [];
+  for (const notes of ["Tenant's new desk", 'Shelf for room 104']) {
+    lease = { ...base };
+    queries = [];
+    assert.equal((await edit({ ...draft, notes })).status, 200);
+    const update = queries.find(q => q.sql.startsWith('UPDATE bookings'));
+    assert.match(update.sql, /notes=\$5\b/);
+    assert.equal(update.values[4], notes);
+    assert.ok(queries.every(q => !q.sql.includes(notes)));
+    statements.push(update.sql);
+  }
+  assert.equal(statements[0], statements[1]);
+});
+
 test('schedule-only edits persist, participate in concurrency checks and preserve existing receipts', async () => {
   for (const timing of ['month_start','month_end']) {
     lease={...base};queries=[];

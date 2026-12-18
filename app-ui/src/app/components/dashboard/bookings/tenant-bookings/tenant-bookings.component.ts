@@ -5,7 +5,7 @@ import {paymentTimeRemaining} from '../../../../services/payment-time-remaining'
 import {RoomPricePipe} from '../../../../services/room-price.pipe';
 import { ReservationPaymentComponent } from '../../../shared/reservation-payment/reservation-payment.component';
 import {
-  ownerMessageFor,
+  recordMessageFor,
   type OwnerMessageRequest,
 } from '../../../shared/message-owner/owner-message';
 import { credentialIdentity, sameCredentials } from '../../../../services/session-identity';
@@ -726,7 +726,7 @@ export class TenantBookingsComponent {
       });
   }
   message(record: TenantBookingRecord): void {
-    if (record.owner_id && !this.saving()) this.messageRequested.emit(ownerMessageFor(record));
+    if (record.owner_id && !this.saving()) this.messageRequested.emit(recordMessageFor(record, 'booking'));
   }
   private focus(selector: string): void {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {

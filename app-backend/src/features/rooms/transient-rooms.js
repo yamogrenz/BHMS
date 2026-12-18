@@ -81,10 +81,12 @@ async function save(req, res, db) {
         houseId,
       ])
     ).rows[0];
+    const delegated = req.query?.delegated === '1';
+    if (delegated) await require('../property-team/full-management').manager(client, houseId, req.user, true);
     if (
       !house ||
       house.status !== 'approved' ||
-      (req.user.role !== 'admin' && Number(house.owner_id) !== Number(req.user.sub))
+      (!delegated && req.user.role !== 'admin' && Number(house.owner_id) !== Number(req.user.sub))
     )
       throw fail('Choose one of your approved properties.', 403);
     const result = (
@@ -104,6 +106,8 @@ async function save(req, res, db) {
           ],
         )
       ).rows[0];
+    if (delegated) await require('../property-team/access').event(client, houseId, req.user.sub, 'room_created',
+      null, 'Room ' + number, { roomId: result.id, roomNumber: number });
     await client.query('COMMIT');
     res.status(201).json(result);
   } catch (error) {

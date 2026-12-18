@@ -20,6 +20,7 @@ import { LeaseRecord } from '../lease-records';
 export class LeaseReactivateComponent {
   readonly lease = input.required<LeaseRecord>();
   readonly token = input.required<string>();
+  readonly propertyId = input<number>();
   readonly today = input.required<string>();
   readonly busyChange = output<boolean>();
   readonly restored = output<LeaseRecord>();
@@ -44,7 +45,7 @@ export class LeaseReactivateComponent {
     }
     const token = this.token();
     this.saving.set(true); this.error.set(''); this.busyChange.emit(true);
-    this.http.post<LeaseRecord>(`http://localhost:5000/api/leases/${this.lease().id}/reactivate`, {
+    this.http.post<LeaseRecord>(`http://localhost:5000/api/leases/${this.lease().id}/reactivate${this.propertyId() ? '?propertyId=' + this.propertyId() : ''}`, {
       confirmReactivation: true, endDate: this.endDate || null,
     }, { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: lease => { if (token !== this.token()) return; this.saving.set(false); this.busyChange.emit(false); this.restored.emit(lease); },

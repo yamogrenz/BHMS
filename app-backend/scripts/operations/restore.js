@@ -99,6 +99,7 @@ async function restore() {
       '--clean',
       '--if-exists',
       '--no-owner',
+      '--no-privileges',
       '--dbname',
       target,
       dump,

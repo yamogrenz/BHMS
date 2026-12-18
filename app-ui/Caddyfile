@@ -1,6 +1,11 @@
 {
 	auto_https off
 	admin off
+	servers {
+		trusted_proxies static {$TRUSTED_EDGE_CIDRS:127.0.0.1/32}
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
 }
 
 :{$PORT:8080} {
@@ -24,6 +29,7 @@
 	handle @backend {
 		reverse_proxy {$BACKEND_UPSTREAM} {
 			header_up X-Forwarded-Proto https
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 

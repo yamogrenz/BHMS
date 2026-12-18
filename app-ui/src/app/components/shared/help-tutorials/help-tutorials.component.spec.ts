@@ -16,6 +16,51 @@ describe('Role-specific help tutorials', () => {
     await f.whenStable(); f.detectChanges();
     return f;
   }
+  it('keeps manager guides and saved steps specific to each property, separate from owner help', async () => {
+    const f = await setup(42, 'owner'), c = f.componentInstance;
+    c.close();
+    const river = {id: 8, name: 'River House', permissions: ['rooms', 'edit_rooms_full', 'full_management', 'payments']};
+    f.componentRef.setInput('managerProperty', river);
+    await f.whenStable();
+    expect(c.screen()).toBe('welcome');
+    expect(c.guides.map(g => g.id)).toEqual(['access', 'rooms', 'payments', 'property', 'reports']);
+    expect(c.guides.at(-1)?.destination).toBe('overview');
+    c.start(c.guides[1]);
+    c.move(4);
+    expect(c.selected()?.steps[c.stepIndex()].highlight).toBe('Add room');
+    c.close();
+    f.componentRef.setInput('managerProperty', {id: 9, name: 'Garden House', permissions: ['rooms']});
+    await f.whenStable();
+    expect(f.nativeElement.querySelector('dialog').open).toBe(false);
+    expect(c.guides.map(g => g.id)).toEqual(['access', 'rooms']);
+    c.open(); c.start(c.guides[1]);
+    expect(c.stepIndex()).toBe(0);
+    expect(c.selected()?.steps.map(s => s.highlight)).toEqual(['Rooms', 'View details']);
+    c.close();
+    f.componentRef.setInput('managerProperty', river);
+    await f.whenStable();
+    c.open(); c.start(c.guides[1]);
+    expect(c.stepIndex()).toBe(4);
+  });
+  it('keeps the current step on refresh and removes revoked actions from open manager guides', async () => {
+    const f = TestBed.createComponent(HelpTutorialsComponent), c = f.componentInstance;
+    const property = {id: 8, name: 'River House', permissions: ['messages', 'reply_messages']};
+    f.componentRef.setInput('user', user(42, 'owner'));
+    f.componentRef.setInput('managerProperty', property);
+    await f.whenStable();
+    c.start(c.guides[1]); c.move(3);
+    expect(c.selected()?.steps[c.stepIndex()].highlight).toBe('Send');
+    f.componentRef.setInput('managerProperty', {...property, permissions: ['reply_messages', 'messages']});
+    await f.whenStable();
+    expect(c.stepIndex()).toBe(3);
+    f.componentRef.setInput('managerProperty', {...property, permissions: ['messages']});
+    await f.whenStable();
+    expect(c.screen()).toBe('library');
+    expect(c.selected()).toBeNull();
+    c.start(c.guides[1]);
+    expect(c.stepIndex()).toBe(0);
+    expect(c.selected()?.steps.map(s => s.highlight)).toEqual(['Messages', 'Internal notes']);
+  });
   it('offers a skippable first visit tour and does not reopen it after dismissal', async () => {
     const f = await setup();
     expect(f.componentInstance.screen()).toBe('welcome');

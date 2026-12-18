@@ -31,7 +31,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
     await evaluate(`[...document.querySelectorAll(${JSON.stringify(rows[tab])})].find(el=>el.getClientRects().length).click()`);
     await ready(details[tab]);
     const before = writes.length;
-    await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(details[tab] + ' button')})].find(b=>b.textContent.trim()==='Message tenant');if(!b)throw Error('Missing Message tenant');b.focus();b.click();})()`);
+    await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(details[tab] + ' button')})].find(b=>b.getAttribute('aria-label')==='Message tenant');if(!b)throw Error('Missing Message tenant');b.focus();b.click();})()`);
     await ready('.browse-message[open] .recipient strong');
     assert.equal(writes.length, before, 'Opening the popup must not create a chat');
     assert(await evaluate(`document.querySelector('.browse-message h2').textContent.trim()==='Message tenant'&&document.querySelector('.browse-message .recipient strong').textContent.trim()==='Maria Tenant'`));

@@ -35,6 +35,7 @@ before(async () => {
  CREATE TABLE bookings(id BIGSERIAL PRIMARY KEY,booking_reference TEXT UNIQUE,room_id BIGINT REFERENCES rooms(id),tenant_id BIGINT REFERENCES users(id),move_in_date DATE,move_out_date DATE,number_of_occupants INT DEFAULT 1,length_of_stay_months INT,primary_purpose TEXT,house_rules_accepted BOOLEAN,monthly_rate NUMERIC,deposit_amount NUMERIC,deposit_months SMALLINT DEFAULT 0,notes TEXT,status TEXT DEFAULT 'pending',created_at TIMESTAMPTZ DEFAULT NOW(),updated_at TIMESTAMPTZ DEFAULT NOW());
  CREATE TABLE leases(id BIGSERIAL PRIMARY KEY,booking_id BIGINT UNIQUE REFERENCES bookings(id),tenant_id BIGINT REFERENCES users(id),owner_id BIGINT REFERENCES users(id),room_id BIGINT REFERENCES rooms(id),start_date DATE,end_date DATE,monthly_rate NUMERIC,status TEXT DEFAULT 'active',rent_due_timing TEXT DEFAULT 'lease_start',rent_due_date DATE);
  CREATE TABLE payments(id BIGSERIAL PRIMARY KEY,booking_id BIGINT REFERENCES bookings(id),amount NUMERIC,payment_for TEXT,payment_method TEXT,reference_number TEXT,payment_status TEXT,submitted_by_role TEXT,proof_image TEXT,review_note TEXT,reviewed_by BIGINT,reviewed_at TIMESTAMPTZ,paid_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT NOW(),gcash_account_name TEXT,gcash_number TEXT,rent_month DATE,gateway_livemode BOOLEAN,payment_provider TEXT,receipt_group_id UUID);
+ CREATE TABLE property_team_events(id BIGSERIAL PRIMARY KEY,property_id BIGINT,actor_id BIGINT,action TEXT,record_reference TEXT,created_at TIMESTAMPTZ DEFAULT NOW());
  CREATE TABLE images(id BIGSERIAL PRIMARY KEY,room_id BIGINT,image_type TEXT,file_url TEXT,created_at TIMESTAMPTZ DEFAULT NOW());
  CREATE TABLE account_notifications(id BIGSERIAL PRIMARY KEY,recipient_id BIGINT,event_key TEXT,kind TEXT,record_id BIGINT,message TEXT,target JSONB,UNIQUE(recipient_id,event_key));
  CREATE TABLE auth_mail_outbox(id UUID PRIMARY KEY,kind VARCHAR(30) NOT NULL,payload TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),expires_at TIMESTAMPTZ NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,available_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),delivered_at TIMESTAMPTZ);`);
@@ -889,6 +890,7 @@ test('tenant archive preserves linked leases/payments and owner visibility; rest
   assert.equal(own.body.find(row=>row.id===b.id).tenant_archive_eligible,true);
   assert.equal(own.body.find(row=>row.id===b.id).tenant_has_payment_history,true);
   const ownerList=await request('GET','/bookings',null,7,'owner');
+  assert.equal(ownerList.status,200,JSON.stringify(ownerList.body));
   assert(ownerList.body.some(row=>row.id===b.id),'Owner must still see the booking');
   assert.equal((await archiveBookings([{id:b.id,expectedStatus:'completed'}],false)).status,200);
   assert.equal((await state(b.id)).tenant_archived_at,null);

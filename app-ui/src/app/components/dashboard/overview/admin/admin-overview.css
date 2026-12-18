@@ -16,7 +16,7 @@ app-admin-overview { display:block; min-width:0; max-width:100%; }
 .admin-overview button:disabled { opacity:.55; cursor:not-allowed; }
 .admin-overview :is(button,select,summary):focus-visible { outline:2px solid #6ab3a1; outline-offset:2px; }
 .overview-period-note { margin:0; color:#526967; font-size:10px; line-height:1.5; }
-.overview-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.overview-metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
 .overview-metric { position:relative; display:flex; min-width:0; padding:12px; border:1px solid #dae6e0; border-radius:13px; background:#fff; }
 .overview-metric > div { min-width:0; width:100%; }
 .overview-metric h3 { min-height:18px; padding-right:30px; margin:0; color:#405e57; font-size:12px; line-height:1.5; font-weight:600; }
@@ -29,6 +29,7 @@ app-admin-overview { display:block; min-width:0; max-width:100%; }
 .overview-metric:first-child .overview-metric-icon { background:#ffffff17; color:#e6f6ed; }
 .overview-metric-icon svg,.overview-record-avatar svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .overview-metric-icon.owners { background:#f0ecfa; color:#7965ae; }
+.overview-metric-icon.managers,.overview-record-role.managers { background:#eaf2ff; color:#265ea5; }
 .overview-metric-icon.reviews { background:#fff1df; color:#9a6013; }
 .overview-review-strip { display:flex; align-items:center; gap:10px; padding:8px 12px; border:1px solid #dae6e0; border-radius:13px; background:#fff; }
 .overview-review-heading { flex:0 0 140px; }

@@ -109,6 +109,7 @@ router.get('/', authenticateToken, async (req, res) => {
     // Keep this calendar date out of JavaScript Date/UTC conversion (including in the edit snapshot).
     let query = `SELECT vr.*,${req.user.role==='tenant'?tenantArchive.eligibleSql()+' AS tenant_archive_eligible,':''} to_char(vr.preferred_visit_date, 'YYYY-MM-DD') AS preferred_visit_date,
       ${scheduleFields('vr', 'bh')},
+      ${req.user.role === 'owner' ? require('../property-team/record-activity').managerActivity('visit') + ',' : ''}
       r.room_number, r.room_type, bh.id AS boarding_house_id, bh.name AS boarding_house_name, bh.owner_id,
       ARRAY(SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 5) AS room_image_urls,
       COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name, u.email AS tenant_email,

@@ -478,7 +478,7 @@
 }
 
 @if (messageRoom(); as room) {
-  <app-message-owner [request]="ownerMessageFor(room, messagePropertyOnly)" (closed)="closeMessage()" />
+  <app-message-owner [request]="ownerMessageFor(room, messagePropertyOnly)" [listing]="{propertyId: room.boarding_house_id, roomId: room.id, propertyOnly: messagePropertyOnly}" (closed)="closeMessage()" />
 }
 
 <app-booking-schedule-picker #moveInPicker [label]="visitRoom() ? 'visit' : 'move-in'" (picked)="visitRoom() ? onVisitSchedulePicked($event) : onMoveInSchedulePicked($event)" />

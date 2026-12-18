@@ -1,16 +1,18 @@
+import { ManagerActivityComponent } from '../shared/manager-activity.component';
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Decision, ReportReason, ReviewsApi, StaffReview, reportReasons, reviewError } from './reviews-api.service';
 
 @Component({
   selector: 'app-staff-reviews',
-  imports: [DatePipe, FormsModule],
+  imports: [ManagerActivityComponent, DatePipe, FormsModule],
   templateUrl: './staff-reviews.component.html',
   styleUrl: './reviews.css',
 })
 export class StaffReviewsComponent {
+  readonly firstPageLoaded = output<void>();
   readonly admin = input(false);
   readonly propertyId = input<number | null>(null);
   readonly records = signal<StaffReview[]>([]);
@@ -43,6 +45,7 @@ export class StaffReviewsComponent {
         next: result => {
           this.records.set(result.records);
           this.hasMore.set(result.hasMore);
+          if (page === 1) this.firstPageLoaded.emit();
           this.loading.set(false);
         },
         error: () => {

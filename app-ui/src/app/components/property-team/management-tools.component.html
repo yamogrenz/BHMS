@@ -1,0 +1,139 @@
+<div class="tools">
+  @switch (section()) {
+    @case ('overview') {
+      <button type="button" (click)="open('Property information')">Edit property</button>
+      <button type="button" (click)="open('Current tenants')">Current tenants</button>
+      <button type="button" (click)="open('Monthly collections')">Financial report</button>
+    }
+    @case ('payments') {
+      @if (record()) {
+        <button type="button" (click)="open('Receipt details')">{{ record()?.['payment_status'] === 'pending' ? 'Review receipt' : 'Receipt details' }}</button>
+      } @else {
+        <button type="button" (click)="open('Issue utility bill')">Issue utility bill</button>
+        <button class="primary" type="button" (click)="open('Record payment')">Record payment</button>
+      }
+    }
+    @case ('leases') {
+      @if (record()?.['status'] === 'active') {
+        <button type="button" (click)="open('Edit or renew lease')">Edit or renew lease</button>
+        <button class="danger" type="button" (click)="open('End lease')">End lease</button>
+      } @else if (record()?.['status'] === 'ended') {
+        <button type="button" (click)="open('Reactivate lease')">Reactivate lease</button>
+      }
+    }
+    @case ('bookings') {
+      @if (record()?.['status'] === 'awaiting_payment') {
+        <button type="button" (click)="open('Record reservation')">Record reservation</button>
+      } @else if (record()?.['stay_type'] === 'transient' && record()?.['status'] === 'confirmed') {
+        <button type="button" (click)="open('Record stay balance')">Record stay balance</button>
+      }
+    }
+  }
+</div>
+<dialog #panel [class.property-editor]="tool() === 'Property information'" [attr.aria-label]="tool()" (cancel)="$event.preventDefault(); close()" (keydown.escape)="$event.stopPropagation()">
+  @if (tool(); as action) {
+    <header><h2>{{ action }}</h2><button type="button" aria-label="Close" (click)="close()" [disabled]="busy()">×</button></header>
+    @if (loading()) { <p role="status">Loading…</p> }
+    @else {
+      <form (ngSubmit)="submit()" [ngFormOptions]="{updateOn:'change'}">
+        <fieldset [disabled]="busy()" (input)="confirmed=false">
+          @if (action === 'Monthly collections' || action === 'Record payment' || action === 'Issue utility bill') {
+            <label>Month<input name="month" type="month" required [(ngModel)]="month" (change)="load()"></label>
+          }
+          @switch (action) {
+            @case ('Property information') {
+              <div class="property-fields">
+                @for (field of profileFields; track field[0]) {
+                  <label>{{ field[1] }}
+                    @if (field[0] === 'description' || field[0] === 'rules') {
+                      <textarea [name]="field[0]" [(ngModel)]="profile[field[0]]" rows="3" maxlength="3000"></textarea>
+                    } @else {
+                      <input [attr.name]="field[0]" [name]="field[0]" [type]="field[0] === 'email' ? 'email' : 'text'" [(ngModel)]="profile[field[0]]" [required]="$index < 3">
+                    }
+                  </label>
+                }
+              </div>
+              <app-property-photo-editor [(photos)]="propertyPhotos" [(preparing)]="preparingPhotos"
+                [propertyName]="profile['name']" (photosChange)="confirmed=false" />
+            }
+            @case ('Monthly collections') {
+              <small>Verified receipts by payment date in Philippine time. Includes deposits.</small>
+              @for (row of rows; track row['payment_for']) {
+                <div class="line"><span>{{ row['payment_for'] | titlecase }} · {{ row['receipts'] }}</span><b>{{ row['total'] | currency:'PHP' }}</b></div>
+              } @empty { <p>No verified collections this month.</p> }
+              <div class="line total"><strong>Total received</strong><b>{{ total | currency:'PHP' }}</b></div>
+            }
+            @case ('Current tenants') {
+              <small>Open Leases to change terms, renew or end a tenancy. Use Messages to contact a tenant.</small>
+              @for (room of rows; track room['id']) {
+                <div class="line"><b>Room {{ room['room_number'] }}</b><span>@for (tenant of room['tenants']; track tenant.tenant_id) { <div>{{ tenant.tenant_name }}</div> }</span></div>
+              } @empty { <p>No current tenants.</p> }
+            }
+            @case ('Issue utility bill') {
+              <label>Occupied room<select name="room" [(ngModel)]="selected" required>
+                <option [ngValue]="undefined" disabled hidden>Select a room</option>
+                @for (room of rows; track room['id']) { <option [ngValue]="room">Room {{ room['room_number'] }}</option> }
+              </select></label>
+              @if (selected) {
+                <small>Split between {{ selected['tenants'].length }} current tenants</small>
+                @for (tenant of selected['tenants']; track tenant.tenant_id) { <span>{{ tenant.tenant_name }}</span> }
+                <label>Electricity (PHP)<input type="number" min="0" step="0.01" name="power" [(ngModel)]="electricity" required></label>
+                <label>Water (PHP)<input type="number" min="0" step="0.01" name="water" [(ngModel)]="water" required></label>
+                <strong>Total {{ electricity + water | currency:'PHP' }}</strong>
+              }
+            }
+            @case ('Record payment') {
+              <small>Rent is calculated from the lease. Only unpaid rent and utility charges without a pending receipt appear here.</small>
+              <label>Outstanding bill<select name="bill" [(ngModel)]="selected" required>
+                <option [ngValue]="undefined" disabled hidden>Select a bill</option>
+                @for (bill of rows; track $index) {
+                  <option [ngValue]="bill">{{ bill['tenant_name'] }} · Room {{ bill['room_number'] }} · {{ bill['utility_charge_id'] ? 'Utilities' : 'Rent' }} · {{ bill['amount'] | currency:'PHP' }}</option>
+                }
+              </select></label>
+              @if (!rows.length) { <small>No outstanding bills for this month.</small> }
+            }
+            @case ('Receipt details') {
+              @for (item of rows; track item['id']) {
+                <div class="line"><span>{{ item['payment_for'] | titlecase }} · {{ item['tenant_name'] }}</span><b>{{ item['amount'] | currency:'PHP' }}</b></div>
+                <small>{{ item['payment_method'] }} · {{ item['reference_number'] || 'No transaction reference' }}</small>
+                @if (item['proof_image']) { <img [src]="item['proof_image']" alt="Submitted payment receipt"> }
+              }
+              @if (reviewable) {
+                <label>Decision for {{ total | currency:'PHP' }}<select name="decision" [(ngModel)]="decision">
+                  <option value="" disabled hidden>Choose a decision</option><option value="paid">Verify payment</option><option value="failed">Decline receipt</option>
+                </select></label>
+                @if (decision === 'failed') { <label>Reason for declining<textarea name="reason" [(ngModel)]="reason" required minlength="5" maxlength="500"></textarea></label> }
+              } @else if (rows.length) { <small>This payment has no receipt awaiting review.</small> }
+            }
+            @case ('End lease') {
+              <p>This completes the linked booking and ends this tenancy. Payment history is retained.</p>
+              @if (lease) {
+                <strong>{{ lease.tenant_name }} · {{ lease.room_number }}</strong>
+                <small>{{ lease.public_reference || lease.booking_reference }}</small>
+                <label>Actual end date<input type="date" name="end" [(ngModel)]="endDate" [min]="lease.start_date.slice(0, 10)" [max]="today" required></label>
+                @if (writable) { <app-lease-settlement [lease]="lease" [endDate]="endDate" /> }
+              }
+            }
+          }
+          @if (action === 'Record reservation' || action === 'Record stay balance' || (action === 'Record payment' && selected)) {
+            <b>Amount received {{ (selected?.['amount'] ?? amount) | currency:'PHP' }}</b>
+            <label>Payment method<select name="method" [(ngModel)]="method"><option value="cash">Cash</option><option value="gcash">GCash</option><option value="bank_transfer">Bank transfer</option></select></label>
+            <label>Transaction reference (optional)<input name="reference" maxlength="100" [(ngModel)]="reference"></label>
+          }
+        </fieldset>
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        @if (writable) {
+          <label class="confirm"><input name="confirm" type="checkbox" [(ngModel)]="confirmed" [disabled]="busy()">
+            {{ action === 'Property information' ? 'I reviewed the property details and photos and confirm these changes.' : action.startsWith('Record ') || decision === 'paid' ? 'I verified that the funds were received.' : 'I have reviewed and confirm this action.' }}</label>
+          <button class="primary" type="submit" [disabled]="busy() || !confirmed">{{ busy() ? 'Saving…' : 'Confirm and save' }}</button>
+        }
+      </form>
+      @if (lease && action === 'Edit or renew lease') {
+        <app-lease-editor [lease]="lease" [token]="session.token() || ''" [today]="today" [propertyId]="propertyId()" (busyChange)="busy.set($event)" (cancelled)="close()" (saved)="finish('Lease updated.')" />
+      }
+      @if (lease && action === 'Reactivate lease') {
+        <app-lease-reactivate [lease]="lease" [token]="session.token() || ''" [today]="today" [propertyId]="propertyId()" (busyChange)="busy.set($event)" (cancelled)="close()" (restored)="finish('Lease reactivated.')" />
+      }
+    }
+  }
+</dialog>

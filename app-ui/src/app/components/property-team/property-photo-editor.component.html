@@ -1,0 +1,32 @@
+<fieldset [disabled]="preparing()">
+  <legend>Property photos <span>{{ photos().length }} / 5</span></legend>
+  <p>Keep 1–5 photos. The cover appears first on the public listing.</p>
+  @for (photo of photos(); track $index; let i = $index) {
+    <div class="photo-row">
+      <button type="button" class="preview" aria-haspopup="dialog" [attr.aria-label]="'Preview property photo ' + (i + 1)"
+        (click)="gallery.openAt(i, $event)">
+        <img [src]="thumbnail(photo)" [alt]="'Photo ' + (i + 1)">
+        <span aria-hidden="true">↗</span>
+      </button>
+      <div class="photo-actions">
+        @if (i === 0) {
+          <strong>Cover</strong>
+        } @else {
+          <button type="button" class="cover" [attr.aria-label]="'Make photo ' + (i + 1) + ' the cover'" (click)="makeCover(i)">Make cover</button>
+        }
+        <input hidden #replacement type="file" accept="image/jpeg,image/png,image/webp" (change)="select(replacement, i)">
+        <button type="button" [attr.aria-label]="'Replace photo ' + (i + 1)" (click)="replacement.click()">Replace</button>
+        <button type="button" class="remove" [attr.aria-label]="'Remove photo ' + (i + 1)"
+          [disabled]="photos().length === 1" (click)="remove(i)">Remove</button>
+      </div>
+    </div>
+  }
+  @if (photos().length < 5) {
+    <input hidden #picker multiple type="file" accept="image/jpeg,image/png,image/webp" (change)="select(picker)">
+    <button type="button" class="add" (click)="picker.click()">+ Add photos</button>
+  }
+  <p role="status">{{ preparing() ? 'Preparing photos…' : 'JPG, PNG or WebP. Select a photo to preview it.' }}</p>
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+</fieldset>
+<app-room-photos #gallery [viewerOnly]="true" [allowLocalPreviews]="true" kind="property"
+  [photos]="photos()" [label]="propertyName() || 'Property'" />

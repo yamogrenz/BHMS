@@ -116,19 +116,3 @@ export function buildOwnerReport(
     trend, chartMax, byProperty,
   };
 }
-
-export function ownerReportCsv(report: ReturnType<typeof buildOwnerReport>, month: string): string {
-  const cell = (value: string | number) => '"' + String(value).replace(/^[\s=+@-]/, "'$&").replace(/"/g, '""') + '"';
-  const rows = [
-    ['KALIrent collection report', month], ['Scope', 'Verified paid records; test payments excluded. Not a profit or tax statement.'],
-    ['Property', 'Rooms', 'Available slots', 'Total slots', 'Rent & stays (PHP)', 'Utilities collected (PHP)', 'Other collections (PHP)', 'Reservation advances (PHP)', 'Security deposits received (PHP)', 'Total collections (PHP)'],
-    ...report.byProperty.map(p => [p.name, p.rooms, p.available ?? 'Unknown', p.total ?? 'Unknown', p.rent.toFixed(2), p.utilities.toFixed(2), p.other.toFixed(2), p.advances.toFixed(2), p.deposits.toFixed(2), p.receipts.toFixed(2)]),
-    ['Portfolio totals', report.rooms, report.capacityComplete ? report.available : 'Unknown', report.capacityComplete ? report.total : 'Unknown', report.rent.toFixed(2), report.utilities.toFixed(2), report.other.toFixed(2), report.advances.toFixed(2), report.deposits.toFixed(2), report.receipts.toFixed(2)],
-    ['Collections excluding security deposits (PHP)', report.collections.toFixed(2)],
-    ['Unassigned paid records', report.unmatched],
-    ['Excluded invalid or future-dated paid records', report.excludedPaid],
-    ['Current rent balances as of', report.today], ['Outstanding rent (PHP)', report.incompleteBalances ? 'Unavailable: incomplete lease balances' : report.outstanding.toFixed(2)], ['Overdue rent (PHP)', report.incompleteBalances ? 'Unavailable: incomplete lease balances' : report.overdue.toFixed(2)],
-    ['Note', 'Current balances and capacity are live snapshots, not historical month-end figures. Utility reimbursements and reservation advances are collections, not a statement of earnings. Security deposits are not income; provider payments, expenses and net profit are not tracked.'],
-  ];
-  return '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n');
-}

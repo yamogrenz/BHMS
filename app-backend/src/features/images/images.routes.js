@@ -6,7 +6,7 @@ const { uploadsDirectory } = require('../../config/paths');
 const { authenticateToken, authorize } = require('../../shared/auth');
 const { db, getRoomWithOwner, isHouseOwner, isAdmin } = require('../../shared/http-helpers');
 const { roomEditAccess, withRoomEdit } = require('../rooms/room-edit-access');
-const { fail } = require('../property-team/access');
+const { event, fail } = require('../property-team/access');
 const { roomPhotoRequiredMessage } = require('../rooms/room-visibility');
 
 const router = express.Router();
@@ -82,6 +82,8 @@ router.post(
             "SELECT count(*)::integer AS total FROM images WHERE room_id=$1 AND image_type='room'", [roomId]);
           if (photos.total >= 5) throw fail(400, 'Choose up to 5 photos for this room.');
           photoOwnerId = room.owner_id;
+          await event(client, room.boarding_house_id, req.user.sub, 'room_photo_added', null,
+            'Room ' + room.room_number, { roomId, roomNumber: room.room_number });
         }
       }
       await fs.promises.mkdir(folder, { recursive: true });
@@ -143,6 +145,8 @@ router.delete(
           "SELECT 1 FROM images WHERE room_id=$1 AND image_type='room' AND file_url<>'' LIMIT 1", [roomId]);
         if (!remaining.rowCount) throw fail(400, roomPhotoRequiredMessage);
       }
+      if (removed.rowCount && delegated) await event(client, room.boarding_house_id, req.user.sub,
+        'room_photo_removed', null, 'Room ' + room.room_number, { roomId, roomNumber: room.room_number });
       return removed;
     });
     if (!result.rowCount) return res.status(404).json({ message: 'Room image was not found.' });

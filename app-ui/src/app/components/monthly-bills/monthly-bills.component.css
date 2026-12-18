@@ -306,3 +306,5 @@ button:focus-visible {
     font-size: 9px !important;
   }
 }
+
+.invoice-line.bill-highlight:focus { outline: 2px solid #0f766e; outline-offset: -2px; }

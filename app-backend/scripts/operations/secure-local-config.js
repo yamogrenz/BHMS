@@ -3,6 +3,9 @@ const fs = require('node:fs');
 const { randomBytes } = require('node:crypto');
 const { envFile } = require('../../src/config/paths');
 require('../../src/config/environment');
+const jobs = require('./job-secrets');
+jobs.load('migration');
+jobs.load('backup');
 async function run() {
   const { Client } = require('pg');
   const user = process.env.MIGRATION_DB_USER || process.env.DB_USER,
@@ -35,23 +38,11 @@ async function run() {
     );
     const quote = (v) => '"' + v.replaceAll('"', '""') + '"';
     await db.query('GRANT CONNECT ON DATABASE ' + quote(process.env.DB_DATABASE) + ' TO ' + role);
-    await db.query('GRANT USAGE ON SCHEMA public TO ' + role);
-    await db.query('GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO ' + role);
-    await db.query('GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO ' + role);
-    await db.query(
-      'ALTER DEFAULT PRIVILEGES FOR ROLE ' +
-        quote(user) +
-        ' IN SCHEMA public GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO ' +
-        role,
-    );
-    await db.query(
-      'ALTER DEFAULT PRIVILEGES FOR ROLE ' +
-        quote(user) +
-        ' IN SCHEMA public GRANT USAGE,SELECT ON SEQUENCES TO ' +
-        role,
-    );
-    set('MIGRATION_DB_USER', user);
-    set('MIGRATION_DB_PASSWORD', password);
+    await require('../database/runtime-grants').runtimeGrants(db, role);
+    if (!fs.existsSync(jobs.location('migration'))) {
+      set('MIGRATION_DB_USER', user);
+      set('MIGRATION_DB_PASSWORD', password);
+    }
     set('DB_USER', role);
     set('DB_PASSWORD', runtimePassword);
     set('JWT_SECRET', randomBytes(48).toString('hex'));
@@ -62,6 +53,7 @@ async function run() {
     fs.writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
     await db.query('COMMIT');
     fs.renameSync(tmp, envFile);
+    require('./split-local-secrets').splitLocalSecrets();
     console.log(
       'Local signing key rotated, encryption keys configured, and restricted runtime database role enabled. Existing logins must sign in again.',
     );

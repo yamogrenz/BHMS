@@ -63,7 +63,7 @@
   <div class="owner-lease-summary" aria-label="Active lease summary across all properties"><div class="owner-lease-summary-active"><small>Active leases</small><strong>{{activeLeases().length}}</strong></div><div><small>Monthly rent</small><strong>{{activeMonthlyRent() | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div><div class="owner-lease-summary-balance" [class.has-balance]="currentRemaining() > 0"><small>Remaining this month</small><strong>{{currentRemaining() | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></div>
   <div class="lease-list-caption">
     <span>{{ filtered().length }} of {{ archiveView() ? archivedCount() : listedCount() }} leases</span
-    ><span>Payment status · current month (Philippines)</span>
+    ><span>Active leases show this month. Ended leases show the final balance.</span>
   </div>
   <nav class="lease-archive-tabs" aria-label="Lease list">
     <button type="button" [class.selected]="!archiveView()" [attr.aria-pressed]="!archiveView()" (click)="archiveView.set(false)">Current <span>{{ listedCount() }}</span></button>
@@ -138,7 +138,7 @@
               ><small>{{
                 lease.current_due_date
                   ? (lease.current_due_date | date: 'mediumDate')
-                  : 'No charge this month'
+                  : lease.status === 'ended' ? 'Billing ended' : 'No charge this month'
               }}</small>
               @if (
                 (!lease.rent_due_timing || lease.rent_due_timing === 'lease_start') &&
@@ -149,10 +149,12 @@
               }
             </td>
             <td>
-              <span class="lease-pill" [attr.data-state]="lease.current_payment_status">{{
+              <span class="lease-pill" [attr.data-state]="lease.status === 'ended' ? (lease.settlement?.balance_cents ? 'overdue' : 'ended') : lease.current_payment_status">{{
                 paymentLabel(lease)
               }}</span>
-              @if (lease.current_paid_amount && lease.current_remaining_amount) {
+              @if (lease.status === "ended" && lease.settlement && lease.settlement.balance_cents) {
+                <small>{{ lease.settlement.balance_cents / 100 | currency: "PHP" : "symbol-narrow" }} remaining</small>
+              } @else if (lease.current_paid_amount && lease.current_remaining_amount) {
                 <small
                   >{{
                     lease.current_remaining_amount | currency: 'PHP' : 'symbol-narrow'
@@ -264,7 +266,7 @@
               <dd>{{ lease.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</dd>
             </div>
             <div>
-              <dt>Payment due</dt>
+              <dt>{{ lease.status === 'ended' ? 'Former rent schedule' : 'Payment due' }}</dt>
               <dd>
                 {{ rentDueLabel(lease) }}
                 @if (
@@ -282,11 +284,13 @@
           }
           <footer>
             <div>
-              <small>{{ lease.billing_month || 'Current month' }}</small
-              ><span class="lease-pill" [attr.data-state]="lease.current_payment_status">{{
+              <small>{{ lease.status === 'ended' ? 'Final balance' : lease.billing_month || 'Current month' }}</small
+              ><span class="lease-pill" [attr.data-state]="lease.status === 'ended' ? (lease.settlement?.balance_cents ? 'overdue' : 'ended') : lease.current_payment_status">{{
                 paymentLabel(lease)
               }}</span>
-              @if (lease.current_paid_amount && lease.current_remaining_amount) {
+              @if (lease.status === "ended" && lease.settlement && lease.settlement.balance_cents) {
+                <small>{{ lease.settlement.balance_cents / 100 | currency: "PHP" : "symbol-narrow" }} remaining</small>
+              } @else if (lease.current_paid_amount && lease.current_remaining_amount) {
                 <small
                   >{{
                     lease.current_remaining_amount | currency: 'PHP' : 'symbol-narrow'

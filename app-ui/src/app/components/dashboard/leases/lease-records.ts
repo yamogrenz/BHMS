@@ -1,5 +1,22 @@
 import type { RentDueTiming } from './rent-schedule';
+export interface LeaseSettlement {
+  rent_cents: number;
+  utility_cents: number;
+  verified_cents: number;
+  pending_cents: number;
+  balance_cents: number;
+  rent_lines?: { due: string; amount_cents: number }[];
+}
+
+export function settlementLabel(lease: LeaseRecord): string {
+  if (!lease.settlement || lease.has_unallocated_payments) return 'Check payments';
+  if (lease.settlement.balance_cents) return 'Balance due';
+  return lease.settlement.pending_cents ? 'Pending verification' : 'Settled';
+}
+
 export interface LeaseRecord {
+  settlement?: LeaseSettlement;
+  manager_activity?: import('../../shared/manager-activity.component').ManagerActivity[] | null;
   owner_archived_at?: string | null;
   owner_lifecycle_history?: { id: number; action: string; created_at: string; actor_id: number; actor_name?: string | null }[];
   public_reference?: string;

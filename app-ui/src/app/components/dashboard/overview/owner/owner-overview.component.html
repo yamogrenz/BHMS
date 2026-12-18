@@ -85,7 +85,18 @@
     } @else {<p class="empty-state">{{ failures().length ? 'Property report unavailable until its data is refreshed.' : 'Preparing property report…' }}</p>}
     </div>
     }
-  <div class="csv-export"><button type="button" [disabled]="!reportReady() || refreshing()" (click)="download()">Download CSV</button><span>Full report · Plain data without formatting.</span></div>
+  <div class="report-export">
+    @if (exportError()) {
+      <p class="report-warning" role="alert">{{ exportError() }}</p>
+    }
+    <button type="button" class="excel-download" [attr.aria-busy]="exporting()"
+            [disabled]="refreshing() || exporting() || (reportView() === 'chart' ? !ready('payments') : !reportReady())"
+            (click)="downloadExcel(reportView() === 'chart' ? 'Collection trend' : 'Properties')">
+      @if (exporting()) { Preparing… }
+      @else if (reportView() === 'chart' && !reportReady() && ready('payments')) { Download trend only }
+      @else { Download Excel }
+    </button>
+  </div>
   @if (reportView() !== 'chart') {<p class="report-footnote">Utilities are reimbursements collected from tenants and shown separately from rent. Reservation advances are credited toward rent; transient reservation payments are included in stays. Security deposits are not income. Provider payments, expenses, refunds by settlement date, and net profit are not tracked in this report. Current balances and capacity are live snapshots, not historical month-end figures.@if (data().incompleteBalances) { Some lease balances are unavailable.}</p>}
   </section>
 </dialog>

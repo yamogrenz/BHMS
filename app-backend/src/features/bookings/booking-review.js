@@ -22,13 +22,15 @@ module.exports = db => async (req, res) => {
       WHERE m.property_id=bh.id AND m.owner_id=bh.owner_id AND m.manager_id=$2 AND m.revoked_at IS NULL
       AND (m.expires_at IS NULL OR m.expires_at>NOW()) AND 'review_bookings'=ANY(m.permissions)))`:'($3::boolean OR bh.owner_id=$2)';
     // Keep the existing room/property inventory lock order for every reviewer.
-    const room=(await client.query(`SELECT r.id,bh.status AS property_status,${ownerActiveSql()} AS property_active FROM rooms r JOIN bookings b ON b.room_id=r.id
+    const room=(await client.query(`SELECT r.id,r.room_number,bh.status AS property_status,${ownerActiveSql()} AS property_active FROM rooms r JOIN bookings b ON b.room_id=r.id
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ${permitted}
       FOR UPDATE OF r,bh`,values)).rows[0];
     if(!room)return await reject(404,'Booking not found in your permitted properties.');
     if(workspace)await require('../property-team/access').access(client,workspace.propertyId,req.user,'review_bookings',true);
     const commit=async()=>{
-      if(workspace)await require('../property-team/access').event(client,workspace.propertyId,req.user.sub,status==='confirmed'?'booking_accepted':'booking_declined',null,'Booking '+req.params.id);
+      if(workspace)await require('../property-team/access').event(client,workspace.propertyId,req.user.sub,
+        status==='confirmed'?'booking_accepted':'booking_declined',null,'Booking '+booking.id,
+        {recordId:booking.id,roomNumber:room.room_number});
       await client.query('COMMIT');
     };
     const booking=(await client.query(`SELECT b.* FROM bookings b JOIN rooms r ON r.id=b.room_id

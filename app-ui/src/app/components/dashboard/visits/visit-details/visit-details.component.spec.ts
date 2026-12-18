@@ -40,7 +40,7 @@ describe('Compact tenant visit details', () => {
     expect(dialog.querySelector('.visit-edit-action') !== null).toBe(status === 'pending');
     expect(dialog.querySelector('.visit-delete-action') !== null).toBe(['declined', 'cancelled'].includes(status));
     expect(dialog.querySelector('.visit-detail-decision-actions')).toBeNull(); expect(dialog.querySelector('.visit-detail-close')).toBeNull();
-    expect(dialog.querySelector('header .visit-message-owner')?.getAttribute('aria-label')).toBe('Message owner'); expect(dialog.querySelector('footer .visit-message-owner')).toBeNull(); expect(dialog.querySelectorAll('.modal-close')).toHaveLength(1);
+    expect(dialog.querySelector('header .visit-message-owner')?.getAttribute('aria-label')).toBe('Message property'); expect(dialog.querySelector('footer .visit-message-owner')).toBeNull(); expect(dialog.querySelectorAll('.modal-close')).toHaveLength(1);
     fixture.componentRef.setInput('busy', true); fixture.detectChanges();
     expect([...root.querySelectorAll<HTMLButtonElement>('.visit-cancel-action,.visit-delete-action')].every(button => button.disabled)).toBe(true);
   });

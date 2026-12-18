@@ -1,4 +1,16 @@
 :host { display: block; }
+/* Keep the manager menu anchored to the avatar, including on narrow screens. */
+.dashboard-toolbar.manager-toolbar .toolbar-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: auto;
+  right: 0;
+  width: min(330px, calc(100vw - 48px));
+  max-height: min(540px, calc(100dvh - 100px));
+  overscroll-behavior: contain;
+}
+.manager-toolbar .toolbar-profile:focus-visible { outline-color: #62c8bc; }
+
 .dashboard-toolbar { position: relative; z-index: 22; }
 .toolbar-buttons { display: flex; align-items: center; gap: 8px; }
 .toolbar-circle { position: relative; z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: #e4e6eb; color: #14171c; cursor: pointer; transition: background .15s ease; }

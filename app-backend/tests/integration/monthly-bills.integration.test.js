@@ -134,6 +134,33 @@ test('outstanding summary itemizes rent and utility shares, with separate owners
   assert(!group.items.some((i) => i.booking_id === 14));
   assert.equal((await request('/monthly-bills', undefined, 7, 'owner')).status, 403);
 });
+test('ended lease keeps arrears and utility shares payable until verified, with no new rent', async () => {
+  try {
+    await query(`UPDATE leases SET start_date='2026-10-14',end_date='2026-11-14',status='ended' WHERE id=21;
+      UPDATE bookings SET status='completed' WHERE id=11;
+      UPDATE room_utility_charges SET booking_id=11 WHERE id=51`);
+    const bills = async () => (await request('/monthly-bills')).body
+      .flatMap(group => group.items).filter(item => Number(item.booking_id) === 11);
+    const open = await bills();
+    assert.deepEqual(open.map(item => item.id), ['rent:11:2026-10', 'utility:51']);
+    assert.ok(open.every(item => item.ended && item.can_pay));
+    assert.equal((await request('/monthly-bills/receipt', payload())).status, 409);
+    const body = payload({ itemIds: open.map(item => item.id) });
+    assert.equal((await request('/monthly-bills/receipt', body, 3)).status, 409);
+    const submitted = await request('/monthly-bills/receipt', body);
+    assert.equal(submitted.status, 201, JSON.stringify(submitted.body));
+    assert.ok((await bills()).every(item => item.status === 'pending' && !item.can_pay));
+    assert.equal((await request('/monthly-bills/receipt', body)).status, 409);
+    const review = await request('/' + submitted.body.id, { paymentStatus: 'paid', receiptConfirmed: true }, 7, 'owner', 'PUT');
+    assert.equal(review.status, 200);
+    assert.deepEqual(await bills(), []);
+    assert.equal((await query('SELECT status FROM leases WHERE id=21')).rows[0].status, 'ended');
+  } finally {
+    await query(`UPDATE leases SET start_date='${month}-01',end_date=NULL,status='active' WHERE id=21;
+      UPDATE bookings SET status='confirmed' WHERE id=11;
+      UPDATE room_utility_charges SET booking_id=12 WHERE id=51`);
+  }
+});
 test('one receipt creates exact allocations, and owner confirmation atomically pays both', async () => {
   let r = await request('/monthly-bills/receipt', payload());
   assert.equal(r.status, 201, JSON.stringify(r.body));

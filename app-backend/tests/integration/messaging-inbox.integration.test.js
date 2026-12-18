@@ -12,7 +12,7 @@ const roles = { 1:'tenant',2:'owner',3:'tenant',4:'owner',5:'admin',6:'tenant',7
 before(async () => {
   client = await pool.connect();
   await client.query(`SET search_path=pg_temp,public;
-    CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,role TEXT,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,owner_verification_status TEXT DEFAULT 'approved',public_id UUID NOT NULL DEFAULT gen_random_uuid());
+    CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,role TEXT,onboarding_profile JSONB,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,owner_verification_status TEXT DEFAULT 'approved',public_id UUID NOT NULL DEFAULT gen_random_uuid());
     INSERT INTO users(id,full_name,role,is_active) VALUES
       (1,'Tenant One','tenant',TRUE),(2,'Owner Two','owner',TRUE),(3,'Tenant Three','tenant',TRUE),
       (4,'Owner Four','owner',TRUE),(5,'Admin Five','admin',TRUE),(6,'Inactive Tenant','tenant',FALSE),(7,'Guest Seven','guest',TRUE);`);
@@ -106,6 +106,24 @@ test('both roles discover unrelated owners and tenants without exposing admins, 
   }
   assert.deepEqual((await (await request(1,'/contacts?q=Three')).json()).map(c=>Number(c.id)),[3]);
 });
+test('manager account type follows a tenant search through recipient selection and chat',async()=>{
+  await client.query(`UPDATE users SET onboarding_profile='{"applicantType":"manager"}' WHERE id=4`);
+  try {
+    const [person] = await (await request(1,'/contacts?q=Four')).json();
+    const recipient = await (await request(1,'/contacts/4')).json();
+    await create(1,4);
+    const [conversation] = await list(1);
+    for (const item of [person,recipient,conversation]) {
+      assert.equal(item.account_type,'manager');
+      assert.equal(item.role ?? item.contact_role,'owner');
+      assert(!('onboarding_profile' in item));
+    }
+    assert.equal((await (await request(1,'/contacts/2')).json()).account_type,'owner');
+    assert.equal((await list(4))[0].account_type,'tenant');
+  } finally {
+    await client.query('UPDATE users SET onboarding_profile=NULL WHERE id=4');
+  }
+});
 test('all role pairings reuse one conversation when started in either direction',async()=>{
   for(const pair of [[1,2],[1,3],[2,4],[3,4]]){const id=await create(...pair);assert.equal(await create(pair[1],pair[0]),id);}
   assert.equal((await client.query('SELECT count(*)::int AS count FROM chat_conversations')).rows[0].count,4);
@@ -114,7 +132,7 @@ test('all role pairings reuse one conversation when started in either direction'
 test('resolves a browse recipient without creating a conversation or exposing private account fields',async()=>{
   const response=await request(1,'/contacts/2');assert.equal(response.status,200);
   const recipient=await response.json();assert.equal(Number(recipient.id),2);assert.equal(recipient.full_name,'Owner Two');
-  assert.deepEqual(Object.keys(recipient).sort(),['full_name','id','profile_image','public_id','role']);
+  assert.deepEqual(Object.keys(recipient).sort(),['account_type','full_name','id','profile_image','public_id','role']);
   assert.equal((await client.query('SELECT count(*)::int AS n FROM chat_conversations')).rows[0].n,0);
   for(const id of [1,5,6,7,8,999])assert.equal((await request(1,'/contacts/'+id)).status,404);
   for(const id of ['bad','2tail','0','-1','9007199254740992'])assert.equal((await request(1,'/contacts/'+id)).status,400);

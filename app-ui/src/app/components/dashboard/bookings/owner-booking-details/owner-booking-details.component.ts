@@ -1,3 +1,4 @@
+import { ManagerActivityComponent } from '../../../shared/manager-activity.component';
 import {BookingGuidanceComponent} from '../booking-guidance.component';
 import {bookingStatusLabel, nextBookingAction} from '../booking-guidance';
 import {RoomPricePipe} from '../../../../services/room-price.pipe';
@@ -12,6 +13,7 @@ import { canDeleteBooking } from '../booking-lifecycle';
 import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
 
 export interface OwnerBookingDetails extends TenantBookingRecord {
+  manager_activity?: import('../../../shared/manager-activity.component').ManagerActivity[] | null;
   tenant_id?: number;
   tenant_name?: string;
   tenant_email?: string;
@@ -20,7 +22,7 @@ export interface OwnerBookingDetails extends TenantBookingRecord {
 
 @Component({
   selector: 'app-owner-booking-details',
-  imports:[BookingGuidanceComponent,RoomPricePipe,ReservationPaymentComponent,UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
+  imports:[ManagerActivityComponent, BookingGuidanceComponent,RoomPricePipe,ReservationPaymentComponent,UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
   templateUrl: './owner-booking-details.component.html',
   styleUrls: ['./owner-booking-details.component.css','./owner-booking-refresh.css','../../shared/detail-header-actions.css'],
 })

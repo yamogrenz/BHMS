@@ -63,13 +63,19 @@ app.get('/{*path}', (_req, res) => res.sendFile(path.join(assets, 'index.html'))
       assert(await driver.evaluate('document.querySelector(".month-breakdown").textContent.includes("Month to date")'), 'Partial current month is identified');
       const geometry = await driver.evaluate(`(() => {
         const chart = document.querySelector('app-owner-collection-trend'), bounds = chart.getBoundingClientRect();
-        const bars = [...chart.querySelectorAll('.bar')].map(el => el.getBoundingClientRect());
+        const months = chart.querySelectorAll('.chart-column');
+        const previousRent = months[4].querySelector('.bar.rent').getBoundingClientRect();
+        const bars = [...months[5].querySelectorAll('.bar')].map(el => el.getBoundingClientRect());
         return { height: bounds.height, overflow: chart.scrollWidth > chart.clientWidth,
-          ratio: bars[5].height / bars[4].height,
-          contained: [...chart.querySelectorAll('.chart-value, .chart-label, .month-breakdown')].every(el => { const r = el.getBoundingClientRect(); return r.left >= bounds.left - 1 && r.right <= bounds.right + 1 && r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1; }) };
+          ratios: bars.map(bar => bar.height / previousRent.height),
+          grouped: bars.every((bar,i) => bar.width > 0 && Math.abs(bar.bottom - previousRent.bottom) < 1 && (!i || bar.left > bars[i-1].right)),
+          contained: [...chart.querySelectorAll('.chart-value, .chart-label, .month-breakdown')].every(el => { const r = el.getBoundingClientRect(); return !r.width || (r.left >= bounds.left - 1 && r.right <= bounds.right + 1 && r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1); }) };
       })()`);
       assert(!geometry.overflow && geometry.contained, 'Chart labels and breakdown stay inside the card');
-      assert(Math.abs(geometry.ratio - 3850.75 / 5500) < 0.01, 'Bar heights faithfully represent monthly totals');
+      assert(geometry.grouped, 'Collection categories sit side by side on the same baseline');
+      assert.equal(geometry.ratios.length, 4);
+      [3000.25, 500.5, 100, 250].forEach((amount, i) =>
+        assert(Math.abs(geometry.ratios[i] - amount / 5500) < 0.01, 'Bar heights reflect individual categories'));
       fs.writeFileSync(path.join(output, width + '-chart.png'), Buffer.from((await driver.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
       await driver.click('.chart-column:nth-child(5)');
       assert(await driver.evaluate('document.querySelector(".month-breakdown").textContent.includes("5,500")'), 'Selecting a prior month updates the breakdown');
@@ -96,13 +102,25 @@ app.get('/{*path}', (_req, res) => res.sendFile(path.join(assets, 'index.html'))
       assert.equal(cell('Collection trend', 'F11').value, 3850.75);
       assert.equal(cell('Properties', 'A6').value, 'Garden House');
       assert.equal(getCellFill(workbook, cell('Overview', 'A1')).fgColor.rgb, 'FF155E59');
-      await driver.click('.property-report-trigger'); await driver.ready('.report-dialog[open] .csv-export button');
-      assert(await driver.evaluate('document.querySelector(".csv-export").textContent.includes("Download CSV")'), 'Plain CSV remains available');
-      await driver.click('.csv-export button');
-      for (let i = 0; i < 100 && !fs.readdirSync(downloads).some(name => name.endsWith('.csv')); i++) await sleep(100);
-      assert(fs.readdirSync(downloads).some(name => name.endsWith('.csv')), 'CSV also downloads successfully');
-      const csv = fs.readFileSync(path.join(downloads, fs.readdirSync(downloads).find(name => name.endsWith('.csv'))), 'utf8');
-      assert(csv.includes('Utilities collected (PHP)') && csv.includes('"3850.75"') && csv.includes('"5850.75"'), 'CSV reconciles with the workbook');
+      assert.equal(workbook.bookViews[0].activeTab, 0);
+      await driver.click('.property-report-trigger'); await driver.ready('.report-dialog[open] .excel-download');
+      assert(await driver.evaluate(`(() => {
+        const footer = document.querySelector('.report-dialog[open] .report-export');
+        const buttons = [...footer.querySelectorAll('button')];
+        return buttons.length === 1 && buttons[0].textContent.trim() === 'Download Excel'
+          && footer.scrollWidth <= footer.clientWidth;
+      })()`), 'Property performance shows one Excel download button that fits the dialog');
+      await driver.click('.report-dialog[open] .excel-download');
+      const propertyFile = path.join(downloads, 'KALIrent-property-performance-' + month + '.xlsx');
+      for (let i = 0; i < 100 && !fs.existsSync(propertyFile); i++) await sleep(100);
+      const propertyBook = await loadWorkbook(fromArrayBuffer(fs.readFileSync(propertyFile)));
+      assert.equal(sheetNames(propertyBook)[propertyBook.bookViews[0].activeTab], 'Properties');
+      const sheet = getSheet(propertyBook, 'Properties');
+      assert.equal(getCellByCoord(sheet, 'A1').value, 'KALIrent | Property performance');
+      assert.equal(getCellFill(propertyBook, getCellByCoord(sheet, 'A1')).fgColor.rgb, 'FF155E59');
+      for (const [address, value] of Object.entries({ A4: 3850.75, E4: 2000, H4: 5850.75, E6: 3000.25, F6: 500.5, J7: 5850.75 })) {
+        assert.equal(getCellByCoord(sheet, address).value, value, 'Property report ' + address);
+      }
       fs.writeFileSync(path.join(output, width + '-report.png'), Buffer.from((await driver.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
       await driver.click('.report-dialog[open] .dialog-close');
       await driver.click('.chart-data-trigger'); await driver.ready('.report-dialog[open] .chart-data table');
@@ -118,7 +136,7 @@ app.get('/{*path}', (_req, res) => res.sendFile(path.join(assets, 'index.html'))
           closeVisible: close.top >= r.top && close.bottom <= r.bottom,
           mobile: getComputedStyle(dialog.querySelector('.month-cards')).display !== 'none',
           noOverflow: body.scrollWidth <= body.clientWidth,
-          footerVisible: dialog.querySelector('.csv-export').getBoundingClientRect().bottom <= r.bottom };
+          footerVisible: dialog.querySelector('.report-export').getBoundingClientRect().bottom <= r.bottom };
       })()`);
       assert(monthlyLayout.fits && monthlyLayout.closeVisible && monthlyLayout.noOverflow && monthlyLayout.footerVisible, 'Monthly dialog fits with visible close and export controls');
       assert.equal(monthlyLayout.mobile, width <= 700, 'Layout changes from table to month cards on phones');
@@ -127,7 +145,31 @@ app.get('/{*path}', (_req, res) => res.sendFile(path.join(assets, 'index.html'))
         assert(await driver.evaluate('[...document.querySelectorAll(".month-card")].every(el => el.scrollWidth <= el.clientWidth)'), 'Month cards do not overflow on narrow phones');
       }
       fs.writeFileSync(path.join(output, width + '-monthly.png'), Buffer.from((await driver.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-      console.log(width + ': Excel download, numeric totals, colors, CSV option and responsive layout passed.');
+      assert.equal(await driver.evaluate('document.querySelector(".report-dialog[open] .report-export").textContent.trim()'), 'Download Excel');
+      await driver.click('.report-dialog[open] .excel-download');
+      const monthlyFile = path.join(downloads, 'KALIrent-monthly-collections-' + month + '.xlsx');
+      for (let i = 0; i < 100 && !fs.existsSync(monthlyFile); i++) await sleep(100);
+      const monthlyBook = await loadWorkbook(fromArrayBuffer(fs.readFileSync(monthlyFile)));
+      assert.deepEqual(sheetNames(monthlyBook), ['Overview', 'Properties', 'Collection trend']);
+      assert.equal(sheetNames(monthlyBook)[monthlyBook.bookViews[0].activeTab], 'Collection trend');
+      assert.equal(getCellByCoord(getSheet(monthlyBook, 'Overview'), 'A6').value, 3850.75);
+      assert.equal(getCellByCoord(getSheet(monthlyBook, 'Properties'), 'I6').value, 2000);
+      assert.equal(getCellByCoord(getSheet(monthlyBook, 'Properties'), 'J6').value, 5850.75);
+      const monthlySheet = getSheet(monthlyBook, 'Collection trend');
+      for (const [address, value] of Object.entries({ A4: 3850.75, D4: 9350.75, B11: 3000.25, C11: 500.5, F12: 9350.75 })) {
+        assert.equal(getCellByCoord(monthlySheet, address).value, value, 'Monthly report ' + address);
+      }
+      assert(getCellByCoord(monthlySheet, 'A2').value.includes('to date'));
+      assert.equal(monthlySheet.autoFilter.ref, 'A5:F11');
+      assert.equal(monthlySheet.views[0].pane.ySplit, 5);
+      const chartSpace = monthlySheet.drawing.items[0].content.chart.space;
+      assert.equal(chartSpace.legend.position, 'b');
+      assert.equal(chartSpace.legend.overlay, false, 'Excel reserves a separate row for the legend below the month labels');
+      const chart = chartSpace.plotArea.chart;
+      assert.equal(chart.grouping, 'clustered');
+      assert.equal(chart.series[1].val.ref, "'Collection trend'!$C$6:$C$11");
+      assert.deepEqual(chart.series.map(series => series.val.cache.at(-1)), [3000.25, 500.5, 100, 250]);
+      console.log(width + ': Monthly Excel opens on the trend chart with formatted overview and property sheets.');
     }
     emptyPayments = true;
     await driver.navigate(base + '/dashboard'); await driver.ready('app-owner-collection-trend .chart-empty');

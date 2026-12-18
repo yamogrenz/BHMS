@@ -90,6 +90,10 @@ describe('Tenant monthly invoice', () => {
     fixture.componentRef.setInput('highlightChargeId', 51);
     fixture.detectChanges();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(fixture.nativeElement.querySelector('.bill-highlight')?.dataset.chargeId).toBe('51');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fixture.destroy();
   });
   it('opens only unpaid totals and routes pending receipts to details', () => {

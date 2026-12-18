@@ -43,7 +43,7 @@ before(async () => {
   longVideo = await fs.readFile(path.join(tmp, 'long.mp4'));
   client = await pool.connect();
   await client.query('SET search_path=pg_temp,public');
-  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,role TEXT,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,owner_verification_status TEXT DEFAULT 'approved',public_id UUID DEFAULT gen_random_uuid());
+  await client.query(`CREATE TEMP TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,role TEXT,onboarding_profile JSONB,is_active BOOLEAN DEFAULT TRUE,profile_image TEXT,owner_verification_status TEXT DEFAULT 'approved',public_id UUID DEFAULT gen_random_uuid());
  INSERT INTO users(id,full_name,role) VALUES(1,'Tenant','tenant'),(2,'Owner','owner'),(3,'Stranger','tenant'),(4,'Admin','admin');
  CREATE TEMP TABLE account_notifications(id BIGSERIAL PRIMARY KEY,recipient_id BIGINT,event_key TEXT,kind TEXT,record_id BIGINT,message TEXT,target JSONB,UNIQUE(recipient_id,event_key));`);
   for (const name of [

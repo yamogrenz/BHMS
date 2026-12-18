@@ -1,3 +1,4 @@
+import { ManagerActivityComponent } from '../../../shared/manager-activity.component';
 import {visitIsArchived,visitCanArchive} from '../visit-archive';
 import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-avatar.component';
 import { CommonModule } from '@angular/common';
@@ -9,7 +10,7 @@ import { VisitScheduleComponent } from '../visit-schedule.component';
 import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
 
 @Component({
-  selector: 'app-visit-details', imports: [VisitScheduleComponent, ProfileAvatarComponent,CommonModule, VisitRequestEditorComponent, RoomPhotosComponent],
+  selector: 'app-visit-details', imports: [ManagerActivityComponent, VisitScheduleComponent, ProfileAvatarComponent,CommonModule, VisitRequestEditorComponent, RoomPhotosComponent],
   templateUrl: './visit-details.component.html', styleUrls: ['./visit-details.component.css','./tenant-visit-details-refresh.css','./owner-visit-refresh.css','../../shared/detail-header-actions.css'],
 })
 export class VisitDetailsComponent {

@@ -1,4 +1,5 @@
 export interface Room {
+  manager_activity?: import('../../shared/manager-activity.component').ManagerActivity[] | null;
   nightly_rate_cents?:number;stay_type?:string;stay_nights?:number;stay_total_cents?:number;check_in_time?:string;check_out_time?:string;
 
   public_reference?: string;

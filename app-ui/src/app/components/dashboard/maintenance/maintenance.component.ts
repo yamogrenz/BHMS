@@ -1,3 +1,4 @@
+import { ManagerActivityComponent } from '../../shared/manager-activity.component';
 import { reconcileRecords } from '../../../services/live-records';
 import { LoadingSkeletonComponent } from '../../shared/loading-skeleton/loading-skeleton.component';
 import { photoDataUrl, photoSelectionError, photoPreparationError } from '../../../services/photo-preparation';
@@ -83,7 +84,7 @@ interface MaintenanceRoom {
 }
 @Component({
   selector: 'app-maintenance-requests',
-  imports: [LoadingSkeletonComponent, ProfileAvatarComponent,
+  imports: [ManagerActivityComponent, LoadingSkeletonComponent, ProfileAvatarComponent,
     CommonModule,
     FormsModule,
     EditorConfirmationComponent,
@@ -136,6 +137,11 @@ export class MaintenanceComponent implements OnChanges, OnInit, OnDestroy {
   readonly success = transientMessage();
   readonly mode = signal<'create' | 'detail' | null>(null);
   readonly selected = signal<MaintenanceRequest | null>(null);
+  readonly managerHistory = computed(() => (this.selected()?.events ?? [])
+    .filter(event => event.actor_role === 'manager').slice(-5).reverse()
+    .map(event => ({ ...event, action: event.from_status === event.to_status
+      ? 'Added a response' : 'Changed status to ' + this.label(event.to_status) })));
+
   readonly reviewing = signal(false);
   readonly decision = signal<'save' | 'discard' | null>(null);
   readonly cancelling = signal(false);

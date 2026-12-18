@@ -1,6 +1,7 @@
 // Integration fixtures need CREATE SCHEMA. Never grant that to the runtime role
 // or run fixtures against the configured application database.
 require("../../src/config/environment");
+require('../operations/job-secrets').load('migration');
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");

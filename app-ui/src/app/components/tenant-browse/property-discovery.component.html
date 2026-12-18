@@ -13,7 +13,7 @@
         <h3>Facilities</h3><div class="amenities">@for (amenity of property.amenities; track amenity) { <span>{{ amenity }}</span> }</div>
       }
       <details class="property-rules"><summary>Property rules</summary><p>{{ property.rules || 'Ask the owner about the property rules before booking.' }}</p></details>
-      @if (propertyRooms(property)[0]; as room) { <button class="subtle" type="button" (click)="messageRequested.emit(room)">Message owner</button> }
+      @if (propertyRooms(property)[0]; as room) { <button class="subtle" type="button" (click)="messageRequested.emit(room)">Message property</button> }
     </div>
   </section>
   @if (error()) { <p class="discovery-error" role="status">{{ error() }}</p> }

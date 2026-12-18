@@ -22,6 +22,15 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));let server,browser,s
    requests.push(url.search);const tab=url.searchParams.get('tab');
    payload={entries:tab==='errors'?[{...entry,id:'error:1',source:'error',tab:'errors',category:'system',action:'request_failed',result:'failure',actor_name:'System / unidentified',details:{'Request ID':'62ca1d0a-cb81-4106-92df-6dd5048d3932','HTTP status':500}}]:tab==='security'?[{...entry,id:'auth:1',source:'auth',tab:'security',category:'authentication',action:'login_failed',result:'failure'}]:[{...entry,event_id:url.searchParams.has('cursor')?'2':'1'}],nextCursor:url.searchParams.has('cursor')?null:'page-two'};
    payload.totalEntries=tab==='activity'?50:1;payload.totalPages=tab==='activity'?2:1;payload.pageSize=25;
+   if(tab==='security'){
+    const access={...entry,id:'access:25',source:'access',event_id:'25',tab,category:'log_access',action:'logs_viewed',actor_name:user.full_name,record_reference:null,details:{'Log tab':'security'}};
+    payload.failures=1;
+    if(url.searchParams.get('group')==='25'){
+     payload.entries=Array.from({length:25},(_,i)=>({...access,id:'access:'+(25-i),event_id:String(25-i)}));
+     payload.failures=0;
+    }else if(url.searchParams.get('result')!=='failure')payload.entries.push({...access,view_count:25});
+    payload.totalEntries=payload.entries.length;
+   }
   }else if(route==='/api/system/logs/lease_change/1'){requests.push(route);payload=entry;}
   send('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'},{name:'Access-Control-Allow-Origin',value:origin},{name:'Access-Control-Allow-Credentials',value:'true'},{name:'Access-Control-Allow-Headers',value:'Authorization, Content-Type, X-KALIrent-Session'},{name:'Access-Control-Allow-Methods',value:'GET, POST, OPTIONS'}],body:Buffer.from(JSON.stringify(payload)).toString('base64')}).catch(error=>errors.push(error.message));
  });
@@ -40,6 +49,19 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));let server,browser,s
  const beforePoll=requests.length;await wait(10500);assert(requests.length>beforePoll,'Log data refreshes automatically');assert(await evaluate('document.querySelector(".logs-pagination span").textContent.includes("1")'));
  for(const [width,height,label] of [[1440,900,'desktop'],[390,844,'mobile'],[320,568,'small-mobile']]){
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<600});await wait(150);assert(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),'Page width '+label);
+  await click('document.querySelectorAll(".logs-tabs button")[1]');
+  await until('document.querySelector(".view-count")?.textContent.includes("25")');
+  assert(await evaluate('document.querySelector(".failure-filter b").textContent==="1" && document.querySelector(".logs-results").scrollWidth<=document.querySelector(".logs-results").clientWidth+1'));
+  const security=await send('Page.captureScreenshot',{format:'png'});
+  fs.writeFileSync(path.join(artifacts,`security-${label}.png`),Buffer.from(security.data,'base64'));
+  await click('document.querySelector(".view-count")');
+  await until('document.querySelectorAll(".logs-record").length===25 && !document.querySelector(".view-count")');
+  await click('document.querySelector(".security-tools button")');
+  await until('!!document.querySelector(".view-count")');
+  await click('document.querySelector(".failure-filter")');
+  await until('document.querySelectorAll(".logs-record").length===1 && document.querySelector(".logs-record").dataset.result==="failure"');
+  await click('document.querySelectorAll(".logs-tabs button")[0]');
+  await until('document.querySelector(".logs-table")?.textContent.includes("Lease updated")');
   const listBounds=await evaluate(`(()=>{const list=document.querySelector('.logs-results'),r=list.getBoundingClientRect(),f=document.querySelector('.logs-footer').getBoundingClientRect();return{bottom:r.bottom,footerTop:f.top,height:r.height,overflow:list.scrollWidth>list.clientWidth+1};})()`);assert(listBounds.height>=110&&listBounds.bottom<=listBounds.footerTop&&!listBounds.overflow,JSON.stringify({label,...listBounds}));
   const listShot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(artifacts,`list-${label}.png`),Buffer.from(listShot.data,'base64'));
   await click('document.querySelector(".filter-search-button")');await until('!!document.querySelector(".filter-inline-input")');

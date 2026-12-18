@@ -7,6 +7,10 @@ process.env.JWT_SECRET = 'room-creation-tests-only';
 let queries, insertError, approved, owns;
 const query = async (sql, values) => {
   queries.push({ sql, values });
+  if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
+  if (sql.includes('FOR UPDATE OF r')) return { rows: [{
+    id: 10, owner_id: 7, boarding_house_id: 1, room_number: '100', room_type: 'standard', capacity: 2,
+  }] };
   if (sql.startsWith('INSERT') && !approved) return { rowCount:0, rows:[] };
   if (sql.startsWith('INSERT') || sql.startsWith('UPDATE')) {
     if (insertError) throw insertError;
@@ -14,7 +18,8 @@ const query = async (sql, values) => {
   }
   throw new Error('Unexpected test query');
 };
-require.cache[require.resolve('../../src/shared/http-helpers')] = { id:require.resolve('../../src/shared/http-helpers'), filename:require.resolve('../../src/shared/http-helpers'), loaded:true, exports:{ db:{ query }, idParam:Number, isHouseOwner:async () => owns, getRoomWithOwner:async () => ({ id:10,owner_id:7 }), isAdmin:user => user.role === 'admin' } };
+const db = { query, connect: async () => ({ query, release() {} }) };
+require.cache[require.resolve('../../src/shared/http-helpers')] = { id:require.resolve('../../src/shared/http-helpers'), filename:require.resolve('../../src/shared/http-helpers'), loaded:true, exports:{ db, idParam:Number, isHouseOwner:async () => owns, getRoomWithOwner:async () => ({ id:10,owner_id:7 }), isAdmin:user => user.role === 'admin' } };
 let server, url;
 before(async () => {
   const app = express(); app.use(express.json()); app.use('/rooms',require('../../src/features/rooms/rooms.routes.js'));
@@ -39,6 +44,7 @@ for (const roomType of ['bedspace', 'transient']) {
 for (const method of ['POST','PUT']) test(`returns a safe field-specific conflict for duplicate numbers on ${method}`,async () => {
   insertError = Object.assign(new Error('duplicate key SQL detail'),{ code:'23505',constraint:'rooms_boarding_house_id_room_number_key' });
   const response = await send(room,'owner',method); assert.equal(response.status,409);
+  if (method === 'PUT') assert.equal(queries.at(-1).sql, 'ROLLBACK');
   const body = await response.json(); assert.equal(body.code,'DUPLICATE_ROOM_NUMBER'); assert.equal(body.field,'roomNumber'); assert.match(body.message,/already has a room/); assert(!JSON.stringify(body).includes('constraint'));
 });
 for (const number of ['', '  ', 'x'.repeat(51), {}]) test(`rejects an invalid room number ${JSON.stringify(number)}`,async () => {

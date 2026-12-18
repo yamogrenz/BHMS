@@ -126,6 +126,15 @@ test('verified tenant reviews respect stay eligibility, privacy, delegation and 
   assert.equal((await request(reportUrl, outsider, 'POST', { reason: 'spam' })).status, 403);
   assert.equal((await request(reportUrl, manager, 'POST', { reason: 'other', details: 'Please check this.' })).status, 201);
   assert.equal((await request(reportUrl, manager, 'POST', { reason: 'other' })).status, 409);
+  const reported = (await request('/management', owner)).body.records.find(row => row.id === review);
+  assert.equal(reported.manager_activity[0].action, 'review_reported');
+  const activity = await require('../../src/features/property-team/activity-details').activityDetails(
+    db, house.id, reported.manager_activity[0].id, { role: 'owner', sub: owner.id },
+  );
+  assert.equal(activity.record.report_details, 'Please check this.');
+  const alerts = await db.query("SELECT message FROM account_notifications WHERE recipient_id=$1 AND kind='review'", [owner.id]);
+  assert.equal(alerts.rowCount, 1);
+  assert.match(alerts.rows[0].message, /reported a review/);
   assert.equal((await request('/moderation', manager)).status, 403);
   assert.equal((await request(moderationUrl, owner, 'PATCH', { decision: 'hidden', note: 'Unauthorized' })).status, 403);
   assert.equal((await request('/moderation', admin)).body.records[0].reports.length, 1);

@@ -1,5 +1,5 @@
 const { randomUUID } = require('node:crypto');
-const { access, fail } = require('../property-team/access');
+const { access, event, fail } = require('../property-team/access');
 const { visitResponseMessage } = require('./visit-notification-text');
 
 const conflictMessage = 'This time overlaps a confirmed visit. Choose another time.';
@@ -83,7 +83,7 @@ async function proposalRejection(client, { id, start, hostId, propertyId, status
 async function propose(db, actor, id, start) {
   return scheduleTransaction(db, async client => {
     const result = await client.query(
-      `SELECT v.id,v.tenant_id,v.status,r.boarding_house_id AS property_id
+      `SELECT v.id,v.tenant_id,v.status,r.room_number,r.boarding_house_id AS property_id
        FROM visit_requests v JOIN rooms r ON r.id=v.room_id WHERE v.id=$1`, [id],
     );
     const visit = result.rows[0];
@@ -107,6 +107,10 @@ async function propose(db, actor, id, start) {
     );
     if (!saved.rowCount) {
       throw await proposalRejection(client, { id, start, hostId: actor.sub, propertyId: visit.property_id, status: visit.status });
+    }
+    if (property.relationship === 'manager') {
+      await event(client, property.id, actor.sub, 'visit_time_proposed', null, 'Visit ' + visit.id,
+        { recordId: visit.id, roomNumber: visit.room_number, proposedTime: start });
     }
     await notify(client, visit.tenant_id, 'visit-time-offered:' + proposalId, visit,
       `A new visit time was proposed for ${property.name}. Review it in My visit requests.`);

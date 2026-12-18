@@ -1,6 +1,6 @@
 const express = require('express');
 const { authenticateToken } = require('../../shared/auth');
-const { access, fail } = require('../property-team/access');
+const { access, event, fail } = require('../property-team/access');
 const { ownerActiveSql } = require('../properties/property-availability');
 const { publicRoomSql } = require('../rooms/room-visibility');
 
@@ -172,6 +172,7 @@ module.exports = (db) => {
       return client.query(`
         SELECT rv.id, rv.property_rating, rv.room_rating, rv.comment, rv.stay_type, rv.created_at,
           bh.name AS property_name, r.room_number,
+          ${property ? '' : require('../property-team/record-activity').managerActivity('review') + ','}
           EXISTS(SELECT 1 FROM property_review_reports f WHERE f.review_id=rv.id AND f.reporter_id=$1) AS reported
         FROM property_reviews rv JOIN boarding_houses bh ON bh.id=rv.property_id
         JOIN rooms r ON r.id=rv.room_id
@@ -189,9 +190,9 @@ module.exports = (db) => {
     if (!reportReasons.includes(reason) || (details != null && (typeof details !== 'string' || details.length > 500)))
       throw fail(400, 'Choose a report reason and keep details to 500 characters.');
     await transaction(db, async (client) => {
-      const result = await client.query('SELECT property_id FROM property_reviews WHERE id=$1', [id]);
+      const result = await client.query('SELECT rv.property_id,r.room_number FROM property_reviews rv JOIN rooms r ON r.id=rv.room_id WHERE rv.id=$1', [id]);
       if (!result.rows.length) throw fail(404, 'This review is unavailable.');
-      await access(client, result.rows[0].property_id, req.user, 'reviews', true);
+      const grant = await access(client, result.rows[0].property_id, req.user, 'reviews', true);
       const review = await client.query('SELECT id FROM property_reviews WHERE id=$1 AND hidden_at IS NULL FOR UPDATE', [id]);
       if (!review.rows.length) throw fail(404, 'This review is unavailable.');
       const report = await client.query(`
@@ -199,6 +200,8 @@ module.exports = (db) => {
         VALUES($1, $2, $3, $4) ON CONFLICT(review_id, reporter_id) DO NOTHING RETURNING id`,
         [id, req.user.sub, reason, textValue(details)]);
       if (!report.rows.length) throw fail(409, 'You already reported this review.');
+      if (grant.relationship === 'manager') await event(client, grant.id, req.user.sub, 'review_reported',
+        null, 'Review ' + review.rows[0].id, { roomNumber: result.rows[0].room_number });
     });
     res.status(201).json({ message: 'Review reported to an administrator.' });
   });

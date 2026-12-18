@@ -59,6 +59,8 @@ function incoming(role, row, old, initialized) {
   );
 }
 const tabs = {
+  room: 'rooms',
+  review: 'reviews',
   property_team: 'properties',
   support: 'support',
   booking: 'bookings',
@@ -131,6 +133,19 @@ router.get('/', async (req, res) => {
           old !== fingerprint &&
           row.status !== 'cancelled';
         let notify = maintenanceUpdate || incoming(req.user.role, row, old?.split('@')[0], !!previous);
+        // One end action updates both records. Keep the snapshot current without
+        // duplicating the notification written by the lease transaction.
+        if (notify && user.role === 'tenant' &&
+            ((row.kind === 'lease' && row.status === 'ended') ||
+             (row.kind === 'booking' && row.status === 'completed'))) {
+          notify = !(await client.query(
+            `SELECT 1 FROM leases l JOIN account_notifications n ON n.record_id=l.id
+              AND n.recipient_id=l.tenant_id AND n.kind='lease' AND n.event_key LIKE 'lease-ended:%'
+             WHERE l.tenant_id=$1 AND l.status='ended'
+               AND ${row.kind === 'lease' ? 'l.id' : 'l.booking_id'}=$2 LIMIT 1`,
+            [user.sub, row.id],
+          )).rowCount;
+        }
         if (notify && req.user.role === 'tenant' && row.kind === 'payment' && row.status === 'paid') {
           // Issuance already delivered one durable notification for the whole receipt group.
           notify = !(await client.query(

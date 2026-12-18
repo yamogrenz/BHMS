@@ -1,6 +1,11 @@
 const assert = require('node:assert/strict');
 let rows = [], writes = [];
 function response(endpoint, request) {
+  if (endpoint === '/api/notifications') return [{
+    id: 904, message: 'Manager Sam Rivera declined a visit for Room 104 at Garden House.',
+    tab: 'visits', read: false, target: { type: 'visit', recordId: 4 }, createdAt: '2026-12-15T15:01:00Z',
+  }];
+  if (endpoint === '/api/notifications/read') return { readIds: [904] };
   if (endpoint === '/api/visits' && request.method === 'GET') return rows;
   if (endpoint === '/api/visits/bulk' && request.method === 'DELETE') {
     const body = JSON.parse(request.postData);
@@ -14,6 +19,10 @@ function response(endpoint, request) {
 async function run({send,evaluate,ready,check,screenshot,origin,width,height,setRole,visits}) {
   const photo=origin+'/tenant-preview.svg';
   rows=[['pending','2099-01-01'],['approved','2099-01-01'],['approved','2020-01-01'],['declined','2020-01-01'],['cancelled','2020-01-01'],['approved',null]].map(([status,date],i)=>({...visits[0],id:i+1,tenant_id:2,status,room_number:String(101+i),preferred_visit_date:date,preferred_visit_time:date?'14:30':null,tenant_name:'Maria Tenant',tenant_email:'maria.tenant@example.test',message:'Please share the viewing instructions. Thank you.',room_image_urls:[photo,photo+'#second']}));
+  rows[3].manager_activity = [
+    { id: 2, action: 'visit_declined', actor_name: 'Sam Rivera', created_at: '2026-12-15T15:01:00Z' },
+    { id: 1, action: 'visit_time_proposed', actor_name: 'Alex Santos', created_at: '2026-12-15T01:15:00Z' },
+  ];
   writes=[];setRole('owner','visits');
   await evaluate(`localStorage.setItem('bhms_token','layout-test');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({id:1,role:'owner',full_name:'Garden Owner',email:'owner@example.test'}))});`);
   await send('Page.navigate',{url:origin+'/dashboard?tab=visits'});
@@ -32,7 +41,15 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
     assert.deepEqual(summary.buttons.map(b=>b.text),['Cancel','Delete']);
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('.visit-delete-confirm')).backgroundColor`),'rgb(181, 53, 67)');
   }
-  await evaluate(`document.querySelectorAll('${scope}')[3].click()`);await ready('.owner-visit-details');
+  await evaluate(`document.querySelector('[aria-label^="Open notifications"]').click()`);
+  await ready('.toolbar-alert-record');
+  assert.match(await evaluate(`document.querySelector('.toolbar-alert-record').textContent`), /Sam Rivera declined a visit/);
+  await evaluate(`document.querySelector('.toolbar-alert-record').click()`);
+  await ready('.owner-visit-details app-manager-activity .entry');
+  assert.match(await evaluate(`document.querySelector('.owner-visit-details app-manager-activity .entry').textContent`), /Sam Rivera.*Manager.*Declined the visit.*11:01 PM PHT/);
+  await evaluate(`document.querySelector('app-manager-activity summary').click()`);
+  assert.match(await evaluate(`document.querySelector('app-manager-activity details').innerText`), /Alex Santos/);
+  await evaluate(`document.querySelector('app-manager-activity summary').click()`);
   const layout=await evaluate(`(()=>{const d=document.querySelector('.owner-visit-details'),body=d.querySelector('.visit-detail-body'),footer=d.querySelector('.visit-detail-footer'),facts=d.querySelector('.booking-detail-grid'),gallery=d.querySelector('.owner-visit-photos');return {width:d.clientWidth,height:d.clientHeight,scroll:d.scrollHeight,bodyHeight:body.clientHeight,first:body.firstElementChild===facts,duplicates:!!d.querySelector('.visit-detail-tenant,.visit-detail-email,.visit-detail-status'),factsTop:facts.getBoundingClientRect().top,galleryTop:gallery.getBoundingClientRect().top,footerBottom:footer.getBoundingClientRect().bottom,bottom:d.getBoundingClientRect().bottom,buttons:[...footer.querySelectorAll('button')].map(b=>b.getBoundingClientRect().height)};})()`);
   assert(layout.width<=600&&layout.height<=660&&layout.scroll<=layout.height+1&&layout.bodyHeight>0&&layout.first&&!layout.duplicates&&layout.factsTop<layout.galleryTop&&layout.footerBottom<=layout.bottom+1&&layout.buttons.every(h=>h>=(width<=850?44:36)),JSON.stringify(layout));
   await check(`compact owner visit details ${width}x${height}`);

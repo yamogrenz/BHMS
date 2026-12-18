@@ -9,11 +9,12 @@ import { sessionInputChanges } from '../../../services/session-identity';
 import { ResponsiveFiltersComponent } from '../shared/responsive-filters/responsive-filters.component';
 
 export interface SystemLogEntry {
+  view_count?: number;
   id: string; source: string; event_id: string; tab: string; category: string;
   created_at: string; actor_reference: string | null; actor_name: string;
   action: string; result: string; record_reference: string | null; details: Record<string, unknown>;
 }
-interface LogPage { totalEntries: number; totalPages: number; pageSize: number; entries: SystemLogEntry[]; nextCursor: string | null; from: string; to: string; }
+interface LogPage { failures?: number; totalEntries: number; totalPages: number; pageSize: number; entries: SystemLogEntry[]; nextCursor: string | null; from: string; to: string; }
 type LogTab = 'activity' | 'security' | 'errors';
 @Component({
   selector: 'app-system-logs', imports: [CommonModule, FormsModule, LoadingSkeletonComponent, ResponsiveFiltersComponent],
@@ -32,6 +33,9 @@ export class SystemLogsComponent implements OnChanges, OnDestroy {
   readonly error = signal('');
   readonly nextCursor = signal<string | null>(null);
   readonly page = signal(1);
+  readonly failures = signal<number | null>(null);
+  readonly group = signal<SystemLogEntry | null>(null);
+  private previousList?: {page:number; cursors:(string | null)[]};
   readonly totalPages = signal<number | null>(null);
   readonly selected = signal<SystemLogEntry | null>(null);
   readonly detailLoading = signal(false);
@@ -83,15 +87,42 @@ export class SystemLogsComponent implements OnChanges, OnDestroy {
     this.searchTimer=setTimeout(()=>{
       this.searchTimer=undefined;
       if(this.applied.q===this.q.trim())return;
+      this.clearGroup();
       this.applied={...this.applied,q:this.q.trim()};this.cursors=[null];this.page.set(1);this.load();
     },300);
   }
   apply(): void {
     clearTimeout(this.searchTimer);this.searchTimer=undefined;
     if (!this.from || !this.to || this.from > this.to || Date.parse(this.to)-Date.parse(this.from)>366*86400000) {this.error.set('Choose a valid date range of up to 366 days.');return;}
+    this.clearGroup();
     this.applied={q:this.q.trim(),category:this.category,result:this.result,from:this.from,to:this.to};
     const dates=this.defaultDates();this.followToday=this.from===dates.from && this.to===dates.to;
     this.cursors=[null];this.page.set(1);this.load();
+  }
+  private clearGroup(): void {
+    this.group.set(null);
+    this.previousList=undefined;
+  }
+  backToList(): void {
+    if (!this.previousList) return;
+    this.page.set(this.previousList.page);
+    this.cursors=this.previousList.cursors;
+    this.clearGroup();
+    this.load();
+  }
+  logTab(entry: SystemLogEntry): string {
+    const tab = entry.details['Log tab'];
+    return typeof tab==='string' ? this.label(tab) + ' tab' : '';
+  }
+  groupingViews(): boolean { return this.applied.category!=='authentication' && !this.failuresOnly(); }
+  countingFailures(): boolean { return this.applied.result==='all'; }
+  failuresOnly(): boolean { return this.applied.result==='failure'; }
+  toggleFailures(): void {
+    this.result=this.failuresOnly() ? 'all' : 'failure';
+    this.applied={...this.applied,result:this.result};
+    this.cursors=[null];
+    this.page.set(1);
+    this.load();
   }
   hasActiveFilters(): boolean { return this.applied.category!=='all' || this.applied.result!=='all' || this.applied.from!==this.defaultDates().from || this.applied.to!==this.defaultDates().to; }
   private defaultDates(): {from:string;to:string} {const to=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());return {from:new Date(Date.parse(to)-29*86400000).toISOString().slice(0,10),to};}
@@ -106,16 +137,18 @@ export class SystemLogsComponent implements OnChanges, OnDestroy {
   private load(background = false): void {
     if(background && (this.busy || this.searchTimer!==undefined || this.pollingBlocked || document.visibilityState==='hidden'))return;
     this.listRequest?.unsubscribe();const version=++this.version;
-    if(!background){this.totalPages.set(null);this.entries.set([]);this.nextCursor.set(null);this.error.set('');}
+    if(!background){this.failures.set(null);this.totalPages.set(null);this.entries.set([]);this.nextCursor.set(null);this.error.set('');}
     this.busy=false;this.loading.set(false);this.updating.set(false);
     if(this.user?.role!=='admin' || !this.token)return;
     if(background && this.followToday){const dates=this.defaultDates();if(this.applied.to!==dates.to){if(this.from===this.applied.from && this.to===this.applied.to){this.from=dates.from;this.to=dates.to;}this.applied={...this.applied,...dates};}}
     let params=new HttpParams({fromObject:{...this.applied,tab:this.tab()}});
+    const group=this.group();
+    if(group)params=params.set('group',group.event_id);
     const cursor=this.cursors[this.page()-1];if(cursor)params=params.set('cursor',cursor);
     this.busy=true;this.loading.set(!background && !this.entries().length);this.updating.set(background);
     this.listRequest=this.http.get<LogPage>(this.api,{params,headers:new HttpHeaders({Authorization:`Bearer ${this.token}`})}).pipe(timeout(15000)).subscribe({
-      next:response=>{if(version!==this.version)return;this.busy=false;this.totalPages.set(response.totalPages ?? null);this.entries.set(response.entries);this.nextCursor.set(response.nextCursor);this.loading.set(false);this.updating.set(false);this.error.set('');},
-      error:error=>{if(version!==this.version)return;this.busy=false;this.loading.set(false);this.updating.set(false);if([401,403].includes(error.status)){this.pollingBlocked=true;this.totalPages.set(null);this.entries.set([]);this.nextCursor.set(null);this.closeDetails();this.error.set('Your access to system logs has changed. Sign in again to continue.');}else this.error.set('Could not update system logs. Retrying automatically.');},
+      next:response=>{if(version!==this.version)return;this.busy=false;this.failures.set(response.failures ?? null);this.totalPages.set(response.totalPages ?? null);this.entries.set(response.entries);this.nextCursor.set(response.nextCursor);this.loading.set(false);this.updating.set(false);this.error.set('');},
+      error:error=>{if(version!==this.version)return;this.busy=false;this.loading.set(false);this.updating.set(false);if([401,403].includes(error.status)){this.pollingBlocked=true;this.clearGroup();this.failures.set(null);this.totalPages.set(null);this.entries.set([]);this.nextCursor.set(null);this.closeDetails();this.error.set('Your access to system logs has changed. Sign in again to continue.');}else this.error.set('Could not update system logs. Retrying automatically.');},
     });
   }
   openRecord(entry: SystemLogEntry, event: Event): void {
@@ -126,6 +159,14 @@ export class SystemLogsComponent implements OnChanges, OnDestroy {
   }
   openDetails(entry: SystemLogEntry, event: Event): void {
     if(this.user?.role!=='admin')return;
+    if ((entry.view_count ?? 1)>1) {
+      this.previousList={page:this.page(),cursors:this.cursors};
+      this.group.set(entry);
+      this.cursors=[null];
+      this.page.set(1);
+      this.load();
+      return;
+    }
     this.closeDetails();this.opener=event.currentTarget instanceof HTMLElement?event.currentTarget:undefined;
     this.selected.set(entry);this.detailLoading.set(true);const version=++this.detailVersion;
     this.detailRequest=this.http.get<SystemLogEntry>(`${this.api}/${entry.source}/${entry.event_id}`,{headers:new HttpHeaders({Authorization:`Bearer ${this.token}`})}).pipe(timeout(15000)).subscribe({
@@ -138,7 +179,7 @@ export class SystemLogsComponent implements OnChanges, OnDestroy {
     if(this.opener?.isConnected)this.opener.focus({preventScroll:true});this.opener=undefined;
   }
   label(value: string): string {
-    const labels:Record<string,string>={owner_verification:'Owner verification',log_access:'Log access',mfa_enabled:'Authenticator enabled',mfa_disabled:'Authenticator disabled',mfa_failed:'Authenticator verification failed',mfa_recovery_used:'Authenticator recovery used',logs_viewed:'System logs viewed',log_details_viewed:'Log details viewed',request_failed:'Server request failed',auth_mail_failed:'Email delivery failed',owner_mail_failed:'Owner review email failed',reservation_worker_failed:'Reservation processing failed',permit_worker_failed:'Permit processing failed',waitlist_worker_failed:'Availability notification failed'};
+    const labels:Record<string,string>={owner_verification:'Owner verification',log_access:'Log access',log_access_denied:'System log access denied',mfa_enabled:'Authenticator enabled',mfa_disabled:'Authenticator disabled',mfa_failed:'Authenticator verification failed',mfa_recovery_used:'Authenticator recovery used',logs_viewed:'System logs viewed',log_details_viewed:'Log details viewed',request_failed:'Server request failed',auth_mail_failed:'Email delivery failed',owner_mail_failed:'Owner review email failed',reservation_worker_failed:'Reservation processing failed',permit_worker_failed:'Permit processing failed',waitlist_worker_failed:'Availability notification failed'};
     return labels[value] || value.replaceAll('_',' ').replace(/^./,character=>character.toUpperCase());
   }
   detailRows(): {label:string;value:string}[] { return Object.entries(this.selected()?.details || {}).map(([label,value])=>({label,value:this.formatValue(value)})); }

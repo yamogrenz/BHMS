@@ -191,6 +191,13 @@ export class TeamRoomEdit {
       room.image_urls = (room.image_urls ?? []).filter(url => url !== fileUrl);
       this.removedRoomPhotoUrls.shift();
     };
+    if (!room.id) {
+      const draft = { ...this.payload(), boardingHouseId: room.boarding_house_id, isPublic: false };
+      const created = await request<Room>('POST', '/rooms', draft);
+      // Keep the ID if an upload fails so a retry updates the same hidden listing.
+      Object.assign(room, created);
+      this.initial = JSON.stringify({ ...this.payload(), isPublic: false });
+    }
     const publishing = room.is_public === false && this.editRoomForm.isPublic;
     if (!publishing) await saveDetails();
     while (this.photos.length) {

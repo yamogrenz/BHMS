@@ -36,7 +36,7 @@ function changedMessages(scope) {
     WHERE q.${parent}=m.${parent} AND q.id=m.reply_to_id AND (q.edited_at IS NOT NULL OR q.unsent_at IS NOT NULL)))`;
 }
 
-async function messageContext(client, scope, messages, user) {
+async function messageContext(client, scope, messages, user, permissions = []) {
   if (!messages.length) return messages;
   const { table, parent } = scopes[scope];
   const visibility = scope === 'chat'
@@ -45,6 +45,7 @@ async function messageContext(client, scope, messages, user) {
     : scope === 'support' ? 'AND (NOT q.internal OR m.internal)' : '';
   const { rows } = await client.query(`
     SELECT m.id, m.body, m.message_revision, m.edited_at, m.unsent_at,
+      ${scope === 'support' ? '' : 'm.record_context,'}
       m.message_reactions->>($2::bigint)::text AS my_reaction,
       COALESCE((SELECT json_agg(json_build_object('emoji', r.emoji, 'count', r.total) ORDER BY r.emoji)
         FROM (SELECT value AS emoji, COUNT(*) AS total FROM jsonb_each_text(m.message_reactions) GROUP BY value) r
@@ -57,6 +58,9 @@ async function messageContext(client, scope, messages, user) {
   const details = new Map(rows.map(row => [String(row.id), row]));
   return messages.map(({ message_reactions, reply_to_id, ...message }) => {
     const context = details.get(String(message.id));
+    if (context && (!context.record_context || context.unsent_at ||
+        (scope === 'team' && user.role !== 'tenant' && !permissions.includes(context.record_context.kind + 's'))))
+      delete context.record_context;
     return { ...message, ...context, ...(context?.unsent_at && 'photos' in message ? { photos: [], video: null } : {}) };
   });
 }
@@ -96,7 +100,7 @@ async function revise(client, scope, parentId, messageId, user, action, input) {
     : reacting
       ? `message_reactions=CASE WHEN $${args.length + 1}::text IS NULL THEN m.message_reactions-($3::bigint)::text
           ELSE jsonb_set(m.message_reactions, ARRAY[($3::bigint)::text], to_jsonb($${args.length + 1}::text)) END`
-      : `body='Message unsent', unsent_at=NOW(), message_reactions='{}'::jsonb${photo}`;
+      : `body='Message unsent', unsent_at=NOW(), message_reactions='{}'::jsonb${photo}${scope === 'support' ? '' : ', record_context=NULL'}`;
   const expected = editing ? `AND m.message_revision=$${args.length + 2}` : '';
   const result = await client.query(`
     UPDATE ${table} m SET ${update}, message_revision=m.message_revision+1

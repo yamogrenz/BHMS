@@ -32,7 +32,9 @@
         @for (item of invoice.items; track item.id) {
           <div
             class="invoice-line"
-            [class.bill-highlight]="item.utility_charge_id === highlightChargeId"
+            [attr.data-charge-id]="item.utility_charge_id ?? null"
+            [attr.tabindex]="item.utility_charge_id ? -1 : null"
+            [class.bill-highlight]="highlightChargeId !== null && item.utility_charge_id === highlightChargeId"
           >
             <div class="invoice-line-copy">
               <strong
@@ -40,6 +42,7 @@
                 <span>{{ item.type === 'rent' ? 'Base rent' : 'Utilities share' }}</span></strong
               ><small
                 >{{ item.boarding_house_name }} · {{ item.month + '-01' | date: 'MMM y' }}
+                @if (item.ended) { · Ended lease }
                 @if (item.due_date) {
                   · Due {{ item.due_date | date: 'MMM d' }}
                 }

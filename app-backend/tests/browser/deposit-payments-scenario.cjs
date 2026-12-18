@@ -80,7 +80,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
       `localStorage.setItem('bhms_token','deposit-browser');localStorage.setItem('bhms_user',${JSON.stringify(JSON.stringify({ id: role === 'tenant' ? 2 : 7, role, full_name: role === 'tenant' ? 'Maria Tenant' : 'Alex Owner', email: role + '@example.test' }))});`,
     );
     await send('Page.navigate', { url: origin + '/dashboard?tab=payments' });
-    await ready('app-room-payments .payment-tools');
+    await ready(role === 'tenant' ? '.tenant-payments-card' : '.owner-payments-card');
   };
   const layout = async (label, selector) => {
     if(selector==='.deposit-card')await evaluate(`document.querySelector('.deposit-card').scrollIntoView({block:'center'})`);

@@ -36,6 +36,7 @@ export const reportReasons = [
 export type ReportReason = typeof reportReasons[number]['value'];
 
 export interface StaffReview {
+  manager_activity?: import('../shared/manager-activity.component').ManagerActivity[] | null;
   id: string;
   stay_type: StayType;
   property_name: string;

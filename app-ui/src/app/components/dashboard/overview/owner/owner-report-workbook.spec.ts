@@ -1,7 +1,7 @@
 import { fromArrayBuffer, loadWorkbook } from '@office-kit/xlsx/io';
 import { getCellAlignment, getCellFill, getCellFont, getCellNumberFormat } from '@office-kit/xlsx/styles';
 import { getDefinedName, getSheet, sheetNames } from '@office-kit/xlsx/workbook';
-import { getCellByCoord, getColumnDimension } from '@office-kit/xlsx/worksheet';
+import { getCellByCoord, getColumnDimension, getRowDimension } from '@office-kit/xlsx/worksheet';
 import { buildOwnerReport, ReportPayment } from './owner-overview.data';
 import { buildOwnerWorkbook, ownerReportExcel } from './owner-report-workbook';
 
@@ -93,6 +93,25 @@ describe('Formatted owner collection workbook', () => {
     expect(getCellByCoord(trend, 'F11')?.value).toBe(1900.75);
     expect(getCellByCoord(summary, 'A2')?.value).toContain('2026-11-24');
     expect(getCellByCoord(summary, 'A26')?.value).toContain('1 paid record(s) unassigned');
+  });
+  it('opens the property export on its formatted breakdown and makes space for long names', async () => {
+    const name = 'Garden House and Residences near the University of the Philippines, Main Building';
+    const report = buildOwnerReport([{ id: 1, name }], [], [
+      payment(1, 'rent', 2500), payment(2, 'utility', 100.75), payment(3, 'deposit', 500),
+    ], [], [], [], '2026-11', now);
+    const buffer = await ownerReportExcel(report, '2026-11', now, 'Properties');
+    const workbook = await loadWorkbook(fromArrayBuffer(buffer));
+    expect(workbook.bookViews?.[0].activeTab).toBe(1);
+    const sheet = getSheet(workbook, 'Properties')!;
+    expect(getCellByCoord(sheet, 'A1')?.value).toContain('Property performance');
+    expect(getCellByCoord(sheet, 'A2')?.value).toContain('Nov 2026');
+    expect(getCellByCoord(sheet, 'A4')?.value).toBe(2600.75);
+    expect(getCellByCoord(sheet, 'E4')?.value).toBe(500);
+    expect(getCellByCoord(sheet, 'H4')?.value).toBe(3100.75);
+    expect(getCellNumberFormat(workbook, getCellByCoord(sheet, 'H4')!)).toContain('₱');
+    expect(getCellByCoord(sheet, 'A6')?.value).toBe(name);
+    expect(getRowDimension(sheet, 6)?.height).toBeGreaterThan(40);
+    expect(getCellByCoord(sheet, 'J7')?.value).toBe(3100.75);
   });
   it('preserves unavailable capacity and balances instead of presenting them as zero', () => {
     const report = buildOwnerReport(

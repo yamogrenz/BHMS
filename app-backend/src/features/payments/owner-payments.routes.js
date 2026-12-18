@@ -91,6 +91,7 @@ router.post('/record', async (req, res) => {
   try {
     client = await db.connect();
     await client.query('BEGIN');
+    const grant = await require('../property-team/full-management').scope(client, req);
     let booking,
       month,
       expected,
@@ -99,8 +100,8 @@ router.post('/record', async (req, res) => {
       const lease = (
         await client.query(
           `SELECT ${creditSelect},b.id,l.monthly_rate,to_char(l.start_date,'YYYY-MM') AS start_month,
-        to_char(l.end_date,'YYYY-MM') AS end_month ${leasesSql} AND b.id=$2 FOR UPDATE OF b,l,bh`,
-          [req.user.sub, bookingId],
+        to_char(l.end_date,'YYYY-MM') AS end_month ${grant ? leasesSql.replace('bh.owner_id=$1','bh.id=$1') : leasesSql} AND b.id=$2 FOR UPDATE OF b,l,bh`,
+          [grant?.id ?? req.user.sub, bookingId],
         )
       ).rows[0];
       if (!lease) {
@@ -138,8 +139,8 @@ router.post('/record', async (req, res) => {
         to_char(ub.billing_month,'YYYY-MM') AS billing_month FROM room_utility_charges c
         JOIN room_utility_bills ub ON ub.id=c.bill_id JOIN rooms r ON r.id=ub.room_id
         JOIN boarding_houses bh ON bh.id=r.boarding_house_id
-        WHERE c.id=$1 AND bh.owner_id=$2 FOR UPDATE OF c,bh`,
-          [utilityChargeId, req.user.sub],
+        WHERE c.id=$1 AND ${grant ? 'bh.id' : 'bh.owner_id'}=$2 FOR UPDATE OF c,bh`,
+          [utilityChargeId, grant?.id ?? req.user.sub],
         )
       ).rows[0];
       if (!charge) {
@@ -192,6 +193,13 @@ router.post('/record', async (req, res) => {
       )
     ).rows[0];
     await receiving.capture(client,payment);
+    if (grant) {
+      const room = (await client.query('SELECT r.room_number FROM rooms r JOIN bookings b ON b.room_id=r.id WHERE b.id=$1 AND r.boarding_house_id=$2',
+        [booking, grant.id])).rows[0];
+      if (!room) throw require('../property-team/access').fail(403, 'Payment outside the assigned property.');
+      await require('../property-team/access').event(client,grant.id,req.user.sub,'payment_recorded',null,
+        payment.public_reference,{ recordId: payment.id, amount: payment.amount, roomNumber: room.room_number });
+    }
     await client.query('COMMIT');
     res.status(201).json(payment);
   } catch (error) {

@@ -10,6 +10,52 @@ before(async()=>{const app=express();app.use('/logs',factory(db));app.use((error
 after(async()=>{await new Promise(resolve=>server.close(resolve));if(previousSecret===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=previousSecret;});
 beforeEach(()=>{queries=[];rows=[entry];failAudit=false;});
 const headers=(role='admin')=>({Authorization:`Bearer ${jwt.sign({role,sub:31},process.env.JWT_SECRET)}`});
+test('SQL binding: admin log search keeps names and literal wildcard characters in parameters', async () => {
+  const statements = [];
+  for (const [q, expected] of [["O'Brien", "O'Brien"], ['100%_paid', '100\\%\\_paid']]) {
+    queries = [];
+    const query = new URLSearchParams({ tab: 'security', category: 'authentication', result: 'success', q });
+    const response = await fetch(url + '?' + query, { headers: headers() });
+    assert.equal(response.status, 200);
+    const list = queries[0];
+    assert.match(list.sql, /ILIKE '%'\|\|\$6\|\|'%'/);
+    assert.deepEqual(list.values.slice(0, 3), ['security', 'authentication', 'success']);
+    assert.equal(list.values[5], expected);
+    assert.ok(queries.every(item => !item.sql.includes(q)));
+    statements.push(list.sql);
+  }
+  assert.equal(statements[0], statements[1]);
+});
+
+test('invalid group identifiers and non-security group requests are rejected',async()=>{
+  for(const query of ['group=1','tab=security&group=0','tab=security&group=abc','tab=security&group=1&group=2','tab=security&group=9223372036854775808'])
+    assert.equal((await fetch(url+'?'+query,{headers:headers()})).status,400);
+  assert.equal(queries.length,0);
+});
+test('the session fingerprint survives token renewal and never leaves the server',async()=>{
+  const sid='session-for-audit-check';
+  for(const version of [1,2]){
+    const token=jwt.sign({role:'admin',sub:31,sid,ver:version},process.env.JWT_SECRET);
+    const response=await fetch(url+'?tab=security',{headers:{Authorization:'Bearer '+token}});
+    const text=await response.text();
+    assert.equal(response.status,200);
+    assert(!text.includes(sid));assert(!text.includes(queries.at(-1).values[2]));
+  }
+  assert.deepEqual(queries[1].values,queries[3].values);
+  assert.match(queries[1].values[2],/^[0-9a-f]{64}$/);
+  assert(!JSON.stringify(queries).includes(sid));
+});
+test('denied requests record only verified actors, never request text',async()=>{
+  const {EventEmitter}=require('node:events');
+  const denied=factory.auditDenials(db);
+  for(const statusCode of [401,403,200]){
+    const res=Object.assign(new EventEmitter(),{statusCode});
+    denied({sessionUser:statusCode===403?{id:44}:null,originalUrl:'/logs?secret'},res,()=>{});
+    res.emit('finish');
+  }
+  assert.deepEqual(queries.map(q=>q.values.slice(0,2)),[[null,'log_access_denied'],[44,'log_access_denied']]);
+  assert(!JSON.stringify(queries).includes('secret'));
+});
 test('requires authentication and rejects every non-admin role before reading',async()=>{assert.equal((await fetch(url)).status,401);for(const role of ['owner','tenant','guest']){assert.equal((await fetch(url,{headers:headers(role)})).status,403);assert.equal((await fetch(url+'/auth/1',{headers:headers(role)})).status,403);}assert.equal(queries.length,0);});
 test('server applies date/category/result/search filters and prevents cache storage',async()=>{const res=await fetch(url+'?tab=security&category=authentication&result=failure&q=50%25&from=2026-11-01&to=2026-11-22',{headers:headers()});assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'no-store');assert.match(queries[0].sql,/LIMIT 26/);assert.match(queries[0].sql,/Asia\/Manila/);assert.equal(queries[0].values[5],'50\\%');assert.deepEqual(queries[1].values,[31,'logs_viewed','security',null]);});
 test('invalid filters/cursors/ranges are rejected without a query',async()=>{for(const query of ['tab=tenant','category=authentication','result=unknown','from=2026-02-30','from=2026-11-23&to=2026-11-22','from=2024-01-01&to=2026-11-22','cursor=broken','q='+ 'x'.repeat(81),'tab=security&tab=errors'])assert.equal((await fetch(url+'?'+query,{headers:headers()})).status,400,query);assert.equal(queries.length,0);});

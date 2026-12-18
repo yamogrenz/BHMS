@@ -5,6 +5,9 @@ import { sessionInputChanges, sameCredentials } from '../../services/session-ide
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import {
+  afterNextRender,
+  ElementRef,
+  Injector,
   Component,
   Input,
   Output,
@@ -38,6 +41,9 @@ export class MonthlyBillsComponent implements OnChanges, OnDestroy {
   readonly expandedInvoice = signal<string | null>(null);
   readonly breakdown = signal<string | null>(null);
   private readonly http = inject(HttpClient);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private pendingCharge: number | null = null;
   private stop?: () => void;
   private version = 0;
   private fetching = false;
@@ -45,7 +51,14 @@ export class MonthlyBillsComponent implements OnChanges, OnDestroy {
   private requestId = 0;
   ngOnChanges(changes?: import('@angular/core').SimpleChanges): void {
     changes = sessionInputChanges(changes, this.token, this.user);
-    if (changes && !changes['token'] && !changes['user']) return;
+    if (changes && !changes['token'] && !changes['user']) {
+      if (changes['highlightChargeId']) {
+        this.pendingCharge = this.highlightChargeId;
+        this.revealCharge();
+      }
+      return;
+    }
+    this.pendingCharge = this.highlightChargeId;
     this.stop?.();
     this.version++;
     this.fetching = false;
@@ -82,6 +95,7 @@ export class MonthlyBillsComponent implements OnChanges, OnDestroy {
           this.initialLoadComplete = true;
           this.invoices.update(previous => reconcileRecords(previous, rows, row => row.key));
           this.loading.set(false);
+          this.revealCharge();
           this.fetching = false;
           this.error.set('');
         },
@@ -96,12 +110,22 @@ export class MonthlyBillsComponent implements OnChanges, OnDestroy {
         },
       });
   }
+  private revealCharge(): void {
+    const id = this.pendingCharge;
+    if (id === null) return;
+    const invoice = this.invoices().find(row => row.items.some(item => item.utility_charge_id === id));
+    if (!invoice) return;
+    this.pendingCharge = null;
+    this.expandedInvoice.set(invoice.key);
+    afterNextRender(() => {
+      if (this.highlightChargeId !== id || !this.invoiceExpanded(invoice)) return;
+      const line = this.element.nativeElement.querySelector<HTMLElement>('[data-charge-id="' + id + '"]');
+      line?.focus({ preventScroll: true });
+      line?.scrollIntoView?.({ block: 'nearest' });
+    }, { injector: this.injector });
+  }
   invoiceExpanded(invoice: MonthlyInvoice): boolean {
-    return (
-      this.expandedInvoice() === invoice.key ||
-      (this.highlightChargeId !== null &&
-        invoice.items.some((item) => item.utility_charge_id === this.highlightChargeId))
-    );
+    return this.expandedInvoice() === invoice.key;
   }
   toggleInvoice(invoice: MonthlyInvoice): void {
     this.expandedInvoice.set(this.expandedInvoice() === invoice.key ? null : invoice.key);

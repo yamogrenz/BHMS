@@ -1,0 +1,134 @@
+<section class="team-chat" [class.active-thread]="threadId" aria-label="Property team conversations">
+  @if (error()) { <div class="error" role="alert">{{error()}} <button type="button" (click)="error.set(''); refresh()">Refresh</button></div> }
+  <div class="split" [class.single]="tenant">
+    @if (!tenant) {
+      <aside>
+        <header><strong>Team inbox</strong>
+          @if (canWrite) { <button type="button" class="primary" [disabled]="busy()" (click)="start()">New conversation</button> }
+        </header>
+        <nav aria-label="Filter team conversations">
+          @for (option of filters; track option[0]) {
+            <button type="button" [attr.aria-pressed]="filter===option[0]" (click)="changeFilter(option[0])">{{option[1]}}
+              @if (option[0]==='unanswered' && unanswered) { <span class="unanswered-count">{{unanswered}}</span> }
+            </button>
+          }
+        </nav>
+        <div class="thread-list">
+          @for (row of threads(); track row.id) {
+            <button type="button" [class.chosen]="threadId===row.id" [disabled]="busy()" (click)="select(row.id)">
+              <span class="line"><strong>{{row.tenant_name}}</strong><time>{{row.updated_at | date:'MMM d, h:mm a':'+0800'}}</time></span>
+              @if (row.room_number) { <small>{{row.room_number.toLowerCase().startsWith('room ') ? row.room_number : 'Room ' + row.room_number}} · {{row.source}}</small> }
+              <span class="preview">{{row.preview || 'No messages yet'}}</span>
+              <span class="line"><span class="badge" [attr.data-status]="row.status">{{labels[row.status]}}</span>
+                <small>{{row.handler_name || (row.status==='replied' ? row.sender_name : '')}}</small></span>
+            </button>
+          } @empty { <p class="empty">{{loading() ? 'Loading…' : 'No conversations here.'}}</p> }
+        </div>
+        @if (page>1 || threads().length===50) {
+          <footer><button [disabled]="page===1" (click)="changeFilter(filter,page-1)">Previous</button>
+            <span>Page {{page}}</span><button [disabled]="threads().length<50" (click)="changeFilter(filter,page+1)">Next</button></footer>
+        }
+      </aside>
+    }
+    <div class="conversation">
+      @if (current(); as row) {
+        <header>
+          @if (!tenant) { <button class="back" type="button" (click)="select(0)" aria-label="Back to conversations">←</button> }
+          <div class="heading"><strong>{{tenant ? property().name : row.tenant_name}}</strong>
+            <small>{{ownerOnly ? 'Previous team messages' : tenant ? 'Shared with the owner and authorized managers' : property().name}}</small>
+          </div>
+          @if (!tenant) {
+            <button type="button" [disabled]="busy()" [attr.aria-pressed]="noteMode" (click)="toggleNotes()">{{noteMode ? 'Back to chat' : 'Internal notes'}}</button>
+          }
+        </header>
+        @if (!tenant && !noteMode) {
+          <div class="controls">
+            <span class="badge" [attr.data-status]="row.status">{{labels[row.status]}}</span>
+            @if (row.handler_name) { <small>Handled by {{row.handler_name}}</small> }
+            @if (canWrite) {
+              @if (row.status==='resolved') {
+                <button [disabled]="busy()" (click)="handle('reopen')">Reopen</button>
+              } @else {
+                @if (!row.handler_name) { <button [disabled]="busy()" (click)="handle('claim')">Assign to me</button> }
+                @else if (row.assigned_to_me || owner) { <button [disabled]="busy()" (click)="handle('release')">Release</button> }
+                @if (!heldByOther || owner) { <button [disabled]="busy()" (click)="handle('resolve')">Resolve</button> }
+              }
+            }
+          </div>
+        }
+        @if (noteMode) {
+          <p class="private">Internal notes · Only visible to the owner and managers with messaging access.</p>
+          <div class="messages notes">
+            @for (item of notes(); track item.id) {
+              <article><strong>{{item.author || 'Former account'}}</strong><p>{{item.body}}</p>
+                <time>{{item.created_at | date:'MMM d, h:mm a':'+0800'}} PHT</time></article>
+            } @empty { <p class="empty">No internal notes yet.</p> }
+            @if (olderNotes) { <button (click)="earlier()" [disabled]="busy()">Earlier notes</button> }
+          </div>
+        } @else {
+          <div class="messages team-messages" #history aria-live="polite">
+            @if (older) { <button (click)="earlier()" [disabled]="busy()">Earlier messages</button> }
+            @for (m of messages(); track m.id) {
+              <article class="bubble message-interactive" #messageTarget [class.mine]="m.mine">
+                <strong>{{m.sender_name}}</strong> <span class="badge" [attr.data-role]="m.sender_role">{{m.sender_role}}</span>
+                @if (!m.unsent_at && m.record_context; as record) { <app-message-record [record]="record" [preview]="true" /> }
+                @if (m.reply; as quote) { <app-message-quote [quote]="quote" /> }
+                <p>@if (m.unsent_at) { <em>{{m.body}}</em> } @else { {{m.body}} }</p>
+                <time>{{m.created_at | date:'MMM d, h:mm a':'+0800'}} PHT</time>
+                @if (m.edited_at && !m.unsent_at) { <small> · Edited</small> }
+                @if (canWrite && !m.unsent_at) {
+                  <app-message-actions [message]="m" [target]="messageTarget" [editable]="m.mine"
+                    [path]="'property-team'+path+'/messages'" (revised)="revise($event)" (replyRequested)="reply($event)" />
+                }
+              </article>
+            } @empty { <p class="empty">Start the conversation about this property.</p> }
+          </div>
+          @if (row.typing_name) { <small class="typing" role="status">{{row.typing_name}} is typing…</small> }
+          @if (target; as reference) { <app-message-quote [quote]="reference" [dismissible]="true" (dismissed)="replyId=0" /> }
+        }
+        @if (ownerOnly) {
+          <div class="empty">
+            @if (draft.trim()) { <details><summary>Unsent team draft</summary><p>{{draft}}</p></details> }
+            <button type="button" class="primary" (click)="start()">Message owner</button>
+          </div>
+        } @else if (!canWrite) { <p class="empty">View only. Ask the owner for permission to reply.</p> }
+        @else if (!noteMode && heldByOther && !owner) { <p class="empty">{{row.handler_name}} is handling this conversation.</p> }
+        @else {
+          <form class="composer" [class.private]="noteMode" (ngSubmit)="send()">
+            @if (noteMode) {
+              <textarea aria-label="Internal note" name="note" [(ngModel)]="note" maxlength="2000" placeholder="Leave a private team note…" rows="2" [readOnly]="busy()"></textarea>
+            } @else {
+              <textarea #draftInput aria-label="Message" name="message" [ngModel]="draft" (ngModelChange)="changeDraft($event)"
+                maxlength="4000" placeholder="Write a message…" rows="2" [readOnly]="busy()"></textarea>
+            }
+            <button class="primary" [disabled]="busy() || !(noteMode ? note : draft).trim()">{{noteMode ? 'Save note' : 'Send'}}</button>
+          </form>
+        }
+      } @else {
+        <div class="empty">
+          @if (loading()) { Loading… }
+          @else if (ownerOnly) {
+            <button type="button" class="primary" (click)="start()">Message owner</button>
+          } @else if (tenant) {
+            <p>The owner and authorized managers can read this conversation.</p>
+            <button type="button" class="primary" [disabled]="busy()" (click)="start()">Message property team</button>
+          } @else { Select a conversation to view messages. }
+        </div>
+      }
+    </div>
+  </div>
+</section>
+@if (contactingOwner() && property().owner_id) {
+  <app-message-owner [request]="{ownerId:property().owner_id!, publicUserId:property().owner_public_id, context:property().name}"
+    (closed)="contactingOwner.set(false)" />
+}
+<dialog #contactsDialog aria-label="New property team conversation">
+  <header><strong>New conversation</strong><button type="button" aria-label="Close" (click)="contactsDialog.close()">×</button></header>
+  <label>Tenant
+    <select [(ngModel)]="contactId"><option [ngValue]="0" disabled>Choose a tenant</option>
+      @for (person of contacts(); track person.id) { <option [ngValue]="person.id">{{person.full_name}}</option> }
+    </select>
+  </label>
+  <p>Only tenants with a booking, visit or lease at this property are listed.</p>
+  <footer><button type="button" class="primary" [disabled]="busy() || !contactId" (click)="create()">Start conversation</button></footer>
+</dialog>

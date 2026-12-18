@@ -5,6 +5,8 @@ const { messagePhotos } = require('./message-photos');
 const { attachVideo, withVideos } = require('./message-videos');
 const { revise, revisionFields, messageContext, replyTarget, changedMessages } = require('./message-revisions');
 const { publicUserId } = require('../../shared/public-user-id');
+const { accountTypeSql } = require('../../shared/account-type');
+const { tenantRecord } = require('./message-record');
 const router = express.Router();
 const validId = (value) => /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
 
@@ -20,7 +22,7 @@ router.use(authenticateToken, async (req, res, next) => {
 
 // Directory access is independent of leases, bookings, or property ownership.
 function contactsQuery() {
-  return `SELECT u.id, u.public_id, u.full_name, u.role, u.profile_image
+  return `SELECT u.id, u.public_id, u.full_name, u.role, ${accountTypeSql}, u.profile_image
     FROM users u WHERE u.is_active=TRUE AND u.role IN ('tenant','owner') AND u.id<>$1
       AND (u.role<>'owner' OR u.owner_verification_status='approved')`;
 }
@@ -47,7 +49,7 @@ router.get('/contacts/:id', async (req, res, next) => {
 router.get('/conversations', async (req, res, next) => {
   try {
     const result = await db.query(`SELECT c.id, u.id AS contact_id, u.public_id AS contact_public_id, u.full_name AS contact_name, u.role AS contact_role,
-      u.profile_image AS contact_photo, latest.body AS last_message, latest.sender_id AS last_sender_id,
+      ${accountTypeSql}, u.profile_image AS contact_photo, latest.body AS last_message, latest.sender_id AS last_sender_id,
       latest.created_at AS last_message_at, c.updated_at, (s.archived_at IS NOT NULL) AS is_archived,
       CASE WHEN c.tenant_id=$1 THEN c.owner_last_read_id ELSE c.tenant_last_read_id END AS recipient_last_read_id,
       (SELECT count(*)::int FROM chat_messages m WHERE m.conversation_id=c.id AND m.sender_id<>$1 AND m.unsent_at IS NULL
@@ -175,10 +177,13 @@ router.post('/conversations/:id/messages', conversationAccess, async (req, res, 
       return res.status(403).json({ message: 'This recipient is not available for messaging.' });
     }
     const replyTo = await replyTarget(client, 'chat', req.conversation.id, req.body?.replyToId, req.user);
-    const inserted = await client.query(`INSERT INTO chat_messages(conversation_id,sender_id,body,client_message_id,photos,reply_to_id) VALUES($1,$2,$3,$4,$5::jsonb,$6)
-      ON CONFLICT(conversation_id,client_message_id) DO NOTHING RETURNING ${revisionFields},sender_id,photos,created_at,client_message_id,reply_to_id`, [req.conversation.id, req.user.sub, body, clientMessageId, JSON.stringify(photos), replyTo]);
-    const message = inserted.rows[0] || (await client.query(`SELECT ${revisionFields},sender_id,photos,created_at,client_message_id,reply_to_id FROM chat_messages WHERE conversation_id=$1 AND client_message_id=$2 AND sender_id=$3`, [req.conversation.id, clientMessageId, req.user.sub])).rows[0];
-    if (!message || message.body !== body || JSON.stringify(message.photos) !== JSON.stringify(photos) || (Number(message.reply_to_id) || null) !== replyTo) {
+    const record = req.body.record ? await tenantRecord(client, req.user, req.body.record, peerId) : null;
+    const fields = `${revisionFields},sender_id,photos,created_at,client_message_id,reply_to_id,record_context`;
+    const inserted = await client.query(`INSERT INTO chat_messages(conversation_id,sender_id,body,client_message_id,photos,reply_to_id,record_context) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7)
+      ON CONFLICT(conversation_id,client_message_id) DO NOTHING RETURNING ${fields}`, [req.conversation.id, req.user.sub, body, clientMessageId, JSON.stringify(photos), replyTo, record]);
+    const message = inserted.rows[0] || (await client.query(`SELECT ${fields} FROM chat_messages WHERE conversation_id=$1 AND client_message_id=$2 AND sender_id=$3`, [req.conversation.id, clientMessageId, req.user.sub])).rows[0];
+    if (!message || message.record_context?.kind !== record?.kind || message.record_context?.id !== record?.id ||
+        message.body !== body || JSON.stringify(message.photos) !== JSON.stringify(photos) || (Number(message.reply_to_id) || null) !== replyTo) {
       await client.query('ROLLBACK');
       return res.status(409).json({ message: 'This message identifier was already used. Try sending a new message.' });
     }

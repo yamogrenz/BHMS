@@ -1,88 +1,90 @@
-<div class="dashboard-toolbar" aria-label="Dashboard shortcuts">
+<div class="dashboard-toolbar" [class.manager-toolbar]="managerWorkspace" [attr.aria-label]="managerWorkspace ? 'Manager account' : 'Dashboard shortcuts'">
   @if (openPanel()) {
     <div
       class="toolbar-backdrop" aria-hidden="true"
-      (click)="$event.stopPropagation()"
+      (click)="$event.stopPropagation(); managerWorkspace && close()"
     ></div>
   }
   <div class="toolbar-buttons">
-    @if (user.role !== 'admin' && user.role !== 'tenant' && user.role !== 'owner') {
+    @if (!managerWorkspace) {
+      @if (user.role !== 'admin' && user.role !== 'tenant' && user.role !== 'owner') {
+        <button
+          class="toolbar-circle"
+          type="button"
+          aria-label="Open apps and shortcuts"
+          aria-controls="dashboard-toolbar-panel"
+          [attr.aria-expanded]="openPanel() === 'apps'"
+          [class.is-active]="openPanel() === 'apps'"
+          (click)="toggle('apps')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <g fill="currentColor">
+              <rect x="3" y="3" width="5" height="5" rx="1.5" />
+              <rect x="9.5" y="3" width="5" height="5" rx="1.5" />
+              <rect x="16" y="3" width="5" height="5" rx="1.5" />
+              <rect x="3" y="9.5" width="5" height="5" rx="1.5" />
+              <rect x="9.5" y="9.5" width="5" height="5" rx="1.5" />
+              <rect x="16" y="9.5" width="5" height="5" rx="1.5" />
+              <rect x="3" y="16" width="5" height="5" rx="1.5" />
+              <rect x="9.5" y="16" width="5" height="5" rx="1.5" />
+              <rect x="16" y="16" width="5" height="5" rx="1.5" />
+            </g>
+          </svg>
+        </button>
+      }
+      <button
+        #messagesButton
+        class="toolbar-circle"
+        type="button"
+        [attr.aria-label]="
+          user.role === 'admin'
+            ? 'Open support messages, ' + messageUnreadCount() + ' unread conversations'
+            : 'Open messages'
+        "
+        aria-controls="dashboard-toolbar-panel"
+        [attr.aria-expanded]="openPanel() === 'messages'"
+        [class.is-active]="openPanel() === 'messages'"
+        (click)="toggle('messages')"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" d="M12 2a10 10 0 0 0-8 16l-1 4 4.5-1.5A10 10 0 1 0 12 2Z" />
+          <path
+            d="m6.5 14 4-4 3 2.5 4-3.5"
+            fill="none"
+            stroke="white"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        @if (messageUnreadCount()) {
+          <span class="toolbar-message-count" aria-hidden="true">{{
+            messageUnreadCount() > 99 ? '99+' : messageUnreadCount()
+          }}</span>
+        }
+      </button>
       <button
         class="toolbar-circle"
         type="button"
-        aria-label="Open apps and shortcuts"
+        [attr.aria-label]="'Open notifications, ' + unreadCount() + ' unread'"
         aria-controls="dashboard-toolbar-panel"
-        [attr.aria-expanded]="openPanel() === 'apps'"
-        [class.is-active]="openPanel() === 'apps'"
-        (click)="toggle('apps')"
+        [attr.aria-expanded]="openPanel() === 'notifications'"
+        [class.is-active]="openPanel() === 'notifications'"
+        (click)="toggle('notifications')"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <g fill="currentColor">
-            <rect x="3" y="3" width="5" height="5" rx="1.5" />
-            <rect x="9.5" y="3" width="5" height="5" rx="1.5" />
-            <rect x="16" y="3" width="5" height="5" rx="1.5" />
-            <rect x="3" y="9.5" width="5" height="5" rx="1.5" />
-            <rect x="9.5" y="9.5" width="5" height="5" rx="1.5" />
-            <rect x="16" y="9.5" width="5" height="5" rx="1.5" />
-            <rect x="3" y="16" width="5" height="5" rx="1.5" />
-            <rect x="9.5" y="16" width="5" height="5" rx="1.5" />
-            <rect x="16" y="16" width="5" height="5" rx="1.5" />
-          </g>
+          <path
+            fill="currentColor"
+            d="M12 2a2 2 0 0 0-2 2v.3A6 6 0 0 0 6 10v4l-2 3v1h16v-1l-2-3v-4a6 6 0 0 0-4-5.7V4a2 2 0 0 0-2-2Zm-3 18a3 3 0 0 0 6 0H9Z"
+          />
         </svg>
+        @if (unreadCount()) {
+          <span class="toolbar-message-count" aria-hidden="true">{{
+            unreadCount() > 99 ? '99+' : unreadCount()
+          }}</span>
+        }
       </button>
     }
-    <button
-      #messagesButton
-      class="toolbar-circle"
-      type="button"
-      [attr.aria-label]="
-        user.role === 'admin'
-          ? 'Open support messages, ' + messageUnreadCount() + ' unread conversations'
-          : 'Open messages'
-      "
-      aria-controls="dashboard-toolbar-panel"
-      [attr.aria-expanded]="openPanel() === 'messages'"
-      [class.is-active]="openPanel() === 'messages'"
-      (click)="toggle('messages')"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d="M12 2a10 10 0 0 0-8 16l-1 4 4.5-1.5A10 10 0 1 0 12 2Z" />
-        <path
-          d="m6.5 14 4-4 3 2.5 4-3.5"
-          fill="none"
-          stroke="white"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-      @if (messageUnreadCount()) {
-        <span class="toolbar-message-count" aria-hidden="true">{{
-          messageUnreadCount() > 99 ? '99+' : messageUnreadCount()
-        }}</span>
-      }
-    </button>
-    <button
-      class="toolbar-circle"
-      type="button"
-      [attr.aria-label]="'Open notifications, ' + unreadCount() + ' unread'"
-      aria-controls="dashboard-toolbar-panel"
-      [attr.aria-expanded]="openPanel() === 'notifications'"
-      [class.is-active]="openPanel() === 'notifications'"
-      (click)="toggle('notifications')"
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="M12 2a2 2 0 0 0-2 2v.3A6 6 0 0 0 6 10v4l-2 3v1h16v-1l-2-3v-4a6 6 0 0 0-4-5.7V4a2 2 0 0 0-2-2Zm-3 18a3 3 0 0 0 6 0H9Z"
-        />
-      </svg>
-      @if (unreadCount()) {
-        <span class="toolbar-message-count" aria-hidden="true">{{
-          unreadCount() > 99 ? '99+' : unreadCount()
-        }}</span>
-      }
-    </button>
     <button
       #accountButton
       class="toolbar-circle toolbar-profile"
@@ -309,16 +311,29 @@
                 (click)="historyOpen.set(true)">View verification history</button>
             }
           </div>
-          <button class="toolbar-account-action" type="button" (click)="openTab('overview')">
-            Dashboard overview
-          </button>
-          @if (user.role === 'owner' && !verified) {
-            <button class="toolbar-account-action" type="button" (click)="openOwnerApplication()">
-              {{ role === 'manager' ? 'Manager verification' : 'Owner verification' }}
+          @if (managerWorkspace; as workspace) {
+            @if (workspace.property && !workspace.supportOpen) {
+              <button class="toolbar-account-action" type="button" (click)="openTab('overview')">
+                Workspace overview
+              </button>
+            }
+            @if (role === 'manager' && !workspace.supportOpen) {
+              <button class="toolbar-account-action manager-support-link" type="button" (click)="openTab('support')">
+                KALIrent Support
+              </button>
+            }
+          } @else {
+            <button class="toolbar-account-action" type="button" (click)="openTab('overview')">
+              Dashboard overview
             </button>
-          }
-          @if (user.role === 'owner') {
-            <button class="toolbar-account-action" type="button" (click)="openPropertyTeam()">Property team &amp; access</button>
+            @if (user.role === 'owner' && !verified) {
+              <button class="toolbar-account-action" type="button" (click)="openOwnerApplication()">
+                {{ role === 'manager' ? 'Manager verification' : 'Owner verification' }}
+              </button>
+            }
+            @if (user.role === 'owner') {
+              <button class="toolbar-account-action" type="button" (click)="openPropertyTeam()">Property team &amp; access</button>
+            }
           }
           <details
             class="toolbar-legal toolbar-security"
@@ -387,7 +402,7 @@
               </button>
             </nav>
           </details>
-          @if (user.role === 'owner' || user.role === 'tenant') {
+          @if (showTutorials) {
             <button type="button" class="toolbar-account-action" aria-haspopup="dialog" (click)="openTutorials()">Help &amp; tutorials</button>
           }
           <div class="toolbar-profile-actions">
@@ -411,8 +426,8 @@
   }
 </div>
 
-@if (user.role === 'owner' || user.role === 'tenant') {
-  <app-help-tutorials [user]="user" (destinationRequested)="tutorialDestination($event)" (dismissed)="focusAccount()" />
+@if (showTutorials) {
+  <app-help-tutorials [user]="user" [managerProperty]="managerWorkspace?.property" (destinationRequested)="tutorialDestination($event)" (dismissed)="focusAccount()" />
 }
 
 @if (historyOpen() && ownerVerificationComplete(user)) {

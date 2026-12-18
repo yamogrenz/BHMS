@@ -8,17 +8,20 @@ import { BrowseRoom } from '../../tenant-browse/browse-room';
 
 const room: BrowseRoom = {id:1,owner_id:9,room_number:'room 101',boarding_house_name:'Garden House',room_type:'single',monthly_rate:2000,capacity:1,status:'available'};
 describe('Browse message composer', () => {
-  const contact=vi.fn(),startConversation=vi.fn(),send=vi.fn(),refresh=vi.fn(),navigate=vi.fn();
+  const messageAudience=vi.fn(),sendRecordInquiry=vi.fn(),sendInquiry=vi.fn(),contact=vi.fn(),startConversation=vi.fn(),send=vi.fn(),refresh=vi.fn(),navigate=vi.fn();
   const showModal=Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'showModal');
   const close=Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype,'close');
   beforeEach(() => {
     vi.useFakeTimers();
+    messageAudience.mockReset().mockReturnValue(of({owner:{id:9,full_name:'Owner Nine',role:'owner'},hasManager:true,canReply:true}));
+    sendRecordInquiry.mockReset();
+    sendInquiry.mockReset().mockReturnValue(of({threadId:"42"}));
     for(const fn of [contact,startConversation,send,refresh,navigate])fn.mockReset();
     contact.mockReturnValue(of({id:9,full_name:'Owner Nine',role:'owner'}));
     startConversation.mockReturnValue(of(27));send.mockReturnValue(of({id:1}));navigate.mockResolvedValue(true);
     Object.defineProperty(HTMLDialogElement.prototype,'showModal',{configurable:true,value:function(){this.setAttribute('open','');}});
     Object.defineProperty(HTMLDialogElement.prototype,'close',{configurable:true,value:function(){this.removeAttribute('open');}});
-    TestBed.configureTestingModule({imports:[BrowseMessageComponent],providers:[{provide:Router,useValue:{navigate}},{provide:MessagingService,useValue:{contact,startConversation,send,refresh}}]});
+    TestBed.configureTestingModule({imports:[BrowseMessageComponent],providers:[{provide:Router,useValue:{navigate}},{provide:MessagingService,useValue:{contact,startConversation,send,refresh,sendInquiry,sendRecordInquiry,messageAudience}}]});
   });
   afterEach(() => {
     TestBed.resetTestingModule();
@@ -26,10 +29,126 @@ describe('Browse message composer', () => {
     if(close)Object.defineProperty(HTMLDialogElement.prototype,'close',close);else Reflect.deleteProperty(HTMLDialogElement.prototype,'close');
     document.body.style.overflow='';vi.useRealTimers();
   });
-  function setup(propertyOnly=false, tenantRecipient=false){
-    const fixture=TestBed.createComponent(BrowseMessageComponent);fixture.componentRef.setInput('request',tenantRecipient ? {tenantId:10,context:'Garden House · Room 101'} : ownerMessageFor(room,propertyOnly));fixture.detectChanges();TestBed.tick();fixture.detectChanges();
+  function setup(propertyOnly=false, tenantRecipient=false, listing=false){
+    const fixture=TestBed.createComponent(BrowseMessageComponent);
+    if (listing) fixture.componentRef.setInput('listing',{propertyId:7,roomId:room.id,propertyOnly});
+    fixture.componentRef.setInput('request',tenantRecipient ? {tenantId:10,context:'Garden House · Room 101'} : ownerMessageFor(room,propertyOnly));fixture.detectChanges();TestBed.tick();fixture.detectChanges();
     return {fixture,component:fixture.componentInstance,root:fixture.nativeElement as HTMLElement};
   }
+  it('sends a visit inquiry to the shared thread with a confirmed PHT schedule',()=>{
+    const fixture=TestBed.createComponent(BrowseMessageComponent);
+    const record={id:17,kind:'visit',property:'Garden House',room:'101',status:'approved',date:'2026-12-17',time:'23:01:00',confirmed:true};
+    fixture.componentRef.setInput('request',{ownerId:9,context:'Garden House',record});
+    fixture.detectChanges();TestBed.tick();fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('11:01 PM PHT');
+    const composer=fixture.componentInstance;
+    sendRecordInquiry.mockReturnValue(of({propertyId:'5',threadId:'8'}));
+    composer.teamDraft.set('Can I reschedule?');
+    composer.send();
+    expect(sendRecordInquiry).toHaveBeenCalledWith(record,9,'Can I reschedule?',expect.any(String));
+    expect(startConversation).not.toHaveBeenCalled();
+    composer.openConversation();
+    expect(navigate).toHaveBeenCalledWith(['/dashboard'],{queryParams:{tab:'messages',inbox:'team',teamProperty:5,teamThread:8}});
+    fixture.destroy();
+  });
+  it('attaches a record to a private owner conversation without sharing its text',()=>{
+    const fixture=TestBed.createComponent(BrowseMessageComponent);
+    const record={id:2,kind:'booking',property:'Garden House',room:'101',reference:'BK-2',status:'pending',date:'2026-12-20'};
+    fixture.componentRef.setInput('request',{ownerId:9,context:'Garden House',record});
+    fixture.detectChanges();TestBed.tick();
+    const composer=fixture.componentInstance;
+    composer.choosePrivate(true);
+    composer.draft='Only for the owner';
+    composer.send();
+    expect(send).toHaveBeenCalledWith(27,'Only for the owner',expect.any(String),[],undefined,undefined,record);
+    expect(composer.teamDraft()).toBe('');
+    fixture.destroy();
+  });
+  it('only offers a private direct message for an owner-managed property',()=>{
+    messageAudience.mockReturnValueOnce(of({owner:{id:9,public_id:'owner-uuid',full_name:'Owner Nine',role:'owner'},hasManager:false,canReply:false}));
+    const {fixture,component,root}=setup(false,false,true);
+    expect(root.querySelector('h2')?.textContent).toBe('Message owner');
+    expect(root.querySelector('.audience')).toBeNull();
+    expect(root.querySelector('.recipient')?.textContent).toContain('Owner Nine');
+    component.draft='Private inquiry';
+    component.send();
+    expect(startConversation).toHaveBeenCalledWith('owner-uuid');
+    expect(sendInquiry).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
+    fixture.destroy();
+  });
+  it('waits for a verified recipient and retries a failed lookup without sharing a draft',()=>{
+    messageAudience.mockReturnValueOnce(throwError(()=>({status:503})));
+    const {fixture,root,component}=setup(false,false,true);
+    expect(root.querySelector('textarea')).toBeNull();
+    expect(component.canSend()).toBe(false);
+    root.querySelector<HTMLButtonElement>('.message-footer button')!.click();
+    fixture.detectChanges();
+    expect(component.shared()).toBe(true);
+    fixture.destroy();
+  });
+  it('does not automatically send a shared draft when the last manager loses access',()=>{
+    sendInquiry.mockReturnValueOnce(throwError(()=>({status:409,error:{code:'OWNER_ONLY'}})));
+    const {fixture,component,root}=setup(false,false,true);
+    component.teamDraft.set('Unsent question');
+    component.send();fixture.detectChanges();
+    expect(root.querySelector('.audience')).toBeNull();
+    expect(component.draft).toBe('Unsent question');
+    expect(startConversation).not.toHaveBeenCalled();
+    component.send();
+    expect(send).toHaveBeenCalledOnce();
+    fixture.destroy();
+  });
+  it('defaults to the shared property inbox and opens the sent thread', async()=>{
+    const {fixture, component, root}=setup(false,false,true);
+    expect(root.textContent).toContain('authorized managers');
+    expect(contact).not.toHaveBeenCalled();
+    expect(sendInquiry).not.toHaveBeenCalled();
+    await Promise.resolve();
+    fixture.detectChanges();
+    const input=root.querySelector('textarea')!;
+    input.value='Can I visit?';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    fixture.detectChanges();
+    expect(component.teamDraft()).toBe('Can I visit?');
+    const submit=root.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(submit.disabled).toBe(false);
+    submit.click();
+    fixture.detectChanges();
+    expect(sendInquiry).toHaveBeenCalledWith(7,1,false,'Can I visit?',expect.any(String));
+    expect(startConversation).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Sent to the property team');
+    component.openConversation();
+    expect(navigate).toHaveBeenCalledWith(['/dashboard'],{queryParams:{tab:'messages',inbox:'team',teamProperty:7,teamThread:42}});
+    fixture.destroy();
+  });
+  it('keeps private text separate and uses only direct messaging when sending privately',()=>{
+    const {fixture,root,component}=setup(false,false,true);
+    const buttons=root.querySelectorAll<HTMLButtonElement>('.audience button');
+    buttons[1].click();fixture.detectChanges();
+    expect(root.textContent).toContain('Owner Nine');
+    component.draft='For the owner only';
+    buttons[0].click();fixture.detectChanges();
+    expect(component.canSend()).toBe(false);
+    expect(root.querySelector('textarea')!.value).toBe('');
+    buttons[1].click();fixture.detectChanges();
+    component.send();
+    expect(send).toHaveBeenCalledWith(27,expect.stringContaining('For the owner only'),expect.any(String));
+    expect(sendInquiry).not.toHaveBeenCalled();
+    fixture.destroy();
+  });
+  it('keeps a failed property inquiry and retries using its original key',()=>{
+    const {fixture,component}=setup(true,false,true);
+    sendInquiry.mockReturnValueOnce(throwError(()=>({status:0})));
+    component.teamDraft.set('Is parking included?');
+    component.send();
+    expect(component.sent()).toBe(false);
+    component.send();
+    expect(sendInquiry.mock.calls[1]).toEqual(sendInquiry.mock.calls[0]);
+    expect(sendInquiry.mock.calls[1][2]).toBe(true);
+    expect(component.sent()).toBe(true);
+    fixture.destroy();
+  });
   it('uses the public UUID for both owner and tenant popup recipient lookup and sending',()=>{
     for(const role of ['owner','tenant'] as const){
       const id=role==='owner'?9:10,publicId='51f5869a-5dda-4e70-81f6-17780ec8dcee';

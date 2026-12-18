@@ -1,4 +1,6 @@
-import { buildOwnerReport, manilaDate, monthLabel, ownerReportCsv, ReportLease, ReportPayment, shiftMonth } from './owner-overview.data';
+import { buildOwnerReport, manilaDate, monthLabel, ReportLease, ReportPayment, shiftMonth } from './owner-overview.data';
+import { fromArrayBuffer, loadWorkbook } from '@office-kit/xlsx/io';
+import { sheetNames } from '@office-kit/xlsx/workbook';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OwnerOverviewComponent } from './owner-overview.component';
 
@@ -39,12 +41,6 @@ describe('Owner overview report calculations', () => {
     expect(data.change).toBe(0);
     expect(data.byProperty[0]).toMatchObject({rent:1900.95, utilities:200.1, other:50.05, advances:300.2, deposits:2000, receipts:4451.3});
     expect(data.trend.at(-1)).toMatchObject({rent:1900.95, utilities:200.1, other:50.06, advances:300.2, collections:2451.31});
-    const csv = ownerReportCsv(data, '2026-10');
-    expect(csv).toContain('Utilities collected (PHP)');
-    expect(csv).toContain('Reservation advances (PHP)');
-    expect(csv).toContain('"2451.31"');
-    expect(csv).toContain('"4451.31"');
-    expect(csv).not.toContain('Income collected');
   });
   it('uses paid_at in Philippines time rather than record or billing month', () => {
     const data = report([payment({paid_at: '2026-09-30T16:15:00Z', created_at: '2026-09-28T01:00:00Z'}), payment({id: 2, paid_at: '2026-10-31T16:01:00Z'}), payment({id: 3, paid_at: 'invalid'})]);
@@ -79,11 +75,6 @@ describe('Owner overview report calculations', () => {
   it('deduplicates ids and ignores corrupt or negative amounts instead of emitting NaN', () => {
     const data = report([payment(), payment({id: '1'}), payment({id: 2, amount: 'not money'}), payment({id: 3, amount: -10}), payment({id: 4, amount: Infinity})]);
     expect(data.rent).toBe(1200); expect(data.excludedPaid).toBe(3); expect(Number.isFinite(data.collections)).toBe(true); expect(data.pendingBookings).toBe(1); expect(data.pendingVisits).toBe(1);
-  });
-  it('creates spreadsheet-safe CSV with selected-month totals and a current-snapshot disclaimer', () => {
-    const data = report([payment()]); data.byProperty[0].name = '=HYPERLINK("bad")';
-    const csv = ownerReportCsv(data, '2026-10');
-    expect(csv).toContain('"\'=HYPERLINK(""bad"")"'); expect(csv).toContain('1200.00'); expect(csv).toContain('2026-10'); expect(csv).toContain('2026-10-25'); expect(csv).toContain('not historical month-end'); expect(csv).not.toContain('owner@example.com');
   });
 });
 
@@ -149,11 +140,23 @@ describe('Owner overview interface', () => {
       expect(element().querySelector('[role="alert"]')?.textContent).toContain('Please try again');
     } finally { create.mockRestore(); }
   }, 30_000);
-  it('exports only ready reports as a downloadable CSV without account or network writes', () => {
-    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report'), click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    fixture.componentInstance.download(); expect(create).not.toHaveBeenCalled();
-    fixture.componentRef.setInput('sources', ready); fixture.detectChanges(); fixture.componentInstance.download();
-    expect(create).toHaveBeenCalledOnce(); expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('KALIrent-collections-2026-10.csv');
-    create.mockRestore(); click.mockRestore();
-  });
+  it('offers a trend-only workbook when payments load but lease balances are unavailable', async () => {
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:report');
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      fixture.componentRef.setInput('sources', { ...ready, leases: 'error' });
+      fixture.componentInstance.reportView.set('chart');
+      fixture.detectChanges();
+      expect(element().querySelector('.report-export button')?.textContent).toContain('Download trend only');
+      await fixture.componentInstance.downloadExcel('Collection trend');
+      expect(create).toHaveBeenCalledOnce();
+      expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('KALIrent-monthly-collections-2026-10.xlsx');
+      const file = create.mock.calls[0][0] as Blob;
+      const workbook = await loadWorkbook(fromArrayBuffer(new Uint8Array(await file.arrayBuffer())));
+      expect(sheetNames(workbook)).toEqual(['Collection trend']);
+    } finally {
+      create.mockRestore();
+      click.mockRestore();
+    }
+  }, 30_000);
 });

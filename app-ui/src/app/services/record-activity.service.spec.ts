@@ -46,10 +46,33 @@ describe('Account-scoped record activity', () => {
   it('preserves history, read flags and new arrivals while away across reloads', () => {
     activity.observe('booking', []); activity.observe('booking', [record(1), record(2)]); activity.open('booking', 1);
     const restored = new RecordActivityService(); restored.restore('owner:98765');
-    expect(restored.alerts()).toEqual(activity.alerts()); expect(restored.isNew('booking', 2)).toBe(true);
+    expect(restored.alerts().map(({ id, target, read }) => ({ id, target, read }))).toEqual(activity.alerts().map(({ id, target, read }) => ({ id, target, read }))); expect(restored.isNew('booking', 2)).toBe(true);
     restored.observe('booking', [record(1), record(2), record(3)]);
     expect(restored.alerts()).toHaveLength(3); expect(restored.isNew('booking', 3)).toBe(true);
     restored.restore('owner:98765'); expect(restored.alerts()).toHaveLength(3);
+  });
+  it('keeps alert text in memory and removes private history on sign-out', () => {
+    activity.observe('payment', []);
+    activity.observe('payment', [record(2)]);
+    expect(activity.alerts()[0].message).toContain('Maria');
+    expect(localStorage.getItem(key)).not.toMatch(/Maria|Main|1,500|message/);
+    activity.applyRemote([{ id: 17, message: 'Manager ended a lease for Maria', target: { type: 'lease', recordId: 1 }, createdAt: new Date().toISOString() }], () => {});
+    expect(activity.alerts()[0].message).toContain('Manager ended');
+    expect(localStorage.getItem(key)).not.toContain('Maria');
+    activity.clearSession();
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(activity.alerts()).toEqual([]);
+    expect(activity.serverBacked()).toBe(false);
+  });
+  it('purges legacy text for all accounts without touching unrelated preferences', () => {
+    localStorage.setItem(key, JSON.stringify({ alerts: [{ message: 'old text' }] }));
+    localStorage.setItem(otherKey, '{broken');
+    localStorage.setItem('theme', 'light');
+    RecordActivityService.purgeStorage();
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(localStorage.getItem(otherKey)).toBeNull();
+    expect(localStorage.getItem('theme')).toBe('light');
+    localStorage.removeItem('theme');
   });
   it('keeps account histories isolated and restores them on return', () => {
     activity.observe('visit', []); activity.observe('visit', [record(1)]);
@@ -80,7 +103,8 @@ describe('Account-scoped record activity', () => {
     localStorage.setItem(otherKey,JSON.stringify({alerts,known:{booking:{'2':'pending'}}}));
     activity.restore('owner:98766');
     expect(activity.alerts().map(alert=>alert.id)).toEqual([3,4,5]); expect(activity.alerts()[1].read).toBe(true);
-    expect(JSON.parse(localStorage.getItem(otherKey)!).alerts).toEqual(activity.alerts());
+    expect(localStorage.getItem(otherKey)).not.toContain('Maria');
+    expect(JSON.parse(localStorage.getItem(otherKey)!).alerts.map((a: {id:number}) => a.id)).toEqual([3,4,5]);
     activity.observe('booking',[record(2)]); expect(activity.alerts()).toHaveLength(3);
   });
   it('preserves tenant lease and payment-reminder notifications', () => {
@@ -89,7 +113,7 @@ describe('Account-scoped record activity', () => {
       activity.restore('tenant:98765');activity.observe('lease',[]);activity.observe('lease',[{...record(1),status:'active',booking_reference:'LS-OWNER'}]);
       activity.add('Rent due soon.',{type:'rent_due',recordId:1,rentMonth:'2026-10'},'payments');
       expect(activity.alerts()).toHaveLength(2);
-      const restored=new RecordActivityService();restored.restore('tenant:98765');expect(restored.alerts()).toEqual(activity.alerts());
+      const restored=new RecordActivityService();restored.restore('tenant:98765');expect(restored.alerts().map(({ id, target, read }) => ({ id, target, read }))).toEqual(activity.alerts().map(({ id, target, read }) => ({ id, target, read })));
     } finally {localStorage.removeItem(tenantKey);}
   });
   it('keeps other records unread and retains all history after marking everything read', () => {
@@ -148,7 +172,7 @@ describe('Tenant incoming owner updates', () => {
     activity.observe('booking',[booking]);activity.observe('booking',[{...booking,status}]);
     expect(activity.alerts()).toHaveLength(1);expect(activity.alerts()[0].target).toEqual({type:'booking',recordId:1});expect(activity.alerts()[0].message).toContain('Owner update');
     activity.observe('booking',[{...booking,status}]);expect(activity.alerts()).toHaveLength(1);
-    const restored=new RecordActivityService();restored.restore('tenant:88771');expect(restored.alerts()).toEqual(activity.alerts());
+    const restored=new RecordActivityService();restored.restore('tenant:88771');expect(restored.alerts().map(({ id, target, read }) => ({ id, target, read }))).toEqual(activity.alerts().map(({ id, target, read }) => ({ id, target, read })));
   });
   it('notifies approved and declined visits, not tenant cancellations',()=>{
     activity.observe('visit',[booking,{...booking,id:2},{...booking,id:3}]);

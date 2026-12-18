@@ -22,7 +22,8 @@
             </div>
             <time class="muted">{{ review.created_at | date:'MMM d, y':'+0800' }}</time>
           </div>
-          <div class="staff-scores">
+          @if (review.manager_activity?.length) { <app-manager-activity [entries]="review.manager_activity" /> }
+        <div class="staff-scores">
             <span>Boarding house <strong>{{ review.property_rating }} / 5</strong></span>
             @if (review.room_rating) { <span>Room <strong>{{ review.room_rating }} / 5</strong></span> }
           </div>

@@ -1,4 +1,5 @@
 import { LoadingSkeletonComponent } from '../shared/loading-skeleton/loading-skeleton.component';
+import type { ManagerTutorialProperty } from '../shared/help-tutorials/manager-tutorial-guides';
 import { HelpTutorialsComponent } from '../shared/help-tutorials/help-tutorials.component';
 import { ActionConfirmationComponent } from '../dashboard/shared/action-confirmation/action-confirmation.component';
 import { SupportComponent } from '../dashboard/support/support.component';
@@ -55,7 +56,10 @@ export interface DashboardAlert {
           | 'maintenance'
           | 'utility_bill'
           | 'support'
+          | 'room'
+          | 'review'
           | 'property_team';
+        threadId?: number;
         recordId: number;
       }
     | { type: 'rent_due'; recordId: number; rentMonth: string };
@@ -82,12 +86,18 @@ export class DashboardToolbarComponent implements OnChanges {
   readonly accountRole = accountRole;
   readonly ownerVerificationComplete = ownerVerificationComplete;
   readonly messaging = inject(MessagingService);
+  @Input() managerWorkspace?: { property?: ManagerTutorialProperty; supportOpen: boolean };
+  get showTutorials(): boolean {
+    if (this.managerWorkspace) return !!this.managerWorkspace.property && !this.managerWorkspace.supportOpen;
+    return this.user.role === 'owner' || this.user.role === 'tenant';
+  }
   readonly tutorials = viewChild(HelpTutorialsComponent);
   openTutorials(): void {
     this.close();
     this.tutorials()?.open();
   }
   tutorialDestination(destination: string): void {
+    if (this.managerWorkspace) { this.openTab(destination); return; }
     if (destination === 'browse') { void this.router.navigateByUrl('/browse'); return; }
     if (destination === 'onboarding') { this.openOwnerApplication(); return; }
     if (destination === 'property-team') { this.openPropertyTeam(); return; }
@@ -247,6 +257,7 @@ export class DashboardToolbarComponent implements OnChanges {
   }
   @HostListener('document:keydown.escape')
   close(): void {
+    if (this.managerWorkspace && this.openPanel() === 'profile') this.accountButton()?.nativeElement.focus({ preventScroll: true });
     this.openPanel.set(null);
     this.profileSection.set(null);
   }
@@ -304,7 +315,7 @@ export class DashboardToolbarComponent implements OnChanges {
     return (
       (
         {
-          support: '?',
+          room: '⌂', review: '★', support: '?',
           booking: '▣',
           visit: '◷',
           payment: '₱',
@@ -326,6 +337,10 @@ export class DashboardToolbarComponent implements OnChanges {
   openAlert(alert: DashboardAlert): void {
     this.markRead([alert.id]);
     this.close();
+    if (alert.target?.type === 'property_team' && alert.target.threadId) {
+      void this.router.navigate(['/dashboard'], {queryParams:{tab:'messages',inbox:'team',teamProperty:alert.target.recordId,teamThread:alert.target.threadId}});
+      return;
+    }
     if (alert.target?.type === 'property_team') { void this.router.navigate(['/property-team'], {queryParams: {property: alert.target.recordId}}); return; }
     this.alertRequested.emit(alert);
   }

@@ -3,6 +3,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 require("../../src/config/environment");
+require('./job-secrets').load('backup');
 const { backendRoot, uploadsDirectory } = require("../../src/config/paths");
 const { seal, key } = require("../../src/shared/secret-box");
 const hash = (buffer) =>
@@ -16,7 +17,11 @@ function pgTool(program, args) {
         windowsHide: true,
         stdio: "ignore",
         env: {
-          ...process.env,
+          PATH: process.env.PATH,
+          SystemRoot: process.env.SystemRoot,
+          TEMP: process.env.TEMP,
+          TMP: process.env.TMP,
+          HOME: process.env.HOME,
           PGHOST: process.env.DB_HOST,
           PGPORT: process.env.DB_PORT,
           PGUSER: process.env.DB_USER,
@@ -64,6 +69,9 @@ async function copyFiles(source, dest, files = [], prefix = "") {
 }
 async function backup() {
   key("BACKUP_ENCRYPTION_KEY"); // Fail before writing any private data if the key is unavailable.
+  if ([process.env.JWT_SECRET, process.env.AUTH_DATA_KEY].some(value =>
+    value?.toLowerCase() === process.env.BACKUP_ENCRYPTION_KEY.toLowerCase()))
+    throw new Error('Backup encryption requires an independent key.');
   const base = path.resolve(
     process.env.BACKUP_DIRECTORY || path.join(backendRoot, "backups"),
   );
@@ -77,6 +85,7 @@ async function backup() {
       "--format=custom",
       "--schema=public", // Only the application schema; unrelated/test schemas are not release data.
       "--no-owner",
+      "--no-privileges",
       "--file",
       raw,
       "--dbname",

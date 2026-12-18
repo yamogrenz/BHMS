@@ -27,4 +27,20 @@ async function notifyLeaseEdit(client, before, after) {
   );
 }
 
-module.exports = { notifyLeaseEdit };
+// Write before commit so even a tenant who has never opened the dashboard gets the alert.
+async function notifyLeaseEnd(client, lease, actor) {
+  const room = /^room\b/i.test(lease.room_number) ? lease.room_number : `Room ${lease.room_number}`;
+  const date = new Intl.DateTimeFormat('en-PH', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila',
+  }).format(new Date(lease.end_date + 'T00:00:00Z'));
+  const reference = lease.public_reference || lease.booking_reference;
+  const message = `${actor} ended your lease for ${room} at ${lease.boarding_house_name} effective ${date}. ${reference}`;
+  await client.query(
+    `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target)
+      VALUES($1,$2,'lease',$3,$4,$5::jsonb)`,
+    [lease.tenant_id, `lease-ended:${lease.id}:${randomUUID()}`, lease.id, message,
+      JSON.stringify({ type: 'lease', recordId: Number(lease.id) })],
+  );
+}
+
+module.exports = { notifyLeaseEdit, notifyLeaseEnd };

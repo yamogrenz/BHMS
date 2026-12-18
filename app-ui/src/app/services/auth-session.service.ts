@@ -1,3 +1,4 @@
+import { RecordActivityService } from './record-activity.service';
 import { HttpBackend, HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, timeout } from 'rxjs';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
@@ -23,6 +24,7 @@ export function ownerVerificationComplete(user: User): boolean {
 
 @Injectable({ providedIn: 'root' })
 export class AuthSessionService {
+  private readonly recordActivity = inject(RecordActivityService);
   private readonly router = inject(Router);
   private readonly backend = inject(HttpBackend, { optional: true });
   private readonly raw = this.backend ? new HttpClient(this.backend) : null;
@@ -54,6 +56,7 @@ export class AuthSessionService {
   });
 
   constructor() {
+    RecordActivityService.purgeStorage();
     this.clearLegacyStorage();
     const activity = (event: Event) => {
       // Synthetic events and background polling must never keep a session alive.
@@ -100,6 +103,8 @@ export class AuthSessionService {
     this.idleDeadline = Math.max(idle, this.idleDeadline);
     this.retryAt = 0;
     this.token.set(accessToken);
+    if (this.user() && (this.user()?.id !== user.id || this.user()?.role !== user.role))
+      this.recordActivity.clearSession();
     if (this.user()?.id === user.id && this.user()?.role === user.role) this.updateUser(user);
     else this.user.set(user);
     this.warning.set(null);
@@ -119,6 +124,7 @@ export class AuthSessionService {
   }
 
   clearSession(): void {
+    this.recordActivity.clearSession();
     this.generation++;
     clearTimeout(this.timer);
     clearTimeout(this.activityTimer);

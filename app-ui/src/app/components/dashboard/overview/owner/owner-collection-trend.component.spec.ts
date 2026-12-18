@@ -32,12 +32,25 @@ describe('Owner collection trend', () => {
   it('scales every bar consistently and initially shows the report month breakdown', () => {
     expect(element().querySelectorAll('.chart-axis > span').length).toBe(5);
     expect(buttons()[4].querySelector<HTMLElement>('.bar')?.style.height).toBe('87.5%');
-    expect(buttons()[5].querySelector<HTMLElement>('.bar')?.style.height).toBe('37.5%');
+    const november = buttons()[5];
+    expect(november.querySelectorAll('.bar-slot')).toHaveLength(2);
+    expect(november.querySelector<HTMLElement>('.bar.rent')?.style.height).toBe('25%');
+    expect(november.querySelector<HTMLElement>('.bar.utilities')?.style.height).toBe('12.5%');
+    expect(november.getAttribute('aria-label')).toContain('Rent & stays ₱1,000, Utilities ₱500');
     expect(buttons()[5].getAttribute('aria-pressed')).toBe('true');
     const panel = element().querySelector('.month-breakdown')!;
     expect(panel.textContent).toContain('Nov 2026');
     expect(panel.textContent).toContain('Month to date');
     expect(Array.from(panel.querySelectorAll('dd')).map(item => item.textContent?.trim())).toEqual(['₱1,000.00', '₱500.00', '₱0.00', '₱0.00']);
+  });
+  it('scales to the largest single category even when the combined month exceeds the scale', () => {
+    const point = report().trend[5];
+    fixture.componentRef.setInput('trend', [{ ...point, rent: 1500, utilities: 2000, other: 250, advances: 500, collections: 4250 }]);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.scale().maximum).toBe(2000);
+    expect(Array.from(buttons()[0].querySelectorAll<HTMLElement>('.bar')).map(bar => bar.style.height))
+      .toEqual(['75%', '100%', '12.5%', '25%']);
+    expect(element().querySelector('.breakdown-heading')?.textContent).toContain('4,250.00');
   });
   it('supports selecting both collected and zero months without inventing data', () => {
     buttons()[4].click(); fixture.detectChanges();

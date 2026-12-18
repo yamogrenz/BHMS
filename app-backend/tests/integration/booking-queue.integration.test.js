@@ -11,6 +11,7 @@ async function query(sql,args){const client=await connect();try{return await cli
 before(async()=>{
   assert(/^kalirent_booking_test_[a-f0-9]{32}$/.test(schema));
   await pool.query(`CREATE SCHEMA ${schema}`);
+  await query('CREATE TABLE property_team_events (LIKE public.property_team_events)');
   await query(`CREATE TABLE users(id BIGINT PRIMARY KEY,full_name TEXT,email TEXT,role TEXT,profile_image TEXT,phone_number TEXT,public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TABLE boarding_houses(id BIGINT PRIMARY KEY,owner_id BIGINT REFERENCES users(id),name TEXT,status TEXT);
     CREATE TABLE rooms(id BIGINT PRIMARY KEY,boarding_house_id BIGINT REFERENCES boarding_houses(id),room_number TEXT,room_type TEXT,status TEXT,capacity INTEGER,monthly_rate NUMERIC,security_deposit NUMERIC,deposit_months SMALLINT DEFAULT 0,description TEXT,gender_preference TEXT,is_furnished BOOLEAN);

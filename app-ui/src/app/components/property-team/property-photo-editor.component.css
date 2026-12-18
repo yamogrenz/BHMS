@@ -1,0 +1,25 @@
+:host { display:block; min-width:0 }
+fieldset { display:grid; gap:10px; margin:0; min-width:0; padding:12px; border:1px solid #d1e3df; border-radius:12px; background:#f7fbfa }
+legend { padding:0 5px; font-weight:700; font-size:.92rem }
+legend span { margin-left:6px; color:#23685f; font-size:.8rem }
+p { margin:0; font-size:.8rem; line-height:1.45; color:#49666a }
+p[role=alert], .remove { color:#a51e34 }
+button { color:#135e59; font:inherit; font-size:.8rem; font-weight:600; min-height:38px; padding:6px 9px; cursor:pointer; background:white; border:1px solid #c9ded8; border-radius:8px }
+button:hover { border-color:#177568 }
+button:disabled { opacity:.5; cursor:default }
+button:focus-visible { outline:3px solid #44a999; outline-offset:2px }
+.photo-row { display:flex; gap:10px; align-items:center; padding-bottom:10px; border-bottom:1px solid #dce9e6 }
+.preview { flex:none; width:82px; height:64px; overflow:hidden; padding:0; position:relative }
+.preview img { width:100%; height:100%; display:block; object-fit:cover }
+.preview span { position:absolute; right:2px; bottom:2px; padding:1px 5px; border-radius:5px; background:#123538cf; color:white }
+.photo-actions { display:flex; flex:1; align-items:center; flex-wrap:wrap; gap:6px }
+strong { padding:5px 9px; color:#10594f; background:#d6eee7; font-size:.78rem; border-radius:6px }
+strong,.cover { margin-right:auto }
+.add { border-style:dashed; min-height:42px }
+@media (max-width: 500px) {
+  .photo-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .preview { width:68px; height:78px }
+  strong,.cover { grid-column:span 2 }
+  button { padding:5px; font-size:.76rem }
+  .cover { width:100% }
+}

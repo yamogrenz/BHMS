@@ -11,6 +11,8 @@
 .tutorial-close{flex:none;width:40px;height:40px;border:1px solid #ffffff40;border-radius:10px;background:#ffffff12;color:white;font-size:1.5rem!important}
 .tutorial-close:hover{background:#ffffff28}
 .tutorial-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:24px}
+.tutorial-body{overflow-wrap:anywhere}
+.tutorial-library-intro button{flex-shrink:0}
 .tutorial-body h3{margin:0 0 8px;font-size:1.1rem;color:#203d44}
 .tutorial-body p{margin:0 0 16px;font-size:1rem;line-height:1.6;color:#52676f}
 .tutorial-welcome-icon{display:grid;place-items:center;width:64px;height:64px;margin-bottom:18px;border-radius:16px;background:#e5f3ed;color:#17776a}

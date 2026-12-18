@@ -8,7 +8,12 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);}
   async function layout(label){await check(`admin overview ${label} ${width}x${height}`);checks++;}
   await navigate();await layout('dashboard');
-  assert(await evaluate(`document.querySelectorAll('.overview-metric').length===4&&document.querySelectorAll('.overview-chart-card').length===3&&document.querySelectorAll('.overview-growth-month').length===6`));
+  assert(await evaluate(`document.querySelectorAll('.overview-metric').length===5&&document.querySelectorAll('.overview-chart-card').length===3&&document.querySelectorAll('.overview-growth-month').length===6`));
+  assert(await evaluate(`document.querySelector('.overview-metric-icon.managers + div strong').textContent==='2' &&
+    document.querySelector('.overview-metric-icon.owners + div strong').textContent==='8' &&
+    document.querySelector('.overview-role-pie').getAttribute('aria-label').includes('Managers: 2') &&
+    document.querySelectorAll('.overview-growth-bars .managers').length===6 &&
+    [...document.querySelectorAll('.overview-chart-data tbody tr td:nth-child(4)')].reduce((sum,td)=>sum+Number(td.textContent),0)===2`),'Manager registrations must be counted separately from owners in both charts and metrics');
   assert(await evaluate(`[...document.querySelectorAll('.overview-metric,.overview-chart-card,.overview-recent-card')].every(c=>c.scrollWidth<=c.clientWidth+1)`));
   if(width>850&&height>=560){
     const metrics=await evaluate(`(()=>{const m=document.querySelector('.main-content'),o=document.querySelector('.admin-overview');return{main:[m.clientHeight,m.scrollHeight],overview:[o.clientHeight,o.scrollHeight],foot:document.querySelector('.overview-footnote').getBoundingClientRect().bottom,charts:[...document.querySelectorAll('.overview-chart-card')].map(c=>({name:c.querySelector('h3').textContent,height:c.clientHeight,scroll:c.scrollHeight})),lists:[...document.querySelectorAll('.overview-recent-list')].map(l=>l.clientHeight)};})()`);
@@ -20,7 +25,7 @@ async function run({send,evaluate,ready,check,screenshot,origin,width,height,set
   await evaluate(`document.querySelector('.overview-property-record').scrollIntoView({block:'center'});document.querySelector('.overview-property-record').click()`);await ready('.admin-property-details');await layout('property details');await click('.admin-property-details-close');
   const total=await evaluate(`document.querySelector('.overview-role-pie strong').textContent`);
   await evaluate(`(()=>{const s=document.querySelector('#overview-period');s.value='7';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);await ready('.overview-recent-card');assert(await evaluate(`document.querySelector('.overview-recent-card header p').textContent.includes('last 7 days')&&document.querySelector('.overview-role-pie strong').textContent===${JSON.stringify(total)}`));
-  await click('.overview-review-owners');await ready('.users-records-card');await click('.users-records-card .filter-summary');await ready('.filters-expanded .filter-panel');assert(await evaluate(`document.querySelector('.user-filters select').value==='owner'&&document.querySelectorAll('.user-filters select')[1].value==='pending'`));await click('.filter-close');
+  await click('.overview-review-owners');await ready('.users-records-card');await click('.users-records-card .filter-summary');await ready('.filters-expanded .filter-panel');assert(await evaluate(`document.querySelector('.user-filters select').value==='all'&&document.querySelectorAll('.user-filters select')[1].value==='pending'`));await click('.filter-close');
   await navigate();
   if([1440,390].includes(width)){
     setMode('error');await prepareSession();await send('Page.reload');await ready('.overview-error');await layout('failed source');assert(await evaluate(`!document.querySelector('.overview-role-pie')&&document.querySelector('.overview-metric strong').textContent.trim()===String.fromCharCode(0x2014)`));

@@ -1,5 +1,5 @@
 import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
-import { ownerMessageFor, type OwnerMessageRequest } from '../../../shared/message-owner/owner-message';
+import { recordMessageFor, type OwnerMessageRequest } from '../../../shared/message-owner/owner-message';
 import { TenantLeasesComponent, type LeaseRentRequest } from '../../leases/tenant-leases/tenant-leases.component';
 import { TenantBookingsComponent } from '../../bookings/tenant-bookings/tenant-bookings.component';
 import { TenantRentDetailsComponent } from './tenant-rent-details.component';
@@ -76,7 +76,7 @@ export class TenantOverviewComponent {
   readonly messageTarget = computed(() => [this.stay(), ...this.leases(), ...this.bookings(), ...this.visits()].find(record => record && Number(record.owner_id) > 0) ?? null);
   messageOwner(): void {
     const record = this.messageTarget();
-    if (record) this.messageRequested.emit(ownerMessageFor(record));
+    if (record) this.messageRequested.emit(recordMessageFor(record, 'start_date' in record ? 'lease' : 'move_in_date' in record ? 'booking' : 'visit'));
   }
   readonly requests = computed(() => separateRequests(this.bookings(), this.leases()));
   readonly pendingRequests = computed(() =>

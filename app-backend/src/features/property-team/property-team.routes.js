@@ -1,8 +1,13 @@
 const express = require('express');
 const { randomBytes } = require('node:crypto');
 const { authenticateToken } = require('../../shared/auth');
-const { capabilities, permissions, eligible, access, owner, event, fail } = require('./access');
-const { publicationCondition, roomPhotoRequiredMessage } = require('../rooms/room-visibility');
+const { capabilities, eligible, access, owner, event, fail } = require('./access');
+const management = require('./full-management');
+const { activityPage } = require('./team-activity');
+const inbox = require('./team-inbox');
+const { readRecord, tenantRecord } = require('../messages/message-record');
+const { publicationCondition, roomPhotoRequiredMessage, publicRoomSql } = require('../rooms/room-visibility');
+const { ownerActiveSql } = require('../properties/property-availability');
 const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const {
   tokenHash,
@@ -71,6 +76,7 @@ module.exports = function propertyTeam(db) {
     try {
       res.json(await fn(req));
     } catch (error) {
+      if (error.code === 'OWNER_ONLY') return res.status(409).json({ code:error.code, message:error.message });
       next(error);
     }
   };
@@ -90,17 +96,24 @@ module.exports = function propertyTeam(db) {
     '/capabilities',
     route(async () => capabilities),
   );
+  // An inquiry keeps the tenant's own conversation available after a listing closes.
+  const hasInquiry = (tenant) => `EXISTS (
+    SELECT 1 FROM property_team_threads t JOIN property_team_messages m ON m.thread_id=t.id
+    WHERE t.property_id=bh.id AND t.tenant_id=${tenant} AND m.actor_id=t.tenant_id AND m.inquiry_key IS NOT NULL
+  )`;
   router.get(
     '/properties',
     route(async (req) => {
       if (req.user.role === 'tenant')
         return (
           await db.query(
-            `SELECT bh.id,bh.name,u.full_name AS owner_name,'tenant' AS relationship,ARRAY['messages']::text[] AS permissions
+            `SELECT bh.id,bh.name,u.full_name AS owner_name,bh.owner_id,u.public_id AS owner_public_id,
+        ${inbox.hasManager} AS has_manager,'tenant' AS relationship,ARRAY['messages']::text[] AS permissions
       FROM boarding_houses bh JOIN users u ON u.id=bh.owner_id WHERE ${eligible('u')} AND (
         EXISTS(SELECT 1 FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE r.boarding_house_id=bh.id AND b.tenant_id=$1)
         OR EXISTS(SELECT 1 FROM visit_requests v JOIN rooms r ON r.id=v.room_id WHERE r.boarding_house_id=bh.id AND v.tenant_id=$1)
-        OR EXISTS(SELECT 1 FROM leases l JOIN rooms r ON r.id=l.room_id WHERE r.boarding_house_id=bh.id AND l.tenant_id=$1)) ORDER BY bh.name,bh.id`,
+        OR EXISTS(SELECT 1 FROM leases l JOIN rooms r ON r.id=l.room_id WHERE r.boarding_house_id=bh.id AND l.tenant_id=$1)
+        OR ${hasInquiry('$1')}) ORDER BY bh.name,bh.id`,
             [req.user.sub],
           )
         ).rows;
@@ -217,7 +230,7 @@ module.exports = function propertyTeam(db) {
     '/:propertyId/team',
     route(async (req) => {
       await owner(db, req.params.propertyId, req.user);
-      const [members, invites, events] = await Promise.all([
+      const [members, invites, activity] = await Promise.all([
         db.query(
           `SELECT m.id,m.manager_id,u.full_name,u.email,m.permissions,m.expires_at,m.revoked_at,m.created_at,
         (m.revoked_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>NOW()) AND ${eligible('u')} AND u.email_verified_at IS NOT NULL) AS active
@@ -230,23 +243,21 @@ module.exports = function propertyTeam(db) {
         WHERE property_id=$1 AND owner_id=$2 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>NOW() ORDER BY created_at DESC LIMIT 100`,
           [req.params.propertyId, req.user.sub],
         ),
-        db.query(
-          `SELECT e.id,e.action,e.created_at,u.full_name AS actor_name,e.details,e.record_reference,
-            subject.full_name AS subject_name,invitation.email AS invited_email
-          FROM (SELECT * FROM property_team_events WHERE property_id=$1 ORDER BY id DESC LIMIT 100) e
-          LEFT JOIN users u ON u.id=e.actor_id
-          LEFT JOIN users subject ON subject.id=e.subject_id AND subject.id<>e.actor_id
-          LEFT JOIN property_manager_invitations invitation ON invitation.property_id=e.property_id
-            AND invitation.id=CASE WHEN e.action IN ('manager_invited','invitation_revoked')
-              AND e.details->>'invitationId' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-              THEN (e.details->>'invitationId')::uuid END
-          ORDER BY e.id DESC`,
-          [req.params.propertyId],
-        ),
+        activityPage(db, req.params.propertyId, req.user.sub, {}, 5),
       ]);
-      return { members: members.rows, invitations: invites.rows, events: events.rows };
+      return { members: members.rows, invitations: invites.rows, events: activity.events, eventCount: activity.total };
     }),
   );
+  router.get('/:propertyId/team/activity', route(async req => {
+    await owner(db, req.params.propertyId, req.user);
+    return activityPage(db, req.params.propertyId, req.user.sub, req.query);
+  }));
+  router.get('/:propertyId/team/activity/:eventId', route(req => {
+    if (!id(req.params.eventId)) throw fail(400, 'Choose a valid activity.');
+    return transaction(db, client => require('./activity-details').activityDetails(
+      client, req.params.propertyId, req.params.eventId, req.user,
+    ));
+  }));
   router.post(
     '/:propertyId/invitations',
     route(async (req) => {
@@ -256,7 +267,7 @@ module.exports = function propertyTeam(db) {
           'Manager invitations need a configured public website URL and email delivery. Contact KALIrent Support.',
         );
       if (!validEmail(req.body?.email)) throw fail(400, 'Enter the manager’s email address.');
-      const selected = permissions(req.body.permissions),
+      const selected = await management.selection(db, req),
         accessExpiry = expiry(req.body.expiresAt);
       if (!selected.length) throw fail(400, 'Choose at least one permission.');
       if (!(await consume(db, 'manager-invite', req.user.sub, 20, 3600000)).allowed)
@@ -324,14 +335,15 @@ module.exports = function propertyTeam(db) {
   );
   router.patch(
     '/:propertyId/members/:memberId',
-    route((req) =>
-      transaction(db, async (client) => {
+    route(async (req) => {
+      if (!id(req.params.memberId)) throw fail(400, 'Invalid manager.');
+      if (typeof req.body?.revoke !== 'boolean')
+        throw fail(400, 'Choose update permissions or revoke access.');
+      const selected = req.body.revoke ? [] : await management.selection(db, req),
+        until = req.body.revoke ? null : expiry(req.body.expiresAt);
+      if (!req.body.revoke && !selected.length) throw fail(400, 'Choose at least one permission.');
+      return transaction(db, async (client) => {
         await owner(client, req.params.propertyId, req.user, true);
-        if (!id(req.params.memberId)) throw fail(400, 'Invalid manager.');
-        if (typeof req.body?.revoke !== 'boolean')
-          throw fail(400, 'Choose update permissions or revoke access.');
-        const selected = req.body.revoke ? [] : permissions(req.body.permissions),
-          until = req.body.revoke ? null : expiry(req.body.expiresAt);
         const member = (
           await client.query(
             `UPDATE property_memberships SET permissions=CASE WHEN $4 THEN permissions ELSE $5::text[] END,
@@ -352,6 +364,18 @@ module.exports = function propertyTeam(db) {
             409,
             'This manager access is already revoked. Send a new invitation to restore it.',
           );
+        // A previously mailed invitation must never restore a withdrawn grant.
+        if (!selected.includes('reply_messages')) {
+          await client.query(`UPDATE property_team_threads SET
+            handler_id=CASE WHEN handler_id<>$2 THEN handler_id END,
+            typing_until=CASE WHEN typing_id<>$2 THEN typing_until END,
+            typing_id=CASE WHEN typing_id<>$2 THEN typing_id END
+            WHERE property_id=$1 AND (handler_id=$2 OR typing_id=$2)`,
+            [req.params.propertyId,member.manager_id]);
+        }
+        await client.query(`UPDATE property_manager_invitations SET revoked_at=NOW()
+          WHERE property_id=$1 AND email=(SELECT lower(email) FROM users WHERE id=$2)
+          AND revoked_at IS NULL AND accepted_at IS NULL`, [req.params.propertyId, member.manager_id]);
         await event(
           client,
           req.params.propertyId,
@@ -366,9 +390,14 @@ module.exports = function propertyTeam(db) {
             ? 'Manager access revoked. Existing records are preserved.'
             : 'Manager permissions updated.',
         };
-      }),
-    ),
+      });
+    }),
   );
+  require('./management-routes')(router, db, route, transaction);
+  const tabCounts = require('./tab-counts');
+  router.get('/:propertyId/tab-counts', route(req => tabCounts.counts(db, req.params.propertyId, req.user)));
+  router.post('/:propertyId/tab-counts/seen', route(req => transaction(db, client =>
+    tabCounts.markSeen(client, req.params.propertyId, req.user, req.body || {}))));
   const visitStart = 'COALESCE(v.confirmed_visit_at, v.preferred_visit_date + v.preferred_visit_time)';
   const workQueues = {
     visits: {
@@ -484,7 +513,7 @@ module.exports = function propertyTeam(db) {
           'room_updated',
           null,
           'Room ' + row.room_number,
-          { visibility: req.body.isPublic ? 'public' : 'hidden' },
+          { roomId: row.id, roomNumber: row.room_number, visibility: req.body.isPublic ? 'public' : 'hidden' },
         );
         return { message: 'Room listing updated.' };
       }),
@@ -521,7 +550,8 @@ module.exports = function propertyTeam(db) {
              WHERE v.id=$1 AND v.room_id=r.id AND r.boarding_house_id=$2 AND v.status='pending'
                AND ($3<>'approved' OR (v.visit_proposal_id IS NULL
                  AND ((v.preferred_visit_date+v.preferred_visit_time) AT TIME ZONE 'Asia/Manila') > NOW()))
-             RETURNING v.id`,
+             RETURNING v.id,r.room_number,
+               to_char(v.preferred_visit_date+v.preferred_visit_time,'YYYY-MM-DD"T"HH24:MI') AS requested_time`,
             [req.params.recordId, req.params.propertyId, req.body.status, approved ? req.user.sub : null],
           ));
         } catch (error) {
@@ -537,6 +567,7 @@ module.exports = function propertyTeam(db) {
           req.body.status === 'approved' ? 'visit_approved' : 'visit_declined',
           null,
           'Visit ' + row.id,
+          { recordId: row.id, roomNumber: row.room_number, requestedTime: row.requested_time },
         );
         return { message: 'Visit request updated.' };
       }),
@@ -564,7 +595,7 @@ module.exports = function propertyTeam(db) {
     '/:propertyId/maintenance/:recordId',
     route((req) =>
       transaction(db, async (client) => {
-        await access(client, req.params.propertyId, req.user, 'manage_maintenance', true);
+        const grant = await access(client, req.params.propertyId, req.user, 'manage_maintenance', true);
         const { status, note, expectedVersion } = req.body || {};
         if (
           !id(req.params.recordId) ||
@@ -580,7 +611,7 @@ module.exports = function propertyTeam(db) {
           );
         const row = (
           await client.query(
-            `SELECT m.* FROM maintenance_requests m JOIN rooms r ON r.id=m.room_id WHERE m.id=$1 AND r.boarding_house_id=$2 FOR UPDATE OF m`,
+            `SELECT m.*,r.room_number FROM maintenance_requests m JOIN rooms r ON r.id=m.room_id WHERE m.id=$1 AND r.boarding_house_id=$2 FOR UPDATE OF m`,
             [req.params.recordId, req.params.propertyId],
           )
         ).rows[0];
@@ -600,8 +631,8 @@ module.exports = function propertyTeam(db) {
         );
         await client.query(
           `INSERT INTO maintenance_request_events(request_id,actor_id,actor_role,from_status,to_status,note,scheduled_at)
-      VALUES($1,$2,'owner',$3,$4,$5,$6)`,
-          [row.id, req.user.sub, row.status, status, note.trim(), row.scheduled_at],
+      VALUES($1,$2,$7,$3,$4,$5,$6)`,
+          [row.id, req.user.sub, row.status, status, note.trim(), row.scheduled_at, grant.relationship],
         );
         await event(
           client,
@@ -610,28 +641,33 @@ module.exports = function propertyTeam(db) {
           'maintenance_updated',
           null,
           row.public_reference,
-          { fromStatus: row.status, toStatus: status },
+          { recordId: row.id, roomNumber: row.room_number, fromStatus: row.status, toStatus: status },
         );
         return { message: 'Maintenance response saved.' };
       }),
     ),
   );
   async function threadAccess(client, req, lock = false) {
-    if (req.user.role !== 'tenant')
-      return access(client, req.params.propertyId, req.user, 'messages', lock);
+    if (req.user.role !== 'tenant') {
+      const grant = await access(client, req.params.propertyId, req.user, 'messages', lock);
+      if (lock && !grant.permissions.includes('reply_messages'))
+        throw fail(403, 'You have view-only access to tenant conversations.');
+      return grant;
+    }
     const related = (
       await client.query(
         `SELECT bh.id,bh.owner_id FROM boarding_houses bh JOIN users u ON u.id=bh.owner_id WHERE bh.id=$1 AND ${eligible('u')} AND (
       EXISTS(SELECT 1 FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE b.tenant_id=$2 AND r.boarding_house_id=bh.id)
       OR EXISTS(SELECT 1 FROM visit_requests v JOIN rooms r ON r.id=v.room_id WHERE v.tenant_id=$2 AND r.boarding_house_id=bh.id)
-      OR EXISTS(SELECT 1 FROM leases l JOIN rooms r ON r.id=l.room_id WHERE l.tenant_id=$2 AND r.boarding_house_id=bh.id)) ${lock ? 'FOR SHARE OF bh,u' : ''}`,
+      OR EXISTS(SELECT 1 FROM leases l JOIN rooms r ON r.id=l.room_id WHERE l.tenant_id=$2 AND r.boarding_house_id=bh.id)
+      OR ${hasInquiry('$2')}) ${lock ? 'FOR SHARE OF bh,u' : ''}`,
         [req.params.propertyId, req.user.sub],
       )
     ).rows[0];
     if (!related)
       throw fail(
         403,
-        'You can contact only the property team for your own booking, visit, or lease.',
+        'Start a conversation from a listing or choose a property with a booking, visit or lease.',
       );
     return related;
   }
@@ -639,19 +675,13 @@ module.exports = function propertyTeam(db) {
     '/:propertyId/threads',
     route(async (req) => {
       await threadAccess(db, req);
-      return (
-        await db.query(
-          `SELECT t.id,u.full_name AS tenant_name,(SELECT MAX(created_at) FROM property_team_messages WHERE thread_id=t.id) AS updated_at
-      FROM property_team_threads t JOIN users u ON u.id=t.tenant_id WHERE t.property_id=$1 AND ($2::boolean OR t.tenant_id=$3) ORDER BY updated_at DESC NULLS LAST,t.id DESC LIMIT 100`,
-          [req.params.propertyId, req.user.role !== 'tenant', req.user.sub],
-        )
-      ).rows;
+      return inbox.list(db, req);
     }),
   );
   router.get(
     '/:propertyId/contacts',
     route(async (req) => {
-      await access(db, req.params.propertyId, req.user, 'messages');
+      await access(db, req.params.propertyId, req.user, 'reply_messages');
       return (
         await db.query(
           `SELECT DISTINCT u.id,u.full_name FROM users u WHERE u.role='tenant' AND u.is_active=TRUE AND (
@@ -663,11 +693,19 @@ module.exports = function propertyTeam(db) {
       ).rows;
     }),
   );
+  async function getOrCreateThread(client, propertyId, tenantId) {
+    return (await client.query(
+      `INSERT INTO property_team_threads(property_id,tenant_id) VALUES($1,$2)
+       ON CONFLICT(property_id,tenant_id) DO UPDATE SET tenant_id=EXCLUDED.tenant_id RETURNING id`,
+      [propertyId, tenantId],
+    )).rows[0];
+  }
   router.post(
     '/:propertyId/threads',
     route((req) =>
       transaction(db, async (client) => {
         await threadAccess(client, req, true);
+        if (req.user.role === 'tenant') await inbox.requireManager(client, req.params.propertyId, req.user.sub);
         const tenantId = req.user.role === 'tenant' ? req.user.sub : req.body?.tenantId;
         if (!id(tenantId)) throw fail(400, 'Choose a tenant for this property.');
         if (req.user.role !== 'tenant') {
@@ -681,37 +719,44 @@ module.exports = function propertyTeam(db) {
           if (!linked.rowCount)
             throw fail(403, 'Choose a tenant with a booking, visit, or lease at this property.');
         }
-        return (
-          await client.query(
-            `INSERT INTO property_team_threads(property_id,tenant_id) VALUES($1,$2) ON CONFLICT(property_id,tenant_id) DO UPDATE SET tenant_id=EXCLUDED.tenant_id RETURNING id`,
-            [req.params.propertyId, tenantId],
-          )
-        ).rows[0];
+        return getOrCreateThread(client, req.params.propertyId, tenantId);
       }),
     ),
   );
-  async function checkedThread(client, req, lock = false) {
-    await threadAccess(client, req, lock);
+  async function checkedThread(client, req, lock = false, {sending = false} = {}) {
+    const grant = await threadAccess(client, req, lock);
     if (!id(req.params.threadId)) throw fail(400, 'Invalid conversation.');
+    // Check property access first and lock the audience before the thread, as for new inquiries.
+    if (sending && req.user.role === 'tenant') await inbox.requireManager(client, req.params.propertyId, req.user.sub);
     const thread = (
       await client.query(
-        `SELECT id FROM property_team_threads WHERE id=$1 AND property_id=$2 AND ($3::boolean OR tenant_id=$4)`,
+        `SELECT id,handler_id,resolved_at FROM property_team_threads WHERE id=$1 AND property_id=$2 AND ($3::boolean OR tenant_id=$4) ${lock ? 'FOR UPDATE' : ''}`,
         [req.params.threadId, req.params.propertyId, req.user.role !== 'tenant', req.user.sub],
       )
     ).rows[0];
     if (!thread) throw fail(404, 'Conversation not found.');
-    return thread;
+    return { ...thread, owner: grant.relationship === 'owner', permissions: grant.permissions };
   }
+  router.get('/:propertyId/message-records/:kind/:id', route(req => transaction(db, async client => {
+    const { propertyId, kind } = req.params;
+    if (req.user.role === 'tenant')
+      return readRecord(client, req.params, {propertyId, tenantId:req.user.sub});
+    const grant = await access(client, propertyId, req.user, 'messages', true);
+    if (!grant.permissions.includes(kind + 's')) throw fail(403, 'You do not have access to this record.');
+    return readRecord(client, req.params, {propertyId, ownerId:grant.owner_id});
+  })));
+  inbox.register(router, db, route, transaction, checkedThread);
   router.get(
     '/:propertyId/threads/:threadId',
     route(async (req) => {
-      await checkedThread(db, req);
+      const grant = await checkedThread(db, req);
       const before = String(req.query.before || '9223372036854775807');
       const loadedFrom = req.query.loadedFrom;
       if (!/^[0-9]{1,19}$/.test(before) || BigInt(before) > 9223372036854775807n)
         throw fail(400, 'Invalid message page.');
       if (loadedFrom !== undefined && (req.query.before !== undefined || !id(loadedFrom)))
         throw fail(400, 'Invalid loaded message range.');
+      const thread = !req.query.before ? (await inbox.list(db,req,req.params.threadId))[0] : undefined;
       const rows = (
         await db.query(
           `SELECT m.id,m.body,m.created_at,m.message_revision,m.edited_at,m.unsent_at,u.full_name AS sender_name,(m.actor_id=$2) AS mine,
@@ -726,12 +771,69 @@ module.exports = function propertyTeam(db) {
           WHERE thread_id=$1 AND ${changedMessages('team')} AND id >= $2 AND id < $3 ORDER BY id`,
           [req.params.threadId, loadedFrom, rows[49].id])
       ).rows : [];
-      const history = await messageContext(db, 'team', rows.slice(0, 50).reverse(), req.user);
-      return { messages: history, hasMore: rows.length > 50, changes: await messageContext(db, 'team', changes, req.user) };
+      const history = await messageContext(db, 'team', rows.slice(0, 50).reverse(), req.user, grant.permissions);
+      return { messages: history, hasMore: rows.length > 50, changes: await messageContext(db, 'team', changes, req.user, grant.permissions),
+        thread };
     }),
   );
+  async function publicListing(client, propertyId, roomId, lock = false) {
+    if (!id(propertyId) || !id(roomId)) throw fail(400, 'Choose a valid listing and try again.');
+    const listing = (await client.query(
+      `SELECT bh.name,r.room_number FROM rooms r JOIN boarding_houses bh ON bh.id=r.boarding_house_id
+       JOIN users u ON u.id=bh.owner_id WHERE bh.id=$1 AND r.id=$2 AND bh.status='approved'
+         AND ${eligible('u')} AND ${ownerActiveSql()} AND ${publicRoomSql()}
+         AND (r.room_type IS DISTINCT FROM 'transient' OR COALESCE((to_jsonb(r)->>'nightly_rate_cents')::bigint,0)>0)
+       ${lock ? 'FOR SHARE OF r,bh,u' : ''}`,
+      [propertyId, roomId],
+    )).rows[0];
+    if (!listing) throw fail(404, 'This listing is no longer available. Refresh Browse rooms.');
+    return listing;
+  }
+  router.post('/message-audience', route(async req => {
+    if (req.user.role !== 'tenant') throw fail(403, 'Only tenants can start property inquiries.');
+    const {record, ownerId, roomId, propertyId} = req.body || {};
+    if (!id(ownerId)) throw fail(400, 'Choose a valid property owner.');
+    let property = propertyId;
+    if (record) {
+      const source = await readRecord(db, record, {tenantId:req.user.sub, ownerId});
+      property = source.propertyId;
+    } else {
+      await publicListing(db, property, roomId);
+    }
+    const audience = (await db.query(`SELECT
+      json_build_object('id',u.id,'public_id',u.public_id,'full_name',u.full_name,'role',u.role) AS owner,
+      ${inbox.hasManager} AS "hasManager",
+      EXISTS(SELECT 1 ${inbox.messagingManagers} AND 'reply_messages'=ANY(m.permissions)) AS "canReply"
+      FROM boarding_houses bh JOIN users u ON u.id=bh.owner_id
+      WHERE bh.id=$1 AND bh.owner_id=$2 AND ${eligible('u')}`,[property,ownerId])).rows[0];
+    if (!audience) throw fail(404,'This property owner is unavailable. Refresh and try again.');
+    return audience;
+  }));
+  async function prepareInquiry(client, req) {
+    if (req.user.role !== 'tenant') throw fail(403, 'Only tenants can send listing inquiries.');
+    const { roomId, propertyOnly, inquiryKey } = req.body;
+    if (typeof inquiryKey !== 'string' ||
+        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(inquiryKey))
+      throw fail(400, 'Invalid inquiry identifier.');
+    if (!req.params.propertyId) {
+      const record = await tenantRecord(client, req.user, req.body.record || {}, req.body.ownerId);
+      await threadAccess(client, {user:req.user, params:{propertyId:record.propertyId}}, true);
+      await inbox.requireManager(client, record.propertyId, req.user.sub, inquiryKey);
+      const thread = await getOrCreateThread(client, record.propertyId, req.user.sub);
+      return { thread, record, body:req.body.body.trim(), inquiryKey };
+    }
+    if (typeof propertyOnly !== 'boolean') throw fail(400, 'Choose a valid listing and try again.');
+    const listing = await publicListing(client, req.params.propertyId, roomId, true);
+    await inbox.requireManager(client, req.params.propertyId, req.user.sub, inquiryKey);
+    const room = propertyOnly ? null : listing.room_number.trim();
+    const label = room && !/^(room|bedspace)\b/i.test(room) ? 'Room ' + room : room;
+    const body = 'Regarding: ' + [listing.name, label].filter(Boolean).join(' · ') + '\n\n' + req.body.body.trim();
+    if (body.length > 4000) throw fail(400, 'Shorten your message and try again.');
+    const thread = await getOrCreateThread(client, req.params.propertyId, req.user.sub);
+    return { thread, body, room, inquiryKey };
+  }
   router.post(
-    '/:propertyId/threads/:threadId/messages',
+    ['/:propertyId/threads/:threadId/messages', '/:propertyId/inquiries', '/record-inquiries'],
     route(async (req) => {
       if (
         typeof req.body?.body !== 'string' ||
@@ -742,17 +844,24 @@ module.exports = function propertyTeam(db) {
       if (!(await consume(db, 'property-team-message', req.user.sub, 60, 60000)).allowed)
         throw fail(429, 'Please wait before sending another message.');
       return transaction(db, async (client) => {
-        const thread = await checkedThread(client, req, true);
-        const replyTo = await replyTarget(client, 'team', thread.id, req.body.replyToId, req.user);
-        const saved = (
-          await client.query(
-            'INSERT INTO property_team_messages(thread_id,actor_id,body,reply_to_id) VALUES($1,$2,$3,$4) RETURNING id',
-            [thread.id, req.user.sub, req.body.body.trim(), replyTo],
-          )
-        ).rows[0];
+        const inquiry = req.params.threadId ? null : await prepareInquiry(client, req);
+        const propertyId = inquiry?.record?.propertyId ?? req.params.propertyId;
+        const thread = inquiry?.thread ?? await checkedThread(client, req, true, {sending:true});
+        if (req.user.role !== 'tenant') await inbox.checkState(client,req,thread,'reply');
+        const replyTo = inquiry ? null : await replyTarget(client, 'team', thread.id, req.body.replyToId, req.user);
+        const saved = (await client.query(
+          `INSERT INTO property_team_messages(thread_id,actor_id,body,reply_to_id,inquiry_key,inquiry_room,record_context)
+           VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(thread_id,actor_id,inquiry_key)
+           WHERE inquiry_key IS NOT NULL DO NOTHING RETURNING id`,
+          [thread.id, req.user.sub, inquiry?.body ?? req.body.body.trim(), replyTo, inquiry?.inquiryKey, inquiry?.room, inquiry?.record],
+        )).rows[0];
+        if (!saved) return { message: 'Message sent.', threadId: thread.id, propertyId };
+        await client.query(`UPDATE property_team_threads SET resolved_at=NULL,
+          handler_id=CASE WHEN $2 THEN handler_id END, typing_id=NULL,typing_until=NULL WHERE id=$1`,
+          [thread.id,req.user.role==='tenant']);
         await event(
           client,
-          req.params.propertyId,
+          propertyId,
           req.user.sub,
           'team_message_sent',
           null,
@@ -760,17 +869,21 @@ module.exports = function propertyTeam(db) {
         );
         await client.query(
           `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target)
-        SELECT recipients.id,$1,'property_team',$2::bigint,'New property team message · '||bh.name,
-          jsonb_build_object('type','property_team','recordId',bh.id) FROM boarding_houses bh
+        SELECT recipients.id,$1,'property_team',$2::bigint,
+          CASE WHEN recipients.id=bh.owner_id AND $4<>t.tenant_id
+            THEN 'Manager '||sender.full_name||' sent a team message · '||bh.name
+            WHEN recipients.id=t.tenant_id THEN sender.full_name ||
+              CASE WHEN $4=bh.owner_id THEN ' (Owner)' ELSE ' (Manager)' END || ' replied · '||bh.name
+            ELSE 'New property team message · '||bh.name END,
+          jsonb_build_object('type','property_team','recordId',bh.id,'threadId',t.id) FROM boarding_houses bh
+        JOIN property_team_threads t ON t.id=$3 AND t.property_id=bh.id JOIN users sender ON sender.id=$4
         CROSS JOIN LATERAL (
           SELECT bh.owner_id AS id UNION SELECT tenant_id FROM property_team_threads WHERE id=$3
-          UNION SELECT m.manager_id FROM property_memberships m JOIN users u ON u.id=m.manager_id
-            WHERE m.property_id=bh.id AND m.owner_id=bh.owner_id AND m.revoked_at IS NULL AND (m.expires_at IS NULL OR m.expires_at>NOW())
-            AND 'messages'=ANY(m.permissions) AND ${eligible('u')} AND u.email_verified_at IS NOT NULL
+          UNION SELECT m.manager_id ${inbox.messagingManagers}
         ) recipients WHERE bh.id=$2 AND recipients.id<>$4 ON CONFLICT(recipient_id,event_key) DO NOTHING`,
-          ['property-team-message:' + saved.id, req.params.propertyId, thread.id, req.user.sub],
+          ['property-team-message:' + saved.id, propertyId, thread.id, req.user.sub],
         );
-        return { message: 'Message sent.', id: saved.id };
+        return { message: 'Message sent.', id: saved.id, threadId: thread.id, propertyId };
       });
     }),
   );

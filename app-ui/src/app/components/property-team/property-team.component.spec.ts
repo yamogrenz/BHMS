@@ -8,9 +8,10 @@ import { PropertyTeamComponent } from './property-team.component';
 describe('Tenant property team page', () => {
   const api = 'http://localhost:5000/api/property-team';
 
-  beforeEach(() => {
+  beforeEach(async () => {
     sessionStorage.removeItem('kalirent_manager_invitation');
-    TestBed.configureTestingModule({
+    await TestBed.configureTestingModule({
+      imports: [PropertyTeamComponent],
       providers: [
         provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
         { provide: AuthSessionService, useValue: {
@@ -20,7 +21,7 @@ describe('Tenant property team page', () => {
           token: () => 'test',
         } },
       ],
-    });
+    }).compileComponents();
   });
 
   function setup() {
@@ -50,14 +51,18 @@ describe('Tenant property team page', () => {
   it('opens shared conversations for a linked property', async () => {
     const { fixture, http, properties, ready, root } = setup();
     properties.flush([{ id: 42, name: 'River House', relationship: 'tenant', permissions: ['messages'] }]);
-    await Promise.resolve();
-    http.expectOne(api + '/42/threads').flush([{ id: 3, tenant_name: 'Tenant fixture' }]);
     await ready;
-    await fixture.whenStable();
-    fixture.changeDetectorRef.markForCheck();
     fixture.detectChanges();
-    expect(root.querySelector('.thread-list button')?.textContent).toContain('River House');
-    expect(root.textContent).toContain('Shared with the property team');
+    const thread = { id: 3, tenant_name: 'Tenant fixture' };
+    const list = api + '/42/threads?page=1&filter=all';
+    http.expectOne(list).flush([thread]);
+    await new Promise(resolve=>setTimeout(resolve,0));
+    http.expectOne(list).flush([thread]);
+    http.expectOne(api + '/42/threads/3').flush({thread, messages:[], hasMore:false});
+    await new Promise(resolve=>setTimeout(resolve,0));
+    fixture.detectChanges();
+    expect(root.querySelector('.conversation .heading')?.textContent).toContain('River House');
+    expect(root.textContent).toContain('Shared with the owner and authorized managers');
     expect(root.querySelector('.tabs')).toBeNull();
     http.verify();
   });

@@ -35,11 +35,11 @@ async function audit(client, booking, actor, action, note = '', payment = null) 
       [booking, 'reservation:' + event.id, messages[action], actor || null],
     );
 }
-async function lock(client, id, user) {
+async function lock(client, id, user, grant = null) {
   const room = (
     await client.query(
-      `SELECT r.id FROM rooms r JOIN bookings b ON b.room_id=r.id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND (b.tenant_id=$2 OR bh.owner_id=$2 OR $3='admin') FOR UPDATE OF r,bh`,
-      [id, user.sub, user.role],
+      `SELECT r.id,r.room_number FROM rooms r JOIN bookings b ON b.room_id=r.id JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ${grant ? 'bh.id=$2' : "(b.tenant_id=$2 OR bh.owner_id=$2 OR $3='admin')"} FOR UPDATE OF r,bh`,
+      grant ? [id, grant.id] : [id, user.sub, user.role],
     )
   ).rows[0];
   if (!room) throw fail('Booking not found in your account.', 404);
@@ -53,6 +53,7 @@ async function lock(client, id, user) {
     throw fail('The booking changed. Refresh before continuing.', 409);
   if (!Number(booking.reservation_fee_cents))
     throw fail('This booking does not require a reservation payment.', 409);
+  if (grant) booking.room_number = room.room_number;
   return booking;
 }
 async function expireLocked(client, b) {

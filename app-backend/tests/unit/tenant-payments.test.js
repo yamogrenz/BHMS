@@ -33,6 +33,23 @@ require(proofPath);require.cache[proofPath].exports={...require(proofPath),grant
 let server, url;
 before(async () => { const app = express(); app.use(express.json({ limit: '10mb' })); app.use('/payments', require('../../src/features/payments/payments.routes.js')); server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); }); url = `http://127.0.0.1:${server.address().port}/payments`; });
 beforeEach(() => { queries = []; context = { ...baseContext }; record = { ...baseRecord }; released = 0; duplicate = failedWrite = false; });
+
+test('SQL binding: owner payment review uses a bound note and owner scope', async () => {
+  const statements = [];
+  for (const reviewNote of ["Owner's account shows no receipt", 'Please check the bank reference.']) {
+    queries = [];
+    record = { ...baseRecord };
+    const response = await request('/1', 'PUT', { paymentStatus: 'failed', reviewNote }, 'owner', 7);
+    assert.equal(response.status, 200);
+    const update = queries.find(q => q.sql.startsWith('UPDATE payments'));
+    assert.match(update.sql, /review_note=\$2\b/);
+    assert.match(update.sql, /bh\.owner_id=\$4\b/);
+    assert.deepEqual(update.values.slice(0, 4), ['failed', reviewNote, 1, 7]);
+    assert.ok(queries.every(q => !q.sql.includes(reviewNote)));
+    statements.push(update.sql);
+  }
+  assert.equal(statements[0], statements[1]);
+});
 after(async () => { await new Promise(resolve => server.close(resolve)); if (originalSecret === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = originalSecret; });
 const request = (suffix = '', method = 'GET', payload, role = 'tenant', sub = 2) => fetch(url + suffix, { method, headers: { 'Content-Type': 'application/json',Origin:'http://localhost:4200','X-KALIrent-Session':'1', Authorization: `Bearer ${jwt.sign({ role, sub }, process.env.JWT_SECRET)}` }, body: payload ? JSON.stringify(payload) : undefined });
 

@@ -1,4 +1,5 @@
 export interface VisitRequest {
+  manager_activity?: import('../../shared/manager-activity.component').ManagerActivity[] | null;
   tenant_archived_at?: string | null;
   tenant_archive_eligible?: boolean;
   public_reference?: string;

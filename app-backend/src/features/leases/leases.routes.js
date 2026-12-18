@@ -5,6 +5,7 @@ const { randomBytes } = require('node:crypto');
 const { cents, positiveId } = require('../payments/payment-fields');
 const { manilaToday } = require('../payments/rent-reminders');
 const { validDate, withBilling } = require('./lease-billing');
+const { utilityReceiptJoin } = require('./lease-settlement');
 const { rentDueTimings, validRentSchedule } = require('./rent-schedule');
 const { validDepositMonths, depositAmount: calculateDeposit } = require('../rooms/deposit-rules');
 const { hashPassword } = require('../../shared/passwords');
@@ -12,8 +13,9 @@ const { lockEmail, issueInvitation, deliverInvitation, rateLimit } = require('..
 const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const unleasedReservationSlots = require('../rooms/unleased-reservations');
 const {wakeWaitlistWorkers}=require('../rooms/room-waitlist');
-const { notifyLeaseEdit } = require('./lease-edit-notification');
+const { notifyLeaseEdit, notifyLeaseEnd } = require('./lease-edit-notification');
 const { access, event } = require('../property-team/access');
+const { scope } = require('../property-team/full-management');
 const router = express.Router();
 const editVersion = "md5(jsonb_build_array(l.status,l.start_date,l.end_date,l.monthly_rate,l.rent_due_timing,l.rent_due_date,b.deposit_amount,b.deposit_months,b.number_of_occupants,b.notes)::text)";
 // Date-only values must not shift a day when serialized in a different timezone.
@@ -34,7 +36,11 @@ const leaseSelect = `SELECT l.*,to_char(l.start_date, 'YYYY-MM-DD') AS start_dat
     'amount',p.amount,'payment_status',p.payment_status,'gateway_livemode',p.gateway_livemode))
     FROM payments p WHERE p.booking_id=l.booking_id AND p.payment_for='rent'
     AND p.gateway_livemode IS DISTINCT FROM FALSE
-    AND p.rent_month=date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')::date),'[]'::jsonb) AS rent_payments,
+    AND p.payment_status IN ('paid','pending')),'[]'::jsonb) AS rent_payments,
+  COALESCE((SELECT jsonb_agg(jsonb_build_object('amount_cents',c.electricity_cents+c.water_cents,
+    'status',receipt.payment_status)) FROM room_utility_charges c
+    ${utilityReceiptJoin}
+    WHERE c.booking_id=l.booking_id AND c.tenant_id=l.tenant_id),'[]'::jsonb) AS utility_charges,
   EXISTS(SELECT 1 FROM payments p WHERE p.booking_id=l.booking_id AND p.payment_for='rent'
     AND p.rent_month IS NULL AND p.payment_status IN ('paid','pending')
     AND p.gateway_livemode IS DISTINCT FROM FALSE) AS has_unallocated_payments
@@ -49,17 +55,28 @@ router.get('/', authenticateToken, async (req, res) => {
     const scoped = isAdmin(req.user) ? '' : req.user.role === 'owner'
       ? ' WHERE bh.owner_id=$1' : ' WHERE l.tenant_id=$1';
     const selection = req.user.role === 'owner' ? leaseSelect.replace('SELECT l.*', `SELECT
+      ${require('../property-team/record-activity').managerActivity('lease')},
       (SELECT a.archived_at FROM owner_lease_archives a WHERE a.lease_id=l.id AND a.owner_id=$1) AS owner_archived_at,
       COALESCE((SELECT jsonb_agg(e ORDER BY e.id DESC) FROM (
         SELECT ev.id,ev.action,ev.created_at,ev.actor_id,u.full_name AS actor_name
         FROM lease_lifecycle_events ev LEFT JOIN users u ON u.id=ev.actor_id
         WHERE ev.lease_id=l.id AND ev.owner_id=$1 ORDER BY ev.id DESC LIMIT 30
       ) e),'[]'::jsonb) AS owner_lifecycle_history,l.*`) : leaseSelect;
-    res.json((await db.query(`${selection}${scoped} ORDER BY l.created_at DESC`,
+    res.set('Cache-Control', 'no-store').json((await db.query(`${selection}${scoped} ORDER BY l.created_at DESC`,
       isAdmin(req.user) ? [] : [req.user.sub])).rows.map(lease => withBilling(lease)));
   } catch (error) {
     res.status(500).json({ message: 'Could not load leases.' });
   }
+});
+
+router.get('/management/:id', authenticateToken, async (req, res, next) => {
+  try {
+    const grant = await scope(db, req, false);
+    if (!grant || !positiveId(req.params.id)) return res.status(400).json({ message: 'Choose a lease and property.' });
+    const { rows } = await db.query(leaseSelect + ' WHERE bh.id=$1 AND l.id=$2', [grant.id,req.params.id]);
+    if (!rows.length) return res.status(404).json({ message: 'Lease not found in this property.' });
+    res.set('Cache-Control','no-store').json(withBilling(rows[0]));
+  } catch (error) { next(error); }
 });
 
 router.get('/properties/:propertyId/rooms', authenticateToken, async (req, res) => {
@@ -218,12 +235,13 @@ router.put('/:id', authenticateToken, async (req, res) => {
   try {
     client = await db.connect();
     await client.query('BEGIN');
+    const grant = await scope(client, req);
     const lease = (await client.query(`SELECT l.*,${editVersion} AS edit_version,
       to_char(l.rent_due_date,'YYYY-MM-DD') AS rent_due_day,
       to_char(l.start_date,'YYYY-MM-DD') AS start_day,to_char(l.end_date,'YYYY-MM-DD') AS end_day,
       b.status AS booking_status,b.number_of_occupants,b.deposit_amount,b.deposit_months,b.notes,r.capacity,COALESCE((to_jsonb(b)->>'reservation_credit_cents')::bigint,0) AS reservation_credit_cents
       FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
-      JOIN bookings b ON b.id=l.booking_id WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh`, [Number(req.params.id), req.user.sub])).rows[0];
+      JOIN bookings b ON b.id=l.booking_id WHERE l.id=$1 AND ${grant ? 'bh.id' : 'bh.owner_id'}=$2 FOR UPDATE OF r,b,l,bh`, [Number(req.params.id), grant?.id ?? req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
     if (!lease) return await reject(404, 'Lease not found in your properties.');
     const months = depositMonths === undefined ? lease.deposit_months ?? null : Number(depositMonths);
@@ -262,12 +280,14 @@ router.put('/:id', authenticateToken, async (req, res) => {
     const result = withBilling(updated);
     await notifyLeaseEdit(client, lease, updated);
     await require('./lease-change-audit').recordLeaseChange(client, lease, updated, req.user.sub);
+    if (grant) await event(client, grant.id, req.user.sub, 'lease_updated', null, updated.public_reference,
+      { recordId: updated.id, roomNumber: updated.room_number });
     await client.query('COMMIT');
     res.json(result);
     wakeWaitlistWorkers();
   } catch (error) {
     if (client) await client.query('ROLLBACK');
-    res.status(500).json({ message: 'Could not save the lease. No changes were saved.' });
+    res.status(error.status || 500).json({ message: error.status ? error.message : 'Could not save the lease. No changes were saved.' });
   } finally { client?.release(); }
 });
 
@@ -283,12 +303,13 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
   try {
     client = await db.connect();
     await client.query('BEGIN');
+    const grant = await scope(client, req);
     const lease = (await client.query(`SELECT l.*,to_char(l.start_date,'YYYY-MM-DD') AS start_day,
       to_char(b.move_in_date,'YYYY-MM-DD') AS booking_start_day,b.status AS booking_status,b.number_of_occupants,
       r.status AS room_status,r.capacity,bh.status AS property_status,u.is_active AS tenant_active,u.role AS tenant_role
       FROM leases l JOIN rooms r ON r.id=l.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
       JOIN bookings b ON b.id=l.booking_id JOIN users u ON u.id=l.tenant_id
-      WHERE l.id=$1 AND bh.owner_id=$2 FOR UPDATE OF r,b,l,bh,u`, [id, req.user.sub])).rows[0];
+      WHERE l.id=$1 AND ${grant ? 'bh.id' : 'bh.owner_id'}=$2 FOR UPDATE OF r,b,l,bh,u`, [id, grant?.id ?? req.user.sub])).rows[0];
     const reject = async (status, message) => { await client.query('ROLLBACK'); return res.status(status).json({ message }); };
     if (!lease) return await reject(404, 'Lease not found in your properties.');
     if (lease.status !== 'ended' || lease.booking_status !== 'completed')
@@ -310,14 +331,17 @@ router.post('/:id/reactivate', authenticateToken, async (req, res) => {
     const restored = await client.query("UPDATE leases SET status='active',end_date=$2::date WHERE id=$1 AND status='ended' RETURNING id", [id, endDate]);
     const booking = await client.query("UPDATE bookings SET status='confirmed',move_out_date=$2::date WHERE id=$1 AND status='completed' RETURNING id", [lease.booking_id, endDate]);
     if (restored.rowCount !== 1 || booking.rowCount !== 1) throw new Error('Lease restoration was not confirmed.');
-    await client.query('DELETE FROM owner_lease_archives WHERE lease_id=$1 AND owner_id=$2', [id, req.user.sub]);
-    await require('./lease-lifecycle').recordEvent(client, {...lease,property_owner_id:req.user.sub},req.user.sub,'reactivated');
+    const ownerId = grant?.owner_id ?? req.user.sub;
+    await client.query('DELETE FROM owner_lease_archives WHERE lease_id=$1 AND owner_id=$2', [id, ownerId]);
+    await require('./lease-lifecycle').recordEvent(client, {...lease,property_owner_id:ownerId},req.user.sub,'reactivated');
     const updated = (await client.query(`${leaseSelect} WHERE l.id=$1`, [id])).rows[0];
+    if (grant) await event(client, grant.id, req.user.sub, 'lease_reactivated', null, updated.public_reference,
+      { recordId: updated.id, roomNumber: updated.room_number });
     await client.query('COMMIT');
     res.json(withBilling(updated));
   } catch (error) {
     if (client) await client.query('ROLLBACK');
-    res.status(500).json({ message: 'Could not reactivate the lease. No changes were saved.' });
+    res.status(error.status || 500).json({ message: error.status ? error.message : 'Could not reactivate the lease. No changes were saved.' });
   } finally { client?.release(); }
 });
 
@@ -339,7 +363,8 @@ router.post('/:id/end', authenticateToken, async (req, res) => {
   try {
     client = await db.connect();
     await client.query('BEGIN');
-    const result = await client.query(`SELECT l.*,bh.owner_id AS property_owner_id,
+    const grant = await scope(client, req);
+    const result = await client.query(`SELECT l.*,bh.owner_id AS property_owner_id,bh.id AS property_id,
       to_char(l.start_date, 'YYYY-MM-DD') AS start_day,b.status AS booking_status
       FROM leases l JOIN rooms r ON r.id=l.room_id
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN bookings b ON b.id=l.booking_id
@@ -347,7 +372,8 @@ router.post('/:id/end', authenticateToken, async (req, res) => {
     const lease = result.rows[0];
     let failure;
     if (!lease) failure = [404, 'Lease not found.'];
-    else if (!isAdmin(req.user) && Number(lease.property_owner_id) !== Number(req.user.sub))
+    else if (grant ? Number(lease.property_id) !== Number(grant.id) :
+        !isAdmin(req.user) && Number(lease.property_owner_id) !== Number(req.user.sub))
       failure = [403, 'You can only end leases for your own properties.'];
     else if (lease.status !== 'active') failure = [409, 'This lease is no longer active.'];
     else if (endDate < lease.start_day) failure = [400, 'The end date cannot be before the lease start date.'];
@@ -367,12 +393,16 @@ router.post('/:id/end', authenticateToken, async (req, res) => {
       AND NOT EXISTS (SELECT 1 FROM bookings WHERE room_id=$1 AND status IN ('pending','confirmed','checked_in'))`, [lease.room_id]);
     const updated = await client.query(`${leaseSelect} WHERE l.id=$1`, [id]);
     await require('./lease-change-audit').recordLeaseChange(client, lease, updated.rows[0], req.user.sub, 'lease_ended');
+    await notifyLeaseEnd(client, updated.rows[0],
+      grant ? 'Your property manager' : isAdmin(req.user) ? 'A KALIrent administrator' : 'Your owner');
+    if (grant) await event(client, grant.id, req.user.sub, 'lease_ended', null, lease.public_reference,
+      { recordId: lease.id, roomNumber: updated.rows[0].room_number });
     await client.query('COMMIT');
     res.json(withBilling(updated.rows[0]));
     wakeWaitlistWorkers();
   } catch (error) {
     if (client) await client.query('ROLLBACK');
-    res.status(500).json({ message: 'Could not end the lease. No changes were saved.' });
+    res.status(error.status || 500).json({ message: error.status ? error.message : 'Could not end the lease. No changes were saved.' });
   } finally {
     client?.release();
   }

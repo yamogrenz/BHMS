@@ -259,7 +259,7 @@ describe('Tenant overview', () => {
       'maintenance',
       'leases',
     ]);
-    expect(message).toHaveBeenCalledWith({ownerId:7,context:'Sunset House · Room 101'});
+    expect(message).toHaveBeenCalledWith({record:expect.objectContaining({kind:'lease'}),ownerId:7,context:'Sunset House · Room 101'});
     fixture.componentRef.setInput('ownerUnreadCount', 0);
     await fixture.whenStable();
     expect(root.querySelector('.tenant-unread-count')).toBeNull();

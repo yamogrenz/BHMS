@@ -9,3 +9,17 @@
 .enquiry-composer textarea { margin:0; min-height:44px; max-height:120px; line-height:22px; padding:10px; resize:none; border-radius:10px; }
 .enquiry-composer .primary { min-height:44px; min-width:44px; padding:8px; font-size:12px; }
 .enquiry-composer .attachment-previews { margin:0; }
+.audience {
+  display:grid; grid-template-columns:1fr 1.35fr; gap:4px; margin-bottom:12px;
+  padding:4px; border-radius:12px; background:#edf5f3;
+}
+.audience button {
+  min-height:44px; border:1px solid transparent; border-radius:9px; background:transparent;
+  color:#315854; padding:7px; font:inherit; font-size:13px; font-weight:600;
+}
+.audience button[aria-pressed="true"] { background:white; border-color:#98c9bf; color:#0a665b; box-shadow:0 1px 3px #16383912 }
+.audience-help { color:#46615f; font-size:14px; line-height:1.45; margin:0 }
+.inquiry-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-top:12px }
+.inquiry-actions span { font-size:12px; color:#536e72 }
+.inquiry-actions button { min-height:44px; font-size:14px }
+@media(max-width:380px) { .inquiry-actions button { width:100% } }

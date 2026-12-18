@@ -19,8 +19,7 @@ const path = require('path');
 const { uploadsDirectory } = require('./config/paths');
 
 const app = express();
-// Only loopback reverse proxies may supply HTTPS forwarding information.
-app.set('trust proxy', 'loopback');
+app.set('trust proxy', require('./config/trusted-proxies').trustedProxies());
 
 const { securityHeaders, safeErrorResponses, logError } = require('./shared/security');
 app.disable('x-powered-by');
@@ -40,6 +39,8 @@ app.use(
     },
   }),
 );
+// Capture rejected log requests even when session validation ends the request early.
+app.use('/api/system/logs', require('./features/system/system-logs').auditDenials(require('./config/database')));
 app.use(
   ['/api', '/uploads'],
   require('./shared/session-validation').sessionValidation(require('./config/database')),
@@ -92,6 +93,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/legal', require('./features/legal/legal.routes'));
 app.use('/api/system', systemRoutes);
 app.use('/api/dashboard', require('./features/system/dashboard-updates.routes'));
+app.use('/api/reports', require('./features/reports/reports.routes'));
 app.use('/api/notifications', require('./features/system/notifications.routes').router);
 app.use('/api/users', userRoutes);
 app.use('/api/boarding-houses', boardingHouseRoutes);

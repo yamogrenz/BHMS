@@ -26,6 +26,17 @@ function response(endpoint, request) {
     return { readIds: [...read] };
   }
   if (endpoint === '/api/notifications') return alerts();
+  if (endpoint === '/api/payments/monthly-bills')
+    return [{
+      key: '7:' + month, owner_id: 7, month, total: '300.00',
+      items: [{
+        id: 'utility:31', type: 'utility', booking_id: 11, utility_charge_id: 31,
+        room_number: '101', boarding_house_name: 'Garden House', month,
+        amount: '300.00', status: 'unpaid', can_pay: true, tenant_count: 5,
+        electricity_cents: 20000, water_cents: 10000,
+        room_electricity_cents: 100000, room_water_cents: 50000,
+      }],
+    }];
   if (endpoint === '/api/payments/utilities')
     return [
       {

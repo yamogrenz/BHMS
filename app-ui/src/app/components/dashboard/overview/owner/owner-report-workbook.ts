@@ -1,6 +1,8 @@
+import { makeBarChart, makeBarSeries, makeChartSpace, type BarSeries } from '@office-kit/xlsx/chart';
+import { addChartAt } from '@office-kit/xlsx/drawing';
 import { workbookToBytes } from '@office-kit/xlsx/io';
 import { setCellAlignment, setCellNumberFormat, setCellStyle, type Border } from '@office-kit/xlsx/styles';
-import { addDefinedName, addWorksheet, createWorkbook, type Workbook } from '@office-kit/xlsx/workbook';
+import { addDefinedName, addWorksheet, createWorkbook, setActiveSheet, type Workbook } from '@office-kit/xlsx/workbook';
 import {
   setAutoFilter,
   mergeCells,
@@ -15,6 +17,7 @@ import type { Cell } from '@office-kit/xlsx/cell';
 import { buildOwnerReport, monthLabel } from './owner-overview.data';
 
 type OwnerReport = ReturnType<typeof buildOwnerReport>;
+export type OwnerReportSheet = 'Overview' | 'Properties' | 'Collection trend';
 const colors = {
   teal: 'FF155E59',
   ink: 'FF183C42',
@@ -27,7 +30,7 @@ const colors = {
 };
 const currency = '"₱"#,##0.00;[Red]("₱"#,##0.00);"₱"0.00';
 const border: Border = { bottom: { style: 'thin', color: { rgb: colors.line } } };
-function paint(workbook: Workbook, cell: Cell, background: string, bold = false, size = 11, color = colors.ink): void {
+export function paint(workbook: Workbook, cell: Cell, background: string, bold = false, size = 11, color = colors.ink): void {
   setCellStyle(workbook, cell, {
     fill: { kind: 'pattern', patternType: 'solid', fgColor: { rgb: background } },
     font: { name: 'Calibri', size, bold, color: { rgb: color } },
@@ -52,7 +55,7 @@ function merged(
   paint(workbook, cell, background, bold, size, color);
   return cell;
 }
-function setup(
+export function setup(
   workbook: Workbook,
   name: string,
   widths: number[],
@@ -84,11 +87,140 @@ function note(
   merged(workbook, sheet, row, 1, columns, text, background, false, 10, colors.muted);
   setRowHeight(sheet, row, 32);
 }
-function tableHeader(workbook: Workbook, sheet: Worksheet, row: number, labels: string[]): void {
+export function tableHeader(workbook: Workbook, sheet: Worksheet, row: number, labels: string[]): void {
   labels.forEach((label, i) => {
     paint(workbook, setCell(sheet, row, i + 1, label), colors.teal, true, 11, colors.white);
   });
   setRowHeight(sheet, row, 36);
+}
+
+function addCollectionTrend(
+  workbook: Workbook,
+  report: Pick<OwnerReport, 'trend' | 'currentMonth' | 'collections'>,
+  month: string,
+): void {
+  const sheetName = 'Collection trend';
+  const firstMonthRow = 6;
+  const lastMonthRow = firstMonthRow + report.trend.length - 1;
+  const period = monthLabel(month);
+  const start = report.trend[0]?.label ?? period;
+  const end = month === report.currentMonth ? period + ' to date' : period;
+  const trend = setup(workbook, sheetName, [22, 21, 21, 21, 23, 29],
+    'KALIrent | Monthly collection data', start + ' – ' + end + ' • Verified payments • Philippine time');
+
+  const categories = [
+    { key: 'rent', label: 'Rent & stays', col: 'B', color: '187C6E', heading: 'Rent & stays (PHP)' },
+    { key: 'utilities', label: 'Utilities', col: 'C', color: '668FD1', heading: 'Utilities collected (PHP)' },
+    { key: 'other', label: 'Other', col: 'D', color: '9A7DB7', heading: 'Other collections (PHP)' },
+    { key: 'advances', label: 'Reservation advances', col: 'E', color: 'D4A447', heading: 'Reservation advances (PHP)' },
+  ] as const;
+  const totals = ([...categories.map(category => category.key), 'collections'] as const)
+    .map(key => report.trend.reduce((sum, point) => sum + Math.round(point[key] * 100), 0) / 100);
+
+  for (const { first, label, amount, fill } of [
+    { first: 1, label: end + ' excluding deposits', amount: report.collections, fill: colors.blue },
+    { first: 4, label: 'Six-month collections excluding deposits', amount: totals[4], fill: colors.mint },
+  ]) {
+    const titleCell = merged(workbook, trend, 3, first, first + 2, label, fill, true);
+    const amountCell = merged(workbook, trend, 4, first, first + 2, amount, fill, true, 19, colors.teal);
+    setCellNumberFormat(workbook, amountCell, currency);
+    for (const cell of [titleCell, amountCell]) {
+      setCellAlignment(workbook, cell, { horizontal: 'center', vertical: 'center', wrapText: true });
+    }
+  }
+  setRowHeight(trend, 4, 34);
+  tableHeader(workbook, trend, 5, [
+    'Month', ...categories.map(category => category.heading), 'Collections excluding security deposits (PHP)',
+  ]);
+  setRowHeight(trend, 5, 44);
+
+  function writeRow(row: number, label: string, amounts: number[], selected = false, total = false): void {
+    [label, ...amounts].forEach((value, index) => {
+      const cell = setCell(trend, row, index + 1, value);
+      const fill = total ? colors.teal : selected || index === 5 ? colors.mint : row % 2 ? 'FFF7FAF9' : colors.white;
+      paint(workbook, cell, fill, total || selected || index === 5, 11, total ? colors.white : colors.ink);
+      if (index > 0) {
+        setCellNumberFormat(workbook, cell, currency);
+        setCellAlignment(workbook, cell, { horizontal: 'right', vertical: 'center' });
+      }
+    });
+    setRowHeight(trend, row, 25);
+  }
+
+  for (const [index, point] of report.trend.entries()) {
+    writeRow(firstMonthRow + index, point.label, [...categories.map(category => point[category.key]), point.collections],
+      point.month === month);
+  }
+  writeRow(lastMonthRow + 1, 'Six-month total', totals, false, true);
+  note(workbook, trend, lastMonthRow + 2, 6,
+    'Based on verified payment dates. Excludes security deposits, pending payments, refunded payments and test payments.');
+
+  const chartRow = lastMonthRow + 3;
+  const sheetRef = "'" + sheetName + "'!";
+  const barChart = makeBarChart({
+    barDir: 'col',
+    grouping: 'clustered',
+    axIds: [1, 2],
+    gapWidth: 55,
+    series: categories.map((category, idx): BarSeries => ({
+      ...makeBarSeries({
+        idx,
+        tx: { kind: 'literal', value: category.label },
+        cat: {
+          ref: sheetRef + '$A$' + firstMonthRow + ':$A$' + lastMonthRow,
+          cacheKind: 'str',
+          cache: report.trend.map(point => point.label),
+        },
+        val: {
+          ref: sheetRef + '$' + category.col + '$' + firstMonthRow + ':$' + category.col + '$' + lastMonthRow,
+          cache: report.trend.map(point => point[category.key]),
+          formatCode: currency,
+        },
+      }),
+      spPr: { fill: { kind: 'solidFill', color: { base: { kind: 'srgb', value: category.color }, mods: [] } } },
+    })),
+  });
+  // Reserve enough worksheet space to print the full chart and its legend.
+  const chartHeightPx = 320;
+  const chartRows = 9;
+  const chartRowPoints = Math.ceil(chartHeightPx * 72 / 96 / chartRows) + 1;
+  for (let offset = 0; offset < chartRows; offset++) {
+    setRowHeight(trend, chartRow + offset, chartRowPoints);
+  }
+  addChartAt(trend, 'A' + chartRow, { space: makeChartSpace({
+    title: 'Collections by month',
+    legend: {
+      position: 'b',
+      overlay: false,
+      txPr: {
+        bodyPr: {},
+        paragraphs: [{ runs: [], pPr: { defRPr: { sz: 1200, b: true } } }],
+      },
+    },
+    plotArea: {
+      chart: barChart,
+      catAx: { axId: 1, crossAx: 2, position: 'b' },
+      valAx: { axId: 2, crossAx: 1, position: 'l', majorGridlines: true,
+        numFmt: { formatCode: '"₱"#,##0', sourceLinked: false } },
+    },
+  }) }, { widthPx: 956, heightPx: chartHeightPx });
+
+  setAutoFilter(trend, { ref: 'A5:F' + lastMonthRow, filterColumns: [] });
+  setFreezePanes(trend, 'A6');
+  const scope = workbook.sheets.length - 1;
+  addDefinedName(workbook, { name: '_xlnm.Print_Titles', scope, value: sheetRef + '$1:$5' });
+  addDefinedName(workbook, { name: '_xlnm.Print_Area', scope, value: sheetRef + '$A$1:$F$' + (chartRow + chartRows - 1) });
+  trend.pageSetup = { ...trend.pageSetup, fitToHeight: 1 };
+}
+
+export async function ownerMonthlyCollectionsExcel(
+  report: Pick<OwnerReport, 'trend' | 'currentMonth' | 'collections'>,
+  month: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const workbook = createWorkbook();
+  workbook.properties = { creator: 'KALIrent', title: 'Monthly collection data', subject: monthLabel(month) };
+  addCollectionTrend(workbook, report, month);
+  return new Uint8Array(await workbookToBytes(workbook));
 }
 
 /** An Excel workbook: numeric money cells, no formulas or links from user-supplied names. */
@@ -96,6 +228,7 @@ export function buildOwnerWorkbook(
   report: OwnerReport,
   month: string,
   generatedAt = new Date(),
+  startSheet: OwnerReportSheet = 'Overview',
 ): Workbook {
   const workbook = createWorkbook();
   workbook.properties = {
@@ -136,16 +269,20 @@ export function buildOwnerWorkbook(
     ['Security deposits received', report.deposits, colors.blue],
     ['Total collections', report.receipts, colors.amber],
   ] as const;
-  highlights.forEach(([label, value, background], i) => {
-    const start = i * 2 + 1;
-    const title = merged(workbook, summary, 5, start, start + 1, label, background, true, 11, colors.muted);
-    setCellAlignment(workbook, title, { horizontal: 'center', vertical: 'center', wrapText: true });
-    const amount = merged(workbook, summary, 6, start, start + 1, value, background, true, 24, colors.teal);
-    setCellNumberFormat(workbook, amount, currency);
-    setCellAlignment(workbook, amount, { horizontal: 'center', vertical: 'center', wrapText: true });
-  });
-  setRowHeight(summary, 5, 32);
-  setRowHeight(summary, 6, 44);
+  function collectionHighlights(sheet: Worksheet, row: number, ranges: [number, number][], size: number): void {
+    highlights.forEach(([label, value, background], i) => {
+      const [start, end] = ranges[i];
+      const title = merged(workbook, sheet, row, start, end, label, background, true, 11, colors.muted);
+      const amount = merged(workbook, sheet, row + 1, start, end, value, background, true, size, colors.teal);
+      setCellNumberFormat(workbook, amount, currency);
+      for (const cell of [title, amount]) {
+        setCellAlignment(workbook, cell, { horizontal: 'center', vertical: 'center', wrapText: true });
+      }
+    });
+    setRowHeight(sheet, row, 32);
+    setRowHeight(sheet, row + 1, size + 20);
+  }
+  collectionHighlights(summary, 5, [[1, 2], [3, 4], [5, 6]], 24);
   merged(
     workbook,
     summary,
@@ -255,17 +392,11 @@ export function buildOwnerWorkbook(
   const properties = setup(
     workbook,
     'Properties',
-    [38, 10, 14, 14, 23, 23, 23, 23, 23, 23],
-    'Property collections',
-    period + ' collections • Capacity is current as of ' + report.today + ' PHT',
+    [36, 11, 12, 12, 20, 20, 20, 20, 20, 22],
+    'KALIrent | Property performance',
+    period + ' verified collections (PHP)  •  Room availability as of ' + report.today + ' (PHT)',
   );
-  note(
-    workbook,
-    properties,
-    3,
-    10,
-    'Utilities and reservation advances are shown separately from rent. Total collections includes security deposits. Open / total slots cover monthly rooms.',
-  );
+  collectionHighlights(properties, 3, [[1, 4], [5, 7], [8, 10]], 18);
   tableHeader(workbook, properties, 5, [
     'Property',
     'Rooms',
@@ -278,19 +409,23 @@ export function buildOwnerWorkbook(
     'Security deposits (PHP)',
     'Total collections (PHP)',
   ]);
+  setRowHeight(properties, 5, 48);
   let row = 6;
   function propertyRow(values: (string | number)[], total = false): void {
     values.forEach((value, i) => {
       const cell = setCell(properties, row, i + 1, value);
-      paint(workbook, cell, total ? colors.mint : row % 2 ? 'FFF7FAF9' : colors.white, total);
+      const fill = total ? colors.teal : i === 9 ? colors.mint : row % 2 ? 'FFF7FAF9' : colors.white;
+      paint(workbook, cell, fill, total || i === 9, 11, total ? colors.white : colors.ink);
       if (i >= 4) setCellNumberFormat(workbook, cell, currency);
       setCellAlignment(workbook, cell, {
         vertical: 'center',
-        horizontal: i === 0 ? 'left' : 'right',
+        horizontal: i === 0 ? 'left' : i < 4 ? 'center' : 'right',
         wrapText: true,
       });
     });
-    setRowHeight(properties, row, total ? 32 : 30);
+    // Excel keeps explicit row heights even when a long property name wraps.
+    const lines = String(values[0]).split(/\r?\n/).reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 28)), 0);
+    setRowHeight(properties, row, total ? 34 : Math.min(409, Math.max(30, lines * 16 + 8)));
     row++;
   }
   report.byProperty.forEach((p) =>
@@ -333,6 +468,8 @@ export function buildOwnerWorkbook(
     ],
     true,
   );
+  note(workbook, properties, row, 10,
+    'Total collections include security deposits. Open and total slots cover monthly rooms only.', colors.mint);
   note(
     workbook,
     properties,
@@ -344,52 +481,9 @@ export function buildOwnerWorkbook(
   addDefinedName(workbook, { name: '_xlnm.Print_Titles', scope: 1, value: 'Properties!$1:$5' });
   addDefinedName(workbook, { name: '_xlnm.Print_Area', scope: 1, value: 'Properties!$A$1:$J$' + (row + 1) });
 
-  const trend = setup(
-    workbook,
-    'Collection trend',
-    [26, 24, 24, 24, 24, 30],
-    'Six-month collection trend',
-    'Six months ending ' + period + ' • Verified collections • PHP',
-  );
-  note(
-    workbook,
-    trend,
-    3,
-    6,
-    'Collections by payment date: rent & stays, utility reimbursements, other collections and reservation advances. Security deposits are excluded. These are not profit figures.',
-  );
-  tableHeader(workbook, trend, 5, [
-    'Month',
-    'Rent & stays (PHP)',
-    'Utilities collected (PHP)',
-    'Other collections (PHP)',
-    'Reservation advances (PHP)',
-    'Collections excluding security deposits (PHP)',
-  ]);
-  report.trend.forEach((point, i) => {
-    [
-      point.label,
-      point.rent,
-      point.utilities,
-      point.other,
-      point.advances,
-      point.collections,
-    ].forEach((value, col) => {
-      const cell = setCell(trend, i + 6, col + 1, value);
-      paint(
-        workbook,
-        cell,
-        point.month === month ? colors.mint : i % 2 ? 'FFF7FAF9' : colors.white,
-        point.month === month,
-      );
-      if (col > 0) setCellNumberFormat(workbook, cell, currency);
-    });
-    setRowHeight(trend, i + 6, 30);
-  });
-  setAutoFilter(trend, { ref: 'A5:F11', filterColumns: [] });
-  setFreezePanes(trend, 'A6');
-  addDefinedName(workbook, { name: '_xlnm.Print_Titles', scope: 2, value: "'Collection trend'!$1:$5" });
-  addDefinedName(workbook, { name: '_xlnm.Print_Area', scope: 2, value: "'Collection trend'!$A$1:$F$11" });
+  addCollectionTrend(workbook, report, month);
+  setActiveSheet(workbook, startSheet);
+  workbook.bookViews = [{ activeTab: workbook.activeSheetIndex }];
   return workbook;
 }
 
@@ -397,7 +491,8 @@ export async function ownerReportExcel(
   report: OwnerReport,
   month: string,
   generatedAt = new Date(),
+  startSheet: OwnerReportSheet = 'Overview',
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const bytes = await workbookToBytes(buildOwnerWorkbook(report, month, generatedAt));
+  const bytes = await workbookToBytes(buildOwnerWorkbook(report, month, generatedAt, startSheet));
   return new Uint8Array(bytes);
 }

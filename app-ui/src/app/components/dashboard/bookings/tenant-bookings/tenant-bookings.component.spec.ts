@@ -260,6 +260,7 @@ describe('Tenant booking history and actions', () => {
     component.messageRequested.subscribe(message);
     component.message(booking);
     expect(message).toHaveBeenCalledWith({
+      record: expect.objectContaining({kind:'booking',id:booking.id}),
       ownerId: 7,
       context: booking.boarding_house_name + ' · Room ' + booking.room_number,
     });

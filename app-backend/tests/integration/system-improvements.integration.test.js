@@ -112,6 +112,28 @@ test('notification delivery is idempotent and read state is shared between devic
   const tenant = await (await request('/api/notifications', 'tenant', 1)).json();
   assert(tenant.some((row) => row.target.type === 'booking'));
 });
+test('a tenant gets one lease end notification across repeated polls and booking completion', async () => {
+  const {notifyLeaseEnd} = require('../../src/features/leases/lease-edit-notification');
+  const alerts = async () => (await request('/api/notifications', 'tenant', 1)).json();
+  await client.query(`INSERT INTO bookings(id,room_id,tenant_id,booking_reference,status)
+    VALUES(910,1,1,'BK-910','confirmed');
+    INSERT INTO leases(id,booking_id,tenant_id,owner_id,room_id,status,start_date,monthly_rate)
+    VALUES(911,910,1,7,1,'active',CURRENT_DATE,0)`);
+  try {
+    const previousIds = new Set((await alerts()).map(row => row.id));
+    await client.query("UPDATE leases SET status='ended',end_date=CURRENT_DATE WHERE id=911; UPDATE bookings SET status='completed' WHERE id=910");
+    await notifyLeaseEnd(client, {id:911,tenant_id:1,room_number:'Room 101',boarding_house_name:'Test',
+      end_date:'2026-12-17',public_reference:'LSE-911'}, 'Your owner');
+    for (const rows of [await alerts(), await alerts()]) {
+      const changes = rows.filter(row => !previousIds.has(row.id) && [910,911].includes(row.target.recordId));
+      assert.equal(changes.length,1);
+      assert.deepEqual(changes[0].target,{type:'lease',recordId:911});
+      assert.match(changes[0].message,/Your owner ended your lease for Room 101/);
+    }
+  } finally {
+    await client.query('DELETE FROM leases WHERE id=911; DELETE FROM bookings WHERE id=910');
+  }
+});
 test('lightweight fingerprints change when records change and contain no document content', async () => {
   const before = await (await request('/api/dashboard/revision')).json();
   assert.equal(typeof before.bookings, 'string');

@@ -1,3 +1,5 @@
+import { LeaseSettlementComponent } from './leases/lease-settlement.component';
+import { ManagerActivityComponent } from '../shared/manager-activity.component';
 import { StaffReviewsComponent } from '../reviews/staff-reviews.component';
 import { reconcileRecords } from '../../services/live-records';
 import { SystemLogsComponent } from './system-logs/system-logs.component';
@@ -10,7 +12,7 @@ import { preparePhoto, photoDataUrl, photoSelectionError, photoPreparationError 
 import { bookingApprovalIssue as capacityIssue } from './bookings/booking-capacity';
 import { ActionConfirmationComponent } from './shared/action-confirmation/action-confirmation.component';
 import { MessageOwnerComponent } from '../shared/message-owner/message-owner.component';
-import { ownerMessageFor, tenantMessageFor, type OwnerMessageRequest, type RecordMessageRequest } from '../shared/message-owner/owner-message';
+import { recordMessageFor, tenantMessageFor, type OwnerMessageRequest, type RecordMessageRequest } from '../shared/message-owner/owner-message';
 import { TenantBrowseComponent } from '../tenant-browse/tenant-browse.component';
 import { sessionInputChanges, sameCredentials } from '../../services/session-identity';
 import { PropertyCreateComponent } from './properties/property-create/property-create.component';
@@ -66,6 +68,7 @@ import { ResponsiveFiltersComponent } from './shared/responsive-filters/responsi
 import type { DepositPaymentRequest, RentPaymentRequest } from '../room-payments/room-payments.component';
 import { RoomPaymentsComponent } from '../room-payments/room-payments.component';
 import { AdminOverviewComponent } from './overview/admin/admin-overview.component';
+import { ReportsComponent } from './reports/reports.component';
 import { OwnerOverviewComponent } from './overview/owner/owner-overview.component';
 import type { OverviewDestination } from './overview/admin/admin-overview.component';
 import { OverviewSource, OverviewSources } from './overview/admin/admin-overview.data';
@@ -109,7 +112,7 @@ import type { RentReminder } from './payments/rent-reminder';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RoomEditFieldsComponent, StaffReviewsComponent, SystemLogsComponent, LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
+  imports: [ReportsComponent, LeaseSettlementComponent, ManagerActivityComponent, RoomEditFieldsComponent, StaffReviewsComponent, SystemLogsComponent, LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: [
     './rooms/room-visibility.css','./shared/dialog-actions.css', '../../app.css','../../app-section-2.css','../../app-section-3.css', './visits/visit-requests.css', './layout/dashboard-header.css', './rooms/styles/room-deletion.css', './payments/tenant-payments/tenant-payments-layout.css', './payments/owner-payments.css', './payments/owner-payment-columns.css','./payments/owner-payments-refresh.css','./payments/owner-payment-metrics-compact.css', './overview/owner/owner-overview-layout.css', './overview/tenant/tenant-overview-layout.css', './layout/dashboard-docked-header.css', './visits/styles/tenant-visit-list.css','./visits/styles/tenant-visit-archive.css', './shared/owner-records-refresh.css','./leases/styles/owner-lease-details-refresh.css','./properties/styles/admin-properties-refresh.css','./properties/styles/admin-property-review-refresh.css','./users/styles/admin-users-refresh.css','./users/styles/account-details-refresh.css'],
@@ -232,7 +235,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly propertyMenuId = signal<number | null>(null);
   readonly payments = signal<Payment[]>([]);
   readonly ownerMessage = signal<RecordMessageRequest | null>(null);
-  readonly ownerMessageFor = ownerMessageFor;
+  readonly recordMessageFor = recordMessageFor;
   readonly requestReview = signal<{kind:'booking'|'visit';ids:number[];status:'confirmed'|'rejected'|'approved'|'declined';records:string[]}|null>(null);
   readonly savingRequestReview = signal(false);
   readonly requestReviewError = signal('');
@@ -401,6 +404,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   adminPropertyBarangayFilter = 'all';
   readonly leases = signal<Lease[]>([]);
   readonly selectedLease = signal<Lease | null>(null);
+  readonly requestedTenantLease = signal<Lease | null>(null);
+  private pendingTenantLeaseId: number | null = null;
+  private tenantLeaseRequest = 0;
   readonly paymentLease = signal<Lease | null>(null);
   readonly confirmingLeaseEnd = signal(false);
   readonly endingLease = signal(false);
@@ -607,7 +613,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       this.sidebarBadges.restore(`${this.user.role}:${this.user.id}`);
       this.activity.restore(`${this.user.role}:${this.user.id}`);
       this.refreshSession++; this.pendingRefreshRequests = 0; this.loadingSources.set({}); this.settledSources.set({});
-      this.maintenanceActivityRequest++; this.maintenanceRequests.set([]); this.requestedMaintenanceRecord.set(null); this.requestedSupportRecord.set(null);
+      this.maintenanceActivityRequest++; this.maintenanceRequests.set([]); this.requestedMaintenanceRecord.set(null);
+      this.pendingTenantLeaseId = null; this.requestedTenantLease.set(null); this.requestedSupportRecord.set(null);
       this.ownerRoomFilters.set(defaultRoomInventoryFilters());
       this.selectedRoom.set(null); if (this.ownerRoomDetailsTimer) clearTimeout(this.ownerRoomDetailsTimer);
       this.roomDeleteRequestVersion++; this.ownerRoomDeleteVersion++; this.roomPendingDelete.set(null); this.deletingRoom.set(false); this.checkingRoomDelete.set(false); this.roomDeleteCheck.set(null); this.roomDeleteError.set('');
@@ -667,6 +674,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       if (this.page() !== 'maintenance') this.requestedMaintenanceRecord.set(null);
       if (this.page() !== 'support') this.requestedSupportRecord.set(null);
       if (this.page() !== 'leases') this.closeLeaseDetails();
+      else if (this.token && this.user.role === 'tenant' && this.settledSources()['leases'] && !this.loadingSources()['leases'] && !this.requestedTenantLease()) {
+        this.load(new Set(['leases', 'rentReminders']));
+      }
       if (this.page() !== 'payments') this.paymentLease.set(null);
       if (this.page() !== 'payments') this.selectedPayment.set(null);
       if (this.page() !== 'payments') {this.requestedRentPayment.set(null);this.requestedDepositPayment.set(null);}
@@ -824,6 +834,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         { id: 'payments', label: 'Payments', icon: '₱' }, { id: 'leases', label: 'Leases', icon: '▣' },
         { id: 'maintenance', label: 'Maintenance', icon: '⚒' },
         { id: 'reviews', label: 'Reviews', icon: '★' },
+        { id: 'reports', label: 'Reports', icon: '▥' },
         supportItem,
       ];
     return [
@@ -1184,6 +1195,8 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     this.viewLease(lease, event);
   }
   closeLeaseDetails(): void {
+    this.pendingTenantLeaseId = null;
+    this.requestedTenantLease.set(null);
     if (this.leaseBusy()) return;
     if (this.leaseUiTimer) clearTimeout(this.leaseUiTimer);
     this.selectedLease.set(null);
@@ -1269,7 +1282,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
         this.leases.update(leases => leases.map(record => record.id === lease.id ? current : record));
         this.selectedLease.set(current);
         this.bookings.update(bookings => bookings.map(booking => Number(booking.id) === Number(lease.booking_id) ? { ...booking, status: 'completed' } : booking));
-        this.showNotice('Lease ended. The linked booking was completed; payment history was kept.', false, 'leases');
+        this.showNotice('Lease ended. The booking is complete. Any unpaid bills remain in Payments.', false, 'leases');
         this.focusLeaseControl('.lease-details-close');
         this.load();
       },
@@ -1389,7 +1402,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   }
   openDashboardAlert(alert: DashboardAlert): void {
     if(this.user.role==='owner'&&alert.target?.type==='user'&&Number(alert.target.recordId)===Number(this.user.id)){this.activity.read([alert.id]);void this.router.navigateByUrl('/owner-onboarding');return;}
-    const tab = alert.target ? ({ booking: 'bookings', visit: 'visits', payment: 'payments',lease:'leases',rent_due:'payments',utility_bill:'payments',user:'users',property:'properties',maintenance:'maintenance',support:'support',property_team:'properties' }[alert.target.type]) : alert.tab;
+    const tab = alert.target ? ({ booking: 'bookings', visit: 'visits', payment: 'payments',lease:'leases',rent_due:'payments',utility_bill:'payments',user:'users',property:'properties',maintenance:'maintenance',support:'support',property_team:'properties',room:'rooms',review:'reviews' }[alert.target.type]) : alert.tab;
     if (!tab || !this.nav().some((item) => item.id === tab)) return;
     this.activity.read([alert.id]);
     this.selectedBooking.set(null);
@@ -1424,21 +1437,28 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       return;
     }
     const { type, recordId } = alert.target;
-    if (type === 'support') {
+    if (type === 'room') {
+      const room = this.rooms().find(record => Number(record.id) === recordId);
+      if (room) this.viewRoom(room);
+    } else if (type === 'support') {
       this.requestedSupportRecord.set({id:recordId,sequence:++this.supportAlertSequence});
     } else if (type === 'maintenance') {
       if (this.user.role === 'owner') this.requestedMaintenanceRecord.set({ id:recordId, sequence:++this.maintenanceAlertSequence });
     } else if (type === 'booking') {
-      const booking = this.bookings().find((record) => record.id === recordId);
+      const booking = this.bookings().find((record) => Number(record.id) === recordId);
       if (booking) this.viewBooking(booking);
     } else if (type === 'visit') {
-      const visit = this.visitRequests().find((record) => record.id === recordId);
+      const visit = this.visitRequests().find((record) => Number(record.id) === recordId);
       if (visit) this.viewVisitRequest(visit);
     } else if (type === 'payment') {
       const payment = this.payments().find(record => record.id === recordId);
       if (payment) this.viewPayment(payment);
+    } else if (type === 'lease' && this.user.role === 'tenant') {
+      this.requestedTenantLease.set(null);
+      this.pendingTenantLeaseId = recordId;
+      this.load(new Set(['leases', 'bookings', 'payments', 'rentReminders']));
     } else if (type === 'lease') {
-      const lease = this.leases().find(record => record.id === recordId);
+      const lease = this.leases().find(record => Number(record.id) === recordId);
       if (lease) this.viewLease(lease);
     } else if (type === 'user') {
       const account = this.users().find(record => Number(record.id) === recordId);
@@ -1766,6 +1786,9 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
     const sessionToken = this.token;
     const dataSession = this.refreshSession;
     const leaseVersion = this.leaseMutationVersion;
+    // A late response from before a tenant opened a lease alert must not restore the old status.
+    const tenantLeaseVersion = this.user.role === 'tenant' && (!changed || changed.has('leases') || changed.has('bookings'))
+      ? ++this.tenantLeaseRequest : null;
     this.loading.set(true);
     const paths: Record<string, string> = {
       bookings: this.user.role === 'admin' ? '' : '/bookings',
@@ -1790,13 +1813,19 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
           .subscribe({
             next: (data) => {
               if (dataSession !== this.refreshSession || !sameCredentials(sessionToken, this.token) || (isOwner && overviewRequest !== this.adminOverviewRequest) || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return;
-              const accepted = (key !== 'properties' || (adminPropertyVersion === this.adminPropertyMutationVersion && !this.savingAdminProperty())) && (key !== 'users' || (ownerVersion === this.ownerReviewVersion && !this.reviewingOwners() && !this.deletingUsers() && this.deactivatingUserId() === null)) && (key !== 'rentReminders' || reminderVersion === this.rentReminderLoadVersion) && (!['leases', 'bookings', 'rooms'].includes(key) || (leaseVersion === this.leaseMutationVersion && !this.leaseBusy()));
+              if (key === 'leases' && tenantLeaseVersion !== null && tenantLeaseVersion !== this.tenantLeaseRequest) return;
+              const accepted = (key !== 'properties' || (adminPropertyVersion === this.adminPropertyMutationVersion && !this.savingAdminProperty())) && (key !== 'users' || (ownerVersion === this.ownerReviewVersion && !this.reviewingOwners() && !this.deletingUsers() && this.deactivatingUserId() === null)) && (key !== 'rentReminders' || reminderVersion === this.rentReminderLoadVersion) && ((key === 'leases' && tenantLeaseVersion !== null) || !['leases', 'bookings', 'rooms'].includes(key) || (leaseVersion === this.leaseMutationVersion && !this.leaseBusy()));
               const applied = accepted && (key !== 'rooms' || (ownerRoomDeleteVersion === this.ownerRoomDeleteVersion && !this.deletingRoom())) && (!['properties','rooms'].includes(key) || (ownerPropertyDeleteVersion === this.ownerPropertyDeleteVersion && !this.deletingProperty()));
               if (applied) this.setData(key, data);
               finishOverviewSource(key,applied ? 'ready' : 'skipped');
               if (isOwner) this.ownerOverviewSources.update(sources => ({...sources, [key]: applied ? 'ready' : 'error'}));
             },
-            error: (error) => { if (dataSession !== this.refreshSession || !sameCredentials(sessionToken, this.token) || (isOwner && overviewRequest !== this.adminOverviewRequest) || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return; finishOverviewSource(key,'error'); if (isOwner) this.ownerOverviewSources.update(sources => ({...sources, [key]: 'error'})); if ((isAdminOverview && overviewSources.has(key) || isOwner) && this.page() === 'overview') return; if (key === 'rentReminders') { if (reminderVersion === this.rentReminderLoadVersion) { this.rentReminders.set([]); this.rentReminderError.set(error.error?.message ?? 'Could not load upcoming rent reminders.'); } } else this.fail(error.error?.message ?? 'Could not load dashboard data.'); },
+            error: (error) => {
+              if (key === 'leases' && tenantLeaseVersion !== null) {
+                if (tenantLeaseVersion !== this.tenantLeaseRequest || dataSession !== this.refreshSession) return;
+                this.pendingTenantLeaseId = null;
+              }
+              if (dataSession !== this.refreshSession || !sameCredentials(sessionToken, this.token) || (isOwner && overviewRequest !== this.adminOverviewRequest) || (isAdminOverview && overviewSources.has(key) && !acceptsOverviewSource(key))) return; finishOverviewSource(key,'error'); if (isOwner) this.ownerOverviewSources.update(sources => ({...sources, [key]: 'error'})); if ((isAdminOverview && overviewSources.has(key) || isOwner) && this.page() === 'overview') return; if (key === 'rentReminders') { if (reminderVersion === this.rentReminderLoadVersion) { this.rentReminders.set([]); this.rentReminderError.set(error.error?.message ?? 'Could not load upcoming rent reminders.'); } } else this.fail(error.error?.message ?? 'Could not load dashboard data.'); },
           }),
       );
     if (!requests.length) this.loading.set(false);
@@ -2862,6 +2891,12 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
       const leases = reconcileRecords(this.leases(), (data as Lease[]).map(lease => ({ ...lease, id: Number(lease.id) })), record => record.id);
       if (this.user.role === 'tenant') this.activity.observe('lease', leases);
       this.leases.set(leases);
+      if (this.user.role === 'tenant' && this.pendingTenantLeaseId !== null) {
+        const requested = leases.find(item => item.id === this.pendingTenantLeaseId);
+        this.pendingTenantLeaseId = null;
+        if (requested) this.requestedTenantLease.set(requested);
+        else this.showNotice('This lease is no longer available.', true, 'leases');
+      }
       this.selectedLease.update(selected => selected ? leases.find(lease => lease.id === selected.id) ?? null : null);
       if (this.selectedLease()?.status !== 'active') this.confirmingLeaseEnd.set(false);
       if (this.selectedLease()?.status !== 'ended') this.confirmingLeaseArchive.set(false);

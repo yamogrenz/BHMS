@@ -1,3 +1,4 @@
+import { settlementLabel } from '../lease-records';
 import { rentDueLabel } from '../rent-schedule';
 import { ProfileAvatarComponent } from '../../../shared/profile-avatar/profile-avatar.component';
 import { CurrencyPipe, DatePipe, TitleCasePipe } from '@angular/common';
@@ -97,6 +98,7 @@ export class OwnerLeasesComponent {
     return `Every ${day}${suffix}`;
   }
   paymentLabel(lease: LeaseRecord): string {
+    if (lease.status === 'ended') return settlementLabel(lease);
     if(lease.status==='pending_verification') return 'Awaiting account';
     return ({ paid: 'Paid', pending: 'Pending verification', overdue: 'Overdue', unpaid: 'Unpaid', not_due: 'Not due' } as Record<string, string>)[lease.current_payment_status || ''] || 'Not available';
   }

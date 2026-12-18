@@ -18,14 +18,25 @@
       @for (tick of scale().ticks; track $index) { <span [style.bottom.%]="tick / scale().maximum * 100"></span> }
     </div>
     <div class="chart-columns">
-      @for (point of trend(); track point.month; let index = $index) {
-        <button type="button" class="chart-column" [class.is-selected]="selected()?.month === point.month" [class.is-current]="point.month === month()" [attr.aria-pressed]="selected()?.month === point.month" [attr.aria-label]="point.label + ': ' + money(point.collections) + (point.month === currentMonth() ? ' collected so far this month.' : ' collected.') + ' Select for breakdown.'" [attr.aria-describedby]="'collection-month-breakdown'" (click)="selectMonth(point.month)" (keydown)="navigateMonth($event, index)">
+      @for (column of columns(); track column.point.month; let index = $index) {
+        @let point = column.point;
+        <button type="button" class="chart-column" [class.is-selected]="selected()?.month === point.month" [class.is-current]="point.month === month()" [attr.aria-pressed]="selected()?.month === point.month" [attr.aria-label]="point.label + ': ' + money(point.collections) + (point.month === currentMonth() ? ' collected so far this month.' : ' collected.') + ' ' + column.breakdown" [attr.aria-describedby]="'collection-month-breakdown'" (click)="selectMonth(point.month)" (keydown)="navigateMonth($event, index)">
           <span class="column-plot">
             <span class="selection-track" aria-hidden="true"></span>
-            <span class="chart-value" [style.bottom.%]="point.collections / scale().maximum * 100" [attr.title]="money(point.collections)" aria-hidden="true"><span class="full-value">{{ compactMoney(point.collections) }}</span><span class="narrow-value">{{ compactMoney(point.collections, 1000) }}</span></span>
-            <span class="bar" [class.is-zero]="point.collections === 0" [style.height.%]="point.collections / scale().maximum * 100" aria-hidden="true">
-              <span class="advances" [style.flex-grow]="point.advances"></span><span class="other" [style.flex-grow]="point.other"></span><span class="utilities" [style.flex-grow]="point.utilities"></span><span class="rent" [style.flex-grow]="point.rent"></span>
-            </span>
+            @for (bar of column.bars; track bar.key) {
+              <span class="bar-slot" aria-hidden="true" [attr.title]="bar.label + ': ' + money(bar.amount)">
+                <span [class]="'bar ' + bar.key" [style.height.%]="bar.amount / scale().maximum * 100"></span>
+                <span class="chart-value" [style.bottom.%]="bar.amount / scale().maximum * 100">
+                  <span class="full-value">{{ compactMoney(bar.amount) }}</span>
+                  <span class="narrow-value">{{ compactMoney(bar.amount, 1000) }}</span>
+                </span>
+              </span>
+            } @empty {
+              <span class="bar-slot" aria-hidden="true">
+                <span class="bar is-zero"></span>
+                <span class="chart-value">{{ money(0) }}</span>
+              </span>
+            }
           </span>
           <span class="chart-label" aria-hidden="true">{{ point.label.split(' ')[0] }}<small>{{ point.label.split(' ')[1] }}</small><i class="selected-dot"></i></span>
         </button>

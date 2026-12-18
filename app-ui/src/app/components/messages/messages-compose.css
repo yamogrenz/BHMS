@@ -248,6 +248,7 @@
 }
 
 .inbox-views {
+  flex-wrap:wrap;
   display: flex;
   gap: 6px;
   padding: 0 8px 10px;
@@ -262,6 +263,7 @@
   font: inherit;
   font-size: 12px;
 }
+.inbox-views .team-switch { color:#12665e; font-weight:700; }
 .inbox-views button.active {
   background: #e4f2ed;
   color: #106b61;

@@ -94,9 +94,16 @@ async function detail(connection, id, user) {
   if (!request) throw failure('Maintenance request was not found.', 404);
   const events = (
     await connection.query(
-      `SELECT e.id,e.actor_role,e.from_status,e.to_status,e.note,e.created_at,e.scheduled_at,u.full_name AS actor_name
+      // Older manager responses used 'owner'. Match the audit entry from the
+      // same transaction so an ownership transfer cannot relabel a past owner.
+      `SELECT e.id,CASE WHEN e.actor_role='owner' AND EXISTS (
+          SELECT 1 FROM property_team_events team JOIN rooms r ON r.boarding_house_id=team.property_id
+          WHERE r.id=$3 AND team.action='maintenance_updated' AND team.record_reference=$2
+          AND team.actor_id=e.actor_id AND team.created_at=e.created_at AND e.actor_id<>$4
+        ) THEN 'manager' ELSE e.actor_role END AS actor_role,
+        e.from_status,e.to_status,e.note,e.created_at,e.scheduled_at,u.full_name AS actor_name
     FROM maintenance_request_events e JOIN users u ON u.id=e.actor_id WHERE e.request_id=$1 ORDER BY e.id`,
-      [id],
+      [id,request.public_reference,request.room_id,request.owner_id],
     )
   ).rows;
   return { ...request, events, photos: await readPhotos(connection, id) };

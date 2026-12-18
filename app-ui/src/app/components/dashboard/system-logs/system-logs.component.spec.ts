@@ -28,6 +28,32 @@ describe('Admin system logs',()=>{
  it('switches to separate Security and System errors views',async()=>{
   flush();component.setTab('security');let request=initial();expect(request.request.params.get('tab')).toBe('security');request.flush({entries:[],nextCursor:null});component.setTab('errors');request=initial();expect(request.request.params.get('tab')).toBe('errors');request.flush({entries:[],nextCursor:null});await fixture.whenStable();expect(fixture.nativeElement.textContent).toContain('Error collection starts');
  });
+ it('expands grouped views, pages through original events and restores the grouped page',async()=>{
+  flush();component.setTab('security');flush([entry],'group-page-2');component.next();
+  const group={...entry,source:'access',id:'access:51',event_id:'51',action:'logs_viewed',view_count:32,details:{'Log tab':'security'},record_reference:null};
+  flush([group]);await fixture.whenStable();
+  const root=fixture.nativeElement as HTMLElement;
+  expect(root.querySelector('.view-count')?.textContent).toContain('32');
+  root.querySelector<HTMLButtonElement>('.log-action')!.click();
+  const raw=initial();expect(raw.request.params.get('group')).toBe('51');expect(raw.request.params.has('cursor')).toBe(false);
+  raw.flush({entries:[{...group,view_count:1}],nextCursor:'older'});await fixture.whenStable();
+  expect(root.querySelector('.view-count')).toBeNull();
+  component.next();const older=initial();expect(older.request.params.get('group')).toBe('51');older.flush({entries:[]});
+  component.backToList();const back=initial();expect(back.request.params.has('group')).toBe(false);
+  expect(back.request.params.get('cursor')).toBe('group-page-2');back.flush({entries:[group]});
+  component.openDetails(group,new Event('click'));flush();component.setTab('activity');const other=initial();
+  expect(other.request.params.has('group')).toBe(false);other.flush({entries:[]});
+ });
+ it('highlights failures and keeps the quick filter during live updates',async()=>{
+  flush();component.setTab('security');initial().flush({entries:[],failures:7});await fixture.whenStable();
+  const button=fixture.nativeElement.querySelector('.failure-filter');
+  expect(button.textContent).toContain('7');button.click();
+  for(let i=0;i<2;i++){
+    if(i)vi.advanceTimersByTime(10000);
+    const req=initial();expect(req.request.params.get('result')).toBe('failure');req.flush({entries:[]});
+  }
+  component.toggleFailures();const all=initial();expect(all.request.params.get('result')).toBe('all');all.flush({entries:[]});
+ });
  it('opens focused read-only details, displays safe changes and ignores backdrop clicks',async()=>{
   flush();await fixture.whenStable();const trigger=fixture.nativeElement.querySelector('.log-action') as HTMLButtonElement;trigger.click();http.expectOne(req=>req.url.endsWith('/lease_change/1')).flush(entry);await fixture.whenStable();
   const dialog=fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;expect(dialog.open).toBe(true);expect(dialog.textContent).toContain('1500 → 1700');expect(dialog.textContent).toContain('content kept private');dialog.click();await fixture.whenStable();expect(component.selected()).toEqual(entry);expect(dialog.querySelectorAll('button')).toHaveLength(1);dialog.querySelector<HTMLButtonElement>('.log-close')!.click();await fixture.whenStable();expect(component.selected()).toBeNull();

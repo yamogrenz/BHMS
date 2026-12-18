@@ -63,8 +63,8 @@
   .admin-overview .content-card header p { font-size:10px; }
   .admin-overview .overview-role-pie { --pie-size:76px; }
   .admin-overview .overview-role-pie strong { font-size:20px; }
-  .admin-overview .overview-pie-legend { gap:7px; }
-  .admin-overview .overview-pie-legend dd { font-size:13px; margin-top:3px; }
+  .admin-overview .overview-pie-legend { gap:4px; }
+  .admin-overview .overview-pie-legend dd { font-size:13px; }
   .admin-overview .overview-chart-note { font-size:9px; line-height:1.3; }
   .admin-overview .overview-chart-legend { margin-bottom:4px; }
   .admin-overview .overview-status-chart { gap:7px; padding:0; }
@@ -89,6 +89,11 @@
   .admin-overview .overview-controls { flex:0 0 auto; max-width:46%; }
   .admin-overview .overview-controls select { width:100%; min-width:0; min-height:42px; padding:8px; font-size:13px; }
   .admin-overview .overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  .admin-overview .overview-review-metric { grid-column:1 / -1; }
+  .admin-overview .overview-review-metric > div { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .admin-overview .overview-review-metric .overview-metric-icon { display:none; }
+  .admin-overview .overview-review-metric > div h3 { padding-right:0; }
+  .admin-overview .overview-review-metric > div strong { margin:0 0 0 auto; }
   .admin-overview .overview-metric { padding:10px 11px; border-radius:10px; }
   .admin-overview .overview-metric h3 { min-height:0; font-size:11px; line-height:1.4; padding-right:22px; }
   .admin-overview .overview-metric strong { font-size:24px; margin:4px 0; }

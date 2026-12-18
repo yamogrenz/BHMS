@@ -17,6 +17,19 @@
   </app-responsive-filters>
   </div></header>
   <p class="logs-context logs-sr">{{ tab()==='activity'?'Recorded actions from payments, reservations, permits, owner verification, maintenance and leases.':tab()==='security'?'Account security events and administrator access to system logs.':'Sanitized server and background-job failures. Error collection starts after this update is activated.' }} <span>All times PHT.</span></p>
+  @if(tab()==='security') {
+    <div class="security-tools">
+      @if(group(); as selectedGroup) {
+        <button type="button" (click)="backToList()">← Back to security</button>
+        <span>{{selectedGroup.actor_name}} · {{logTab(selectedGroup)}} · {{selectedGroup.created_at | date:'MMM d, y':'+0800'}}</span>
+      } @else {
+        <span>{{ !groupingViews() ? 'Security events' : 'Log views grouped by admin, tab and day' }}</span>
+        <button type="button" class="failure-filter" [attr.aria-pressed]="failuresOnly()" (click)="toggleFailures()">
+          {{failuresOnly() ? 'All results' : 'Failures only'}}@if(countingFailures() && failures()!==null){ <b>{{failures() | number}}</b> }
+        </button>
+      }
+    </div>
+  }
   @if(error()){<p class="logs-error" role="alert">{{error()}}</p>}
   <div class="logs-results" [attr.aria-busy]="loading()">
   @if(loading()){<app-loading-skeleton variant="rows" label="Loading system logs…" [rows]="5" />}
@@ -25,7 +38,7 @@
     @else{
     <table class="logs-table"><caption class="logs-sr">System logs, newest first. Select a record to view details.</caption><thead><tr><th>Date / time</th><th>User</th><th>Action</th><th>Record</th><th>Result</th></tr></thead><tbody>
       @for(entry of entries();track entry.id){
-      <tr class="logs-record" tabindex="0" [attr.aria-label]="'View details: '+label(entry.action)" [attr.data-result]="entry.result" (click)="openRecord(entry,$event)" (keydown.enter)="openRecord(entry,$event)" (keydown.space)="openRecord(entry,$event)"><td data-label="Date / time"><time [attr.datetime]="entry.created_at">{{entry.created_at | date:'MMM d, y':'+0800'}}<small>{{entry.created_at | date:'h:mm:ss a':'+0800'}}</small></time></td><td data-label="User"><strong>{{entry.actor_name}}</strong></td><td data-label="Action"><button type="button" class="log-action" tabindex="-1" (click)="$event.stopPropagation(); openDetails(entry,$event)">{{label(entry.action)}}</button><small>{{label(entry.category)}}</small></td><td data-label="Record"><span class="logs-reference" [title]="entry.record_reference || ''">{{entry.record_reference || '—'}}</span></td><td data-label="Result"><span class="logs-badge" [attr.data-result]="entry.result">{{entry.result==='failure'?'Failed':'Completed'}}</span></td></tr>
+      <tr class="logs-record" tabindex="0" [attr.aria-label]="(entry.view_count ?? 1)>1 ? 'Show '+entry.view_count+' original log views by '+entry.actor_name : 'View details: '+label(entry.action)" [attr.data-result]="entry.result" (click)="openRecord(entry,$event)" (keydown.enter)="openRecord(entry,$event)" (keydown.space)="openRecord(entry,$event)"><td data-label="Date / time"><time [attr.datetime]="entry.created_at">{{entry.created_at | date:'MMM d, y':'+0800'}}<small>{{entry.created_at | date:'h:mm:ss a':'+0800'}}</small></time></td><td data-label="User"><strong>{{entry.actor_name}}</strong></td><td data-label="Action"><button type="button" class="log-action" tabindex="-1" (click)="$event.stopPropagation(); openDetails(entry,$event)">{{label(entry.action)}}@if((entry.view_count ?? 1)>1){ <span class="view-count">× {{entry.view_count | number}}</span> }</button><small>{{(entry.view_count ?? 1)>1 ? 'View original entries ›' : label(entry.category)}}</small></td><td data-label="Record"><span class="logs-reference" [title]="entry.record_reference || ''">{{entry.record_reference || logTab(entry) || '—'}}</span></td><td data-label="Result"><span class="logs-badge" [attr.data-result]="entry.result">{{entry.result==='failure'?'Failed':'Completed'}}</span></td></tr>
       }
     </tbody></table>}
   }</div>

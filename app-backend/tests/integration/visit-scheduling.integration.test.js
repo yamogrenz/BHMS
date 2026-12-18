@@ -130,8 +130,10 @@ test('visit confirmations enforce overlap and tenants control proposed changes',
   const ownerByRoom = await visit(secondRoom, '13:45', otherTenant);
   assert.equal((await approve(ownerByRoom)).status, 409, 'Different hosts cannot show the same room at once.');
 
-  const notifications = await db.query("SELECT event_key FROM account_notifications WHERE event_key LIKE 'visit-time-%'");
+  const notifications = await db.query("SELECT event_key FROM account_notifications WHERE kind='visit' AND record_id=$1 AND event_key LIKE 'visit-time-%'", [pending]);
   assert.equal(notifications.rowCount, 3);
+  assert.deepEqual(notifications.rows.map(row => row.event_key).sort(),
+    ['visit-time-offered:' + proposal, 'visit-time-offered:' + latest, 'visit-time-response:' + latest].sort());
   const { rows: [acceptAlert] } = await db.query(
     'SELECT message,target FROM account_notifications WHERE recipient_id=$1 AND event_key=$2',
     [owner.id, 'visit-time-response:' + latest],

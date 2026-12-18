@@ -1,5 +1,6 @@
 import {ReceivingDetails} from '../../services/receiving-accounts';
 export interface MonthlyBillItem {
+  ended?: boolean;
   id: string;
   type: 'rent' | 'utility';
   booking_id: number;

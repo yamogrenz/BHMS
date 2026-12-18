@@ -440,6 +440,7 @@
         @if (reviewing()) {
           <h3 class="maintenance-review-title">{{ request.title }}</h3>
         }
+        @if (user.role === 'owner' && managerHistory().length) { <app-manager-activity [entries]="managerHistory()" /> }
         <div class="maintenance-detail-tags">
 
           <span class="maintenance-priority" [attr.data-priority]="request.priority"
@@ -598,7 +599,7 @@
                       }}</strong
                       ><small
                         >{{ event.actor_name }} · {{ label(event.actor_role) }} ·
-                        {{ event.created_at | date: 'MMM d, y · h:mm a' }}</small
+                        {{ event.created_at | date: 'MMM d, y · h:mm a':'+0800' }} PHT</small
                       >
                       @if (event.scheduled_at) {
                         <p>

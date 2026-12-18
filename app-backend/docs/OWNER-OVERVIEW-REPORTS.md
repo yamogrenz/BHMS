@@ -1,5 +1,7 @@
 # Owner overview reports
 
+For dedicated occupancy, reservation and financial reports, see the [Objective 5 reporting guide](PROPERTY-REPORTS.md).
+
 The owner overview uses the existing authenticated, owner-scoped property,
 room, payment, lease, booking, and visit endpoints. No migration or reporting
 credentials are required. Restart the backend after updating so payment

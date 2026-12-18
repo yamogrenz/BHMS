@@ -1,3 +1,4 @@
+import type { MessageRecord } from '../components/shared/message-owner/owner-message';
 import { MessageRevision } from './message-revision';
 import { reconcileRecords } from './live-records';
 import { MessageVideo } from './message-media.service';
@@ -9,6 +10,7 @@ import { map, tap, timeout } from 'rxjs';
 import { AuthSessionService } from './auth-session.service';
 
 export interface ChatContact {
+  account_type?: string;
   public_id?: string;
   id: number;
   full_name: string;
@@ -16,6 +18,7 @@ export interface ChatContact {
   profile_image?: string;
 }
 export interface Conversation {
+  account_type?: string;
   contact_public_id?: string;
   id: number;
   contact_id: number;
@@ -77,6 +80,32 @@ export class MessagingService {
   }
   private headers(): HttpHeaders {
     return new HttpHeaders({ Authorization: `Bearer ${this.session.token()}` });
+  }
+  messageAudience(ownerId: number, record?: MessageRecord, listing?: {propertyId?: number | string; roomId: number}) {
+    const source = record ? {record:{kind:record.kind,id:record.id}} :
+      {propertyId:listing?.propertyId,roomId:listing?.roomId};
+    return this.http.post<{owner:ChatContact; hasManager:boolean; canReply:boolean}>(
+      'http://localhost:5000/api/property-team/message-audience',
+      {ownerId,...source}, {headers:this.headers()},
+    ).pipe(timeout(15_000));
+  }
+  messageRecord(record: MessageRecord) {
+    return this.http.get<MessageRecord>(
+      'http://localhost:5000/api/property-team/' + record.propertyId + '/message-records/' + record.kind + '/' + record.id,
+      {headers:this.headers()},
+    ).pipe(timeout(15_000));
+  }
+  sendRecordInquiry(record: MessageRecord, ownerId: number, body: string, inquiryKey: string) {
+    return this.http.post<{threadId: number | string; propertyId?: number | string}>(
+      'http://localhost:5000/api/property-team/record-inquiries',
+      {record:{kind:record.kind, id:record.id}, ownerId, body, inquiryKey}, {headers:this.headers()},
+    );
+  }
+  sendInquiry(propertyId: number, roomId: number, propertyOnly: boolean, body: string, inquiryKey: string) {
+    return this.http.post<{threadId: number | string; propertyId?: number | string}>(
+      'http://localhost:5000/api/property-team/' + propertyId + '/inquiries',
+      {roomId, propertyOnly, body, inquiryKey}, {headers: this.headers()},
+    );
   }
   refresh(): void {
     if (this.busy || !this.session.token()) return;
@@ -148,11 +177,11 @@ export class MessagingService {
         ),
       );
   }
-  send(id: number, body: string, clientMessageId: string, photos: readonly string[] = [], videoId?: string, replyToId?: number) {
+  send(id: number, body: string, clientMessageId: string, photos: readonly string[] = [], videoId?: string, replyToId?: number, record?: MessageRecord) {
     return this.http
       .post<ChatMessage>(
         `${this.api}/conversations/${id}/messages`,
-        { body, clientMessageId, ...(photos.length ? { photos } : {}), ...(videoId ? { videoId } : {}), ...(replyToId ? { replyToId } : {}) },
+        { body, clientMessageId, ...(record ? {record:{kind:record.kind,id:record.id}} : {}), ...(photos.length ? { photos } : {}), ...(videoId ? { videoId } : {}), ...(replyToId ? { replyToId } : {}) },
         { headers: this.headers() },
       )
       .pipe(

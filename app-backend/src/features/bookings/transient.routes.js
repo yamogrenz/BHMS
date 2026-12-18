@@ -15,14 +15,16 @@ router.use('/:id/transient', authenticateToken, (req, res, next) =>
 );
 const manager = (b, u) =>
   u.role === 'admin' || (u.role === 'owner' && Number(u.sub) === Number(b.owner_id));
-async function transaction(req, res, work) {
+const management = require('../property-team/full-management');
+async function transaction(req, res, work, allowManager = false) {
   let client;
   try {
     client = await db.connect();
     await client.query('BEGIN');
-    const b = await lifecycle.lock(client, req.params.id, req.user);
+    const grant = allowManager ? await management.scope(client, req) : null;
+    const b = await lifecycle.lock(client, req.params.id, req.user, grant);
     if (b.stay_type !== 'transient') throw stays.fail('This is not a transient booking.', 409);
-    const value = await work(client, b);
+    const value = await work(client, b, grant);
     await client.query('COMMIT');
     res.json(value || { saved: true });
   } catch (error) {
@@ -102,8 +104,8 @@ async function saveBalance(req, res, receipt) {
   } catch (error) {
     return res.status(error.status || 400).json({ message: error.message });
   }
-  return transaction(req, res, async (client, b) => {
-    if (receipt ? Number(b.tenant_id) !== Number(req.user.sub) : !manager(b, req.user))
+  return transaction(req, res, async (client, b, grant) => {
+    if (receipt ? Number(b.tenant_id) !== Number(req.user.sub) : !grant && !manager(b, req.user))
       throw stays.fail('You cannot submit this payment.', 403);
     if (b.status !== 'confirmed' || b.reservation_state !== 'paid')
       throw stays.fail('Verify the reservation deposit before paying the stay balance.', 409);
@@ -150,16 +152,17 @@ async function saveBalance(req, res, receipt) {
       receipt ? 'Stay balance receipt awaits verification.' : 'Stay balance received and verified.',
       p.id,
     );
+    await management.paymentEvent(client, grant, req, b, p, 'payment_recorded');
     return { paymentId: p.id };
-  });
+  }, !receipt);
 }
 router.post('/:id/transient/balance/receipt', (req, res) => saveBalance(req, res, true));
 router.post('/:id/transient/balance/record', (req, res) => saveBalance(req, res, false));
 router.post('/:id/transient/balance/review', (req, res) =>
-  transaction(req, res, async (client, b) => {
+  transaction(req, res, async (client, b, grant) => {
     const body = req.body || {},
       note = typeof body.note === 'string' ? body.note.trim() : '';
-    if (!manager(b, req.user))
+    if (!grant && !manager(b, req.user))
       throw stays.fail('Only the owner or admin can review this receipt.', 403);
     if (
       body.confirmAction !== true ||
@@ -175,6 +178,8 @@ router.post('/:id/transient/balance/review', (req, res) =>
       )
     ).rows[0];
     if (!p) throw stays.fail('This receipt was already reviewed.', 409);
+    if (grant && String(p.id) !== String(body.paymentId)) throw stays.fail('The receipt changed. Reopen it.', 409);
+    await management.paymentEvent(client, grant, req, b, p, body.action === 'approve' ? 'payment_verified' : 'payment_declined');
     await client.query(
       "UPDATE payments SET payment_status=$2,reviewed_by=$3,reviewed_at=NOW(),review_note=$4,paid_at=CASE WHEN $2='paid' THEN NOW() ELSE paid_at END WHERE id=$1",
       [p.id, body.action === 'approve' ? 'paid' : 'failed', req.user.sub, note || null],
@@ -192,7 +197,7 @@ router.post('/:id/transient/balance/review', (req, res) =>
       note || 'Stay balance verified.',
       p.id,
     );
-  }),
+  }, true),
 );
 for (const action of ['check-in', 'check-out'])
   router.post('/:id/transient/' + action, (req, res) =>

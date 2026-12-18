@@ -12,7 +12,8 @@ const capabilities = Object.freeze({
   leases: 'View lease summaries',
   create_leases: 'Create leases',
   payments: 'View payment summaries',
-  messages: 'Contact tenants in property team conversations',
+  messages: 'View tenant conversations and internal notes',
+  reply_messages: 'Reply to tenants, manage conversations and add notes',
   reviews: 'View and report property reviews',
 });
 const dependencies = {
@@ -22,6 +23,7 @@ const dependencies = {
   manage_visits: 'visits',
   manage_maintenance: 'maintenance',
   create_leases: 'leases',
+  reply_messages: 'messages',
 };
 function permissions(value) {
   if (
@@ -41,10 +43,12 @@ const eligible = (alias) =>
 // Run in the same transaction as every write. FOR SHARE serializes writes with
 // owner revocation/permission changes, while preserving the inventory lock rules.
 async function access(client, propertyId, user, capability = null, lock = false) {
+  // Competing listing edits must not both take a shared lock and then try to upgrade it.
+  const propertyLock = lock === 'updateProperty' ? 'FOR UPDATE OF bh FOR SHARE OF u' : lock ? 'FOR SHARE OF bh,u' : '';
   const property = (
     await client.query(
       `SELECT bh.id,bh.owner_id,bh.name,bh.status,bh.owner_deactivated,u.full_name AS owner_name
-    FROM boarding_houses bh JOIN users u ON u.id=bh.owner_id WHERE bh.id=$1 AND ${eligible('u')} ${lock ? 'FOR SHARE OF bh,u' : ''}`,
+    FROM boarding_houses bh JOIN users u ON u.id=bh.owner_id WHERE bh.id=$1 AND ${eligible('u')} ${propertyLock}`,
       [propertyId],
     )
   ).rows[0];
@@ -92,6 +96,7 @@ async function event(
       [propertyId, actorId, action, subjectId, reference, JSON.stringify(details)],
     )
   ).rows[0];
+  await require('./record-activity').notifyOwner(client, saved.id, propertyId, actorId, action, details);
   if (['manager_joined', 'manager_revoked', 'permissions_changed'].includes(action)) {
     await client.query(
       `INSERT INTO account_notifications(recipient_id,event_key,kind,record_id,message,target)

@@ -63,7 +63,7 @@ describe('Tenant billing notification badges', () => {
     );
     expect(activity.sidebarCount('payments')).toBe(0);
   });
-  it('preserves a fallback reminder identity across polls and restores utility highlights across reloads', () => {
+  it('preserves a fallback reminder identity across polls and restores utility highlights from the server after reload', () => {
     activity.applyRemote([utility], () => {});
     activity.add(
       'Another rent reminder',
@@ -75,6 +75,13 @@ describe('Tenant billing notification badges', () => {
     expect(activity.alerts().find((alert) => alert.target?.type === 'rent_due')!.id).toBe(id);
     const restored = new RecordActivityService();
     restored.restore('tenant:99293');
+    expect(localStorage.getItem(key) ?? '').not.toContain(utility.message);
+    expect(restored.isNew('utility_bill', 21)).toBe(false);
+    const read = vi.fn();
+    restored.applyRemote([utility], read);
     expect(restored.isNew('utility_bill', 21)).toBe(true);
+    restored.open('utility_bill', 21);
+    expect(read).toHaveBeenCalledWith([utility.id]);
+    expect(restored.isNew('utility_bill', 21)).toBe(false);
   });
 });

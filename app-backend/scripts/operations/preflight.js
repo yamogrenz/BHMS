@@ -22,6 +22,7 @@ async function preflight({ local = false } = {}) {
         code: "PRODUCTION_MODE_REQUIRED",
       });
     require("../../src/config/security-environment").validate();
+    require("../../src/config/trusted-proxies").trustedProxies();
   });
   const db = require("../../src/config/database");
   try {
@@ -47,6 +48,13 @@ async function preflight({ local = false } = {}) {
         throw Object.assign(Error("Runtime revision access is missing."), {
           code: "DATABASE_GRANT_MISSING",
         });
+    });
+    await check("protected_metadata_permissions", async () => {
+      const { rows: [result] } = await db.query(`
+        SELECT has_table_privilege(current_user,'schema_migrations','INSERT,UPDATE,DELETE,TRUNCATE')
+          OR has_table_privilege(current_user,'property_team_events','UPDATE,DELETE,TRUNCATE')
+          OR has_table_privilege(current_user,'property_team_record_refs','UPDATE,DELETE,TRUNCATE') AS excessive`);
+      if (result.excessive) throw Object.assign(Error("Restrict metadata permissions."), {code:"METADATA_WRITE_ACCESS"});
     });
     await check("persistent_upload_directory", async () => {
       await fs.access(

@@ -25,6 +25,8 @@ function response(endpoint, request, fixtures) {
         'billingDay',
       ].map((key) => [key, String(refunds)]),
     );
+  // Keep the server read-state check independent of local fallback reminders.
+  if (endpoint === '/api/payments/reminders') return [];
   if (endpoint === '/api/notifications/read') {
     for (const id of JSON.parse(request.postData).ids) read.add(id);
     return { ok: true };
@@ -140,7 +142,7 @@ async function run({ send, evaluate, ready, check, screenshot, origin, width, he
   await evaluate(`document.querySelector('[aria-label^="Open notifications,"]').click()`);
   await ready('.toolbar-alert-record');
   assert(
-    await evaluate(`!document.querySelector('.toolbar-alert-list .is-unread')`),
+    await evaluate(`document.querySelector('.toolbar-alert-record').textContent.includes('Your booking was reviewed') && !document.querySelector('.toolbar-alert-list .is-unread')`),
     'A new browser session must retain server read state',
   );
   checks++;

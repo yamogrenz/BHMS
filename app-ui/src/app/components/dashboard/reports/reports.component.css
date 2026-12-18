@@ -1,0 +1,585 @@
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  overflow: auto;
+  color: #15373d;
+  font-size: 14px;
+}
+.report {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  background: white;
+  border: 1px solid #d9e7e4;
+  border-radius: 16px;
+  padding: clamp(12px, 1.4vw, 22px);
+  font-variant-numeric: tabular-nums;
+}
+.report * {
+  box-sizing: border-box;
+}
+header,
+.filters,
+form,
+.heading,
+.pager,
+.legend,
+button,
+.legend span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+header,
+.filters,
+.heading {
+  justify-content: space-between;
+}
+header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+h2,
+h3,
+p {
+  margin: 0;
+  line-height: 1.35;
+}
+h2 {
+  font-size: 21px;
+}
+h3 {
+  font-size: 15px;
+}
+small {
+  color: #496661;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+h3 small {
+  display: inline-block;
+  margin-left: 5px;
+}
+button,
+select,
+input {
+  font: inherit;
+  font-size: 13px;
+  background: white;
+  color: #145d57;
+  min-height: 37px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #c7ddda;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+button {
+  cursor: pointer;
+  justify-content: center;
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:not(:disabled):hover {
+  background: #e7f4f0;
+}
+button.primary,
+button[aria-pressed='true'] {
+  background: #116e65;
+  color: white;
+}
+button.primary:not(:disabled):hover,
+button[aria-pressed='true']:not(:disabled):hover {
+  background: #0b5953;
+}
+:focus-visible {
+  outline: 2px solid #24796f;
+  outline-offset: 2px;
+}
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  border-radius: 10px;
+  background: #edf4f2;
+  gap: 2px;
+  padding: 3px;
+  max-width: 100%;
+}
+.switch button:not([aria-pressed='true']):not(:hover) {
+  background: transparent;
+}
+.switch button {
+  border: 0;
+  min-height: 32px;
+  flex: 1 1 auto;
+}
+.filters {
+  align-items: flex-end;
+  border-bottom: 1px solid #e2ece9;
+  padding-bottom: 12px;
+}
+form {
+  align-items: flex-end;
+  min-width: 0;
+}
+label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+  max-width: 100%;
+}
+.property {
+  width: 195px;
+}
+input,
+select {
+  font-weight: 400;
+  color: #193b40;
+  width: 100%;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.metrics > div,
+.trend,
+.scroll {
+  border: 1px solid #d8e6e1;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.metrics > div {
+  padding: 12px;
+  display: grid;
+  align-content: space-between;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.metrics > div:first-child {
+  background: #105e58;
+  color: white;
+}
+.metrics > div:first-child small {
+  color: #e4faf4;
+}
+.metrics strong {
+  font-size: clamp(17px, 1.45vw, 24px);
+  line-height: 1.15;
+}
+.trend {
+  padding: 12px 14px;
+}
+.legend {
+  font-size: 12px;
+  color: #405957;
+  gap: 12px;
+}
+.legend span {
+  gap: 5px;
+}
+i {
+  display: block;
+  background: #137b70;
+  border-radius: 3px;
+}
+.legend i {
+  width: 10px;
+  height: 10px;
+}
+i[data-series='1'] {
+  background: #577bbe;
+}
+i[data-series='2'] {
+  background: #cb8320;
+}
+i[data-series='3'] {
+  background: #8564a8;
+}
+.plot {
+  display: flex;
+  overflow-x: auto;
+  padding: 5px 0 7px;
+  gap: 3px;
+}
+.plot button {
+  display: block;
+  flex: 1 0 74px;
+  padding: 0 2px 3px;
+  min-width: min-content;
+  border: none;
+  outline-offset: -2px;
+}
+.plot button strong {
+  display: block;
+  color: #24484b;
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+.bars {
+  height: 106px;
+  display: flex;
+  gap: 3px;
+  align-items: end;
+  justify-content: center;
+  border-bottom: 1px solid #cee1dc;
+  margin-bottom: 4px;
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0,
+    transparent calc(25% - 1px),
+    #e7efed calc(25% - 1px),
+    #e7efed 25%
+  );
+}
+.bars i {
+  width: 20%;
+  max-width: 34px;
+  border-radius: 4px 4px 0 0;
+}
+.scroll {
+  overflow: auto;
+  max-height: 380px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+th,
+td {
+  padding: 11px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid #e5eeeb;
+  color: #1d4144;
+}
+th {
+  position: sticky;
+  top: 0;
+  background: #ecf4f1;
+  font-size: 12px;
+  font-weight: 600;
+}
+td:first-child,
+th:first-child {
+  text-align: left;
+  font-weight: 600;
+  position: sticky;
+  left: 0;
+  max-width: 230px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+th:first-child {
+  z-index: 1;
+}
+td:first-child {
+  background: white;
+}
+tr:hover td {
+  background: #f3faf7;
+}
+.error {
+  color: #a62821;
+}
+@media (max-width: 850px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  form,
+  .switch {
+    width: 100%;
+  }
+  form label {
+    flex: 1;
+  }
+  .property {
+    flex-basis: 100%;
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .property,
+  form button {
+    grid-column: 1/-1;
+  }
+  .switch button,
+  input {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+  .metrics {
+    gap: 6px;
+  }
+  .metrics > div,
+  .trend {
+    padding: 9px;
+  }
+  td:first-child,
+  th:first-child {
+    max-width: 110px;
+    min-width: 86px;
+  }
+}
+@media (max-width: 375px) {
+  form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The desktop shell sets the available height. Let the table use what remains. */
+.report > header {
+  padding: 0;
+}
+.report-info {
+  margin-left: auto;
+}
+.report-info button {
+  gap: 5px;
+}
+.report-info [popover] {
+  margin: auto;
+  width: min(420px, 90vw);
+  padding: 18px;
+  border: 1px solid #bcd6cf;
+  border-radius: 12px;
+  box-shadow: 0 10px 35px #14333b33;
+  color: #193b40;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.report-info [popover] p {
+  margin: 10px 0;
+}
+.report-info [popover] button {
+  margin-left: auto;
+}
+@media (min-width: 851px) and (min-height: 550px) {
+  :host {
+    flex: 1 1 0;
+    container-type: size;
+  }
+  .report {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+    gap: clamp(5px, 1.25cqh, 12px);
+    padding: clamp(9px, 2cqh, 17px);
+  }
+  .report > * {
+    flex: none;
+  }
+  .report > header {
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  header > div:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  header small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .report-info {
+    flex: none;
+  }
+  .report button,
+  .report input,
+  .report select {
+    min-height: 32px;
+    padding: 5px 9px;
+    line-height: 1.3;
+  }
+  .report .switch button {
+    min-height: 28px;
+  }
+  .filters {
+    align-items: center;
+    flex-wrap: nowrap;
+    padding-bottom: 7px;
+  }
+  form {
+    flex-wrap: nowrap;
+  }
+  .filters label {
+    gap: 3px;
+  }
+  .property {
+    width: clamp(116px, 15cqw, 210px);
+  }
+  .metrics > div {
+    gap: 2px;
+    padding: clamp(6px, 1.25cqh, 12px) 11px;
+  }
+  .metrics strong {
+    font-size: clamp(18px, 3.3cqh, 24px);
+  }
+  .trend {
+    padding: 8px 12px;
+  }
+  .plot {
+    padding: 3px 0 0;
+  }
+  .report .plot button {
+    padding: 0 2px;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .plot button strong {
+    line-height: 19px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bars {
+    height: clamp(48px, calc(30cqh - 100px), 158px);
+    margin-bottom: 2px;
+  }
+  .report .scroll {
+    --row-height: 32px;
+    flex: 1;
+    min-height: 78px;
+    max-height: none;
+  }
+  .report table {
+    margin: 0;
+    font-size: 13px;
+  }
+  .report th,
+  .report td {
+    padding: 0 7px;
+    line-height: 15px;
+    height: var(--row-height);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .report th {
+    white-space: normal;
+    padding-block: 4px;
+  }
+  .report td:first-child,
+  .report td:nth-child(2) {
+    white-space: nowrap;
+    max-width: clamp(96px, 15cqw, 230px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @container (max-height: 500px) and (min-width: 1050px) {
+    .filters label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: auto;
+    }
+    .filters select {
+      width: 150px;
+    }
+    .filters input {
+      width: 142px;
+    }
+  }
+  @container (max-height: 430px) {
+    .trend .bars {
+      height: 34px;
+    }
+    .report .metrics > div {
+      grid-template-columns: 1fr auto;
+      gap: 0 4px;
+      align-items: center;
+    }
+    .metrics small {
+      grid-column: 1 / -1;
+    }
+    .metrics strong {
+      font-size: 16px;
+    }
+  }
+  @container (max-height: 590px) {
+    .report {
+      gap: 5px;
+      padding-block: 8px;
+    }
+    .filters {
+      padding-bottom: 5px;
+    }
+    .metrics > div {
+      padding-block: 5px;
+    }
+    .trend {
+      padding-block: 5px;
+    }
+    .report .scroll {
+      --row-height: 29px;
+    }
+  }
+  @container (max-width: 960px) {
+    .report .switch button,
+    .report form button {
+      font-size: 12px;
+      padding-inline: 6px;
+    }
+    .report input,
+    .report select {
+      font-size: 12px;
+      padding-inline: 4px;
+    }
+    .report th,
+    .report td {
+      font-size: 12px;
+      padding-inline: 4px;
+    }
+    .filters {
+      gap: 4px;
+    }
+    .legend {
+      gap: 6px;
+    }
+    .plot button strong,
+    .plot button small {
+      font-size: 11px;
+    }
+  }
+  @container (max-width: 810px) {
+    .filters {
+      flex-wrap: wrap;
+    }
+    form {
+      width: 100%;
+    }
+    .property {
+      flex: 1;
+    }
+    .report > header {
+      flex-wrap: wrap;
+    }
+    header > div:first-child {
+      flex: 1;
+    }
+    .metrics > div {
+      padding-inline: 6px;
+    }
+    .legend span:first-child:not(:has(i)) {
+      display: none;
+    }
+  }
+}

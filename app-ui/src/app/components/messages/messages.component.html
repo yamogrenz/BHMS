@@ -1,3 +1,4 @@
+@if (teamView()) { <app-dashboard-team-inbox /> } @else {
 <section
   class="messenger"
   [class.is-embedded]="embedded"
@@ -48,6 +49,7 @@
       >
         Archived <span>{{ archivedCount() }}</span>
       </button>
+      <button class="team-switch" type="button" (click)="openTeamInbox()">Property team</button>
     </nav>
     @if (conversationError()) {
       <p class="chat-error" role="alert">{{ conversationError() }}</p>
@@ -141,7 +143,7 @@
       @if (query.trim()) {
         <section class="directory-results" aria-label="People search results">
           <h3>People</h3>
-          <p class="recipient-help">Active tenants and property owners</p>
+          <p class="recipient-help">Active tenants, property owners and managers</p>
           @if (directoryLoading()) {
             <app-loading-skeleton variant="rows" label="Searching people..." [rows]="3" />
           }
@@ -157,7 +159,7 @@
               />
               <span
                 ><strong>{{ person.full_name }}</strong
-                ><small>{{ person.role === 'owner' ? 'Property owner' : 'Tenant' }}</small></span
+                ><small>{{ contactLabel(person.account_type ?? person.role) }}</small></span
               >
               <span aria-hidden="true">&#8599;</span>
             </button>
@@ -210,7 +212,7 @@
                   />
                   <div>
                     <strong>{{ contact.full_name }}</strong
-                    ><small>{{ contact.role === 'owner' ? 'Property owner' : 'Tenant' }}</small>
+                    ><small>{{ contactLabel(contact.account_type ?? contact.role) }}</small>
                   </div>
                   <button
                     id="new-message-to"
@@ -235,7 +237,7 @@
                   aria-describedby="recipient-help"
                 />
                 <p id="recipient-help" class="recipient-help">
-                  Choose any active tenant or property owner.
+                  Choose an active tenant, property owner or manager.
                 </p>
                 @if (contactQuery.trim()) {
                   @if (contactsError()) {
@@ -262,7 +264,7 @@
                             <span
                               ><strong>{{ contact.full_name }}</strong
                               ><small>{{
-                                contact.role === 'owner' ? 'Property owner' : 'Tenant'
+                                contactLabel(contact.account_type ?? contact.role)
                               }}</small></span
                             >
                           </button>
@@ -319,7 +321,7 @@
         />
         <div class="chat-contact-heading">
           <h3>{{ activeChat()?.contact_name || 'Conversation' }}</h3>
-          <small>{{ activeChat()?.contact_role === 'owner' ? 'Property owner' : 'Tenant' }}</small>
+          <small>{{ contactLabel(activeChat()?.account_type ?? activeChat()?.contact_role) }}</small>
         </div>
         @if (activeChat(); as conversation) {
           <button
@@ -393,6 +395,7 @@
           <div class="message-row" [class.own-message]="isOwn(message)">
             <div class="message-content message-interactive" #messageTarget>
               @if (message.reply; as quote) { <app-message-quote [quote]="quote" /> }
+              @if (!message.unsent_at && message.record_context; as record) { <app-message-record [record]="record" [preview]="true" /> }
               @if(message.body){<p class="message-bubble" [class.unsent-message]="message.unsent_at">{{ message.body }}</p>}
               @if(message.video){<app-message-video-player [video]="message.video" (loaded)="attachmentLoaded()" />}
               @if (message.photos?.length) {
@@ -469,7 +472,7 @@
         <h2>Your conversations</h2>
         <p>
           Ask questions, arrange a visit, or discuss your stay with
-          {{ session.user()?.role === 'owner' ? 'your tenants' : 'a property owner' }}.
+          {{ session.user()?.role === 'owner' ? 'your tenants' : 'a property owner or manager' }}.
         </p>
         <button type="button" (click)="newMessage()">Start a conversation</button>
       </div>
@@ -525,3 +528,4 @@
 </dialog>
 
 @if(archiving();as conversation){<app-action-confirmation [title]="conversation.is_archived ? 'Move to inbox?' : 'Archive conversation?'" [description]="conversation.is_archived ? 'This conversation will return to your inbox.' : 'You can find it in Archived.'" [records]="[conversation.contact_name]" [confirmLabel]="conversation.is_archived ? 'Move to inbox' : 'Archive'" [busy]="!!conversationBusy()" [error]="archiveError()" (confirmed)="confirmArchive()" (cancelled)="cancelArchive()"/>}
+}

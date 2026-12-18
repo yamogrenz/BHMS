@@ -1,0 +1,91 @@
+<ng-template #rows let-items>
+  @for (item of items; track item.id) {
+    <button type="button" class="team-activity-row" aria-haspopup="dialog" (click)="details.emit(item)">
+      @let color = tone(item.action);
+      <span class="icon" [attr.data-tone]="color" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          @switch (color) {
+            @case ('green') { <path d="M5 12l4 4L19 6"/> }
+            @case ('red') { <path d="M6 6l12 12M18 6L6 18"/> }
+            @case ('amber') { <path d="M12 3l8 3v5c0 4-3 8-8 10-5-2-8-6-8-10V6zM12 8v4m0 4h.01"/> }
+            @case ('purple') { <path d="M20 14a4 4 0 0 1-4 4H9l-5 3V7a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4zM8 9h8m-8 4h5"/> }
+            @default { <path d="M4 16L16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/> }
+          }
+        </svg>
+      </span>
+      <strong>{{ label(item.action) }}</strong>
+      <span class="actor">{{ item.actor_name || 'Former account' }}
+        @if (item.actor_role) { <span class="role-pill" [attr.data-role]="item.actor_role.toLowerCase()">{{ item.actor_role }}</span> }
+      </span>
+      <time [attr.datetime]="item.created_at">{{ item.created_at | date:'MMM d, y, h:mm a':'+0800' }} PHT</time>
+      <span class="view"><span>View details</span> <b aria-hidden="true">›</b></span>
+    </button>
+  }
+</ng-template>
+
+<section class="history">
+  <header>
+    <h2><button type="button" class="toggle" [attr.aria-expanded]="expanded" aria-controls="recent-activity" (click)="expanded = !expanded">
+      <span aria-hidden="true">{{ expanded ? '▾' : '▸' }}</span> Team activity
+    </button></h2>
+    @if (total()) {
+      <button class="view-all" type="button" aria-haspopup="dialog" (click)="open()">View all activity ({{ total() | number }})</button>
+    }
+  </header>
+  <div id="recent-activity" [hidden]="!expanded">
+    @if (recent().length) {
+      <ng-container *ngTemplateOutlet="rows; context: {$implicit: recent()}" />
+    } @else { <p>No team activity yet.</p> }
+  </div>
+</section>
+
+<dialog #history class="activity-history" aria-labelledby="history-title" (cancel)="$event.preventDefault(); close()">
+  <header>
+    <div><h2 id="history-title">Team activity</h2><small>{{ propertyName() }} · Philippine time</small></div>
+    <button class="close" type="button" aria-label="Close activity history" (click)="close()">×</button>
+  </header>
+  <div class="filters">
+    <label class="search">Search
+      <input type="search" placeholder="Name or record reference" maxlength="120" [(ngModel)]="filters.q" (input)="search()" (keydown.enter)="load()">
+    </label>
+    <label>Role
+      <select [(ngModel)]="filters.role" (ngModelChange)="load()">
+        <option value="">All roles</option><option>Owner</option><option>Manager</option><option>Tenant</option>
+      </select>
+    </label>
+    <label>Activity
+      <select [(ngModel)]="filters.category" (ngModelChange)="load()">
+        <option value="">All activities</option>
+        @for (key of categories; track key) { <option [value]="key">{{ key | titlecase }}</option> }
+      </select>
+    </label>
+    <label class="date-range">Date range
+      <select [(ngModel)]="filters.period" (ngModelChange)="load()">
+        <option value="">All time</option><option value="today">Today</option><option value="7">Last 7 days</option>
+        <option value="30">Last 30 days</option><option value="custom">Custom dates</option>
+      </select>
+    </label>
+    @if (filters.period === 'custom') {
+      <label>From<input type="date" [(ngModel)]="filters.from" (ngModelChange)="load()" [max]="filters.to"></label>
+      <label>To<input type="date" [(ngModel)]="filters.to" (ngModelChange)="load()" [min]="filters.from"></label>
+    }
+    <button type="button" class="reset" (click)="reset()">Reset</button>
+  </div>
+  <div #results class="results">
+    @if (invalidRange) {
+      <p role="status">{{ filters.from && filters.to ? 'End date must be on or after the start date.' : 'Choose both dates to see activity.' }}</p>
+    } @else if (error()) {
+      <p role="alert">{{ error() }} <button type="button" (click)="load(page,true)">Retry</button></p>
+    } @else if (data(); as result) {
+      @if (result.events.length) {
+        <ng-container *ngTemplateOutlet="rows; context: {$implicit: result.events}" />
+      } @else { <p role="status">No activity matches these filters.</p> }
+    } @else { <p role="status">Loading activity…</p> }
+  </div>
+  <footer>
+    <small role="status">@if (data(); as result) { {{ result.total | number }} {{ result.total === 1 ? 'record' : 'records' }} }</small>
+    <button type="button" [disabled]="!data() || page <= 1" (click)="load(page-1,true)">Previous</button>
+    <span>Page {{ page }} of {{ data() ? pages : '…' }}</span>
+    <button type="button" [disabled]="!data() || page >= pages" (click)="load(page+1,true)">Next</button>
+  </footer>
+</dialog>

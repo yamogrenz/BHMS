@@ -1,9 +1,10 @@
+import type { OwnerReportSheet } from './owner-report-workbook';
 import { OwnerCollectionDataComponent } from './owner-collection-data.component';
 import { OwnerCollectionTrendComponent } from './owner-collection-trend.component';
 import { LoadingSkeletonComponent } from '../../../shared/loading-skeleton/loading-skeleton.component';
 import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { buildOwnerReport, manilaDate, monthLabel, ownerReportCsv, REPORT_SOURCES, ReportLease, ReportPayment, ReportProperty, ReportRequest, ReportRoom, ReportSources, shiftMonth } from './owner-overview.data';
+import { buildOwnerReport, manilaDate, monthLabel, REPORT_SOURCES, ReportLease, ReportPayment, ReportProperty, ReportRequest, ReportRoom, ReportSources, shiftMonth } from './owner-overview.data';
 
 @Component({
   selector: 'app-owner-overview',
@@ -52,16 +53,26 @@ export class OwnerOverviewComponent {
   ready(...keys: string[]): boolean { return keys.every(key => this.snapshot()?.sources[key] === 'ready'); }
   openReport(view: 'chart' | 'properties', dialog: HTMLDialogElement): void { this.reportView.set(view); dialog.showModal(); }
   setMonth(value: string): void { if (this.months().some(month => month.value === value)) this.selectedMonth.set(value); }
-  async downloadExcel(): Promise<void> {
-    if (!this.reportReady() || this.refreshing() || this.exporting()) return;
+  async downloadExcel(startSheet: OwnerReportSheet = 'Overview'): Promise<void> {
+    const trendOnly = startSheet === 'Collection trend' && !this.reportReady();
+    if (this.refreshing() || this.exporting() || (trendOnly ? !this.ready('payments') : !this.reportReady())) return;
+
     const report = this.data(), month = this.month();
+    const reportName = {
+      Overview: 'collections',
+      Properties: 'property-performance',
+      'Collection trend': 'monthly-collections',
+    }[startSheet];
     this.exporting.set(true); this.exportError.set('');
     try {
-      const { ownerReportExcel } = await import('./owner-report-workbook');
-      const buffer = await ownerReportExcel(report, month);
-      this.saveFile(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'KALIrent-collections-' + month + '.xlsx');
+      const { ownerReportExcel, ownerMonthlyCollectionsExcel } = await import('./owner-report-workbook');
+      const buffer = trendOnly
+        ? await ownerMonthlyCollectionsExcel(report, month)
+        : await ownerReportExcel(report, month, new Date(), startSheet);
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      this.saveFile(blob, 'KALIrent-' + reportName + '-' + month + '.xlsx');
     } catch {
-      this.exportError.set('Could not prepare the Excel report. Please try again, or download CSV from Property report & definitions.');
+      this.exportError.set('Could not prepare the Excel report. Please try again.');
     } finally { this.exporting.set(false); }
   }
   private saveFile(blob: Blob, filename: string): void {
@@ -69,9 +80,5 @@ export class OwnerOverviewComponent {
     try {
       const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
     } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  }
-  download(): void {
-    if (!this.reportReady() || this.refreshing()) return;
-    this.saveFile(new Blob([ownerReportCsv(this.data(), this.month())], {type: 'text/csv;charset=utf-8;'}), 'KALIrent-collections-' + this.month() + '.csv');
   }
 }

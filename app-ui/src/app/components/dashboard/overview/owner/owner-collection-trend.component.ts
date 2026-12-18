@@ -25,7 +25,6 @@ export class OwnerCollectionTrendComponent {
   readonly currentMonth = input.required<string>();
   readonly viewData = output<void>();
   private readonly selection = signal<{ report: string; month: string } | null>(null);
-  readonly scale = computed(() => collectionScale(Math.max(0, ...this.trend().map(point => point.collections))));
   readonly selected = computed(() => {
     const selection = this.selection();
     return this.trend().find(point => point.month === (selection?.report === this.month() ? selection.month : this.month())) ?? this.trend().at(-1);
@@ -41,6 +40,16 @@ export class OwnerCollectionTrendComponent {
     { key: 'other', label: 'Other' },
     { key: 'advances', label: 'Reservation advances' },
   ] as const;
+  readonly columns = computed(() => this.trend().map(point => {
+    const bars = this.categories
+      .filter(category => point[category.key] > 0)
+      .map(category => ({ ...category, amount: point[category.key] }));
+    const breakdown = bars.map(bar => bar.label + ' ' + this.money(bar.amount)).join(', ');
+    return { point, bars, breakdown };
+  }));
+  readonly scale = computed(() => collectionScale(Math.max(0,
+    ...this.columns().flatMap(column => column.bars.map(bar => bar.amount)),
+  )));
   selectMonth(month: string): void {
     if (this.trend().some(point => point.month === month)) this.selection.set({ report: this.month(), month });
   }

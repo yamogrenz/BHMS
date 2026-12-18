@@ -1,3 +1,5 @@
+import { MessageRecordComponent } from '../shared/message-owner/message-record.component';
+import { DashboardTeamInboxComponent } from '../property-team/dashboard-team-inbox.component';
 import { MessageQuoteComponent } from '../shared/message-actions/message-quote.component';
 import { MessageActionsComponent } from '../shared/message-actions/message-actions.component';
 import { MessageRevision, applyMessageRevision } from '../../services/message-revision';
@@ -38,7 +40,7 @@ import {
 @Component({
   selector: 'app-messages',
   standalone: true,
-  imports: [MessageActionsComponent, MessageQuoteComponent, LoadingSkeletonComponent, CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,RoomPhotosComponent, ResponsiveFiltersComponent, ProfileAvatarComponent, CommonModule, FormsModule],
+  imports: [MessageRecordComponent, DashboardTeamInboxComponent, MessageActionsComponent, MessageQuoteComponent, LoadingSkeletonComponent, CompactComposerDirective,MessageVideoUploadComponent,MessageVideoPlayerComponent,ActionConfirmationComponent,RoomPhotosComponent, ResponsiveFiltersComponent, ProfileAvatarComponent, CommonModule, FormsModule],
   templateUrl: './messages.component.html',
   styleUrls: ['./messages.component.css', './messages-compose.css'],
 })
@@ -64,6 +66,10 @@ export class MessagesComponent implements OnInit, OnDestroy {
   private deleteFocusTimer?: ReturnType<typeof setTimeout>;
   private deleteReturnFocus?: HTMLElement;
   @ViewChild('deleteDialog') private deleteDialog?: ElementRef<HTMLDialogElement>;
+  readonly teamView = signal(false);
+  openTeamInbox() {
+    void this.router.navigate([], {relativeTo:this.route,queryParams:{tab:'messages',inbox:'team'}});
+  }
   readonly archiveView = signal(false);
   readonly archivedCount = computed(
     () => this.chat.conversations().filter((chat) => chat.is_archived).length,
@@ -137,6 +143,7 @@ export class MessagesComponent implements OnInit, OnDestroy {
     if(this.embedded) this.selectConversation(this.conversationId);
     else this.subscriptions.add(this.route.queryParamMap.subscribe(params=>{
       const id=Number(params.get('conversation'));
+      this.teamView.set(params.get('inbox')==='team' && !id);
       this.selectConversation(Number.isSafeInteger(id)&&id>0?id:null);
     }));
     this.stopAutoRefresh = automaticRefresh(() => this.fetchMessages());
@@ -215,6 +222,14 @@ export class MessagesComponent implements OnInit, OnDestroy {
           }),
       );
     }, 250);
+  }
+  contactLabel(type?: string): string {
+    switch (type) {
+      case 'manager': return 'Manager';
+      case 'owner': return 'Property owner';
+      case 'tenant': return 'Tenant';
+      default: return '';
+    }
   }
   messagePerson(contact: ChatContact): void {
     if (this.creatingChat()) return;

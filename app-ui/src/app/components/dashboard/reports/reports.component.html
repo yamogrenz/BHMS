@@ -1,0 +1,248 @@
+<section class="report" aria-labelledby="report-title" [attr.aria-busy]="busy()">
+  <header>
+    <div>
+      <h2 id="report-title">Reports</h2>
+      @if (report(); as r) {
+        <small
+          >{{ r.scope }} ·
+          @if (stale()) {
+            Showing last available data · Retrying
+          } @else if (edited && valid) {
+            Updating filters…
+          } @else {
+            Updated {{ r.generated | date: 'MMM d, y, h:mm a' : '+0800' }} PHT
+          }
+        </small>
+      }
+    </div>
+    @if (report(); as r) {
+      <div class="report-info">
+        <button type="button" popovertarget="report-notes">How to read</button>
+        <aside popover id="report-notes" aria-label="Report definitions">
+          <h3>{{ r.mode }} report</h3>
+          <p>{{ r.note }}</p>
+          @if (r.mode === 'Occupancy') {
+            <p>{{ r.trendNote }}</p>
+          }
+          <button type="button" popovertarget="report-notes" popovertargetaction="hide">
+            Close
+          </button>
+        </aside>
+      </div>
+    }
+    <button
+      type="button"
+      class="primary"
+      [disabled]="busy() || edited || !report()"
+      (click)="load(true)"
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+      </svg>
+      {{ exporting() ? 'Preparing…' : 'Export Excel' }}
+    </button>
+  </header>
+  <div class="filters">
+    <div class="switch" role="group" aria-label="Report type">
+      @for (m of modes; track m) {
+        <button
+          type="button"
+          [attr.aria-pressed]="mode() === m"
+          [disabled]="exporting()"
+          (click)="choose(m)"
+        >
+          {{ m }}
+        </button>
+      }
+    </div>
+    <form>
+      @if (!managedPropertyId) {
+        <label class="property"
+          >Property
+          <select
+            [(ngModel)]="property"
+            name="property"
+            [disabled]="exporting()"
+            (ngModelChange)="filtersChanged()"
+          >
+            <option value="">All properties</option>
+            @for (p of data()?.properties; track p.id) {
+              <option [value]="p.id">{{ p.name }}</option>
+            }
+          </select>
+        </label>
+      }
+      <label
+        >From<input
+          type="month"
+          name="from"
+          [(ngModel)]="from"
+          min="2000-01"
+          [max]="current"
+          required
+          [disabled]="exporting()"
+          (ngModelChange)="filtersChanged()"
+      /></label>
+      <label
+        >Through<input
+          type="month"
+          name="to"
+          [(ngModel)]="to"
+          min="2000-01"
+          [max]="current"
+          required
+          [disabled]="exporting()"
+          (ngModelChange)="filtersChanged()"
+      /></label>
+    </form>
+  </div>
+  @if (!valid) {
+    <p class="error" role="alert">Choose a range of 1–12 months ending no later than this month.</p>
+  }
+  @if (error() || exportError()) {
+    <p class="error" role="alert">{{ error() || exportError() }}</p>
+  }
+  @if (busy() && !data()) {
+    <p role="status">Loading report…</p>
+  }
+  @if (report(); as r) {
+    <div class="heading">
+      <h3>
+        {{
+          r.mode === 'Financial'
+            ? 'Collections'
+            : r.mode === 'Occupancy'
+              ? 'Current room capacity'
+              : 'Booking requests'
+        }}
+      </h3>
+      <small>{{ r.mode === 'Occupancy' ? r.now : r.dates }}</small>
+    </div>
+    <div class="metrics">
+      @for (card of r.metrics; track card[0]) {
+        <div>
+          <span>{{ card[0] }}</span
+          ><strong>{{ card[1] }}</strong
+          ><small>{{ card[2] }}</small>
+        </div>
+      }
+    </div>
+    @if (!r.roomCount) {
+      <p>No {{ r.mode === 'Occupancy' ? 'monthly ' : '' }}rooms in this property selection.</p>
+    }
+    <section class="trend" aria-label="Monthly chart">
+      <div class="heading">
+        <h3>
+          {{
+            r.mode === 'Occupancy'
+              ? 'Occupied slots'
+              : r.mode === 'Reservations'
+                ? 'Reservation trend'
+                : 'Collection trend'
+          }}
+          <small>{{ r.dates }}</small>
+        </h3>
+        <div class="legend">
+          @if (r.series.length > 1) {
+            <span>{{ r.measure }} per month</span>
+          }
+          @for (name of r.series; track name) {
+            <span><i [attr.data-series]="$index"></i>{{ name }}</span>
+          }
+        </div>
+      </div>
+      <div
+        class="plot"
+        tabindex="0"
+        aria-label="Monthly values. Select a month to see exact figures."
+      >
+        @for (bar of r.chart; track bar.label) {
+          <button
+            type="button"
+            (click)="show(2, $index)"
+            [attr.aria-label]="
+              bar.label +
+              ' · ' +
+              r.measure +
+              ' · ' +
+              chartValue(bar.amount) +
+              '. View monthly figures'
+            "
+          >
+            <strong [title]="bar.label + ' · ' + r.measure + ' · ' + chartValue(bar.amount)">{{
+              chartLabel(bar.amount)
+            }}</strong>
+            <span class="bars">
+              @for (v of bar.values; track $index) {
+                <i
+                  [attr.data-series]="$index"
+                  [style.height.%]="(v * 100) / r.maximum"
+                  [title]="bar.label + ' · ' + r.series[$index] + ' · ' + chartValue(v)"
+                ></i>
+              }
+            </span>
+            <small>{{ bar.label }}</small>
+          </button>
+        }
+      </div>
+    </section>
+    @if (table(); as t) {
+      <div class="heading">
+        <div class="switch" role="group" aria-label="Breakdown">
+          @for (item of r.tables; track item.name) {
+            <button type="button" [attr.aria-pressed]="view() === $index" (click)="show($index)">
+              {{ item.name }}
+            </button>
+          }
+        </div>
+        @if (t.rows.length > pageSize()) {
+          <div class="pager">
+            <button type="button" [disabled]="!page()" (click)="goToPage(page() - 1)">
+              Previous
+            </button>
+            <small>Page {{ page() + 1 }} of {{ pageCount() }}</small>
+            <button
+              type="button"
+              [disabled]="(page() + 1) * pageSize() >= t.rows.length"
+              (click)="goToPage(page() + 1)"
+            >
+              Next
+            </button>
+          </div>
+        }
+      </div>
+      <div #tableArea class="scroll" tabindex="0" [attr.aria-label]="t.name + ' table'">
+        <table [attr.aria-label]="t.name">
+          <thead>
+            <tr>
+              @for (col of t.headers; track col) {
+                <th scope="col">{{ col }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (
+              row of t.rows.slice(page() * pageSize(), (page() + 1) * pageSize());
+              track $index
+            ) {
+              <tr>
+                @for (value of row; track $index) {
+                  <td [attr.title]="value">{{ display(value, t.money?.includes($index)) }}</td>
+                }
+              </tr>
+            } @empty {
+              <tr>
+                <td [attr.colspan]="t.headers.length">No matching records</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</section>

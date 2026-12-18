@@ -1,5 +1,7 @@
 const { Pool } = require('pg');
 require('./environment');
+if (process.env.KALIRENT_DATABASE_ADMIN === '1')
+  require('../../scripts/operations/job-secrets').load('migration');
 
 // Create a new pool instance using environment variables
 const pool = new Pool({

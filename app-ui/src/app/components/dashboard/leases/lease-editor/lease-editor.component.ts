@@ -20,6 +20,7 @@ interface LeaseEditDraft { rentDueTiming: RentDueTiming; rentDueDate: string; mo
 export class LeaseEditorComponent {
   readonly lease = input.required<LeaseRecord>();
   readonly token = input.required<string>();
+  readonly propertyId = input<number>();
   readonly today = input.required<string>();
   readonly busyChange = output<boolean>();
   readonly saved = output<LeaseRecord>();
@@ -107,7 +108,7 @@ export class LeaseEditorComponent {
     if (!this.confirming() || !this.pending || this.saving()) return;
     const token = this.token(), draft = this.pending;
     this.saving.set(true); this.error.set(''); this.busyChange.emit(true); this.focus('.lease-editor-modal');
-    this.http.put<LeaseRecord>(`http://localhost:5000/api/leases/${this.original.id}`, {
+    this.http.put<LeaseRecord>(`http://localhost:5000/api/leases/${this.original.id}${this.propertyId() ? '?propertyId=' + this.propertyId() : ''}`, {
       confirmEdit: true, expectedVersion: this.original.edit_version, monthlyRate: draft.monthlyRate, ...(draft.depositMonths === null ? {} : {depositMonths: draft.depositMonths}),
       rentDueTiming: draft.rentDueTiming, rentDueDate: draft.rentDueTiming === 'custom' ? draft.rentDueDate : null, numberOfOccupants: Number(this.original.number_of_occupants ?? 1), endDate: draft.endDate || null, notes: draft.notes,
     }, { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({

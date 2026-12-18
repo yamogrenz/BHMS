@@ -1,5 +1,7 @@
+import { LeaseSettlementComponent } from '../lease-settlement.component';
+import { settlementLabel } from '../lease-records';
 import { TenantReviewComponent } from '../../../reviews/tenant-review.component';
-import { ownerMessageFor, type OwnerMessageRequest } from '../../../shared/message-owner/owner-message';
+import { recordMessageFor, type OwnerMessageRequest } from '../../../shared/message-owner/owner-message';
 import {Payment} from '../../payments/payment';
 import { UpfrontCostsComponent } from "../../../shared/upfront-costs/upfront-costs.component";
 import { firstRentDue, rentDueLabel } from '../rent-schedule';
@@ -15,7 +17,7 @@ export interface LeaseRentRequest { booking_id: number; rent_month: string; can_
 
 @Component({
   selector: 'app-tenant-leases',
-  imports: [TenantReviewComponent, UpfrontCostsComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, RecordActivityDirective, ResponsiveFiltersComponent],
+  imports: [LeaseSettlementComponent, TenantReviewComponent, UpfrontCostsComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, RecordActivityDirective, ResponsiveFiltersComponent],
   templateUrl: './tenant-leases.component.html',
   styleUrls: ['./tenant-leases.component.css','./tenant-leases-refresh.css','./tenant-leases-detail-refresh.css','../../shared/detail-header-actions.css'],
 })
@@ -63,6 +65,7 @@ export class TenantLeasesComponent {
   }
   roomName(lease: LeaseRecord): string { return /^(room|bedspace)\b/i.test(lease.room_number) ? lease.room_number : `Room ${lease.room_number || 'not recorded'}`; }
   rentStatus(lease: LeaseRecord): string {
+    if (lease.status === 'ended') return settlementLabel(lease);
     if (['unpaid', 'overdue'].includes(lease.current_payment_status || '') && Number(lease.current_paid_amount) > 0 && Number(lease.current_remaining_amount) > 0) return 'Partially paid';
     return ({ paid: 'Paid', pending: 'Payment pending', overdue: 'Overdue', unpaid: 'Unpaid', not_due: 'Not due' } as Record<string, string>)[lease.current_payment_status || ''] || 'Not available';
   }
@@ -86,7 +89,7 @@ export class TenantLeasesComponent {
   }
   message(lease: LeaseRecord): void {
     if (!(Number(lease.owner_id) > 0)) return;
-    this.messageRequested.emit(ownerMessageFor(lease));
+    this.messageRequested.emit(recordMessageFor(lease, 'lease'));
   }
   payments(): void { this.close(); this.paymentsRequested.emit(); }
   open(lease: LeaseRecord, event: Event): void {

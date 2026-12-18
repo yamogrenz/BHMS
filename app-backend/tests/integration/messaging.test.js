@@ -16,7 +16,7 @@ let firstMessage;
 before(async () => {
   client = await pool.connect();
   await client.query(`
-    CREATE TEMP TABLE users(id BIGINT PRIMARY KEY, full_name TEXT, role TEXT, is_active BOOLEAN DEFAULT TRUE, profile_image TEXT,owner_verification_status TEXT DEFAULT 'approved',public_id UUID NOT NULL DEFAULT gen_random_uuid());
+    CREATE TEMP TABLE users(id BIGINT PRIMARY KEY, full_name TEXT, role TEXT, onboarding_profile JSONB, is_active BOOLEAN DEFAULT TRUE, profile_image TEXT,owner_verification_status TEXT DEFAULT 'approved',public_id UUID NOT NULL DEFAULT gen_random_uuid());
     CREATE TEMP TABLE boarding_houses(id BIGINT PRIMARY KEY, owner_id BIGINT, status TEXT);
     CREATE TEMP TABLE rooms(id BIGINT PRIMARY KEY, boarding_house_id BIGINT);
     CREATE TEMP TABLE bookings(id BIGINT PRIMARY KEY, room_id BIGINT, tenant_id BIGINT);

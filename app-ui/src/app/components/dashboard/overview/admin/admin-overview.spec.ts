@@ -19,9 +19,28 @@ describe('Admin overview calculations', () => {
     const data = buildAdminOverview([],[],[],now);
     expect(data.totalAccounts).toBe(0); expect(data.ownerPercent).toBe(0); expect(data.tenantPercent).toBe(0); expect(data.pieBackground).toBe('#e7eeeb'); expect(data.months).toHaveLength(6); expect(data.registrationMax).toBe(2); expect(data.registrationTotal).toBe(0); expect(data.totalProperties).toBe(0); expect(data.totalBookings).toBe(0);
   });
-  it('compares tenants and owners only, including inactive accounts and excluding admins and guests', () => {
+  it('compares registered roles, including inactive accounts and excluding admins and guests', () => {
     const data = buildAdminOverview([account(1),{ ...account(2,'owner'),is_active:false },account(3,'admin'),account(4,'guest')],[],[],now);
     expect(data.totalAccounts).toBe(2); expect(data.tenants).toBe(1); expect(data.owners).toBe(1); expect(data.ownerPercent).toBe(50); expect(data.newAccounts).toBe(2); expect(data.months[5].tenants).toBe(1); expect(data.months[5].owners).toBe(1);
+  });
+  it('separates managers by account type or application, keeping verification and totals inclusive', () => {
+    const users: User[] = [
+      account(1), account(2,'owner'),
+      { ...account(3,'owner'), account_type:'manager', owner_verification_status:'pending' },
+      { ...account(4,'owner','2026-09-30T16:00:00Z'), onboarding_profile:{applicantType:'manager'}, is_active:false },
+    ];
+    const data = buildAdminOverview(users,[],[],now,7);
+    expect(data).toMatchObject({ owners:1, managers:2, tenants:1, totalAccounts:4, ownerPercent:25,
+      managerPercent:50, tenantPercent:25, newManagers:1, newOwners:1, newAccounts:3, pendingVerifications:1 });
+    expect(data.months[5]).toMatchObject({managers:2, owners:1, tenants:1});
+    expect(buildAdminOverview(users,[],[],now,30).newManagers).toBe(2);
+  });
+  it('scales the chart for months with only managers', () => {
+    const users: User[] = [1,2,3].map(id => ({...account(id,'owner'), account_type:'manager'}));
+    expect(buildAdminOverview(users,[],[],now)).toMatchObject({
+      managerPercent:100, owners:0, registrationMax:4, registrationTotal:3, newManagers:3
+    });
+    expect(buildAdminOverview([],[],[],now).managerPercent).toBe(0);
   });
   it('uses inclusive Manila calendar-day boundaries and excludes future times', () => {
     const data = buildAdminOverview([account(1,'tenant','2026-09-21T15:59:59Z'),account(2,'tenant','2026-09-21T16:00:00Z'),account(3,'tenant',now.toISOString()),account(4,'tenant','2026-10-21T04:00:01Z')],[],[],now,30);
@@ -49,7 +68,7 @@ describe('Admin overview calculations', () => {
   });
   it('keeps pending reviews all-time and never mistakes approved owners or admins for review requests', () => {
     const users = [{ ...account(1,'owner','2020-01-01'),owner_verification_status:'pending' },{ ...account(2,'owner'),owner_verification_status:'approved' },{ ...account(3,'admin'),owner_verification_status:'pending' }];
-    const data = buildAdminOverview(users,[property(1,'pending','2020-01-01'),property(2,'approved'),property(3,'suspended')],[],now,7); expect(data.pendingOwners).toBe(1); expect(data.pendingProperties).toBe(1); expect(data.newOwners).toBe(1); expect(data.newProperties).toBe(2);
+    const data = buildAdminOverview(users,[property(1,'pending','2020-01-01'),property(2,'approved'),property(3,'suspended')],[],now,7); expect(data.pendingVerifications).toBe(1); expect(data.pendingProperties).toBe(1); expect(data.newOwners).toBe(1); expect(data.newProperties).toBe(2);
   });
   it('accounts for every property and booking status without claiming booking totals are occupancy', () => {
     const data = buildAdminOverview([],[property(1,'approved'),property(2,'pending'),property(3,'suspended'),property(4,'unknown')],['pending','confirmed','checked_in','completed','rejected','cancelled','unknown'].map(status => ({status})),now);
@@ -67,14 +86,24 @@ describe('Admin overview controls and accessible chart content', () => {
   const populate = () => { fixture.componentRef.setInput('sources',ready); fixture.componentRef.setInput('users',[account(1),{ ...account(2,'owner'),owner_verification_status:'pending' }]); fixture.componentRef.setInput('properties',[property(1)]); fixture.detectChanges(); };
   it('shows loading placeholders, not false zero totals or a fake pie chart', () => { fixture.detectChanges(); expect(element().querySelector('.overview-role-pie')).toBeNull(); expect(element().querySelector('.overview-metric strong')?.textContent).toBe('—'); expect(element().textContent).toContain('Loading user registrations'); });
   it('shows the three remaining charts without a booking chart or top-right refresh button', () => { populate(); expect(element().querySelector('.overview-role-pie')?.getAttribute('aria-label')).toContain('Owners: 1 (50%)'); expect(element().querySelectorAll('.overview-growth-month')).toHaveLength(6); expect(element().querySelectorAll('.overview-chart-data tbody tr')).toHaveLength(6); expect(element().textContent).toContain('Admins and guests are excluded'); expect(element().querySelectorAll('.overview-chart-card')).toHaveLength(3); expect(element().querySelector('#overview-booking-status-title')).toBeNull(); expect(element().querySelector('.overview-header button')).toBeNull(); });
-  it('updates recent activity when the selected window changes', () => { populate(); fixture.componentRef.setInput('users',[account(1,'tenant','2026-09-25T00:00:00Z')]); fixture.detectChanges(); expect(element().querySelectorAll('.overview-account-record')).toHaveLength(1); const select = element().querySelector('select')!; select.value = '7'; select.dispatchEvent(new Event('change')); fixture.detectChanges(); expect(fixture.componentInstance.periodDays()).toBe(7); expect(element().querySelectorAll('.overview-account-record')).toHaveLength(0); expect(element().textContent).toContain('No new tenant or owner registrations'); });
+  it('shows managers in the metric, role chart, monthly bars and exact values', () => {
+    populate();
+    fixture.componentRef.setInput('users',[{...account(1,'owner'),account_type:'manager'}]);
+    fixture.detectChanges();
+    expect(element().querySelector('.overview-metric-icon.managers + div strong')?.textContent).toBe('1');
+    expect(element().querySelector('.overview-role-pie')?.getAttribute('aria-label')).toContain('Managers: 1 (100%)');
+    expect(element().querySelectorAll('.overview-growth-bars .managers')).toHaveLength(6);
+    expect(element().querySelector('.overview-growth-month:last-child')?.getAttribute('aria-label')).toContain('1 new manager,');
+    expect(element().querySelector('.overview-chart-data tbody tr:last-child td:nth-child(4)')?.textContent).toBe('1');
+  });
+  it('updates recent activity when the selected window changes', () => { populate(); fixture.componentRef.setInput('users',[account(1,'tenant','2026-09-25T00:00:00Z')]); fixture.detectChanges(); expect(element().querySelectorAll('.overview-account-record')).toHaveLength(1); const select = element().querySelector('select')!; select.value = '7'; select.dispatchEvent(new Event('change')); fixture.detectChanges(); expect(fixture.componentInstance.periodDays()).toBe(7); expect(element().querySelectorAll('.overview-account-record')).toHaveLength(0); expect(element().textContent).toContain('No new registrations'); });
   it('emits navigation, refresh and full-detail events without changing any record', () => {
     populate(); const component = fixture.componentInstance; const navigate = vi.fn(), refresh = vi.fn(), user = vi.fn(), listing = vi.fn(); component.navigateRequested.subscribe(navigate); component.refreshRequested.subscribe(refresh); component.accountSelected.subscribe(user); component.propertySelected.subscribe(listing);
     element().querySelector<HTMLButtonElement>('.overview-review-owners')!.click(); element().querySelector<HTMLButtonElement>('.overview-account-record')!.click(); element().querySelector<HTMLButtonElement>('.overview-property-record')!.click(); fixture.componentRef.setInput('sources',{...ready,users:'error'}); fixture.detectChanges(); element().querySelector<HTMLButtonElement>('.overview-error button')!.click(); expect(navigate).toHaveBeenCalledWith('pendingOwners'); expect(refresh).toHaveBeenCalledOnce(); expect(user).toHaveBeenCalledWith({ ...account(2,'owner'),owner_verification_status:'pending' }); expect(listing).toHaveBeenCalledWith(property(1));
   });
   it('keeps error retry available but prevents repeated retries while requests are in flight', () => { populate(); fixture.componentRef.setInput('sources',{...ready,users:'error'}); fixture.componentRef.setInput('refreshing',true); fixture.detectChanges(); expect(element().querySelector<HTMLButtonElement>('.overview-error button')?.disabled).toBe(true); expect(element().querySelector('.overview-refresh')).toBeNull(); expect(element().textContent).toContain('Updating live records'); });
   it('reports failed sources and withholds affected charts instead of showing misleading zeroes', () => { populate(); fixture.componentRef.setInput('sources',{ ...ready,users:'error' }); fixture.detectChanges(); expect(element().querySelector('[role="alert"]')?.textContent).toContain('users'); expect(element().querySelector('.overview-role-pie')).toBeNull(); expect(element().querySelector('.overview-metric strong')?.textContent).toBe('—'); expect(element().querySelectorAll('.overview-growth-month')).toHaveLength(0); expect(element().querySelectorAll('.overview-property-record')).toHaveLength(1); });
-  it('renders honest empty states once both API requests succeed with empty arrays', () => { fixture.componentRef.setInput('sources',ready); fixture.detectChanges(); expect(element().querySelector('.overview-metric strong')?.textContent).toBe('0'); expect(element().textContent).toContain('No owner or tenant accounts yet'); expect(element().textContent).toContain('No property listings yet'); });
+  it('renders honest empty states once both API requests succeed with empty arrays', () => { fixture.componentRef.setInput('sources',ready); fixture.detectChanges(); expect(element().querySelector('.overview-metric strong')?.textContent).toBe('0'); expect(element().textContent).toContain('No registered accounts yet'); expect(element().textContent).toContain('No property listings yet'); });
 });
 
 describe('Admin overview API refresh integration', () => {

@@ -1,4 +1,5 @@
 const { cents } = require('../payments/payment-fields');
+const { settlement } = require('./lease-settlement');
 const {creditForMonth}=require('../bookings/reservation-rules');
 const { manilaToday } = require('../payments/rent-reminders');
 const { monthlyDueDate, firstRentDueDate, validDate } = require('./rent-schedule');
@@ -6,8 +7,10 @@ const { monthlyDueDate, firstRentDueDate, validDate } = require('./rent-schedule
 // The billing anchor matches the tenant rent reminders. February/short months
 // use their last day; test-mode and unallocated payments never mark rent paid.
 function withBilling(lease, today = manilaToday()) {
-  const { rent_payments, ...record } = lease;
+  const { rent_payments, utility_charges, ...record } = lease;
   if (!validDate(lease.start_date) || !validDate(today)) return record;
+  if (lease.status === 'active' || (lease.status === 'ended' && validDate(lease.end_date)))
+    record.settlement = settlement(lease, today);
   const firstDue = firstRentDueDate(lease);
   const due = monthlyDueDate(lease, today.slice(0, 7));
   const day = lease.rent_due_timing === 'month_start' ? 1 : lease.rent_due_timing === 'month_end' ? Number(due.slice(8))

@@ -118,9 +118,12 @@
         <p class="lease-tenant-email">{{ lease.tenant_email || 'Email not provided' }}</p></div></div>
       </header>
       <div class="lease-details-body">
+      @if (lease.manager_activity?.length) { <app-manager-activity [entries]="lease.manager_activity" /> }
         @if (lease.owner_archived_at) { <p class="lease-hint">Archived in your view on {{ lease.owner_archived_at | date:'medium' }}. The tenant still has access. Restore to return this record to your list.</p> }
         @if (lease.status === 'pending_verification') { <p class="lease-invitation-pending" role="status">Awaiting tenant registration. Room slots are reserved, but this lease is not active and rent payments are unavailable until the tenant claims their invitation. Use Resend invitation in the Leases list if needed.</p> }
-        <section class="owner-lease-current-rent" [attr.data-status]="lease.current_payment_status" aria-label="Current rent status"><div><small>{{lease.billing_month ? ((lease.billing_month + '-01') | date:'MMMM y') : 'Current rent status'}}</small><strong>{{leaseRentStatus(lease)}}</strong>@if(lease.current_due_date){<small>Due {{lease.current_due_date | date:'mediumDate'}}</small>}</div><div><small>Remaining this month</small><strong>{{lease.current_remaining_amount || 0 | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></section>
+        @if (lease.status === "ended") { <app-lease-settlement [lease]="lease" /> } @else {
+          <section class="owner-lease-current-rent" [attr.data-status]="lease.current_payment_status" aria-label="Current rent status"><div><small>{{lease.billing_month ? ((lease.billing_month + '-01') | date:'MMMM y') : 'Current rent status'}}</small><strong>{{leaseRentStatus(lease)}}</strong>@if(lease.current_due_date){<small>Due {{lease.current_due_date | date:'mediumDate'}}</small>}</div><div><small>Remaining this month</small><strong>{{lease.current_remaining_amount || 0 | currency:'PHP':'symbol-narrow':'1.2-2'}}</strong></div></section>
+        }
         <section class="lease-location-summary" aria-label="Room and property">
           <strong>{{ lease.room_number }}@if (lease.room_type) { <span>{{ lease.room_type | titlecase }}</span> }</strong>
           <p>{{ lease.boarding_house_name }}</p><small>{{ lease.address_line || 'Address not provided' }}@if (lease.barangay) {, {{ lease.barangay }} }@if (lease.municipality) {, {{ lease.municipality }} }@if (lease.province) {, {{ lease.province }} }</small>
@@ -146,7 +149,7 @@
               
               <div><dt>Booking status</dt><dd>{{ lease.booking_status ? (lease.booking_status | titlecase) : 'Not available' }}</dd></div>
               <div><dt>Rent due day</dt><dd>{{ rentDueLabel(lease) }}<small>First due: {{ firstRentDue(lease) | date:'mediumDate' }}</small>@if ((!lease.rent_due_timing || lease.rent_due_timing === 'lease_start') && lease.due_day && lease.due_day > 28) { <small>Or month’s last day</small> }</dd></div>
-              <div><dt>Current month</dt><dd>{{ lease.current_payment_status ? (lease.current_payment_status.replaceAll('_', ' ') | titlecase) : 'Not available' }}</dd></div>
+              @if (lease.status !== "ended") { <div><dt>Current month</dt><dd>{{ lease.current_payment_status ? (lease.current_payment_status.replaceAll('_', ' ') | titlecase) : 'Not available' }}</dd></div> }
               <div><dt>Lease created</dt><dd>{{ lease.created_at ? (lease.created_at | date:'medium') : 'Not available' }}</dd></div>
             </dl>
           </section>
@@ -176,8 +179,11 @@
           <p class="lease-hint">Review the {{ lease.owner_archived_at ? 'restore' : 'archive' }} confirmation.</p>
         } @else if (confirmingLeaseEnd()) {
           <section class="lease-end-confirmation confirmation-card confirmation-inline confirmation-cancel" aria-label="End lease confirmation">
-            <h3>End this lease?</h3><p><strong>{{ lease.tenant_name || 'Tenant' }}</strong> · {{ lease.room_number }}</p><p>Releases occupied slots. Booking and payment history will be kept.</p>
+            <h3>End this lease?</h3><p><strong>{{ lease.tenant_name || 'Tenant' }}</strong> · {{ lease.room_number }}</p><p>{{ lease.public_reference || lease.booking_reference }} · Started {{ lease.start_date | date:"mediumDate" }}</p><p>This frees the occupied slots and completes the booking. Payment history will be kept.</p>
             <label>Actual end date<input type="date" [(ngModel)]="leaseEndDateInput" [min]="lease.start_date.slice(0, 10)" [max]="leaseToday()" [disabled]="endingLease()" /></label>
+            @if (leaseEndDateInput >= lease.start_date.slice(0, 10) && leaseEndDateInput <= leaseToday()) {
+              <app-lease-settlement [lease]="lease" [endDate]="leaseEndDateInput" />
+            }
             @if (leaseActionError()) { <p class="lease-action-error" role="alert">{{ leaseActionError() }}</p> }
             <div class="lease-detail-actions"><button class="mini lease-end-cancel" type="button" [disabled]="endingLease()" (click)="cancelLeaseEnd()">Cancel</button><button class="mini reject" type="button" [disabled]="endingLease()" (click)="confirmLeaseEnd()">{{ endingLease() ? 'Saving...' : 'End lease' }}</button></div>
           </section>
@@ -388,7 +394,7 @@
 }
 @if (selectedVisitRequest(); as visit) {
   @defer (on immediate) {
-    <app-visit-details [visit]="visit" [token]="token" [owner]="user.role === 'owner'" [busy]="updatingVisits() || deletingVisits()" [inactive]="!!(visitPendingCancelIds().length || visitPendingDeleteIds().length || visitArchiveConfirmation())" (changed)="load()" (closed)="closeVisitRequestDetails()" (messageRequested)="user.role === 'tenant' ? messageOwner(ownerMessageFor(visit)) : messageTenant($event, visit)" (statusRequested)="updateVisitStatus([visit.id], $event)" (cancelRequested)="requestSelectedVisitsCancel(visit)" (deleteRequested)="requestSelectedVisitsDelete(visit)" (archiveRequested)="requestSelectedVisitsArchive($event, visit)" />
+    <app-visit-details [visit]="visit" [token]="token" [owner]="user.role === 'owner'" [busy]="updatingVisits() || deletingVisits()" [inactive]="!!(visitPendingCancelIds().length || visitPendingDeleteIds().length || visitArchiveConfirmation())" (changed)="load()" (closed)="closeVisitRequestDetails()" (messageRequested)="user.role === 'tenant' ? messageOwner(recordMessageFor(visit, 'visit')) : messageTenant($event, visit)" (statusRequested)="updateVisitStatus([visit.id], $event)" (cancelRequested)="requestSelectedVisitsCancel(visit)" (deleteRequested)="requestSelectedVisitsDelete(visit)" (archiveRequested)="requestSelectedVisitsArchive($event, visit)" />
   } @placeholder { <app-loading-skeleton variant="rows" label="Loading visit details…" [rows]="3" /> }
 }
 
@@ -445,6 +451,7 @@
           <p class="room-detail-property"><strong>Property:</strong> {{ room.boarding_house_name || 'Owned property' }}</p>
         </div>
         <div class="room-detail-content" role="region" aria-label="Room information and photos" tabindex="0">
+        @if (room.manager_activity?.length) { <app-manager-activity [entries]="room.manager_activity" /> }
         <div class="room-detail-stats">
           <span><small>{{room | roomPrice:'label'}}</small><strong>{{ room | roomPrice | currency:'PHP':'symbol-narrow':'1.0-0' }}</strong></span>
           <span>@if(room.room_type==='transient'){<small>Whole room</small><strong>Up to {{room.capacity}} guests</strong>}@else{<small>Available slots:</small><app-room-capacity [room]="room" />}</span>
@@ -638,6 +645,9 @@
         <span>{{ notice() }}</span>
         <button type="button" aria-label="Close notification" (click)="closeNotice()">×</button>
       </div>
+    }
+    @if (page() === 'reports' && user.role === 'owner') {
+      @defer (on immediate) { <app-property-reports [token]="token" /> }
     }
     @if (page() === 'overview') {
       @if (user.role === 'admin') {
@@ -997,7 +1007,7 @@
         } @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading leases…" [rows]="3" /></section> }
       } @else {
         @defer (on immediate) {
-          <app-tenant-leases [paymentRecords]="payments()" (depositRequested)="approveDepositPayment($event)" [leases]="leases()" [paymentError]="rentReminderError()" (payRequested)="approveRentPayment($event)" (messageRequested)="messageOwner($event)" (paymentsRequested)="go('payments')" />
+          <app-tenant-leases [record]="requestedTenantLease()" (recordClosed)="requestedTenantLease.set(null)" [paymentRecords]="payments()" (depositRequested)="approveDepositPayment($event)" [leases]="leases()" [paymentError]="rentReminderError()" (payRequested)="approveRentPayment($event)" (messageRequested)="messageOwner($event)" (paymentsRequested)="go('payments')" />
         } @placeholder { <section class="content-card"><app-loading-skeleton variant="rows" label="Loading leases…" [rows]="3" /></section> }
       }
     }

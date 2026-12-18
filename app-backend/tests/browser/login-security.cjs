@@ -1,5 +1,6 @@
 // Real Angular -> API -> disposable database; password and identity verification.
 require('../../src/config/environment');
+require('../../scripts/operations/job-secrets').load('migration');
 const fs = require('node:fs'),
   path = require('node:path'),
   assert = require('node:assert/strict');

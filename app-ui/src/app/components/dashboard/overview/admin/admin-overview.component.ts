@@ -31,5 +31,13 @@ export class AdminOverviewComponent {
   readonly growthReady = computed(() => this.sources().users === 'ready' && this.sources().properties === 'ready');
   setPeriod(value: string): void { const days = Number(value); if ([7, 30, 90].includes(days)) this.periodDays.set(days); }
   propertyStatus(status: string): string { return ({ approved: 'Active', pending: 'Pending review', suspended: 'Inactive' } as Record<string, string>)[status] || status; }
-  monthDescription(point: { fullLabel: string; tenants: number; owners: number; properties: number }): string { return `${point.fullLabel}: ${point.tenants} new tenants, ${point.owners} new owners, ${point.properties} new properties`; }
+  monthDescription(point: ReturnType<typeof buildAdminOverview>['months'][number]): string {
+    const count = (n: number, singular: string, plural = singular + 's') =>
+      `${n} new ${n === 1 ? singular : plural}`;
+    const entries = [
+      count(point.tenants, 'tenant'), count(point.owners, 'owner'),
+      count(point.managers, 'manager'), count(point.properties, 'property', 'properties'),
+    ];
+    return point.fullLabel + ' — ' + entries.join(', ');
+  }
 }

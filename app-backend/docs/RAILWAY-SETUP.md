@@ -141,16 +141,21 @@ reset it casually or create a second copy. In the same psql session, grant acces
 ```sql
 GRANT CONNECT ON DATABASE :"DBNAME" TO kalirent_app;
 GRANT USAGE ON SCHEMA public TO kalirent_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kalirent_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kalirent_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kalirent_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO kalirent_app;
 ```
 
-The default privileges apply to objects created by the CURRENT psql role. Run this
-session as the same migration role used in step 4; if that changes, grant default
-privileges for the new migration role too. Table-specific audit triggers remain
-in force. The API role must not own the schema or receive administrator membership.
+In the migration job, set DB_USER to the restricted API role and keep
+MIGRATION_DB_USER and MIGRATION_DB_PASSWORD set to the migration credentials.
+Run `npm run db:permissions` after setup, after migrations and after a restore.
+The command replaces the API role's grants in KALIrent's dedicated public schema.
+Add new tables to scripts/database/runtime-grants.js when introducing migrations.
+Run preflight with the runtime credentials. The API role must not own the schema
+or receive administrator membership.
+
+Keep BACKUP_ENCRYPTION_KEY only on the backup and recovery jobs. Preserve the
+existing key for old archives and keep a separate protected recovery copy.
+Use an independent 32-byte random key encoded as 64 hexadecimal characters.
+Before switching to the hardened API, remove the migration and backup secrets
+from the API service and restart it. The server rejects maintenance secrets.
 
 ## 6. Complete Backend variables
 
@@ -165,7 +170,6 @@ APP_PUBLIC_URL=https://YOUR_ACTUAL_FRONTEND_HOSTNAME
 CORS_ORIGINS=https://YOUR_ACTUAL_FRONTEND_HOSTNAME
 JWT_SECRET=AT_LEAST_64_RANDOM_HEX_CHARACTERS
 AUTH_DATA_KEY=64_RANDOM_HEX_CHARACTERS
-BACKUP_ENCRYPTION_KEY=64_DIFFERENT_RANDOM_HEX_CHARACTERS
 RESEND_API_KEY=YOUR_RESEND_KEY
 INVITATION_EMAIL_FROM=KALIrent <accounts@YOUR_VERIFIED_SENDER_DOMAIN>
 ```
@@ -195,6 +199,15 @@ after completion. Finish administrator authenticator setup at first login.
 PORT=8080
 BACKEND_UPSTREAM=http://${{Backend.RAILWAY_PRIVATE_DOMAIN}}:5000
 ```
+
+On Frontend, set TRUSTED_EDGE_CIDRS to the space-separated, verified ingress
+proxy ranges supplied by the hosting provider. Caddy uses strict right-to-left
+parsing and passes one client IP to Express. On Backend, set TRUSTED_PROXY_IPS
+to the comma-separated IP addresses of the Caddy instances that connect to the
+API. Defaults trust loopback only. If addresses change, update the allowlist
+before traffic switches. Never use a blanket network or unverified headers.
+If verified addresses are unavailable, retain the restricted default and
+enforce per-client rate limiting at the edge until attribution is verified.
 
 Frontend serves Angular and proxies /api and /uploads to Backend. Only Frontend
 needs a public HTTP domain. Set its public domain target port to 8080. If the

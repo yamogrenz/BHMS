@@ -19,12 +19,18 @@ describe('Manager invitation recipient flow', () => {
   });
   afterEach(() => { fixture?.destroy(); fixture = null; TestBed.inject(HttpTestingController).verify(); TestBed.resetTestingModule(); sessionStorage.clear(); history.replaceState({}, '', '/'); });
   function setup(component = ManagerInvitationComponent as any, fragment: string | null = 'invitation=' + token) {
+    configure(component, fragment);
+    return createFixture(component);
+  }
+  function configure(component: any, fragment: string | null) {
     const queryParamMap = convertToParamMap({});
     TestBed.configureTestingModule({ imports: [component], providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
       { provide: ActivatedRoute, useValue: { snapshot: { fragment, queryParamMap }, queryParamMap: of(queryParamMap) } },
       { provide: AuthSessionService, useValue: { user: () => current, token: () => 'session-fixture', isAuthenticated: () => !!current, ownerOnboarding: () => pending, logout } },
     ] });
     if (component === PropertyTeamComponent) TestBed.overrideComponent(PropertyTeamComponent, { set: { template: '' } });
+  }
+  function createFixture(component: any) {
     const router = TestBed.inject(Router); vi.spyOn(router, 'navigateByUrl').mockImplementation(navigateByUrl);
     fixture = TestBed.createComponent(component); fixture.detectChanges();
     return { c: fixture.componentInstance as ManagerInvitationComponent, http: TestBed.inject(HttpTestingController) };
@@ -147,7 +153,9 @@ describe('Manager invitation recipient flow', () => {
   it('redirects old email links before loading any owner workspace data', async () => {
     current = { email: 'owner@example.test', role: 'owner' };
     history.replaceState({}, '', '/property-team#invitation=' + token);
-    const { http } = setup(PropertyTeamComponent); await fixture.whenStable();
+    configure(PropertyTeamComponent, 'invitation=' + token);
+    await TestBed.compileComponents();
+    const { http } = createFixture(PropertyTeamComponent); await fixture.whenStable();
     expect(navigateByUrl).toHaveBeenCalledWith('/manager-invitation#invitation=' + token, { replaceUrl: true });
     http.expectNone('http://localhost:5000/api/property-team/properties'); http.expectNone('http://localhost:5000/api/property-team/capabilities');
   });

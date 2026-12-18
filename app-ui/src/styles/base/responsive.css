@@ -154,3 +154,28 @@ body .login-shell .login-card { min-width: 0; max-width: min(480px, 100%); }
 .sidebar .nav-support { position:relative; margin-top:14px; }
 .sidebar .nav-support::before { content:''; position:absolute; top:-8px; left:12px; right:12px; height:1px; background:#416366; }
 .sidebar .nav-support-icon { display:block; width:20px; height:20px; }
+
+/* Leave room for the complete owner menu, including Reports and Support. */
+@media (min-width: 851px) {
+  .app-shell .sidebar { padding-block: clamp(8px, 2dvh, 20px); }
+  .app-shell .sidebar .logo { padding-block: 0 clamp(6px, 2dvh, 24px); }
+  .app-shell .sidebar .nav-label { margin-block: clamp(4px, 1dvh, 10px); }
+  .app-shell .sidebar nav { gap: clamp(1px, .4dvh, 4px); }
+  .app-shell .sidebar .nav-item {
+    font-size: .84rem;
+    line-height: 1.3;
+    padding-block: 0;
+    min-height: clamp(32px, calc(7.6dvh - 13px), 46px);
+    gap: .7rem;
+  }
+  .app-shell .sidebar .nav-item > span:first-child { font-size: .92rem; }
+  .app-shell .sidebar .nav-support { margin-top: 10px; }
+  .app-shell .sidebar .nav-support::before { top: -6px; }
+}
+@media (min-width: 851px) and (min-height: 550px) {
+  .app-shell .main-content:has(> app-property-reports) {
+    display: flex;
+    flex-direction: column;
+    scrollbar-gutter: auto;
+  }
+}

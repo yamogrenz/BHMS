@@ -1,5 +1,6 @@
 // UI -> actual API -> disposable PostgreSQL, with synthetic owner/tenant data.
 require("../../src/config/environment");
+require('../../scripts/operations/job-secrets').load('migration');
 const fs = require("node:fs"),
   fsp = require("node:fs/promises"),
   path = require("node:path");
@@ -153,15 +154,7 @@ async function main() {
    date_trunc('month',NOW() AT TIME ZONE 'Asia/Manila')+INTERVAL '1 month',INTERVAL '1 month') AS month;`);
     const runtime = process.env.DB_USER;
     if (runtime !== config.user) {
-      const role = '"' + runtime.replaceAll('"', '""') + '"';
-      await seed.query("GRANT USAGE ON SCHEMA public TO " + role);
-      await seed.query(
-        "GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO " +
-          role,
-      );
-      await seed.query(
-        "GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO " + role,
-      );
+      await require('../../scripts/database/runtime-grants').runtimeGrants(seed, runtime);
     }
     const log = fs.openSync(path.join(output, "server.log"), "w");
     child = fork(path.join(__dirname, "live-server.cjs"), [], {
@@ -173,7 +166,9 @@ async function main() {
         UPLOAD_DIRECTORY: uploadTarget,
         JWT_SECRET: randomBytes(48).toString("hex"),
         AUTH_DATA_KEY: randomBytes(32).toString("hex"),
-        BACKUP_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
+        MIGRATION_DB_USER: undefined,
+        MIGRATION_DB_PASSWORD: undefined,
+        BACKUP_ENCRYPTION_KEY: undefined,
       },
       stdio: ["ignore", log, log, "ipc"],
     });

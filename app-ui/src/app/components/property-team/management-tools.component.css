@@ -1,0 +1,35 @@
+:host { display:block; min-width:0 }
+.tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:6px 0 }
+.tools:empty { display:none }
+button,input,select,textarea { box-sizing:border-box; font:inherit; min-height:42px; border:1px solid #c6dcd5; border-radius:9px; padding:8px 12px; color:#173940; background:white; min-width:0 }
+button { font-size:.86rem; color:#125951; font-weight:700; cursor:pointer; background:#f4faf8 }
+button:hover { border-color:#146f68 }
+button.primary, header { background:#156963; color:white }
+button.danger,.error { color:#a01b34; background:#fff3f4 }
+button:disabled { opacity:.55; cursor:default }
+dialog { width:min(510px,94vw); max-height:90dvh; padding:0; border:1px solid #d1e2de; border-radius:16px; color:#173940; background:white; box-shadow:0 16px 56px #0a323938; overflow:auto; overscroll-behavior:contain }
+dialog::backdrop { background:#0b303b88 }
+header,.line { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 18px }
+header { position:sticky; top:0 }
+h2 { font-size:1.1rem; margin:0 }
+header button { color:white; background:transparent; font-size:1.25rem }
+form,fieldset,label { display:grid; gap:12px; padding:0; margin:0; min-width:0; border:0 }
+form,dialog>p,app-lease-reactivate { padding:18px }
+label { gap:5px; font-weight:600; font-size:.88rem }
+small { color:#516b71; line-height:1.5 }
+.line { padding:10px 0; border-bottom:1px solid #deebe7; overflow-wrap:anywhere }
+.line b { flex:none }
+.total { background:#e9f6f1; padding:12px }
+.confirm { display:flex; gap:10px; align-items:center; cursor:pointer }
+.confirm input { width:18px; height:18px; min-height:0; flex:none; accent-color:#146f68 }
+img { max-width:100%; max-height:60dvh; object-fit:contain }
+dialog.property-editor { width:min(720px,94vw); box-sizing:border-box }
+.property-editor header { z-index:1 }
+.property-editor .property-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.property-fields label:first-child { grid-column:1/-1 }
+.property-editor .confirm { border-radius:9px; padding:12px; background:#ebf6f3; line-height:1.45 }
+@media(max-width:600px) {
+  .property-editor .property-fields { grid-template-columns:minmax(0,1fr) }
+  .property-editor form { padding:12px }
+}
+@media(max-width:600px) { input,select,textarea { font-size:16px } .tools button { flex:1 1 auto } }

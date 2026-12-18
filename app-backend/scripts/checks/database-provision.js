@@ -1,5 +1,6 @@
 // A regression gate for a clean installation. Never targets the application DB.
 require("../../src/config/environment");
+require('../operations/job-secrets').load('migration');
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");

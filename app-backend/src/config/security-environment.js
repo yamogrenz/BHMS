@@ -13,6 +13,13 @@ function validate(env = process.env) {
     )
       throw new Error(name + " must be a positive integer.");
   }
+  if (
+    env.KALIRENT_DATABASE_ADMIN === "1" ||
+    env.MIGRATION_DB_USER ||
+    env.MIGRATION_DB_PASSWORD ||
+    env.BACKUP_ENCRYPTION_KEY
+  )
+    throw new Error("Supply migration and backup credentials only to their maintenance jobs.");
   if (env.NODE_ENV !== "production") return;
   if (
     env.UPLOAD_DIRECTORY &&
@@ -21,25 +28,14 @@ function validate(env = process.env) {
     throw new Error(
       "Production UPLOAD_DIRECTORY must be an absolute persistent storage path.",
     );
-  if (env.KALIRENT_DATABASE_ADMIN === "1")
-    throw new Error(
-      "Migration database credentials must never be enabled in the production API.",
-    );
   if (!/^[a-f0-9]{64,}$/i.test(env.JWT_SECRET || ""))
     throw new Error(
       "Production requires a random JWT_SECRET of at least 32 bytes encoded as hex.",
     );
-  for (const name of ["AUTH_DATA_KEY", "BACKUP_ENCRYPTION_KEY"]) {
-    if (!/^[a-f0-9]{64}$/i.test(env[name] || ""))
-      throw new Error(
-        "Production requires " + name + " (32 random bytes as hex).",
-      );
-  }
-  if (
-    new Set([env.JWT_SECRET, env.AUTH_DATA_KEY, env.BACKUP_ENCRYPTION_KEY])
-      .size !== 3
-  )
-    throw new Error("Use independent authentication, signing and backup keys.");
+  if (!/^[a-f0-9]{64}$/i.test(env.AUTH_DATA_KEY || ""))
+    throw new Error("Production requires AUTH_DATA_KEY (32 random bytes as hex).");
+  if (env.JWT_SECRET.toLowerCase() === env.AUTH_DATA_KEY.toLowerCase())
+    throw new Error("Use independent authentication and signing keys.");
   const url = new URL(env.APP_PUBLIC_URL);
   if (
     url.protocol !== "https:" ||

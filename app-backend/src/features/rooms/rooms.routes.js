@@ -76,6 +76,7 @@ router.get('/mine', authenticateToken, authorize('rooms:create_own'), async (req
   try {
     const result = await db.query(
       `SELECT r.*, ${occupancyFields}, bh.name AS boarding_house_name,
+              ${require('../property-team/record-activity').managerActivity('room')},
               (SELECT COALESCE(array_agg(a.name ORDER BY a.name), ARRAY[]::text[])
                FROM boarding_house_amenities bha JOIN amenities a ON a.id = bha.amenity_id
                WHERE bha.boarding_house_id = r.boarding_house_id) AS property_amenities,
@@ -89,7 +90,7 @@ router.get('/mine', authenticateToken, authorize('rooms:create_own'), async (req
        ${occupancyJoin}
        LEFT JOIN images i ON i.room_id = r.id AND i.image_type = 'room'
        WHERE bh.owner_id = $1
-       GROUP BY r.id, bh.name, occupancy.leased_occupants,occupancy.held_occupants
+       GROUP BY r.id, bh.id, bh.name, occupancy.leased_occupants,occupancy.held_occupants
        ORDER BY bh.name, r.room_number`,
       [req.user.sub],
     );
@@ -144,10 +145,15 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
     return res.status(400).json({ message: 'Capacity must be a whole number of at least 1.', field: 'capacity' });
   if (fixedCapacity !== null && req.body.capacity !== undefined && Number(capacity) !== fixedCapacity)
     return res.status(400).json({ message: `${roomType === 'single' ? 'Single' : 'Double'} rooms have a fixed capacity of ${fixedCapacity}.`, field: 'capacity' });
+  let client;
   try {
-    if (!(await isHouseOwner(req.user, boardingHouseId)))
+    if (req.query?.delegated === '1') {
+      client = await db.connect();
+      await client.query('BEGIN');
+      await require('../property-team/full-management').manager(client, boardingHouseId, req.user, true);
+    } else if (!(await isHouseOwner(req.user, boardingHouseId)))
       return res.status(403).json({ message: 'Not your boarding house.' });
-    const r = await db.query(
+    const r = await (client ?? db).query(
       `INSERT INTO rooms(boarding_house_id,room_number,room_type,description,monthly_rate,security_deposit,capacity,gender_preference,is_furnished,status,deposit_months,is_public${req.body.reservationFee!==undefined?',reservation_fee_cents,reservation_refund_policy,reservation_policy_note,reservation_hold_hours':''}) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,FALSE${req.body.reservationFee!==undefined?',$12,$13,$14,$15':''} FROM boarding_houses WHERE id=$1 AND status='approved' FOR SHARE RETURNING *`,
       [
         boardingHouseId,
@@ -164,15 +170,24 @@ router.post('/', authenticateToken, authorize('rooms:create_own'), async (req, r
         ...(req.body.reservationFee!==undefined?[reservation.fee,reservation.policy,reservation.note,reservation.hours]:[]),
       ],
     );
-    if (!r.rowCount)
+    if (!r.rowCount) {
+      if (client) await client.query('ROLLBACK');
       return res.status(403).json({
         message: 'This property must be approved by an admin before rooms can be added.',
       });
+    }
+    if (client) {
+      await event(client, boardingHouseId, req.user.sub, 'room_created', null, 'Room ' + roomNumber,
+        { roomId: r.rows[0].id, roomNumber });
+      await client.query('COMMIT');
+    }
     res.status(201).json(r.rows[0]);
   } catch (e) {
+    if (client) await client.query('ROLLBACK');
+    if (e.status) return res.status(e.status).json({ message: e.message });
     if (duplicateRoomNumber(e)) return roomNumberConflict(res);
     res.status(500).json({ message: 'Could not add the room. Please try again.' });
-  }
+  } finally { client?.release(); }
 });
 router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req, res) => {
   const id = idParam(req.params.id);
@@ -180,7 +195,8 @@ router.put('/:id', authenticateToken, authorize('rooms:update_own'), async (req,
   try {
     const updated = await withRoomEdit(db, id, req.user, req.query.delegated === '1', async (client, { room, delegated }) => {
       const result = await updateRoom(client, room, req.body);
-      if (result && delegated) await event(client, room.boarding_house_id, req.user.sub, 'room_updated', null, 'Room ' + result.room_number);
+      if (result && delegated) await event(client, room.boarding_house_id, req.user.sub, 'room_updated', null,
+        'Room ' + result.room_number, { roomId: room.id, roomNumber: result.room_number });
       return result;
     });
     if (!updated) {

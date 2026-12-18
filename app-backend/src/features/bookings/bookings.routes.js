@@ -57,6 +57,7 @@ router.post('/:id/cancel', authenticateToken, cancelTenantBooking);
 router.get('/', authenticateToken, async (req, res) => {
   try {
     let query = `SELECT b.*,${req.user.role === 'tenant' ? tenantArchive.fieldsSql() + ',' : ''}r.room_number,r.room_type,bh.name AS boarding_house_name,bh.owner_id,
+      ${req.user.role === 'owner' ? require('../property-team/record-activity').managerActivity('booking') + ',' : ''}
       r.capacity,r.status AS room_status,${occupancyFields},
       (SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS room_thumbnail,
       ARRAY(SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 5) AS room_image_urls,
