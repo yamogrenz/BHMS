@@ -68,7 +68,7 @@ async function expireLocked(client, b) {
   b.reservation_state = 'expired';
   return true;
 }
-async function acceptLocked(client, b, actor = b.owner_id) {
+async function acceptLocked(client, b, actor, schedule) {
   const moveIn =
     typeof b.move_in_date === 'string'
       ? b.move_in_date.slice(0, 10)
@@ -78,8 +78,12 @@ async function acceptLocked(client, b, actor = b.owner_id) {
   const account=(await client.query(`SELECT ${receiving.select()} FROM boarding_houses bh JOIN rooms r ON r.boarding_house_id=bh.id WHERE r.id=$1 FOR UPDATE OF bh`,[b.room_id])).rows[0];
   const row = (
     await client.query(
-      `UPDATE bookings SET status='awaiting_payment',reservation_state='unpaid',reservation_expires_at=NOW()+reservation_hold_hours*INTERVAL '1 hour',reservation_account_name=$2,reservation_account_number=$3,reservation_receiving_accounts=$4::jsonb,updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING *`,
-      [b.id, account.gcash_account_name || null, account.gcash_number || null, JSON.stringify(receiving.config(account))],
+      `UPDATE bookings SET status='awaiting_payment',reservation_state='unpaid',reservation_expires_at=NOW()+reservation_hold_hours*INTERVAL '1 hour',
+       reservation_account_name=$2,reservation_account_number=$3,reservation_receiving_accounts=$4::jsonb,
+       lease_due_timing=$5,lease_due_date=$6,updated_at=NOW() WHERE id=$1 AND status='pending'
+       RETURNING *,to_char(move_in_date,'YYYY-MM-DD') AS move_in_date,to_char(move_out_date,'YYYY-MM-DD') AS move_out_date,
+       lease_due_timing AS rent_due_timing,to_char(lease_due_date,'YYYY-MM-DD') AS rent_due_date`,
+      [b.id, account.gcash_account_name || null, account.gcash_number || null, JSON.stringify(receiving.config(account)), schedule.timing, schedule.date],
     )
   ).rows[0];
   if (!row) throw fail('This booking changed. Refresh before accepting.', 409);
@@ -172,15 +176,21 @@ async function confirmLocked(client, b, payment, user) {
   );
   const lease = (
     await client.query(
-      `INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(booking_id) DO NOTHING RETURNING *,to_char(start_date,'YYYY-MM-DD') AS start_date,to_char(rent_due_date,'YYYY-MM-DD') AS rent_due_date`,
-      [b.id, b.tenant_id, b.owner_id, b.room_id, b.move_in_date, b.move_out_date, b.monthly_rate],
+      `INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate,rent_due_timing,rent_due_date)
+       SELECT id,tenant_id,$2,room_id,move_in_date,move_out_date,monthly_rate,COALESCE(lease_due_timing,'lease_start'),lease_due_date
+       FROM bookings WHERE id=$1 ON CONFLICT(booking_id) DO NOTHING
+       RETURNING *,to_char(start_date,'YYYY-MM-DD') AS start_date,to_char(rent_due_date,'YYYY-MM-DD') AS rent_due_date`,
+      [b.id, b.owner_id],
     )
   ).rows[0];
   if (!lease)
     throw fail('A lease already exists for this booking. Review it before continuing.', 409);
   const first = firstRentDueDate(lease);
   if (!first) throw fail('The first rent date could not be calculated.', 409);
-  await client.query('UPDATE bookings SET reservation_credit_month=$2::date WHERE id=$1', [
+  // The lease now owns the schedule. A later early move-out must not be
+  // constrained by the temporary first due date on the payment hold.
+  await client.query(`UPDATE bookings SET reservation_credit_month=$2::date,
+    lease_due_timing=NULL,lease_due_date=NULL WHERE id=$1`, [
     b.id,
     first.slice(0, 7) + '-01',
   ]);

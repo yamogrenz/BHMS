@@ -57,6 +57,7 @@ before(async () => {
   for(const name of ['20261109-auth-security.sql','20261120-login-passkeys.sql'])await query(fs.readFileSync(path.join(__dirname,'../../database/migrations',name),'utf8'));
   await query(fs.readFileSync(path.join(__dirname,'../../database/migrations/20261120-room-visibility.sql'),'utf8'));
   await query(fs.readFileSync(path.join(__dirname,'../../database/migrations/20261219-monthly-room-rental.sql'),'utf8'));
+  await query(fs.readFileSync(path.join(__dirname,'../../database/migrations/20261219-reservation-rent-schedule.sql'),'utf8'));
   await require('../helpers/receiving-account-fixture')(query);
   require.cache[require.resolve('../../src/config/database')].exports = { query, connect };
   process.env.JWT_SECRET = 'reservation-integration-only';
@@ -389,6 +390,22 @@ test('a pending applicant can be accepted after another temporary payment hold e
   assert.equal((await accept(second.id)).status,409);assert.equal((await state(second.id)).status,'pending');
   await query("UPDATE bookings SET reservation_expires_at=NOW()-INTERVAL '1 minute' WHERE id=$1",[first.id]);
   assert.equal((await accept(second.id)).status,200);assert.equal((await state(second.id)).status,'awaiting_payment');
+});
+
+test('payment verification uses the approved due date for both the lease and reservation credit', async () => {
+  const booking = await pending();
+  const approval = await request('PUT','/bookings/'+booking.id,{
+    status:'confirmed',rentDueTiming:'custom',rentDueDate:'2100-01-12',
+  });
+  assert.equal(approval.status,200,JSON.stringify(approval.body));
+  assert.equal(approval.body.rent_due_date,'2100-01-12');
+  assert.equal((await record(booking.id)).status,200);
+  const result = await query(`SELECT l.rent_due_timing,to_char(l.rent_due_date,'YYYY-MM-DD') AS due,
+    to_char(b.reservation_credit_month,'YYYY-MM') AS credit FROM leases l JOIN bookings b ON b.id=l.booking_id
+    WHERE b.id=$1`,[booking.id]);
+  assert.deepEqual(result.rows,[{rent_due_timing:'custom',due:'2100-01-12',credit:'2100-01'}]);
+  const hold = await query('SELECT lease_due_timing,lease_due_date FROM bookings WHERE id=$1',[booking.id]);
+  assert.deepEqual(hold.rows,[{lease_due_timing:null,lease_due_date:null}]);
 });
 
 test('verified reservation payment confirms only its own booking and preserves other pending applicants',async()=>{

@@ -10,14 +10,50 @@
 .owner-booking-details .owner-booking-status[data-status='awaiting_payment'] { background:#fff1d9; color:#895a16; }
 .owner-booking-details .owner-booking-status[data-status='payment_review'] { background:#eaf0fc; color:#41639e; }
 .owner-booking-details .owner-booking-body { padding:14px 16px; }
-.owner-booking-details .owner-booking-property { margin-bottom:12px; }
+.owner-booking-details .owner-booking-property {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,42%);
+  align-items:center;
+  gap:2px 12px;
+  margin-bottom:12px;
+}
+.owner-booking-details .owner-booking-property p { grid-column:1; margin:0; }
+.owner-booking-details .owner-booking-property small {
+  grid-column:2;
+  grid-row:1 / span 2;
+  margin:0;
+  text-align:right;
+  font-size:11px;
+  color:#587575;
+}
+.owner-booking-property small b { display:block; color:#304e54; font-size:12px; font-weight:600; }
+.owner-booking-details .owner-booking-progress {
+  margin-top:10px;
+  border:1px solid #dce7ed;
+  border-radius:10px;
+  background:white;
+}
+.owner-booking-progress summary {
+  padding:12px;
+  cursor:pointer;
+  font-size:13px;
+  font-weight:650;
+  color:#235c57;
+}
+.owner-booking-progress app-booking-guidance { display:block; padding:0 12px; }
+.owner-booking-details .owner-booking-upfront h3 { margin:0 0 6px; font-size:13px; color:#2b5755; }
+@media (max-width:480px) {
+  .owner-booking-details .owner-booking-property { grid-template-columns:minmax(0,1fr); }
+  .owner-booking-details .owner-booking-property small { grid-area:auto; text-align:left; }
+  .owner-booking-property small b { display:inline; }
+}
 .owner-booking-details .owner-booking-property>strong { font-size:17px; color:#213e49; }
 .owner-booking-details .owner-booking-property strong>span { display:inline-block; vertical-align:middle; border-radius:5px; padding:3px 7px; background:#e9f0fa; color:#496d9c; font-size:10px; font-weight:600; }
 .owner-booking-details .owner-booking-property p { font-size:12px; color:#547a72; }
 .owner-booking-details .owner-booking-metrics { padding:0; border:0; background:transparent; gap:8px; margin-bottom:12px; }
 .owner-booking-details .owner-booking-metrics>div { padding:11px 10px; border:1px solid #dce9e3; border-radius:10px; background:#fff; }
-.owner-booking-details .owner-booking-metrics .owner-booking-arrival { order:-1; background:#eaf6f0; border-color:#cfe6dc; }
-.owner-booking-details .owner-booking-metrics>div:last-child { background:#edf4fb; border-color:#dce7f2; }
+.owner-booking-details .owner-booking-metrics .owner-booking-arrival { order:-2; background:#eaf6f0; border-color:#cfe6dc; }
+.owner-booking-details .owner-booking-metrics>div:last-child { order:-1; background:#edf4fb; border-color:#dce7f2; }
 .owner-booking-details .owner-booking-metrics dt { color:#617d78; font-size:11px; margin-bottom:5px; }
 .owner-booking-details .owner-booking-metrics dd { color:#1d6259; font-size:14px; line-height:1.4; }
 .owner-booking-details .owner-booking-metrics .owner-booking-arrival dd { font-size:17px; font-weight:750; }
@@ -27,8 +63,9 @@
 .owner-booking-details .owner-booking-facts { gap:12px; }
 .owner-booking-details .owner-booking-facts dt { font-size:11px; color:#708582; }
 .owner-booking-details .owner-booking-facts dd { color:#2c4e51; font-size:12px; }
-.owner-booking-details .owner-booking-upfront { grid-column:1/-1; padding:10px; border:1px solid #dce6f2; border-radius:8px; background:#eff5fc; --upfront-background:transparent; --upfront-text:#315776; --upfront-muted:#668099; }
-.owner-booking-details .booking-approval-notice { margin:12px 0 0; padding:10px 12px; background:#fff7e8; border-color:#eadbc0; font-size:11px; }
+.owner-booking-details .owner-booking-upfront { margin-top:10px; padding:10px; border:1px solid #dce6f2; border-radius:8px; background:#eff5fc; --upfront-background:transparent; --upfront-text:#315776; --upfront-muted:#668099; }
+.owner-booking-details .booking-approval-notice { margin:0 0 10px; padding:9px 12px; background:#e7f5ef; color:#215c54; border-color:#cfe6dc; font-size:12px; }
+.owner-booking-details .booking-approval-notice.blocked { background:#fff7e8; border-color:#eadbc0; color:#704a15; }
 .owner-booking-details .owner-booking-notes { padding:12px; background:#fff; border-radius:10px; margin-top:12px; }
 .owner-booking-details .owner-booking-notes p { color:#527073; font-size:12px; }
 .owner-booking-details .owner-booking-photos { margin-top:12px; overflow:hidden; background:#fff; border:1px solid #dce7ed; border-radius:10px; }
@@ -60,3 +97,6 @@
 }
 
 :host details>summary { min-height:44px; box-sizing:border-box; }
+
+.owner-booking-upfront > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 10px; font-size:13px; line-height:1.7; }
+.owner-booking-upfront > small { display:block; margin-top:4px; color:#426080; }

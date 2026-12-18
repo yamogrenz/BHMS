@@ -20,6 +20,8 @@ before(async()=>{
     CREATE TABLE payments(id BIGSERIAL PRIMARY KEY,booking_id BIGINT REFERENCES bookings(id),payment_status TEXT);
     CREATE TABLE images(id BIGSERIAL PRIMARY KEY,room_id BIGINT,image_type TEXT,file_url TEXT,created_at TIMESTAMPTZ DEFAULT NOW());`);
   await query(require('node:fs').readFileSync(require.resolve('../../database/migrations/20261219-monthly-room-rental.sql'),'utf8'));
+  await query("ALTER TABLE leases ADD COLUMN rent_due_timing text DEFAULT 'lease_start', ADD COLUMN rent_due_date date");
+  await query(require('node:fs').readFileSync(require.resolve('../../database/migrations/20261219-reservation-rent-schedule.sql'),'utf8'));
   const filename=require.resolve('../../src/config/database');require.cache[filename].exports={query,connect};
   process.env.JWT_SECRET='booking-queue-integration-only';
   const app=express();app.use(express.json());app.use('/bookings',require('../../src/features/bookings/bookings.routes'));app.use('/rooms',require('../../src/features/rooms/rooms.routes'));
@@ -47,6 +49,23 @@ async function apply(tenant,roomId=1,extra={}){
 }
 async function pending(tenant,roomId=1,extra={}){const result=await apply(tenant,roomId,extra);assert.equal(result.status,201,JSON.stringify(result.body));return result.body;}
 const confirm=id=>request('PUT','/'+id,{status:'confirmed'});
+test('approvals validate the first due date against each stay and preserve the chosen schedule', async () => {
+  const first = await pending(1);
+  const second = await pending(2,1,{moveInDate:'2026-12-10'});
+  const custom = {status:'confirmed',rentDueTiming:'custom',rentDueDate:'2026-11-15'};
+  const selection = {confirmAction:true,bookings:[first,second].map(({id})=>({id,expectedStatus:'pending'}))};
+  assert.equal((await request('POST','/owner-reviews',{...selection,...custom})).status,400);
+  assert.equal((await request('PUT','/'+first.id,{...custom,rentDueDate:'2026-02-30'})).status,400);
+  assert.equal((await request('PUT','/'+first.id,{...custom,rentDueTiming:'unknown'})).status,400);
+  assert.equal((await query('SELECT * FROM leases')).rowCount,0);
+  assert.equal((await request('PUT','/'+first.id,custom)).status,200);
+  const third = await pending(3);
+  const bookings = [second,third].map(({id})=>({id,expectedStatus:'pending'}));
+  assert.equal((await request('POST','/owner-reviews',{bookings,confirmAction:true,status:'confirmed',rentDueTiming:'after_first_month'})).status,200);
+  const listed = (await request('GET','')).body;
+  assert.equal(listed.find(row=>row.id===first.id).rent_due_date,'2026-11-15');
+  assert.equal(listed.filter(row=>row.rent_due_timing==='after_first_month').length,2);
+});
 async function roomEdit(body,sub=7){
   const response=await fetch(origin+'/rooms/1',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt.sign({sub,role:'owner'},process.env.JWT_SECRET)},body:JSON.stringify(body)});
   return {status:response.status,body:await response.json()};

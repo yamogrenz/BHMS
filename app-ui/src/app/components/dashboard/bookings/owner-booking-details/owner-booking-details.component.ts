@@ -1,4 +1,6 @@
 import { ManagerActivityComponent } from '../../../shared/manager-activity.component';
+import { requiredDeposit } from '../../../shared/upfront-costs/deposit-rule';
+import { BookingRentSummaryComponent } from '../booking-rent-schedule.component';
 import {BookingGuidanceComponent} from '../booking-guidance.component';
 import {bookingStatusLabel, nextBookingAction} from '../booking-guidance';
 import {RoomPricePipe} from '../../../../services/room-price.pipe';
@@ -22,7 +24,7 @@ export interface OwnerBookingDetails extends TenantBookingRecord {
 
 @Component({
   selector: 'app-owner-booking-details',
-  imports:[ManagerActivityComponent, BookingGuidanceComponent,RoomPricePipe,ReservationPaymentComponent,UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
+  imports:[BookingRentSummaryComponent,ManagerActivityComponent, BookingGuidanceComponent,RoomPricePipe,ReservationPaymentComponent,UpfrontCostsComponent,ProfileAvatarComponent,CurrencyPipe, DatePipe, TitleCasePipe, RoomPhotosComponent],
   templateUrl: './owner-booking-details.component.html',
   styleUrls: ['./owner-booking-details.component.css','./owner-booking-refresh.css','../../shared/detail-header-actions.css'],
 })
@@ -49,6 +51,7 @@ export class OwnerBookingDetailsComponent {
       wasInactive = inactive;
     });
   }
+  readonly deposit = computed(() => requiredDeposit(this.booking()));
   roomName(): string {
     const number = this.booking().room_number;
     return /^(room|bedspace)\b/i.test(number) ? number : `Room ${number || 'not recorded'}`;
@@ -62,7 +65,7 @@ export class OwnerBookingDetailsComponent {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.close(); return; }
     if (event.key !== 'Tab') return;
     const modal = event.currentTarget as HTMLElement;
-    const controls = [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary')];
+    const controls = [...modal.querySelectorAll<HTMLElement>(':is(button,input,select,textarea,summary,a[href]):not(:disabled)')];
     const visibleControls=controls.filter(control=>{const details=control.closest('details:not([open])');return !details || control===details.querySelector('summary');});
     const first = visibleControls[0], last = visibleControls.at(-1);
     if (!first || !last) return;

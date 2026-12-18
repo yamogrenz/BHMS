@@ -4,7 +4,7 @@ import { TenantReviewComponent } from '../../../reviews/tenant-review.component'
 import { recordMessageFor, type OwnerMessageRequest } from '../../../shared/message-owner/owner-message';
 import {Payment} from '../../payments/payment';
 import { UpfrontCostsComponent } from "../../../shared/upfront-costs/upfront-costs.component";
-import { firstRentDue, rentDueLabel } from '../rent-schedule';
+import { LeaseRentTermsComponent } from '../lease-rent-terms.component';
 import { CurrencyPipe, DatePipe, TitleCasePipe } from '@angular/common';
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -17,13 +17,11 @@ export interface LeaseRentRequest { booking_id: number; rent_month: string; can_
 
 @Component({
   selector: 'app-tenant-leases',
-  imports: [LeaseSettlementComponent, TenantReviewComponent, UpfrontCostsComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, RecordActivityDirective, ResponsiveFiltersComponent],
+  imports: [LeaseRentTermsComponent, LeaseSettlementComponent, TenantReviewComponent, UpfrontCostsComponent,CurrencyPipe, DatePipe, TitleCasePipe, FormsModule, RecordActivityDirective, ResponsiveFiltersComponent],
   templateUrl: './tenant-leases.component.html',
   styleUrls: ['./tenant-leases.component.css','./tenant-leases-refresh.css','./tenant-leases-detail-refresh.css','../../shared/detail-header-actions.css'],
 })
 export class TenantLeasesComponent {
-  readonly rentDueLabel = rentDueLabel;
-  readonly firstRentDue = firstRentDue;
   readonly leases = input.required<readonly LeaseRecord[]>();
   readonly detailsOnly = input(false);
   readonly record = input<LeaseRecord | null>(null);

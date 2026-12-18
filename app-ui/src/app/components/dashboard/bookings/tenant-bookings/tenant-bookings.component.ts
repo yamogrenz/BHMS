@@ -1,4 +1,5 @@
 import { TenantReviewComponent } from '../../../reviews/tenant-review.component';
+import { BookingRentSummaryComponent } from '../booking-rent-schedule.component';
 import {BookingGuidanceComponent} from '../booking-guidance.component';
 import {bookingStatusLabel, nextBookingAction} from '../booking-guidance';
 import {paymentTimeRemaining} from '../../../../services/payment-time-remaining';
@@ -36,6 +37,8 @@ import { backendUrl } from '../../../../services/backend-origin.interceptor';
 import { RoomPhotosComponent } from '../../shared/room-photos/room-photos.component';
 
 export interface TenantBookingRecord {
+  rent_due_timing?: import('../../leases/rent-schedule').RentDueTiming;
+  rent_due_date?: string | null;
   whole_room_capacity?: number | null;
   tenant_archived_at?: string | null;
   tenant_archive_eligible?: boolean;
@@ -80,7 +83,7 @@ export interface TenantBookingRecord {
 }
 @Component({
   selector: 'app-tenant-bookings',
-  imports:[TenantReviewComponent,BookingGuidanceComponent,RoomPricePipe,
+  imports:[BookingRentSummaryComponent,TenantReviewComponent,BookingGuidanceComponent,RoomPricePipe,
     ReservationPaymentComponent,
     ResponsiveFiltersComponent,
     UpfrontCostsComponent,

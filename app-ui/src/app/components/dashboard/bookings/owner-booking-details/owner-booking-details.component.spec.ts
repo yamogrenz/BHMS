@@ -11,7 +11,7 @@ describe('Compact owner booking details', () => {
     const root=fixture.nativeElement as HTMLElement, dialog=root.querySelector('.booking-details-modal')!;
     expect(dialog.getAttribute('role')).toBe('dialog');expect(dialog.getAttribute('aria-labelledby')).toBe('owner-booking-title');
     expect(root.querySelector('h2')?.textContent).toBe(booking.tenant_name);expect(root.querySelector('.booking-email')?.textContent).toBe(booking.tenant_email);expect(root.querySelectorAll('.owner-booking-metrics>div')).toHaveLength(3);
-    for(const text of ['Room 104','Sunset House',booking.booking_reference,'Oct 26, 2026','Open ended','8,000.00','Working Professional','Pending',booking.notes,'09171234567','1,500.00','6 month(s)'])expect(dialog.textContent).toContain(text);
+    for(const text of ['Room 104','Sunset House',booking.booking_reference,'Oct 26, 2026','Open ended','8,000.00','Working Professional','Pending',booking.notes,'09171234567','1,500.00','6 months'])expect(dialog.textContent).toContain(text);
     expect(dialog.textContent).not.toContain('Working_professional');expect(document.activeElement?.classList.contains('owner-booking-close')).toBe(true);
   });
   it('uses safe fallbacks and avoids duplicate Room labels',async()=>{

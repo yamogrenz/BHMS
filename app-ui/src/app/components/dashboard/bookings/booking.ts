@@ -1,4 +1,6 @@
 export interface Booking {
+  rent_due_timing?: import('../leases/rent-schedule').RentDueTiming;
+  rent_due_date?: string | null;
   whole_room_capacity?: number | null;
   decline_reason?: string | null; reservation_expires_at?: string;
   nightly_rate_cents?:number;stay_type?:string;tenant_scheduled?:boolean;stay_nights?:number;stay_total_cents?:number;check_in_time?:string;check_out_time?:string;

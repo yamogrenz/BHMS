@@ -17,6 +17,7 @@ import { SupportComponent } from '../dashboard/support/support.component';
 import { RoomEditFieldsComponent } from '../dashboard/rooms/room-edit-fields/room-edit-fields.component';
 import { TeamRoomEdit } from './team-room-edit';
 import type { Room } from '../dashboard/rooms/room';
+import { BookingRentSchedule, BookingRentScheduleComponent, BookingRentSummaryComponent } from '../dashboard/bookings/booking-rent-schedule.component';
 import { LeaseCreateComponent } from '../dashboard/leases/lease-create/lease-create.component';
 import type { LeaseRecord } from '../dashboard/leases/lease-records';
 import { RoomPhotosComponent } from '../dashboard/shared/room-photos/room-photos.component';
@@ -45,7 +46,7 @@ const GROUPED_PERMISSIONS = new Set(PERMISSION_GROUPS.flatMap(group => group.key
 
 @Component({
   selector: 'app-property-team', standalone: true,
-  imports: [ReportsComponent, TeamActivityComponent, DashboardToolbarComponent, ManagementToolsComponent, BrandLogoComponent, LeaseCreateComponent, RoomEditFieldsComponent, RoomPhotosComponent, VisitScheduleComponent, TeamInboxComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
+  imports: [BookingRentScheduleComponent, BookingRentSummaryComponent, ReportsComponent, TeamActivityComponent, DashboardToolbarComponent, ManagementToolsComponent, BrandLogoComponent, LeaseCreateComponent, RoomEditFieldsComponent, RoomPhotosComponent, VisitScheduleComponent, TeamInboxComponent, StaffReviewsComponent, CommonModule, FormsModule, RouterLink, LoadingSkeletonComponent, ActionConfirmationComponent, SupportComponent],
   templateUrl: './property-team.component.html', styleUrls: ['./property-team.component.css', './property-team-layout.css'],
 })
 export class PropertyTeamComponent implements OnInit, OnDestroy {
@@ -176,6 +177,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   description = '';
   isPublic = true;
   reason = '';
+  readonly bookingSchedule = new BookingRentSchedule();
   decision = '';
   maintenanceStatus = 'in_progress';
   photos: RecordRow[] = [];
@@ -417,6 +419,7 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   }
   fail(error: unknown) { this.flash((error as any)?.error?.message || 'Could not complete this action. Please try again.', true); }
   open(mode: string, row: RecordRow | null = null) {
+    this.bookingSchedule.reset(mode === 'record' && this.section === 'bookings' && row ? [row] : []);
     this.notice.set(''); this.mode = mode; this.selected = row; this.reason = ''; this.authorized = false; this.decision = ''; this.photos = [];
     this.email = row?.['email'] || ''; this.selectedPermissions = [...(row?.['permissions'] || ['rooms', 'bookings', 'visits', 'maintenance', 'messages'])];
     this.setAccessLevel(this.selectedPermissions.includes('full_management'));
@@ -627,7 +630,11 @@ export class PropertyTeamComponent implements OnInit, OnDestroy {
   async review() {
     const row = this.selected; if (!row || !this.decision) return;
     if (this.decision === 'rejected' && this.reason.trim().length < 5) return;
-    await this.mutate(this.section === 'bookings' ? 'POST' : 'PATCH', `/${this.propertyId}/${this.section}/${row.id}${this.section === 'bookings' ? '/review' : ''}`, { status: this.decision, declineReason: this.reason });
+    if (this.decision === 'confirmed' && this.bookingSchedule.error()) return;
+    await this.mutate(this.section === 'bookings' ? 'POST' : 'PATCH', `/${this.propertyId}/${this.section}/${row.id}${this.section === 'bookings' ? '/review' : ''}`, {
+      status: this.decision, declineReason: this.reason,
+      ...(this.decision === 'confirmed' ? this.bookingSchedule.payload() : {}),
+    });
   }
   async showPhotos() {
     if (!this.selected) return;

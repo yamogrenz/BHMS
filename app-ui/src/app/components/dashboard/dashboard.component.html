@@ -167,10 +167,10 @@
             </dl>
           </section>
           <section class="lease-detail-section"><h3>Booking &amp; billing</h3>
+            <app-lease-rent-terms [lease]="lease" />
             <dl class="lease-detail-grid">
               
               <div><dt>Booking status</dt><dd>{{ lease.booking_status ? (lease.booking_status | titlecase) : 'Not available' }}</dd></div>
-              <div><dt>Rent due day</dt><dd>{{ rentDueLabel(lease) }}<small>First due: {{ firstRentDue(lease) | date:'mediumDate' }}</small>@if ((!lease.rent_due_timing || lease.rent_due_timing === 'lease_start') && lease.due_day && lease.due_day > 28) { <small>Or month’s last day</small> }</dd></div>
               @if (lease.status !== "ended") { <div><dt>Current month</dt><dd>{{ lease.current_payment_status ? (lease.current_payment_status.replaceAll('_', ' ') | titlecase) : 'Not available' }}</dd></div> }
               <div><dt>Lease created</dt><dd>{{ lease.created_at ? (lease.created_at | date:'medium') : 'Not available' }}</dd></div>
             </dl>
@@ -561,7 +561,11 @@
   <div class="admin-property-menu" role="menu" aria-label="Property actions" [style.top.px]="menu.top" [style.left.px]="menu.left" (click)="$event.stopPropagation()" (keydown)="onAdminPropertyMenuKeydown($event)">@if(menu.property.status === 'approved' || menu.property.status === 'suspended'){<button type="button" role="menuitem" class="admin-property-toggle-status" (click)="requestAdminPropertyAction(menu.property,menu.property.status === 'suspended' ? 'activate' : 'deactivate')">{{ menu.property.status === 'suspended' ? 'Activate property' : 'Deactivate property' }}</button>}<button type="button" role="menuitem" class="admin-property-delete" (click)="requestAdminPropertyAction(menu.property,'delete')">Delete property</button></div>
 }
 @if (requestReview(); as review) {
-  <app-action-confirmation [title]="requestReviewTitle()" [description]="requestReviewDescription()" [records]="review.records" [destructive]="review.status === 'declined' || review.status === 'rejected'" [confirmLabel]="review.status === 'declined' || review.status === 'rejected' ? 'Decline' : review.kind==='booking' ? 'Accept request' : 'Approve'" [disabled]="review.kind==='booking' && review.status==='rejected' && requestDeclineReason().trim().length<5" [busy]="savingRequestReview()" [error]="requestReviewError()" (confirmed)="confirmRequestReview()" (cancelled)="cancelRequestReview()">@if(review.kind==='booking' && review.status==='rejected'){<label class="booking-decline-reason">Reason for declining<textarea maxlength="500" rows="3" [ngModel]="requestDeclineReason()" (ngModelChange)="requestDeclineReason.set($event)" placeholder="Explain why this request cannot be accepted."></textarea><small>Shared with the tenant · 5–500 characters</small></label>}</app-action-confirmation>
+  <app-action-confirmation [title]="requestReviewTitle()" [description]="requestReviewDescription()" [records]="review.records" [destructive]="review.status === 'declined' || review.status === 'rejected'" [confirmLabel]="review.status === 'declined' || review.status === 'rejected' ? 'Decline' : review.kind==='booking' ? 'Accept request' : 'Approve'" [disabled]="(review.status === 'confirmed' && !!bookingSchedule.error()) || (review.status === 'rejected' && requestDeclineReason().trim().length < 5)" [busy]="savingRequestReview()" [error]="requestReviewError()" (confirmed)="confirmRequestReview()" (cancelled)="cancelRequestReview()">
+    @if (review.status === 'confirmed') {
+      <app-booking-rent-schedule [schedule]="bookingSchedule" [busy]="savingRequestReview()" />
+    }
+    @if(review.kind==='booking' && review.status==='rejected'){<label class="booking-decline-reason">Reason for declining<textarea maxlength="500" rows="3" [ngModel]="requestDeclineReason()" (ngModelChange)="requestDeclineReason.set($event)" placeholder="Explain why this request cannot be accepted."></textarea><small>Shared with the tenant · 5–500 characters</small></label>}</app-action-confirmation>
 }
 @if (adminPropertyAction(); as action) {
   @if(action.kind === 'approve' || action.kind === 'reject') {

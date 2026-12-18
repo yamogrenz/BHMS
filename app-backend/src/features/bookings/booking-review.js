@@ -2,6 +2,7 @@ const { ownerActiveSql }=require('../properties/property-availability');
 const { positiveId } = require('../payments/payment-fields');
 const { occupancyJoin, occupancyFields } = require('../rooms/room-occupancy');
 const unleasedReservationSlots = require('../rooms/unleased-reservations');
+const { approvalSchedule, createBookingLeases } = require('./booking-rent-schedule');
 
 // Reviewing a request and creating its lease must share the inventory lock with
 // cancellation: a late confirmation must never create an active cancelled lease.
@@ -33,7 +34,8 @@ module.exports = db => async (req, res) => {
         {recordId:booking.id,roomNumber:room.room_number});
       await client.query('COMMIT');
     };
-    const booking=(await client.query(`SELECT b.* FROM bookings b JOIN rooms r ON r.id=b.room_id
+    const booking=(await client.query(`SELECT b.*,to_char(b.move_in_date,'YYYY-MM-DD') AS move_in_date,
+      to_char(b.move_out_date,'YYYY-MM-DD') AS move_out_date FROM bookings b JOIN rooms r ON r.id=b.room_id
       JOIN boarding_houses bh ON bh.id=r.boarding_house_id WHERE b.id=$1 AND ${permitted}
       FOR UPDATE OF b`,values)).rows[0];
     if(!booking || Number(booking.room_id)!==Number(room.id) || booking.status!=='pending')return await reject(409,'This booking changed before the action was saved. Refresh the record before continuing.');
@@ -44,6 +46,7 @@ module.exports = db => async (req, res) => {
       else{row=(await client.query("UPDATE bookings SET status='rejected',reservation_state='cancelled',decline_reason=$2,updated_at=NOW() WHERE id=$1 RETURNING *",[booking.id,reason])).rows[0];await require('./reservation-payments').audit(client,booking.id,req.user.sub,'request_declined',reason);}
       await commit();return res.json({...row,autoDeclinedIds:[]});
     }
+    const schedule = status === 'confirmed' ? approvalSchedule(req.body, [booking]) : null;
     if(status==='confirmed') {
       // Add lease may consume a slot while this request stays pending. Recheck
       // after the same room lock so approval cannot overbook the remaining slot.
@@ -58,16 +61,19 @@ module.exports = db => async (req, res) => {
     }
     if(status==='confirmed'&&Number(booking.reservation_fee_cents)>0){
       const account=(await client.query('SELECT owner_id,status AS property_status,gcash_account_name,gcash_number FROM boarding_houses WHERE id=(SELECT boarding_house_id FROM rooms WHERE id=$1)',[room.id])).rows[0]||{};
-      const row=await require('./reservation-payments').acceptLocked(client,{...booking,...account},req.user.sub);
+      const row=await require('./reservation-payments').acceptLocked(client,{...booking,...account},req.user.sub,schedule);
       await commit();return res.json({...row,autoDeclinedIds:[]});
     }
-    const updated=await client.query("UPDATE bookings SET status=$2,notes=COALESCE($3,notes),decline_reason=$4,updated_at=NOW() WHERE id=$1 AND status='pending' RETURNING *",[booking.id,status,notes??null,reason]);
+    const updated=await client.query(`UPDATE bookings SET status=$2,notes=COALESCE($3,notes),decline_reason=$4,updated_at=NOW()
+      WHERE id=$1 AND status='pending' RETURNING *,to_char(move_in_date,'YYYY-MM-DD') AS move_in_date,
+      to_char(move_out_date,'YYYY-MM-DD') AS move_out_date`,[booking.id,status,notes??null,reason]);
     if(updated.rowCount!==1)throw Error('Review count mismatch');
     if(status==='rejected'&&Number(booking.reservation_fee_cents)>0){await client.query("UPDATE bookings SET reservation_state='cancelled' WHERE id=$1",[booking.id]);updated.rows[0].reservation_state='cancelled';await require('./reservation-payments').audit(client,booking.id,req.user.sub,'request_declined',reason);}
-    if(status==='confirmed')await client.query(`INSERT INTO leases(booking_id,tenant_id,owner_id,room_id,start_date,end_date,monthly_rate)
-      SELECT b.id,b.tenant_id,bh.owner_id,b.room_id,b.move_in_date,b.move_out_date,b.monthly_rate FROM bookings b
-      JOIN rooms r ON r.id=b.room_id JOIN boarding_houses bh ON bh.id=r.boarding_house_id
-      WHERE b.id=$1 AND b.status='confirmed' ON CONFLICT(booking_id) DO NOTHING`,[booking.id]);
+    if (schedule) {
+      await createBookingLeases(client, [booking.id], schedule);
+      updated.rows[0].rent_due_timing = schedule.timing;
+      updated.rows[0].rent_due_date = schedule.date;
+    }
     // Only the reviewed request changes. Other applicants keep their place pending
     // an explicit review or tenant cancellation, even when the room becomes full.
     await commit();res.json({...updated.rows[0],autoDeclinedIds:[]});

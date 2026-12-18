@@ -427,7 +427,11 @@ module.exports = function propertyTeam(db) {
         ORDER BY i.created_at DESC,i.id DESC
       ) AS image_urls
       FROM rooms r ${occupancyJoin} WHERE r.boarding_house_id=$1`,
-    bookings: `SELECT b.id,b.booking_reference,b.status,b.move_in_date,b.move_out_date,b.number_of_occupants,b.whole_room_capacity,b.monthly_rate,b.stay_type,b.reservation_state,b.reservation_fee_cents,b.reservation_hold_hours,b.decline_reason,r.room_number,u.full_name AS tenant_name,b.notes FROM bookings b JOIN rooms r ON r.id=b.room_id JOIN users u ON u.id=b.tenant_id WHERE r.boarding_house_id=$1`,
+    bookings: `SELECT b.id,b.booking_reference,b.status,${require('../bookings/booking-rent-schedule').bookingScheduleFields},
+      b.number_of_occupants,b.whole_room_capacity,b.monthly_rate,b.stay_type,b.reservation_state,b.reservation_fee_cents,
+      b.reservation_hold_hours,b.decline_reason,r.room_number,u.full_name AS tenant_name,b.notes
+      FROM bookings b JOIN rooms r ON r.id=b.room_id LEFT JOIN leases l ON l.booking_id=b.id
+      JOIN users u ON u.id=b.tenant_id WHERE r.boarding_house_id=$1`,
     visits: `SELECT v.id,v.status,to_char(v.preferred_visit_date,'YYYY-MM-DD') AS preferred_visit_date,
       v.preferred_visit_time,v.message,v.created_at,v.visit_proposal_id,r.room_number,u.full_name AS tenant_name,
       ${scheduleFields('v', 'bh', '$3::bigint')}

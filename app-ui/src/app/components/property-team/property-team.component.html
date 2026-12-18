@@ -416,6 +416,7 @@
         @if (fullManager && ['leases','payments','bookings'].includes(section)) {
           <app-management-tools [propertyId]="propertyId" [section]="section" [record]="selected" (saved)="managementSaved($event)" />
         }
+        @if (section === 'bookings') { <app-booking-rent-summary [record]="selected" /> }
         <dl class="facts">
           @if (selected['whole_room_capacity'] && (section === 'leases' || section === 'bookings')) {
             <div><dt>Rental setup</dt><dd>Entire room · Up to {{ selected['whole_room_capacity'] }} people</dd></div>
@@ -463,7 +464,9 @@
           [host]="true" [canPropose]="can('manage_visits')" [token]="session.token()" (changed)="close(); load()" />
       }
       @if (selected['status'] === 'pending' && ((section === 'bookings' && can('review_bookings')) || (section === 'visits' && can('manage_visits')))) {
-        <fieldset><legend>Review this request</legend><p class="muted">{{ section === 'bookings' ? 'Accepting rechecks availability and uses the tenant’s agreed price and payment terms. Other requests stay pending.' : 'Confirm the preferred schedule before approving.' }}</p><label for="review-decision">Decision<select id="review-decision" [(ngModel)]="decision"><option value="" disabled hidden>Choose a decision</option><option [value]="section === 'bookings' ? 'confirmed' : 'approved'" [disabled]="section === 'visits' && (selected['schedule_conflict'] || selected['visit_proposal_id'])">Accept request</option><option [value]="section === 'bookings' ? 'rejected' : 'declined'">Decline request</option></select></label>@if (decision === 'rejected') {<label for="review-reason">Reason<textarea id="review-reason" [(ngModel)]="reason" rows="3" minlength="5" maxlength="500" placeholder="Explain why this request cannot be accepted"></textarea></label>}<p class="muted">Confirming saves this decision and records your account as the reviewer.</p></fieldset>
+        <fieldset><legend>Review this request</legend><p class="muted">{{ section === 'bookings' ? 'Accepting rechecks availability and uses the tenant’s agreed price and payment terms. Other requests stay pending.' : 'Confirm the preferred schedule before approving.' }}</p><label for="review-decision">Decision<select id="review-decision" [(ngModel)]="decision"><option value="" disabled hidden>Choose a decision</option><option [value]="section === 'bookings' ? 'confirmed' : 'approved'" [disabled]="section === 'visits' && (selected['schedule_conflict'] || selected['visit_proposal_id'])">Accept request</option><option [value]="section === 'bookings' ? 'rejected' : 'declined'">Decline request</option></select></label>
+          @if (decision === 'confirmed') { <app-booking-rent-schedule [schedule]="bookingSchedule" [busy]="busy()" /> }
+          @if (decision === 'rejected') {<label for="review-reason">Reason<textarea id="review-reason" [(ngModel)]="reason" rows="3" minlength="5" maxlength="500" placeholder="Explain why this request cannot be accepted"></textarea></label>}<p class="muted">Confirming saves this decision and records your account as the reviewer.</p></fieldset>
       }
       @if (!fullManager && section === 'leases') {<p class="callout compact">The property owner manages changes and cancellations for existing leases.</p>}
       @if (!fullManager && section === 'payments') {<p class="callout compact">The property owner handles payment confirmation and refunds.</p>}
@@ -487,7 +490,7 @@
     @if (mode === 'revoke') {<button class="danger" type="button" [disabled]="busy()" (click)="mutate('PATCH', '/' + propertyId + '/members/' + selected?.id, {revoke: true})">Revoke manager access</button>}
     @if (mode === 'revoke-invite') {<button class="danger" type="button" [disabled]="busy()" (click)="mutate('DELETE', '/' + propertyId + '/invitations/' + selected?.id)">Revoke invitation</button>}
     @if (mode === 'record' && section === 'maintenance' && can('manage_maintenance') && ['pending','in_progress'].includes(selected?.['status'])) {<button class="primary" type="button" [disabled]="busy() || (maintenanceStatus === 'declined' && reason.trim().length < 5)" (click)="saveRecord()">{{ busy() ? 'Saving…' : 'Save changes' }}</button>}
-    @if (mode === 'record' && decision) {<button class="primary" type="button" [disabled]="busy() || (decision === 'rejected' && reason.trim().length < 5)" (click)="review()">{{ busy() ? 'Saving…' : 'Confirm decision' }}</button>}
+    @if (mode === 'record' && decision) {<button class="primary" type="button" [disabled]="busy() || (decision === 'confirmed' && !!bookingSchedule.error()) || (decision === 'rejected' && reason.trim().length < 5)" (click)="review()">{{ busy() ? 'Saving…' : 'Confirm decision' }}</button>}
   </footer>
 </dialog>
 

@@ -10,6 +10,7 @@ import {OwnerPropertyCardComponent} from './properties/owner-property-card/owner
 import {RoomPricePipe} from '../../services/room-price.pipe';
 import { preparePhoto, photoDataUrl, photoSelectionError, photoPreparationError } from '../../services/photo-preparation';
 import { bookingApprovalIssue as capacityIssue } from './bookings/booking-capacity';
+import { BookingRentSchedule, BookingRentScheduleComponent } from './bookings/booking-rent-schedule.component';
 import { ActionConfirmationComponent } from './shared/action-confirmation/action-confirmation.component';
 import { MessageOwnerComponent } from '../shared/message-owner/message-owner.component';
 import { recordMessageFor, tenantMessageFor, type OwnerMessageRequest, type RecordMessageRequest } from '../shared/message-owner/owner-message';
@@ -22,7 +23,7 @@ import {groupReceipts} from '../room-payments/group-receipts';
 import { RoomEditFieldsComponent } from './rooms/room-edit-fields/room-edit-fields.component';
 import { depositMonthsFor } from '../shared/upfront-costs/deposit-rule';
 import { UpfrontCostsComponent } from "../shared/upfront-costs/upfront-costs.component";
-import { firstRentDue, rentDueLabel } from './leases/rent-schedule';
+import { LeaseRentTermsComponent } from './leases/lease-rent-terms.component';
 import { OwnerPaymentFiltersComponent, type OwnerPaymentFilters } from './payments/owner-payment-filters.component';
 import { UtilityBillsComponent } from '../utility-bills/utility-bills.component';
 import { ProfileAvatarComponent } from '../shared/profile-avatar/profile-avatar.component';
@@ -112,7 +113,7 @@ import type { RentReminder } from './payments/rent-reminder';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [ReportsComponent, LeaseSettlementComponent, ManagerActivityComponent, RoomEditFieldsComponent, StaffReviewsComponent, SystemLogsComponent, LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
+  imports: [LeaseRentTermsComponent, BookingRentScheduleComponent, ReportsComponent, LeaseSettlementComponent, ManagerActivityComponent, RoomEditFieldsComponent, StaffReviewsComponent, SystemLogsComponent, LoadingSkeletonComponent, OwnerPropertyCardComponent,RoomPricePipe,ActionConfirmationComponent,MessageOwnerComponent,TenantBrowseComponent,PropertyCreateComponent,SupportComponent,UpfrontCostsComponent,OwnerPaymentFiltersComponent,UtilityBillsComponent,ProfileAvatarComponent,AccountDetailsComponent,CommonModule, FormsModule, CurrencyPipe, DatePipe, TitleCasePipe, DashboardToolbarComponent, MessagesComponent, ScrollableTableDirective, ResponsiveFiltersComponent, RoomPaymentsComponent, TenantPaymentsComponent, AdminOverviewComponent, OwnerOverviewComponent, RoomCapacityComponent, RoomInventoryFiltersComponent, OwnerLeasesComponent, LeaseReactivateComponent, LeaseEditorComponent, TenantBookingsComponent, TenantLeasesComponent, OwnerBookingDetailsComponent, OwnerBookingActionsComponent, RecordActivityDirective, VisitDetailsComponent, TenantVisitActionsComponent, RoomPhotosComponent, EditorConfirmationComponent, DashboardSidebarComponent, TenantOverviewComponent, MaintenanceComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: [
     './rooms/room-visibility.css','./shared/dialog-actions.css', '../../app.css','../../app-section-2.css','../../app-section-3.css', './visits/visit-requests.css', './layout/dashboard-header.css', './rooms/styles/room-deletion.css', './payments/tenant-payments/tenant-payments-layout.css', './payments/owner-payments.css', './payments/owner-payment-columns.css','./payments/owner-payments-refresh.css','./payments/owner-payment-metrics-compact.css', './overview/owner/owner-overview-layout.css', './overview/tenant/tenant-overview-layout.css', './layout/dashboard-docked-header.css', './visits/styles/tenant-visit-list.css','./visits/styles/tenant-visit-archive.css', './shared/owner-records-refresh.css','./leases/styles/owner-lease-details-refresh.css','./properties/styles/admin-properties-refresh.css','./properties/styles/admin-property-review-refresh.css','./users/styles/admin-users-refresh.css','./users/styles/account-details-refresh.css'],
@@ -144,8 +145,6 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly support = inject(SupportService);
   readonly requestedSupportRecord = signal<{id:number;sequence:number}|null>(null);
   private supportAlertSequence = 0;
-  readonly rentDueLabel = rentDueLabel;
-  readonly firstRentDue = firstRentDue;
   private readonly photoInjector = inject(Injector);
   private readonly dataDestroyRef = inject(DestroyRef);
   private ownerPhotoViewer?: RoomPhotosComponent;
@@ -237,6 +236,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   readonly ownerMessage = signal<RecordMessageRequest | null>(null);
   readonly recordMessageFor = recordMessageFor;
   readonly requestReview = signal<{kind:'booking'|'visit';ids:number[];status:'confirmed'|'rejected'|'approved'|'declined';records:string[]}|null>(null);
+  readonly bookingSchedule = new BookingRentSchedule();
   readonly savingRequestReview = signal(false);
   readonly requestReviewError = signal('');
   private requestReviewVersion = 0;
@@ -255,11 +255,15 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   confirmRequestReview(): void {
     const review=this.requestReview();if(!review||this.savingRequestReview())return;
     if(review.kind==='booking' && review.status==='rejected' && (this.requestDeclineReason().trim().length<5 || this.requestDeclineReason().trim().length>500)){this.requestReviewError.set('Tell the tenant why this request was declined (5–500 characters).');return;}
+    if (review.status === 'confirmed' && this.bookingSchedule.error()) return;
     const version=++this.requestReviewVersion,token=this.token;
     this.savingRequestReview.set(true);this.requestReviewError.set('');
     const action: Observable<VisitRequest[] | {status?:string;autoDeclinedIds?:Array<number|string>}>=review.kind==='visit'
       ?this.http.patch<VisitRequest[]>(this.api+'/visits/status',{ids:review.ids,status:review.status},{headers:this.headers()})
-      :this.http.put<{status?:string;autoDeclinedIds?:Array<number|string>}>(this.api+'/bookings/'+review.ids[0],{status:review.status,...(review.status==='rejected'?{declineReason:this.requestDeclineReason().trim()}: {})},{headers:this.headers()});
+      :this.http.put<{status?:string;autoDeclinedIds?:Array<number|string>}>(this.api+'/bookings/'+review.ids[0],{
+        status:review.status,
+        ...(review.status === 'rejected' ? {declineReason:this.requestDeclineReason().trim()} : this.bookingSchedule.payload()),
+      },{headers:this.headers()});
     action.subscribe({next:result=>{
       if(version!==this.requestReviewVersion||!sameCredentials(token,this.token))return;
       if(review.kind==='visit'&&Array.isArray(result)){
@@ -2860,6 +2864,7 @@ export class DashboardComponent implements OnChanges, OnInit, OnDestroy {
   bookingStatus(booking: Booking, status: string): void {
     if(status==='confirmed'){const issue=this.bookingApprovalIssue(booking);if(issue){this.showNotice(issue,true,'bookings');return;}}
     if(this.user.role!=='owner'||booking.status!=='pending'||!['confirmed','rejected'].includes(status)||this.savingRequestReview()||this.bookingRecordBusy())return;
+    this.bookingSchedule.reset(status === 'confirmed' ? [booking] : []);
     this.requestDeclineReason.set('');this.requestReviewError.set('');this.requestReview.set({kind:'booking',ids:[Number(booking.id)],status:status as 'confirmed'|'rejected',records:[(booking.tenant_name||'Tenant')+' · '+booking.booking_reference+' · '+(booking.boarding_house_name||'Property')+' · '+(/^(room|bedspace)\b/i.test(booking.room_number)?booking.room_number:'Room '+booking.room_number)]});
   }
   toggleUser(user: User): void {

@@ -249,6 +249,7 @@
           </p>
         }
         <section class="lease-information" aria-labelledby="lease-information-title"><h3 id="lease-information-title">Lease &amp; payment terms</h3>
+        <app-lease-rent-terms [lease]="lease" />
         <dl class="lease-detail-grid">
           <div class="lease-start-date">
             <dt>Start date</dt>
@@ -261,20 +262,6 @@
           <div class="lease-detail-rate">
             <dt>{{lease.whole_room_capacity ? 'Monthly rent / entire room' : 'Monthly rent'}}</dt>
             <dd>{{ lease.monthly_rate | currency: 'PHP' : 'symbol-narrow' : '1.2-2' }}</dd>
-          </div>
-          <div>
-            <dt>Monthly due day</dt>
-            <dd>
-              {{ rentDueLabel(lease)
-              }}<small>First due: {{ firstRentDue(lease) | date: 'mediumDate' }}</small>
-              @if (
-                (!lease.rent_due_timing || lease.rent_due_timing === 'lease_start') &&
-                lease.due_day &&
-                lease.due_day > 28
-              ) {
-                <small>Last day applies in shorter months.</small>
-              }
-            </dd>
           </div>
           @if (lease.status !== "ended") { <div>
             <dt>Verified rent this month</dt>

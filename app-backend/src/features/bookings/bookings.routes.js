@@ -59,11 +59,14 @@ router.get('/', authenticateToken, async (req, res) => {
     let query = `SELECT b.*,${req.user.role === 'tenant' ? tenantArchive.fieldsSql() + ',' : ''}r.room_number,r.room_type,bh.name AS boarding_house_name,bh.owner_id,
       ${req.user.role === 'owner' ? require('../property-team/record-activity').managerActivity('booking') + ',' : ''}
       r.capacity,r.status AS room_status,${occupancyFields},
+      ${require('./booking-rent-schedule').bookingScheduleFields},
       (SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 1) AS room_thumbnail,
       ARRAY(SELECT i.file_url FROM images i WHERE i.room_id=r.id AND i.image_type='room' ORDER BY i.created_at DESC,i.id DESC LIMIT 5) AS room_image_urls,
       COALESCE(NULLIF(TRIM(u.full_name), ''), u.email) AS tenant_name,u.email AS tenant_email,u.phone_number AS tenant_phone,
       u.public_id AS tenant_public_id,(SELECT public_id FROM users WHERE id=bh.owner_id) AS owner_public_id,
-      u.profile_image AS tenant_profile_image FROM bookings b JOIN rooms r ON r.id=b.room_id ${occupancyJoin} JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN users u ON u.id=b.tenant_id`;
+      u.profile_image AS tenant_profile_image FROM bookings b JOIN rooms r ON r.id=b.room_id ${occupancyJoin}
+      LEFT JOIN leases l ON l.booking_id=b.id
+      JOIN boarding_houses bh ON bh.id=r.boarding_house_id JOIN users u ON u.id=b.tenant_id`;
     let values = [];
     if (!isAdmin(req.user)) {
       query += ' WHERE b.tenant_id=$1 OR bh.owner_id=$1';

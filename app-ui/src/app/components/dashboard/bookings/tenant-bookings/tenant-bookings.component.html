@@ -463,7 +463,10 @@
             <p class="tenant-detail-reference">Reference: {{ record.booking_reference }}</p>
           </section>
         }
-        @if (!confirming() && !leaseMode()) {<app-booking-guidance [booking]="record" />}
+        @if (!confirming() && !leaseMode()) {
+          <app-booking-rent-summary [record]="record" />
+          <app-booking-guidance [booking]="record" />
+        }
         @if (confirming()) {
           <div class="tenant-cancel-warning">
             <h3>Cancel this booking request?</h3>

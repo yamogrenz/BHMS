@@ -23,6 +23,36 @@ describe('Owner booking actions', () => {
     const booking={id:1,booking_reference:'BK-101',tenant_name:'Maria Santos',tenant_email:'maria@example.com',room_number:'101',boarding_house_name:'Main',move_in_date:'2026-10-14',monthly_rate:1500,status:'rejected'};
     dashboard.bookings.set([booking]);fixture.detectChanges();return {fixture,dashboard,booking,root:fixture.nativeElement as HTMLElement};
   };
+  it('previews the first rent date and submits only a valid custom date for approval', () => {
+    const {fixture,dashboard,booking}=create();
+    const pending={...booking,status:'pending',move_in_date:'2028-01-31',move_out_date:'2028-04-01'};
+    dashboard.token='test-owner';
+    dashboard.bookings.set([pending]);
+    dashboard.bookingStatus(pending,'confirmed');
+    const draft=dashboard.bookingSchedule;
+    expect(draft.first()).toEqual(['2028-01-31']);
+    draft.timing.set('after_first_month');
+    expect(draft.first()).toEqual(['2028-02-29']);
+    draft.timing.set('custom');
+    const http=TestBed.inject(HttpTestingController);
+    for (const date of ['', '2028-01-30', '2028-04-01']) {
+      draft.customDate.set(date);
+      dashboard.confirmRequestReview();
+      http.expectNone(req=>req.method==='PUT');
+    }
+    draft.customDate.set('2028-02-05');
+    dashboard.confirmRequestReview();
+    const review=http.expectOne(req=>req.method==='PUT' && req.url.endsWith('/bookings/1'));
+    expect(review.request.body).toEqual({status:'confirmed',rentDueTiming:'custom',rentDueDate:'2028-02-05'});
+    review.flush({message:'Availability changed'},{status:409,statusText:'Conflict'});
+    expect(dashboard.requestReviewError()).toBe('Availability changed');
+    expect(draft.customDate()).toBe('2028-02-05');
+    dashboard.cancelRequestReview();
+    dashboard.bookingStatus({...pending,stay_type:'transient'},'confirmed');
+    expect(draft.enabled()).toBe(false);
+    expect(draft.payload()).toEqual({});
+    fixture.destroy();
+  });
   it('shows Delete directly in Actions and asks for confirmation without opening record details',()=>{
     const {fixture,dashboard,root}=create();const button=root.querySelector<HTMLButtonElement>('.owner-bookings-table .booking-row-delete')!;
     expect(button.textContent?.trim()).toBe('Delete');expect(button.getAttribute('aria-label')).toBe('Delete booking BK-101');expect(root.querySelector('.owner-bookings-table .booking-menu-toggle')).toBeNull();
